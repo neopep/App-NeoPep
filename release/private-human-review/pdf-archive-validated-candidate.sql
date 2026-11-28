@@ -75,6 +75,11 @@ begin
   end if;
   return jsonb_build_object('id',previous.document_id,'version',previous.archived_version::text,'hash',digest);
  end if;
+ -- A PDF replacement must refer to an existing PDF version, never a JSON receipt.
+ if p_id is not null and (exists(select 1 from neo_review_private.json_intakes where document_id=p_id)
+  or not exists(select 1 from neo_review_private.document_files where document_id=p_id and version=p_expected)) then
+  raise exception 'Documento PDF ou versão indisponível' using errcode='22023';
+ end if;
  -- Reuse the existing, still-dormant archive function with an explicit verified identity.
  -- Both settings are scoped to this transaction and restored before returning.
  perform set_config('request.jwt.claim.sub',p_actor::text,true);
