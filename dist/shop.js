@@ -1113,20 +1113,40 @@ window.NeoShop=(()=>{
   const id=host.dataset.productInstallment,token=generation,status=host.querySelector('[data-product-installment-status]'),body=host.querySelector('[data-product-installment-body]');
   if(host.dataset.loading||host.dataset.loaded)return;host.dataset.loading='1';status.textContent='Consultando…';
   const current=()=>token===generation&&product.id===id&&host.isConnected;
+  let observed=[];
   const render=r=>{
    if(!current())return;
    const cfg=r.configured;const rule=cfg?.mode==='seller'?'até '+cfg.max+'x, até '+cfg.free+'x sem juros':cfg?.mode==='buyer'?'até '+cfg.max+'x com juros do comprador':'condições do Mercado Pago';status.textContent=(cfg?(cfg.source==='general'?'Regra geral: ':'Regra individual: ')+rule+'. ':'')+(r.enabled?'Condição disponível após confirmação no checkout.':'Configuração preparatória: ainda não altera o checkout nem anuncia parcelas sem juros.');
-   body.innerHTML='<form data-product-installment-form class="space"><label>Condição<select name="policy"><option value="default">Padrão da loja</option><option value="buyer">Juros por conta do comprador</option><option value="seller">Sem juros · loja assume o custo</option></select></label><label data-product-max>Limite total de parcelas<select name="max">'+Array.from({length:18},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'x</option>').join('')+'</select></label><label data-product-free>Máximo sem juros<select name="free">'+Array.from({length:11},(_,i)=>'<option value="'+(i+2)+'">'+(i+2)+'x</option>').join('')+'</select></label><button class="secondary" type="submit">Salvar condição</button></form><div class="space"><h3>Simulação financeira</h3><p class="sub">Use as tarifas do vendedor no Mercado Pago. Não são os juros do comprador. Não inclui frete, impostos nem outros custos.</p><p>Preço salvo: '+e(C.money(r.price_cents))+' · Custo de referência: '+(r.unit_cost_cents==null?'não informado':e(C.money(Math.round(Number(r.unit_cost_cents)))))+'</p><div class="form-grid"><label>Tarifa de recebimento (%)<input data-base-fee type="number" min="0" max="100" step="0.01" placeholder="Consultar contrato"></label><label>Custo de parcelamento (%)<input data-finance-fee type="number" min="0" max="100" step="0.01" placeholder="Consultar contrato"></label></div><output data-margin-preview class="sub">Informe as tarifas para simular o valor líquido e lucro.</output></div>';
+   body.innerHTML='<form data-product-installment-form class="space"><label>Condição<select name="policy"><option value="default">Padrão da loja</option><option value="buyer">Juros por conta do comprador</option><option value="seller">Sem juros · loja assume o custo</option></select></label><label data-product-max>Limite total de parcelas<select name="max">'+Array.from({length:18},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'x</option>').join('')+'</select></label><label data-product-free>Máximo sem juros<select name="free">'+Array.from({length:11},(_,i)=>'<option value="'+(i+2)+'">'+(i+2)+'x</option>').join('')+'</select></label><button class="secondary" type="submit">Salvar condição</button></form><div class="space"><h3>Simulação financeira automática</h3><p class="sub">Tarifas observadas em vendas conciliadas pelo Mercado Pago. Não são uma garantia de tarifa contratual futura.</p><p>Preço salvo: '+e(C.money(r.price_cents))+' · Custo de referência: '+(r.unit_cost_cents==null?'não informado':e(C.money(Math.round(Number(r.unit_cost_cents)))))+'</p><label>Modalidade observada<select data-observed-condition></select></label><output data-margin-preview class="sub">Aguardando dados conciliados.</output><p class="sub">Estimativa proporcional; valores fixos, frete e impostos podem alterar o resultado.</p></div>';
    const form=body.querySelector('form'),policy=form.elements.policy,max=form.elements.max,free=form.elements.free;
    policy.value=r.policy;max.value=String(r.max_installments??r.configured?.max??12);free.value=String(Math.max(2,r.free_installments));
    const toggle=()=>{const seller=policy.value==='seller',custom=policy.value!=='default';if(seller&&Number(max.value)<2)max.value='2';const cap=Math.min(12,Number(max.value)),wanted=Math.max(2,Math.min(cap,Number(free.value)||2));free.innerHTML=Array.from({length:Math.max(0,cap-1)},(_,i)=>'<option value="'+(i+2)+'">'+(i+2)+'x</option>').join('');free.value=String(wanted);form.querySelector('[data-product-max]').hidden=!custom;max.disabled=!custom;form.querySelector('[data-product-free]').hidden=!seller;free.disabled=!seller;};policy.onchange=toggle;max.onchange=toggle;toggle();
-   const update=()=>{const base=body.querySelector('[data-base-fee]').value,finance=body.querySelector('[data-finance-fee]').value,out=body.querySelector('[data-margin-preview]');
-    const m=base!==''&&finance!==''&&r.unit_cost_cents!=null?estimateInstallmentMargin(r.price_cents,Math.round(Number(r.unit_cost_cents)),Number(base),Number(finance)):null;
-    out.textContent=m?'Tarifas: '+C.money(m.fees)+' · Líquido: '+C.money(m.net)+' · Lucro estimado: '+C.money(m.profit):'Informe as duas tarifas e o custo do produto para simular.';
-   };body.querySelector('[data-base-fee]').oninput=update;body.querySelector('[data-finance-fee]').oninput=update;
+   const condition=body.querySelector('[data-observed-condition]'),out=body.querySelector('[data-margin-preview]');
+   let choices=[];
+   const update=()=>{
+    const row=choices[Number(condition.value)],price=Number(r.price_cents),cost=r.unit_cost_cents==null?null:Math.round(Number(r.unit_cost_cents));
+    if(!row){out.textContent='Nenhuma tarifa conciliada compatível. Não é necessário informar taxas manualmente.';return;}
+    if(cost===null||!Number.isSafeInteger(cost)||cost<0||!Number.isSafeInteger(price)||price<=0){out.textContent='Cadastre o custo do produto para simular o lucro.';return;}
+    const fees=Math.round(price*(row.processing_cents+row.financing_cents)/row.gross_cents),net=price-fees;
+    out.textContent='Tarifas estimadas: '+C.money(fees)+' · Líquido estimado: '+C.money(net)+' · Lucro estimado: '+C.money(net-cost)+' · '+row.samples+' venda(s) conciliada(s).';
+   };
+   const refreshConditions=()=>{
+    const mode=policy.value==='default'?r.configured?.mode:policy.value;
+    const maximum=policy.value==='default'?r.configured?.max:Number(max.value);
+    const limit=policy.value==='default'?r.configured?.free:Number(free.value);
+    choices=observed.filter(x=>{
+     if(Number.isInteger(maximum)&&x.installments>maximum)return false;
+     if(mode==='seller')return x.seller_financing===true&&x.buyer_financing===false&&x.installments>=2&&x.installments<=limit;
+     if(mode==='buyer')return x.seller_financing===false&&x.buyer_financing===true&&x.installments>=2;
+     return true;
+    });
+    condition.innerHTML=choices.length?choices.map((x,i)=>'<option value="'+i+'">'+e(String(x.method).toUpperCase()+' · '+x.installments+'x · '+(x.seller_financing?'financiamento do vendedor':x.buyer_financing?'juros do comprador':'sem financiamento observado'))+'</option>').join(''):'<option value="">Sem dados conciliados</option>';
+    condition.disabled=!choices.length;update();
+   };
+   policy.onchange=()=>{toggle();refreshConditions();};max.onchange=()=>{toggle();refreshConditions();};free.onchange=refreshConditions;condition.onchange=update;refreshConditions();
    form.onsubmit=async ev=>{ev.preventDefault();ev.stopPropagation();const submit=form.querySelector('button');if(submit.disabled||!current())return;submit.disabled=true;try{const saved=await window.NeoCloud.shopProductInstallments('save',{product_id:id,policy:policy.value,free_installments:policy.value==='seller'?Number(free.value):1,max_installments:policy.value==='default'?null:Number(max.value)});if(current()){render(saved);status.textContent='Condição salva. '+status.textContent;}}catch(err){if(current())status.textContent=err.message||'Não foi possível salvar.';}finally{submit.disabled=false;}};
   };
-  try{const r=await window.NeoCloud.shopProductInstallments('admin_read',{product_id:id});if(current()){host.dataset.loaded='1';render(r);}}catch{if(current())status.textContent='Configuração ainda indisponível. Atualize o servidor.';}finally{delete host.dataset.loading;}
+  try{const [r,fees]=await Promise.all([window.NeoCloud.shopProductInstallments('admin_read',{product_id:id}),window.NeoCloud.shopPaymentIntegration('seller_fees_status',{environment:'test'}).catch(()=>null)]);observed=Array.isArray(fees?.rows)?fees.rows.filter(x=>Number.isSafeInteger(x.gross_cents)&&x.gross_cents>0&&Number.isSafeInteger(x.net_cents)&&x.net_cents>=0&&Number.isSafeInteger(x.processing_cents)&&x.processing_cents>=0&&Number.isSafeInteger(x.financing_cents)&&x.financing_cents>=0&&x.gross_cents===x.net_cents+x.processing_cents+x.financing_cents&&Number.isInteger(x.installments)&&x.installments>=1&&x.installments<=24&&Number.isInteger(x.samples)&&x.samples>0):[];if(current()){host.dataset.loaded='1';render(r);}}catch{if(current())status.textContent='Configuração ainda indisponível. Atualize o servidor.';}finally{delete host.dataset.loading;}
  }
  document.addEventListener('toggle',ev=>{const h=ev.target;if(h.matches?.('[data-product-installment]')&&h.open)void mountProductInstallment(h);},true);
 
