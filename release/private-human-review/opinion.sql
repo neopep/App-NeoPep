@@ -14,6 +14,9 @@ begin
  if not found or p_version is distinct from d.version or p_hash is distinct from d.content_sha256 then
   raise exception 'Versão alterada; consulte novamente' using errcode='22023';
  end if;
+ if not exists(select 1 from neo_review_private.document_files f where f.document_id=d.id and f.version=d.version and f.content_sha256=d.content_sha256) then
+  raise exception 'Arquivo da versão não arquivado' using errcode='22023';
+ end if;
  if p_finding is null or p_finding not in ('reviewed','needs_changes','withdrawn') or p_opinion is null or length(btrim(p_opinion)) not between 1 and 4000 then
   raise exception 'Parecer inválido' using errcode='22023';
  end if;
