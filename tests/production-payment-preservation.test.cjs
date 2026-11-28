@@ -1,7 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
 const shop=fs.readFileSync('dist/shop.js','utf8'),cloud=fs.readFileSync('src/cloud.js','utf8');
 test('release de Produção preserva o cliente financeiro ativo e bloqueia novas operações',()=>{
- const preserved=cloud.replace(/ \/\/ BEGIN isolated (?:administrative quote|customer quote|seller tariff) adapter\n[\s\S]*? \/\/ END isolated (?:administrative quote|customer quote|seller tariff) adapter\n/g,'');
+ const preserved=cloud.replace(/ \/\/ BEGIN isolated (?:administrative quote|customer quote|seller tariff|private review status) adapter\n[\s\S]*? \/\/ END isolated (?:administrative quote|customer quote|seller tariff|private review status) adapter\n/g,'');
  const original=preserved
   .replace(/ *\/\/ BEGIN local commercial account (configuration|adapter)\n[\s\S]*? *\/\/ END local commercial account \1\n/g,'')
   .replace('if(commercialPreview)rememberCommercialRoute(current,target);','')
