@@ -53,7 +53,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             yield data
         b=broker.PdfBroker(auth,self.h.inspect,self.h.scan,archive,timeout=60)
         with self.assertRaises(broker.Denied):
-            await b.archive_pdf("synthetic",body(),title="Fixture")
+            await b.archive_pdf("synthetic",body(),title="Fixture",request_id="40000000-0000-4000-8000-000000000001")
         self.assertEqual(calls,[])
         # Check scanner rejects explicitly, not solely the surrounding broker.
         with self.assertRaises(host.WorkerRejected):
