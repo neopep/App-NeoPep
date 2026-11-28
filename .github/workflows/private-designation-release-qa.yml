@@ -89,6 +89,38 @@ jobs:
       - run: psql -X -v neo_review_disposable=1 -v ON_ERROR_STOP=1 -f tests/fixtures/private-review-json-opinion.sql
 
 
+  postgres-pdf-archive:
+    if: github.ref == 'refs/heads/desenvolvimento/publicacao-designacao-privada-producao'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable-ci-only
+          POSTGRES_DB: neo_review_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d neo_review_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      NEO_REVIEW_DISPOSABLE_DB: '1'
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: disposable-ci-only
+      PGDATABASE: neo_review_ci
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
+        with:
+          persist-credentials: false
+      - run: psql --version
+      - run: psql -X -v neo_review_disposable=1 -v ON_ERROR_STOP=1 -f tests/fixtures/private-review-pdf-archive.sql
+
   pdf-preflight:
     if: github.ref == 'refs/heads/desenvolvimento/publicacao-designacao-privada-producao'
     runs-on: ubuntu-latest
