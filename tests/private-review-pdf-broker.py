@@ -15,6 +15,7 @@ spec.loader.exec_module(m)
 A=m.Principal("10000000-0000-4000-8000-000000000001","20000000-0000-4000-8000-000000000001")
 B=m.Principal(A.user_id,"20000000-0000-4000-8000-000000000002")
 DOC="30000000-0000-4000-8000-000000000001"
+REQUEST="40000000-0000-4000-8000-000000000001"
 DATA=b"%PDF-1.4\nsynthetic test bytes"
 HASH=hashlib.sha256(DATA).hexdigest()
 
@@ -40,19 +41,46 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             self.events.append("scan")
             self.assertEqual(data,DATA)
             return self.scan
-        async def archive(principal,data,digest,title,document_id,expected):
+        async def archive(principal,data,digest,title,document_id,expected,request_id,structure,malware):
             self.events.append("archive")
             self.assertEqual((principal,data,digest),(A,DATA,HASH))
             self.assertEqual(title,"Teste")
+            self.assertEqual(request_id,REQUEST)
+            self.assertEqual(structure,self.report)
+            self.assertEqual(malware,self.scan)
             return self.receipt
         self.b=m.PdfBroker(auth,inspect,scan,archive,concurrency=1,timeout=1)
 
     async def submit(self,body=None,**kw):
-        return await self.b.archive_pdf("fake",stream() if body is None else body,title="Teste",**kw)
+        return await self.b.archive_pdf("fake",stream() if body is None else body,title="Teste",request_id=REQUEST,**kw)
 
     async def test_success_exact_bytes(self):
         self.assertEqual(await self.submit(),self.receipt)
         self.assertEqual(self.events,["auth","inspect","scan","auth","archive"])
+
+    async def test_rpc_mapping_and_same_request_on_retry(self):
+        import base64
+        calls=[]
+        async def rpc(name,payload):
+            calls.append((name,payload))
+            return self.receipt
+        self.b.archive=m.ArchiveRpcAdapter(rpc)
+        self.report["untrusted_extra"]="not forwarded"
+        self.scan["untrusted_extra"]="not forwarded"
+        await self.submit()
+        await self.submit()
+        self.assertEqual(calls[0],calls[1])
+        name,payload=calls[0]
+        self.assertEqual(name,"neo_private_review_archive_validated_pdf")
+        self.assertEqual(payload["p_actor"],A.user_id)
+        self.assertEqual(payload["p_session"],A.session_id)
+        self.assertEqual(payload["p_request"],REQUEST)
+        self.assertEqual(payload["p_expected"],"0")
+        self.assertEqual(base64.b64decode(payload["p_base64"]),DATA)
+        self.assertEqual(payload["p_structure"]["sha256"],HASH)
+        self.assertEqual(payload["p_scan"]["sha256"],HASH)
+        self.assertNotIn("untrusted_extra",payload["p_structure"])
+        self.assertNotIn("untrusted_extra",payload["p_scan"])
 
     async def test_unauthorized_does_not_read_body(self):
         self.principal=None
