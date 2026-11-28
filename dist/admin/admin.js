@@ -64,7 +64,179 @@ async function signupExport(cloud,filters,current){
  throw Error('A exportação excedeu '+(size*maxBatches).toLocaleString('pt-BR')+' registros. Reduza o intervalo.');
 }
 function input(name,label,value='',extra=''){return `<label>${label}<input name="${name}" value="${esc(value)}" ${extra}></label>`;}
-function settingsView(p){const c=p.config,s=p.shop||{},publicCfg=window.NEO_CONFIG||{};return `<section class="card space"><h2>Cadastro e confirmação de e-mail</h2><p class="sub">Controle exclusivo do administrador principal. Desativar permite criar conta e entrar sem confirmar a propriedade do e-mail. Recuperação de senha ainda depende de envio de e-mail. Reativar vale para novos cadastros.</p><p id="authSettingsStatus" role="status">Estado ainda não consultado no Supabase.</p><button class="secondary" type="button" id="authSettingsRead">Consultar estado atual</button><form id="authSettingsForm" class="space"><label class="check"><input type="checkbox" id="requireEmailConfirmation" disabled> Exigir confirmação de e-mail nos novos cadastros</label><button class="primary" type="submit" disabled>Aplicar no Supabase</button></form></section><form id="platformForm"><section class="card space"><h2>Configurações gerais</h2><p class="sub">Referências operacionais do suporte. Alterar a URL aqui não conecta um domínio nem muda as permissões do CAPTCHA.</p>${input('support_email','E-mail operacional de atendimento',c.support_email||publicCfg.privacyContact||'','type="email" maxlength="254"')}${input('site_url','Endereço público de referência',c.site_url||'','type="url" maxlength="2000" placeholder="https://…"')}<label class="check"><input type="checkbox" name="require_approval" ${p.require_approval?'checked':''}> Exigir aprovação das novas mensagens do Grupo</label></section><button class="primary full space" type="submit">Salvar configurações</button></form><div data-agent-admin></div><section class="card space"><h2>Pagamentos e entrega</h2><p class="sub">Mercado Pago: ${s.payments_ready?'habilitado no ambiente '+esc(s.payment_environment):'configuração e homologação pendentes'}. Retorno do navegador não confirma pagamento.</p><details class="admin-secret-help"><summary>Integração com Mercado Pago</summary><p class="sub">As credenciais MP_ACCESS_TOKEN, MP_COLLECTOR_ID, MP_WEBHOOK_SECRET, MP_MODE e SHOP_APP_URL ficam nos Secrets do Supabase. Teste completo e webhook são necessários antes de ativar pagamentos. Não coloque essas chaves no formulário.</p><p class="sub">Webhook: <code>${esc(publicCfg.supabaseUrl||'')}/functions/v1/mercadopago-webhook</code></p></details><form id="adminShopForm" class="space">${input('seller_name','Responsável pela loja',s.seller_name||'','required maxlength="120"')}${input('seller_document','CPF ou CNPJ',s.seller_document||'','required maxlength="14" inputmode="numeric"')}${input('business_address','Endereço comercial',s.business_address||'','required maxlength="250"')}${input('support_email','E-mail de atendimento da loja',s.support_email||'','required type="email" maxlength="254"')}<label>Condições de troca<textarea name="returns_policy" rows="4" required maxlength="4000">${esc(s.returns_policy||'')}</textarea></label><div class="form-grid">${input('shipping','Frete fixo (R$)',String((s.shipping_cents??0)/100).replace('.',','),'required inputmode="decimal"')}${input('delivery_min','Prazo mínimo em dias úteis',s.delivery_min??3,'required type="number" min="1" max="90"')}${input('delivery_max','Prazo máximo em dias úteis',s.delivery_max??10,'required type="number" min="1" max="120"')}</div><label class="check"><input type="checkbox" name="shipping_ready" ${s.shipping_ready?'checked':''}> Entrega e prazo conferidos</label><button class="secondary full" type="submit">Salvar entrega e condições</button></form></section>`;}
+function privateReviewStatusCard(){return '<section class="card space"><h2>Revisão documental privada</h2><p class="sub">Consulta de pareceres para a futura loja pública. Não altera a loja interna nem concede autorização comercial.</p><button type="button" class="secondary" data-private-review-read>Consultar situação da revisão</button><p role="status" data-private-review-result>Consulta ainda não realizada.</p><hr><h3>Responsável pela revisão documental</h3><p class="sub">Somente o administrador principal pode designar ou substituir. A função não libera produtos.</p><button type="button" class="secondary" data-private-designation-read>Consultar responsável</button><form data-private-designation-form hidden><label>Identificador da conta administrativa<input name="reviewer" type="text" maxlength="36" autocomplete="off" placeholder="UUID do administrador"></label><button type="submit" class="primary">Salvar responsável</button><button type="button" class="secondary" data-private-designation-clear>Retirar designação</button></form><p role="status" data-private-designation-result>Consulta ainda não realizada.</p><hr><h3>Central de pareceres privados</h3><p class="sub">Registro documental independente, sem vínculo com produtos ou autorização comercial.</p><form data-private-pdf-archive class="space"><label>Título do documento<input name="title" maxlength="120" required></label><label>PDF privado (até 2 MiB)<input type="file" name="pdf" accept=".pdf,application/pdf" required></label><button type="submit" class="secondary">Arquivar documento privado</button><button type="button" class="secondary" data-private-pdf-cancel>Limpar / novo documento</button><p role="status" data-private-pdf-status></p></form><button type="button" class="secondary" data-private-register-read>Consultar documentos</button><div data-private-register-result aria-live="polite"></div><div data-private-history-result aria-live="polite"></div></section>';}
+async function readPrivateReviewStatus(button){
+ if(!authorized||tab!=='settings'||button.disabled)return;
+ const gen=generation,account=window.NeoCloud.user?.id,output=button.parentElement.querySelector('[data-private-review-result]');
+ const current=()=>gen===generation&&authorized&&tab==='settings'&&window.NeoCloud.user?.id===account&&button.isConnected;
+ if(!account||!output)return;
+ button.disabled=true;output.textContent='Consultando o servidor…';
+ try{
+  const r=await window.NeoCloud.privateReviewStatus();
+  if(!current())return;
+  if(typeof r?.designated!=='boolean'||typeof r.current_reviewer!=='boolean'||![r.documents,r.pending,r.findings].every(n=>Number.isSafeInteger(n)&&n>=0)||r.pending>r.documents||(!r.designated&&r.current_reviewer))throw Error('invalid_status');
+  output.textContent=(r.designated?(r.current_reviewer?'Você é o responsável designado.':'Existe um responsável designado.'):'Nenhum responsável designado.')+' Documentos: '+r.documents+' · Sem parecer na versão atual: '+r.pending+' · Pareceres registrados: '+r.findings+'.';
+ }catch{if(current())output.textContent='Consulta indisponível ou não autorizada. Nenhuma alteração foi realizada.';}
+ finally{if(current())button.disabled=false;}
+}
+document.addEventListener('click',event=>{const button=event.target.closest?.('[data-private-review-read]');if(button)void readPrivateReviewStatus(button);});
+const privateDesignationState=new WeakMap();
+async function privateDesignationRequest(control,action,clear=false){
+ const root=control.closest('section'),form=root?.querySelector('[data-private-designation-form]'),output=root?.querySelector('[data-private-designation-result]'),read=root?.querySelector('[data-private-designation-read]');
+ if(!authorized||tab!=='settings'||!form||!output||!read||read.disabled)return;
+ const gen=generation,account=window.NeoCloud.user?.id,current=()=>gen===generation&&authorized&&tab==='settings'&&window.NeoCloud.user?.id===account&&root.isConnected;
+ if(!account)return;
+ const previous=privateDesignationState.get(form),input=form.elements.namedItem('reviewer'),target=clear?null:input.value.trim();
+ if(action==='set'&&(!previous||(!clear&&!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(target)))){output.textContent='Consulte o responsável e informe um identificador válido.';return;}
+ if(action==='set'&&!window.confirm(clear?'Retirar a designação do responsável?':'Confirmar designação para revisão documental privada?'))return;
+ privateDesignationState.delete(form);form.hidden=true;read.disabled=true;output.textContent='Consultando o servidor…';
+ try{
+  const r=await window.NeoCloud.privateReviewDesignation(action,action==='set'?{target,expected:previous.revision}:{});
+  if(!current())return;
+  if(!r||!(r.reviewer_id===null||(typeof r.reviewer_id==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(r.reviewer_id)))||typeof r.revision!=='string'||!/^\d{1,18}$/.test(r.revision))throw Error('invalid_state');
+  privateDesignationState.set(form,r);input.value=r.reviewer_id||'';form.hidden=false;
+  output.textContent=(action==='set'?'Designação confirmada. ':'')+(r.reviewer_id?'Responsável designado: '+r.reviewer_id:'Nenhum responsável designado.');
+ }catch{if(current()){input.value='';output.textContent='Operação indisponível ou não autorizada. Consulte novamente antes de tentar outra alteração.';}}
+ finally{if(current())read.disabled=false;}
+}
+document.addEventListener('click',event=>{
+ const read=event.target.closest?.('[data-private-designation-read]'),clear=event.target.closest?.('[data-private-designation-clear]');
+ if(read)void privateDesignationRequest(read,'status');
+ else if(clear)void privateDesignationRequest(clear,'set',true);
+});
+document.addEventListener('submit',event=>{if(event.target.matches?.('[data-private-designation-form]')){event.preventDefault();void privateDesignationRequest(event.target,'set');}});
+const privateAuditState=new WeakMap(),privateOpinionState=new WeakMap();
+const privateAuditLabels={reviewed:'Revisado',needs_changes:'Correções solicitadas',withdrawn:'Parecer retirado'};
+const privateAuditUUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+function privateAuditElement(tag,value){const el=document.createElement(tag);el.textContent=String(value);return el;}
+async function privateAuditRead(button,kind){
+ const root=button.closest('section'),output=root?.querySelector(kind==='history'?'[data-private-history-result]':'[data-private-register-result]'),history=root?.querySelector('[data-private-history-result]');
+ if(!root||!output||!authorized||tab!=='settings')return;
+ let state=privateAuditState.get(root);if(!state){state={seq:0};privateAuditState.set(root,state);}
+ const seq=++state.seq,gen=generation,account=window.NeoCloud.user?.id;
+ if(!account)return;
+ const current=()=>state.seq===seq&&gen===generation&&authorized&&tab==='settings'&&window.NeoCloud.user?.id===account&&root.isConnected;
+ const id=button.dataset.auditId||null,before=button.dataset.auditBefore||null;
+ if(kind==='history'&&!privateAuditUUID.test(id||''))return;
+ output.replaceChildren(privateAuditElement('p','Consultando…'));
+ if(kind==='register'){history?.replaceChildren();state.documents=new Map();state.reviewer=false;}
+ try{
+  const r=kind==='history'?await window.NeoCloud.privateReviewHistory(id,before):await window.NeoCloud.privateReviewRegister(before);
+  if(kind==='register'){const status=await window.NeoCloud.privateReviewStatus();if(!current())return;state.reviewer=status?.current_reviewer===true;}
+  if(!current())return;
+  if(!Array.isArray(r?.rows)||r.rows.length>50||!(r.next_cursor===null||(typeof r.next_cursor==='string'&&(kind==='history'?/^\d{1,19}$/.test(r.next_cursor):privateAuditUUID.test(r.next_cursor)))))throw Error('invalid_result');
+  const fragment=document.createDocumentFragment();
+  if(!r.rows.length)fragment.append(privateAuditElement('p',kind==='history'?'Nenhum parecer registrado.':'Nenhum documento registrado.'));
+  for(const item of r.rows){
+   const article=document.createElement('article');article.className='space';
+   if(kind==='register'){
+    if(!privateAuditUUID.test(item.id||'')||typeof item.title!=='string'||item.title.length>120||!(item.finding===null||Object.hasOwn(privateAuditLabels,item.finding)))throw Error('invalid_row');
+    if(typeof item.version!=='string'||!/^\d{1,19}$/.test(item.version)||typeof item.hash!=='string'||!/^[a-f0-9]{64}$/.test(item.hash))throw Error('invalid_version');
+    state.documents.set(item.id,item);
+    article.append(privateAuditElement('strong',item.title),privateAuditElement('p','Versão '+item.version+' · '+(privateAuditLabels[item.finding]||'Sem parecer na versão atual')));
+    const b=privateAuditElement('button','Ver histórico');b.type='button';b.className='secondary';b.dataset.privateHistoryRead='';b.dataset.auditId=item.id;article.append(b);
+    const download=privateAuditElement('button','Baixar versão arquivada');download.type='button';download.className='secondary';download.dataset.privatePdfRead='';download.dataset.auditId=item.id;download.dataset.auditVersion=item.version;download.dataset.auditHash=item.hash;article.append(download);
+    const newer=privateAuditElement('button','Arquivar nova versão');newer.type='button';newer.className='secondary';newer.dataset.privatePdfUpdate='';newer.dataset.auditId=item.id;article.append(newer);
+   }else{
+    if(!Object.hasOwn(privateAuditLabels,item.finding)||typeof item.opinion!=='string'||item.opinion.length>4000||!privateAuditUUID.test(item.reviewer||''))throw Error('invalid_row');
+    article.append(privateAuditElement('strong',privateAuditLabels[item.finding]+' · versão '+item.version),privateAuditElement('p',item.opinion),privateAuditElement('p','Responsável: '+item.reviewer+' · '+item.recorded_at));
+   }
+   fragment.append(article);
+  }
+  if(r.next_cursor){const next=privateAuditElement('button','Próxima página');next.type='button';next.className='secondary';next.dataset.auditBefore=r.next_cursor;if(kind==='history'){next.dataset.privateHistoryRead='';next.dataset.auditId=id;}else next.dataset.privateRegisterRead='';fragment.append(next);}
+  if(kind==='history'&&!before&&state.reviewer&&state.documents?.has(id)){
+   const item=state.documents.get(id),expected=r.rows[0]?.id??'0';
+   if(typeof expected==='string'&&/^\d{1,19}$/.test(expected))fragment.append(privateOpinionForm(item,expected));
+  }
+  output.replaceChildren(fragment);
+ }catch{if(current())output.replaceChildren(privateAuditElement('p','Consulta indisponível ou não autorizada.'));}
+}
+document.addEventListener('click',event=>{
+ const register=event.target.closest?.('[data-private-register-read]'),history=event.target.closest?.('[data-private-history-read]');
+ if(register)void privateAuditRead(register,'register');
+ else if(history)void privateAuditRead(history,'history');
+});
+function privateOpinionForm(item,expected){
+ const form=document.createElement('form');form.dataset.privateOpinionForm='';form.className='space';
+ form.append(privateAuditElement('h4','Registrar parecer privado — '+item.title),privateAuditElement('p','Versão '+item.version+' · Registro documental sem efeito comercial.'));
+ const label=privateAuditElement('label','Resultado do parecer'),select=document.createElement('select');select.name='finding';
+ for(const [value,title] of Object.entries(privateAuditLabels)){const option=privateAuditElement('option',title);option.value=value;select.append(option);}label.append(select);form.append(label);
+ const note=privateAuditElement('label','Parecer fundamentado'),input=document.createElement('textarea');input.name='opinion';input.required=true;input.maxLength=4000;input.rows=4;note.append(input);form.append(note);
+ const submit=privateAuditElement('button','Registrar parecer');submit.type='submit';submit.className='primary';form.append(submit);
+ const status=privateAuditElement('p','');status.setAttribute('role','status');form.append(status);
+ privateOpinionState.set(form,{id:item.id,version:item.version,hash:item.hash,expected,select,input,submit,status});
+ return form;
+}
+document.addEventListener('submit',async event=>{
+ const form=event.target;if(!form.matches?.('[data-private-opinion-form]'))return;
+ event.preventDefault();const draft=privateOpinionState.get(form),account=window.NeoCloud.user?.id,gen=generation;
+ if(!draft||draft.submit.disabled||!authorized||tab!=='settings'||!account)return;
+ const current=()=>gen===generation&&authorized&&tab==='settings'&&window.NeoCloud.user?.id===account&&form.isConnected;
+ const finding=draft.select.value,opinion=draft.input.value.trim();
+ if(!Object.hasOwn(privateAuditLabels,finding)||!opinion||opinion.length>4000){draft.status.textContent='Informe um parecer fundamentado.';return;}
+ if(!window.confirm('Registrar parecer exclusivamente documental, sem liberar publicação?'))return;
+ draft.submit.disabled=true;draft.select.disabled=true;draft.input.disabled=true;
+ try{
+  const r=await window.NeoCloud.privateReviewOpinion({id:draft.id,version:draft.version,hash:draft.hash,expected:draft.expected,finding,opinion});
+  if(!current())return;
+  if(!r||typeof r.id!=='string'||!/^\d{1,19}$/.test(r.id)||r.version!==draft.version||r.finding!==finding)throw Error('invalid_result');
+  draft.input.value='';draft.status.textContent='Parecer registrado. Consulte novamente os documentos para atualizar o histórico.';
+ }catch{if(current())draft.status.textContent='Não foi possível confirmar o registro. Consulte novamente o histórico antes de tentar outra vez.';}
+});
+const privatePdfTarget=new WeakMap();
+function privatePdfBytesToBase64(bytes){let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(binary);}
+async function privatePdfDigest(bytes){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');}
+document.addEventListener('click',async event=>{
+ const update=event.target.closest?.('[data-private-pdf-update]'),download=event.target.closest?.('[data-private-pdf-read]'),cancel=event.target.closest?.('[data-private-pdf-cancel]'),button=update||download||cancel;
+ if(!button||!authorized||tab!=='settings'||button.disabled)return;
+ const root=button.closest('section'),form=root?.querySelector('[data-private-pdf-archive]'),status=form?.querySelector('[data-private-pdf-status]'),account=window.NeoCloud.user?.id,gen=generation;
+ if(!root||!form||!status||!account)return;
+ const current=()=>authorized&&tab==='settings'&&gen===generation&&window.NeoCloud.user?.id===account&&root.isConnected;
+ if(form.querySelector('[type=submit]').disabled)return;
+ if(cancel){privatePdfTarget.delete(form);form.reset();status.textContent='Novo documento privado.';return;}
+ if(update){
+  const item=privateAuditState.get(root)?.documents?.get(button.dataset.auditId);
+  if(!item)return;
+  privatePdfTarget.set(form,{id:item.id,expected:item.version});
+  form.elements.namedItem('title').value=item.title;form.elements.namedItem('pdf').value='';
+  status.textContent='Nova versão de '+item.title+' · versão atual '+item.version+'.';
+  form.scrollIntoView?.({block:'center'});return;
+ }
+ button.disabled=true;status.textContent='Conferindo arquivo privado…';
+ try{
+  const r=await window.NeoCloud.privateReviewReadPDF(button.dataset.auditId,button.dataset.auditVersion);
+  if(!current())return;
+  if(r?.id!==button.dataset.auditId||r.version!==button.dataset.auditVersion||r.hash!==button.dataset.auditHash||typeof r.base64!=='string'||r.base64.length>2796204)throw Error('invalid_file');
+  const bytes=Uint8Array.from(atob(r.base64),c=>c.charCodeAt(0));
+  if(bytes.length<8||bytes.length>2097152||await privatePdfDigest(bytes)!==r.hash)throw Error('invalid_hash');
+  if(!current())return;
+  const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'})),a=document.createElement('a');
+  a.href=url;a.download='documento-privado-v'+r.version+'.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  status.textContent='Arquivo conferido pelo SHA-256. Analise o conteúdo antes de registrar o parecer.';
+ }catch{if(current())status.textContent='Arquivo indisponível ou integridade não confirmada.';}
+ finally{if(current())button.disabled=false;}
+});
+document.addEventListener('submit',async event=>{
+ const form=event.target;if(!form.matches?.('[data-private-pdf-archive]'))return;event.preventDefault();
+ const submit=form.querySelector('[type=submit]'),status=form.querySelector('[data-private-pdf-status]'),account=window.NeoCloud.user?.id,gen=generation;
+ if(!authorized||tab!=='settings'||!account||submit.disabled)return;
+ const current=()=>authorized&&tab==='settings'&&gen===generation&&window.NeoCloud.user?.id===account&&form.isConnected;
+ const title=form.elements.namedItem('title').value.trim(),file=form.elements.namedItem('pdf').files?.[0],target=privatePdfTarget.get(form)||{id:null,expected:'0'};
+ if(!title||title.length>120||!file||file.size<8||file.size>2097152){status.textContent='Informe um título e um PDF de até 2 MiB.';return;}
+ if(!window.confirm(target.id?'Arquivar nova versão documental privada?':'Arquivar documento exclusivamente privado?'))return;
+ submit.disabled=true;status.textContent='Conferindo e arquivando…';
+ try{
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  if(String.fromCharCode(...bytes.subarray(0,5))!=='%PDF-')throw Error('invalid_pdf');
+  const hash=await privatePdfDigest(bytes);if(!current())return;
+  const r=await window.NeoCloud.privateReviewArchivePDF({...target,title,base64:privatePdfBytesToBase64(bytes)});
+  if(!current())return;
+  if(!r||!privateAuditUUID.test(r.id||'')||r.hash!==hash||typeof r.version!=='string')throw Error('invalid_response');
+  privatePdfTarget.delete(form);form.reset();status.textContent='Documento arquivado. Versão '+r.version+'. Consulte os documentos novamente.';
+ }catch{if(current())status.textContent='Não foi possível confirmar o arquivo. Consulte os documentos antes de repetir.';}
+ finally{if(current())submit.disabled=false;}
+});
+function settingsView(p){const c=p.config,s=p.shop||{},publicCfg=window.NEO_CONFIG||{};return `${privateReviewStatusCard()}<section class="card space"><h2>Cadastro e confirmação de e-mail</h2><p class="sub">Controle exclusivo do administrador principal. Desativar permite criar conta e entrar sem confirmar a propriedade do e-mail. Recuperação de senha ainda depende de envio de e-mail. Reativar vale para novos cadastros.</p><p id="authSettingsStatus" role="status">Estado ainda não consultado no Supabase.</p><button class="secondary" type="button" id="authSettingsRead">Consultar estado atual</button><form id="authSettingsForm" class="space"><label class="check"><input type="checkbox" id="requireEmailConfirmation" disabled> Exigir confirmação de e-mail nos novos cadastros</label><button class="primary" type="submit" disabled>Aplicar no Supabase</button></form></section><form id="platformForm"><section class="card space"><h2>Configurações gerais</h2><p class="sub">Referências operacionais do suporte. Alterar a URL aqui não conecta um domínio nem muda as permissões do CAPTCHA.</p>${input('support_email','E-mail operacional de atendimento',c.support_email||publicCfg.privacyContact||'','type="email" maxlength="254"')}${input('site_url','Endereço público de referência',c.site_url||'','type="url" maxlength="2000" placeholder="https://…"')}<label class="check"><input type="checkbox" name="require_approval" ${p.require_approval?'checked':''}> Exigir aprovação das novas mensagens do Grupo</label></section><button class="primary full space" type="submit">Salvar configurações</button></form><div data-agent-admin></div><section class="card space"><h2>Pagamentos e entrega</h2><p class="sub">Mercado Pago: ${s.payments_ready?'habilitado no ambiente '+esc(s.payment_environment):'configuração e homologação pendentes'}. Retorno do navegador não confirma pagamento.</p><details class="admin-secret-help"><summary>Integração com Mercado Pago</summary><p class="sub">As credenciais MP_ACCESS_TOKEN, MP_COLLECTOR_ID, MP_WEBHOOK_SECRET, MP_MODE e SHOP_APP_URL ficam nos Secrets do Supabase. Teste completo e webhook são necessários antes de ativar pagamentos. Não coloque essas chaves no formulário.</p><p class="sub">Webhook: <code>${esc(publicCfg.supabaseUrl||'')}/functions/v1/mercadopago-webhook</code></p></details><form id="adminShopForm" class="space">${input('seller_name','Responsável pela loja',s.seller_name||'','required maxlength="120"')}${input('seller_document','CPF ou CNPJ',s.seller_document||'','required maxlength="14" inputmode="numeric"')}${input('business_address','Endereço comercial',s.business_address||'','required maxlength="250"')}${input('support_email','E-mail de atendimento da loja',s.support_email||'','required type="email" maxlength="254"')}<label>Condições de troca<textarea name="returns_policy" rows="4" required maxlength="4000">${esc(s.returns_policy||'')}</textarea></label><div class="form-grid">${input('shipping','Frete fixo (R$)',String((s.shipping_cents??0)/100).replace('.',','),'required inputmode="decimal"')}${input('delivery_min','Prazo mínimo em dias úteis',s.delivery_min??3,'required type="number" min="1" max="90"')}${input('delivery_max','Prazo máximo em dias úteis',s.delivery_max??10,'required type="number" min="1" max="120"')}</div><label class="check"><input type="checkbox" name="shipping_ready" ${s.shipping_ready?'checked':''}> Entrega e prazo conferidos</label><button class="secondary full" type="submit">Salvar entrega e condições</button></form></section>`;}
 async function refresh(){if(loading)return;if(!campaignExitAllowed())return;if(tab!=='overview'&&tab!=='signups')clearSignupToast();window.NeoAgent?.reset();authConfirmation=null;const gen=++generation;loading=true;$('#adminContent').innerHTML='';$('#adminStatus').textContent='Verificando autorização no servidor…';$('#adminRefresh').disabled=true;try{if(!window.NeoCloud.configured)throw Error('Supabase não configurado. O painel não apresenta métricas fictícias.');if(!window.NeoCloud.user)throw Error('Entre na sua conta pelo aplicativo e abra novamente o painel.');const d=await window.NeoCloud.adminSummary();if(gen!==generation)return;authorized=true;void acknowledgeSignups(window.NeoCloud,window.NeoCloud.user.id);$('#adminTabs').hidden=false;$('#adminTitle').textContent=adminTabs[tab]||adminTabs.overview;$('#adminSubtitle').textContent='Autorização verificada no servidor.';for(const button of document.querySelectorAll('[data-admin-tab]')){const active=button.dataset.adminTab===tab;button.className=active?'primary':'secondary';button.setAttribute('aria-pressed',String(active));}if(tab==='settings'){try{platform=await window.NeoCloud.platform();if(gen!==generation)return;$('#adminContent').innerHTML=settingsView(platform);window.NeoAgent?.mount($('#adminContent [data-agent-admin]'));}catch(err){$('#adminContent').innerHTML='<section class="card"><h2>Ativação das configurações</h2><p class="sub">Execute a atualização de Biblioteca e integrações no Supabase. As configurações são autorizadas pelo servidor e não são simuladas neste painel.</p></section>';throw err;}}else if(tab==='overview'){
  $('#adminContent').innerHTML=overview(d);
  void mountAdminSignups($('[data-admin-signups]'),true);
