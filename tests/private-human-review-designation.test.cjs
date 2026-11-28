@@ -55,3 +55,29 @@ test('production panel publishes only read status and private designation, witho
  assert.match(a,/settingsView\(platform\);const designation=/);
  const cloud=fs.readFileSync('src/cloud.js','utf8');assert.doesNotMatch(cloud,/privateReviewSubmitJSON|privateReviewArchivePDF|privateReviewOpinion/);
 });
+
+test('private review works in standalone Admin without cached profile authorization and rejects revoked or changed identities',async()=>{
+ const vm=require('node:vm'),source=fs.readFileSync('src/cloud.js','utf8');
+ const methods=source.split('\n').filter(line=>/^\s*async privateReview(?:Status|Designation)\(/.test(line)).join('\n');
+ assert.equal(methods.split('\n').length,2);
+ let permitted=true,changeDuringCheck=false,changeDuringRequest=false;
+ const calls=[],context={identityVersion:1,user:{id:'admin'},isAdmin:false,need:()=>{},ok:r=>{if(r.error)throw r.error;return r.data;}};
+ context.client={
+  rpc:async name=>{calls.push(name);if(name==='neo_admin_access'){if(changeDuringCheck)context.identityVersion++;return {data:permitted};}if(changeDuringRequest)context.identityVersion++;return {data:{designated:false}};},
+  functions:{invoke:async(name,options)=>{calls.push(name);if(changeDuringRequest)context.identityVersion++;return {data:{reviewer_id:null,revision:'0',candidates:[]}};}}
+ };
+ const api=vm.runInNewContext('({'+methods+'})',context);
+ assert.equal((await api.privateReviewStatus()).designated,false);
+ assert.equal((await api.privateReviewDesignation('options')).revision,'0');
+ assert.deepEqual(calls,['neo_admin_access','neo_private_review_status','neo_admin_access','private-review-designation']);
+ permitted=false;calls.length=0;
+ await assert.rejects(api.privateReviewStatus(),/administrativo/);
+ await assert.rejects(api.privateReviewDesignation('options'),/administrativo/);
+ assert.deepEqual(calls,['neo_admin_access','neo_admin_access']);
+ permitted=true;changeDuringCheck=true;calls.length=0;
+ await assert.rejects(api.privateReviewDesignation('options'),/conta mudou/);
+ assert.deepEqual(calls,['neo_admin_access']);
+ changeDuringCheck=false;changeDuringRequest=true;
+ await assert.rejects(api.privateReviewStatus(),/conta mudou/);
+ await assert.rejects(api.privateReviewDesignation('options'),/conta mudou/);
+});
