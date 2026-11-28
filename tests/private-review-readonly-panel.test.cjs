@@ -44,3 +44,26 @@ test('read-only panel renders safe text, history and empty results; rejects stal
  const block=admin.slice(admin.indexOf('function privateReviewStatusCard()'),end);
  assert.doesNotMatch(block,/privateReviewArchivePDF|privateReviewReadPDF|privateReviewSubmitJSON|data-private-pdf-archive/);assert.equal(out.querySelector('[data-private-json-read]'),null);assert.equal(history.querySelector('[data-private-json-opinion]'),null);
 });
+
+test('JSON review controls require explicit server capabilities and current reviewer',async()=>{
+ const {document}=parseHTML('<html><body><section><button data-private-register-read>Consultar</button><div data-private-register-result></div><div data-private-history-result></div></section></body></html>');
+ const id='10000000-0000-4000-8000-000000000001',hash='a'.repeat(64);
+ let caps={read_json:true,submit_json:true,submit_opinion:false};
+ const api={user:{id:'admin'},privateReviewCapabilities:async()=>caps,privateReviewRegister:async()=>({rows:[{id,title:'Documento fictício',version:'1',hash,kind:'json',finding:null}],next_cursor:null}),privateReviewHistory:async()=>({rows:[],next_cursor:null})};
+ const context={document,authorized:true,tab:'settings',generation:1,window:{NeoCloud:api}};
+ const start=admin.indexOf('const privateAuditState=new WeakMap();'),end=admin.indexOf('function settingsView(p)',start);
+ vm.runInNewContext("const privateAuditUUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;\n"+admin.slice(start,end),context);
+ const btn=document.querySelector('[data-private-register-read]'),out=document.querySelector('[data-private-register-result]'),history=document.querySelector('[data-private-history-result]');
+ await context.privateAuditRead(btn,'register');
+ assert.ok(out.querySelector('[data-private-json-read]'));
+ await context.privateAuditRead(out.querySelector('[data-private-history-read]'),'history');
+ assert.equal(history.querySelector('[data-private-json-opinion]'),null);
+ caps={...caps,submit_opinion:true};
+ await context.privateAuditRead(out.querySelector('[data-private-history-read]'),'history');
+ assert.ok(history.querySelector('[data-private-json-opinion]'));
+ caps={read_json:false,submit_json:false,submit_opinion:false};
+ await context.privateAuditRead(btn,'register');
+ assert.equal(out.querySelector('[data-private-json-read]'),null);
+ await context.privateAuditRead(out.querySelector('[data-private-history-read]'),'history');
+ assert.equal(history.querySelector('[data-private-json-opinion]'),null);
+});
