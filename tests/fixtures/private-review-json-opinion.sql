@@ -77,10 +77,29 @@ do $$begin
  if (select enabled from neo_review_private.retention_policy) then raise exception 'Retention unexpectedly active';end if;
  if has_function_privilege('authenticated','public.neo_private_review_submit_json(text,jsonb)','execute') then raise exception 'Unexpected grant';end if;
 end$$;
--- Transaction-local grants, rolled back at end. No PDF activation.
-grant execute on function public.neo_private_review_submit_json(text,jsonb),neo_review_private.submit_json(text,jsonb),
- public.neo_private_review_read_json(uuid),neo_review_private.read_json(uuid),
- public.neo_private_review_opinion(uuid,bigint,text,text,text,bigint),neo_review_private.submit_opinion(uuid,bigint,text,text,text,bigint) to authenticated;
+-- Verify that the exact activation candidate refuses missing approvals.
+savepoint approval_gate;
+\set ON_ERROR_STOP off
+\ir ../../release/private-human-review/json-opinion-activation-candidate.sql
+\set activation_error :SQLSTATE
+\set ON_ERROR_STOP on
+rollback to savepoint approval_gate;
+select :'activation_error'='42501' as refused \gset
+\if :refused
+\else
+do $$begin raise exception 'Activation should reject missing approval';end$$;
+\endif
+-- Synthetic evidence references only in disposable CI, never copied to Production.
+update neo_review_private.retention_policy
+ set approval_reference='30000000-0000-4000-8000-000000000010',
+ backup_procedure_reference='30000000-0000-4000-8000-000000000011'
+ where singleton;
+\ir ../../release/private-human-review/json-opinion-activation-candidate.sql
+do $$begin
+ if (select enabled from neo_review_private.retention_policy) then raise exception 'Deletion unexpectedly activated';end if;
+ if not has_function_privilege('authenticated','public.neo_private_review_submit_json(text,jsonb)','execute') then raise exception 'JSON activation failed';end if;
+ if has_function_privilege('authenticated','public.neo_private_review_archive_pdf(uuid,bigint,text,text)','execute') then raise exception 'PDF unexpectedly enabled';end if;
+end$$;
 create temporary table result_test (id uuid,hash text,source text,history_id bigint);
 grant select,insert,update on result_test to authenticated;
 set local role authenticated;
@@ -143,6 +162,11 @@ end $test$;
 reset role;
 do $$begin
  if (select count(*) from neo_review_private.documents)<>1 or (select count(*) from neo_review_private.json_intakes)<>1 or (select count(*) from neo_review_private.history)<>2 or exists(select 1 from neo_review_private.document_files) then raise exception 'Unexpected persisted records';end if;
+end$$;
+\ir ../../release/private-human-review/json-opinion-suspend.sql
+do $$begin
+ if has_function_privilege('authenticated','public.neo_private_review_submit_json(text,jsonb)','execute') or has_function_privilege('authenticated','public.neo_private_review_read_json(uuid)','execute') or has_function_privilege('authenticated','public.neo_private_review_opinion(uuid,bigint,text,text,text,bigint)','execute') then raise exception 'Suspension failed';end if;
+ if (select count(*) from neo_review_private.documents)<>1 or (select count(*) from neo_review_private.history)<>2 or (select count(*) from neo_review_private.responsible)<>1 then raise exception 'Suspension changed records';end if;
 end$$;
 rollback;
 do $$begin
