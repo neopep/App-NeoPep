@@ -100,3 +100,5 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qpdf
       - run: qpdf --version
       - run: python3 tests/private-review-pdf-preflight.py
+      - run: docker build -f release/private-human-review/Dockerfile.pdf-worker -t neopep-pdf-worker:qa release/private-human-review
+      - run: python3 tests/private-review-pdf-worker.py
