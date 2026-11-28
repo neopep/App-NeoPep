@@ -1,0 +1,7 @@
+# Instalação em Produção — 28/11/2026
+
+Candidato aprovado no workflow #12 (commit b0adeaad5358ff69c0ecc3ec4785ced356b4c828), conforme captura fornecida pelo administrador. O conector não retorna os logs do workflow push. Comparação prévia confirmou as oito definições anteriores contra o rollback registrado e onze funções de conteúdo/auxiliares sem grants externos.
+
+Migração remota `20261128225928_private_review_document_session_guard_dormant_production` aplicada ao projeto de Produção. SQL do candidato com verificação transacional adicional de ausência de sessão e preservação da designação. Pós-verificação independente: seis funções privadas com guard, seis tabelas RLS, zero RPCs de conteúdo executáveis por anon/authenticated/service_role, um responsável, um histórico de designação, zero documentos. Consulta de situação, designação e backup V2 mantiveram grants anteriores. Advisor relacionado ao módulo: INFO RLS habilitado sem policies, intencional para acesso direto bloqueado. Nenhum documento real criado. Nenhuma nova implantação Vercel ou modificação em Teste, catálogo ou frente financeira.
+
+Próximo gate: aprovar política de retenção e exclusão incluindo backups; validar fluxos JSON e parecer em ambiente isolado antes de ativar permissões. PDF permanece bloqueado até validação de segurança estrutural. Rollback em document-session-guard-rollback.sql; não executar sem necessidade e sem nova conferência do estado.
