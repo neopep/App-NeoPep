@@ -49,11 +49,11 @@ test('designation endpoint checks protected principal list before trusted call; 
  assert.doesNotMatch(sql,/shop_products|public_enabled|checkout/);
 });
 
-test('production panel publishes only read status and private designation, without document writes',()=>{
+test('production panel preserves designation and gates JSON while PDF remains absent',()=>{
  const a=fs.readFileSync('dist/admin/admin.js','utf8');const b=a.slice(a.indexOf('function privateReviewStatusCard()'),a.indexOf('function settingsView(p)'));
- assert.match(b,/data-private-designation-form hidden/);assert.match(b,/privateReviewDesignation/);assert.match(b,/privateAuditUUID/);assert.doesNotMatch(b,/data-private-pdf-archive|privateReviewOpinion|privateReviewSubmitJSON/);
+ assert.match(b,/data-private-designation-form hidden/);assert.match(b,/privateReviewDesignation/);assert.match(b,/privateAuditUUID/);assert.doesNotMatch(b,/data-private-pdf-archive|privateReviewArchivePDF|privateReviewReadPDF|privateReviewSubmitJSON/);assert.match(b,/if\(!caps\?\.submit_opinion\)throw/);
  assert.match(a,/settingsView\(platform\);const designation=/);
- const cloud=fs.readFileSync('src/cloud.js','utf8');assert.doesNotMatch(cloud,/privateReviewSubmitJSON|privateReviewArchivePDF|privateReviewOpinion/);
+ const cloud=fs.readFileSync('src/cloud.js','utf8');assert.doesNotMatch(cloud,/privateReviewArchivePDF|privateReviewReadPDF/);
 });
 
 test('private review works in standalone Admin without cached profile authorization and rejects revoked or changed identities',async()=>{
