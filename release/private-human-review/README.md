@@ -8,3 +8,6 @@ Executar `node --test tests/private-human-review.test.cjs` com as dependências 
 
 ## Isolamento obrigatório da loja existente
 A revisão destina-se exclusivamente à futura loja pública. Não deve alterar cadastro, visibilidade, acesso, preço, carrinho, pedidos, pagamentos ou rotinas da loja interna autenticada. A prévia de interface em `tests/fixtures/private-human-review/index.html` utiliza apenas documentos fictícios, dados em memória e acesso local; não chama APIs nem grava autorizações reais. Para visualizá-la localmente, servir a raiz do repositório por HTTP em 127.0.0.1 e abrir esse caminho. A interface não foi integrada ao aplicativo nem ao banco real. Nenhuma autorização comercial decorre desses pareceres.
+
+## Evidência de QA
+O GitHub Actions, execução 46186993185, confirmou 649 testes aprovados, nenhum erro e um teste ignorado na suíte de 650, incluindo o ensaio SQL do responsável único. Acrescentados testes da interface local para designação, troca de responsável, nova versão, limpeza de histórico ao alternar para membro comum e ausência de integração com a loja existente. Estes novos testes ainda dependem da execução de CI. O módulo permanece sem integração ou liberação comercial.

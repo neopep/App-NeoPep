@@ -23,7 +23,7 @@ function render(){
  get('review').hidden=!canReview();
  get('record').disabled=!canReview();
  const current=history.filter(h=>h.version===version).at(-1);
- get('finding').textContent=current?findings[current.finding]:'Aguardando revisão';
+ get('finding').textContent=isAdmin()?(current?findings[current.finding]:'Aguardando revisão'):'';
  get('history').replaceChildren();
  if(isAdmin())for(const item of history.slice().reverse()){
   const li=document.createElement('li');
