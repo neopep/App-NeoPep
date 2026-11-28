@@ -84,8 +84,11 @@ test('Gerenciar opens a private JSON preview and performs no catalog writes',asy
  assert.equal(s.calls.some(([action])=>action==='private-json'),false);
  const send=[...s.document.querySelectorAll('button')].find(button=>button.textContent==='Encaminhar à revisão privada');
  send.click();
- for(let attempt=0;attempt<50&&!s.calls.some(([action])=>action==='private-json');attempt++)await tick();
- const submission=s.calls.find(([action])=>action==='private-json')[1];
+ for(let attempt=0;attempt<300&&!s.calls.some(([action])=>action==='private-json');attempt++)
+  await new Promise(resolve=>setTimeout(resolve,10));
+ const submitted=s.calls.find(([action])=>action==='private-json');
+ assert.ok(submitted,'O resumo deve ser enviado após o cálculo assíncrono do hash');
+ const submission=submitted[1];
  assert.match(submission.hash,/^[a-f0-9]{64}$/);
  assert.deepEqual(JSON.parse(JSON.stringify(submission.rows)),[{id:P,name:item.name,category:item.category,description:item.description,state:'new'}]);
  assert.equal(s.calls.some(([action])=>['product','cart','order'].includes(action)),false);
