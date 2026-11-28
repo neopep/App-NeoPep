@@ -2,9 +2,9 @@
 begin;
 create table neo_review_private.designations (
  revision bigint generated always as identity primary key,
- actor uuid not null references auth.users(id),
- previous_reviewer uuid references auth.users(id),
- next_reviewer uuid references auth.users(id),
+ actor uuid references auth.users(id) on delete set null,
+ previous_reviewer uuid references auth.users(id) on delete set null,
+ next_reviewer uuid references auth.users(id) on delete set null,
  recorded_at timestamptz not null default clock_timestamp()
 );
 alter table neo_review_private.designations enable row level security;

@@ -5,7 +5,7 @@ create table neo_review_private.document_files (
  version bigint not null check(version>0),
  content_sha256 text not null,
  pdf bytea not null check(octet_length(pdf) between 8 and 2097152),
- recorded_by uuid not null references auth.users(id),
+ recorded_by uuid references auth.users(id) on delete set null,
  recorded_at timestamptz not null default clock_timestamp(),
  primary key(document_id,version),
  check(content_sha256=encode(sha256(pdf),'hex')),
@@ -30,8 +30,11 @@ begin
   raise exception 'PDF inválido ou acima de 2 MiB' using errcode='22023';
  end if;
  digest:=encode(sha256(bytes),'hex');
+ -- Serialize capacity checks and archive writes within the isolated module.
+ perform pg_advisory_xact_lock(642917128);
  if p_id is null then
   if p_expected is distinct from 0::bigint then raise exception 'Versão inválida' using errcode='22023';end if;
+  if (select count(*) from neo_review_private.documents)>=100 then raise exception 'Limite de 100 documentos privados atingido' using errcode='22023';end if;
   insert into neo_review_private.documents(submitted_by,title,content_sha256) values(actor,btrim(p_title),digest) returning * into d;
  else
   select * into d from neo_review_private.documents where id=p_id for update;
@@ -40,6 +43,9 @@ begin
    return jsonb_build_object('id',d.id,'version',d.version::text,'hash',digest);
   end if;
   update neo_review_private.documents set version=version+1,content_sha256=digest,title=btrim(p_title) where id=d.id returning * into d;
+ end if;
+ if (select count(*) from neo_review_private.document_files)>=500 or (select coalesce(sum(octet_length(pdf)),0) from neo_review_private.document_files)+octet_length(bytes)>104857600 then
+  raise exception 'Capacidade do arquivo privado atingida' using errcode='22023';
  end if;
  insert into neo_review_private.document_files(document_id,version,content_sha256,pdf,recorded_by) values(d.id,d.version,digest,bytes,actor);
  return jsonb_build_object('id',d.id,'version',d.version::text,'hash',digest);

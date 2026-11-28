@@ -138,8 +138,8 @@ async function privateAuditRead(button,kind){
     const download=privateAuditElement('button','Baixar versão arquivada');download.type='button';download.className='secondary';download.dataset.privatePdfRead='';download.dataset.auditId=item.id;download.dataset.auditVersion=item.version;download.dataset.auditHash=item.hash;article.append(download);
     const newer=privateAuditElement('button','Arquivar nova versão');newer.type='button';newer.className='secondary';newer.dataset.privatePdfUpdate='';newer.dataset.auditId=item.id;article.append(newer);
    }else{
-    if(!Object.hasOwn(privateAuditLabels,item.finding)||typeof item.opinion!=='string'||item.opinion.length>4000||!privateAuditUUID.test(item.reviewer||''))throw Error('invalid_row');
-    article.append(privateAuditElement('strong',privateAuditLabels[item.finding]+' · versão '+item.version),privateAuditElement('p',item.opinion),privateAuditElement('p','Responsável: '+item.reviewer+' · '+item.recorded_at));
+    if(!Object.hasOwn(privateAuditLabels,item.finding)||typeof item.opinion!=='string'||item.opinion.length>4000||(item.reviewer!==null&&!privateAuditUUID.test(item.reviewer||'')))throw Error('invalid_row');
+    article.append(privateAuditElement('strong',privateAuditLabels[item.finding]+' · versão '+item.version),privateAuditElement('p',item.opinion),privateAuditElement('p','Responsável: '+(item.reviewer||'Conta excluída')+' · '+item.recorded_at));
    }
    fragment.append(article);
   }

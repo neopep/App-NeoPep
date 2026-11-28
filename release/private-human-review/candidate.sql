@@ -5,12 +5,12 @@ create schema neo_review_private;
 revoke all on schema neo_review_private from public, anon, authenticated, service_role;
 create table neo_review_private.responsible (
  singleton boolean primary key default true check(singleton),
- user_id uuid not null references auth.users(id),
+ user_id uuid not null references auth.users(id) on delete cascade,
  assigned_at timestamptz not null default now()
 );
 create table neo_review_private.documents (
  id uuid primary key default gen_random_uuid(),
- submitted_by uuid not null references auth.users(id),
+ submitted_by uuid references auth.users(id) on delete set null,
  title text not null check(length(btrim(title)) between 1 and 120),
  content_sha256 text not null check(content_sha256 ~ '^[0-9a-f]{64}$'),
  version bigint not null default 1 check(version>0)
@@ -20,7 +20,7 @@ create table neo_review_private.history (
  document_id uuid not null references neo_review_private.documents(id),
  document_version bigint not null,
  content_sha256 text not null,
- reviewer uuid not null references auth.users(id),
+ reviewer uuid references auth.users(id) on delete set null,
  finding text not null check(finding in ('reviewed','needs_changes','withdrawn')),
  opinion text not null check(length(btrim(opinion)) between 1 and 4000),
  recorded_at timestamptz not null default clock_timestamp()
