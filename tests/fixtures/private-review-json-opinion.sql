@@ -7,6 +7,7 @@ do $$begin raise exception 'Disposable QA database required';end$$;
 \endif
 \ir private-review-postgres.sql
 \ir ../../release/private-human-review/retention-candidate.sql
+\ir ../../release/private-human-review/json-opinion-capabilities-candidate.sql
 -- Match the read guards verified in Production (without changing Production).
 CREATE OR REPLACE FUNCTION neo_review_private.audit_history(p_id uuid, p_before bigint DEFAULT NULL::bigint)
  RETURNS jsonb
@@ -77,6 +78,12 @@ do $$begin
  if (select enabled from neo_review_private.retention_policy) then raise exception 'Retention unexpectedly active';end if;
  if has_function_privilege('authenticated','public.neo_private_review_submit_json(text,jsonb)','execute') then raise exception 'Unexpected grant';end if;
 end$$;
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"10000000-0000-4000-8000-000000000001","session_id":"20000000-0000-4000-8000-000000000001"}',true);
+do $$begin
+ if public.neo_private_review_json_capabilities() is distinct from '{"read_json":false,"submit_json":false,"submit_opinion":false}'::jsonb then raise exception 'Dormant capability unexpectedly enabled';end if;
+end$$;
+reset role;
 -- Verify that the exact activation candidate refuses missing approvals.
 savepoint approval_gate;
 \set ON_ERROR_STOP off
@@ -104,6 +111,9 @@ create temporary table result_test (id uuid,hash text,source text,history_id big
 grant select,insert,update on result_test to authenticated;
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"10000000-0000-4000-8000-000000000002","session_id":"20000000-0000-4000-8000-000000000002"}',true);
+do $$begin
+ if public.neo_private_review_json_capabilities() is distinct from '{"read_json":true,"submit_json":true,"submit_opinion":false}'::jsonb then raise exception 'Submitter capability mismatch';end if;
+end$$;
 do $test$
 declare source text:=repeat('a',64); rows jsonb:='[{"id":"30000000-0000-4000-8000-000000000002","name":"Material fictício B","category":"Educação","description":"Exemplo","state":"existing","cost":"should not persist"},{"id":"30000000-0000-4000-8000-000000000001","name":"Material fictício A","category":"Educação","description":"Exemplo","state":"new","private_notes":"should not persist"}]'; result jsonb; again jsonb; saved jsonb; doc uuid; digest text;
 begin
@@ -124,6 +134,9 @@ begin
  insert into result_test values(doc,digest,source,null);
 end $test$;
 select set_config('request.jwt.claims','{"sub":"10000000-0000-4000-8000-000000000001","session_id":"20000000-0000-4000-8000-000000000001"}',true);
+do $$begin
+ if public.neo_private_review_json_capabilities() is distinct from '{"read_json":true,"submit_json":true,"submit_opinion":true}'::jsonb then raise exception 'Reviewer capability mismatch';end if;
+end$$;
 do $test$
 declare d result_test%rowtype; p jsonb; h jsonb; last_id bigint;
 begin
