@@ -113,7 +113,6 @@ def preflight(data):
     with tempfile.TemporaryDirectory(prefix="neo-pdf-qa-") as tmp:
         path = Path(tmp) / "input.pdf"
         path.write_bytes(data)
-        run(["--check", "input.pdf"], tmp)
         raw = run(["--json=2", "--json-key=qpdf", "--json-key=pages",
                    "--json-key=encrypt", "--json-stream-data=none", "input.pdf"], tmp)
         try:
@@ -121,5 +120,6 @@ def preflight(data):
         except (ValueError, RecursionError):
             raise Rejected("invalid_parser_report") from None
         pages = inspect_report(report)
+        run(["--check", "input.pdf"], tmp)
     return {"sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data),
             "pages": pages, "profile": "private-review-pdf-preflight-v1"}
