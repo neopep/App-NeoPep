@@ -1,0 +1,7 @@
+# Retenção instalada em Produção — 28/11/2026
+
+Workflow #27, commit 81de522d4cd3ae9165e18d47bc91a042e2fda344, aprovado conforme captura do administrador. Central de consulta publicada no deployment dpl_5vSJYCnS5wQNuQqbcoVupYYRbxQP e usuário confirmou mensagem de lista vazia na sessão real.
+
+Migração 20261128232456_private_review_retention_dormant_production aplicada ao projeto de Produção, a partir de retention-candidate.sql com verificações transacionais adicionais. Primeira tentativa rejeitada por erro sintático na interpolação do bloco de verificação; consulta confirmou ausência de alterações parciais; segunda tentativa corrigida e aplicada com sucesso. Pós-validação: retenção desativada, 90/365 dias como proposta, aprovação e backup ainda sem referência, nove tabelas RLS, zero documentos, zero eventos de exclusão, um responsável e um histórico de designação, zero RPCs de conteúdo liberadas. Advisor do módulo: INFO RLS sem policies, intencional; avisos gerais fora do escopo não alterados.
+
+Bloqueio restante: conector de projeto não informa janela real de backups/PITR. Conferir Dashboard > Database > Backups, inventariar exportações manuais, aprovar prazos e homologar registro externo e restauração em banco isolado antes de liberar dados reais. Não ativar exclusão ou gravações apenas com a instalação estrutural. Nenhum deployment novo, nenhuma mudança em Teste, loja, pagamentos ou Connect AI.
