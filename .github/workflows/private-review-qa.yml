@@ -3,12 +3,13 @@ on:
   push:
     branches:
       - desenvolvimento/revisao-documental-privada
+      - desenvolvimento/consolidacao-revisao-importacao
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   qa:
-    if: github.ref == 'refs/heads/desenvolvimento/revisao-documental-privada'
+    if: github.ref == 'refs/heads/desenvolvimento/revisao-documental-privada' || github.ref == 'refs/heads/desenvolvimento/consolidacao-revisao-importacao'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
