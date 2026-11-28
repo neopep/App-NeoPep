@@ -92,7 +92,7 @@ jobs:
   pdf-preflight:
     if: github.ref == 'refs/heads/desenvolvimento/publicacao-designacao-privada-producao'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
         with:
@@ -105,3 +105,5 @@ jobs:
       - run: python3 tests/private-review-pdf-broker.py
       - run: sudo apt-get install -y --no-install-recommends clamav
       - run: python3 tests/private-review-pdf-malware.py
+      - run: docker build -f release/private-human-review/Dockerfile.pdf-malware -t neopep-pdf-malware:qa release/private-human-review
+      - run: python3 tests/private-review-pdf-local-host.py
