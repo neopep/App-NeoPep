@@ -17,3 +17,7 @@ A extensão [designation-options.sql](designation-options.sql) depende do esquem
 Nenhuma migração foi aplicada nesta branch. O rollback do painel consiste em voltar ao artefato anterior. O rollback da extensão restaura apenas a definição anterior de `neo_review_private.designation` via `CREATE OR REPLACE`, preservando vínculos e histórico. A seleção anterior permanece válida. A prévia JSON não deixa gravações no catálogo para reverter.
 
 Antes da integração coordenada, conferir novamente os pontos de corte financeiro de Produção e Teste, revisar os diffs compartilhados de frontend e repetir a homologação isolada com materiais fictícios. A ativação pública, a aprovação de elegibilidade e a validação final de pagamentos continuam pendentes. Preservar o gate de deploy desta branch durante a revisão.
+
+## Homologação isolada
+
+`tests/private-inventory-import-browser.cjs` usa Playwright e Chromium para acionar o seletor de arquivos e conferir a prévia em desktop e celular emulado. As requisições ficam interceptadas; o catálogo e a sessão administrativa são fictícios. O teste SQL de designação usa PostgreSQL isolado via PGlite. A ativação conjunta da função Edge, do painel e das RPCs continua pendente no ambiente autorizado.
