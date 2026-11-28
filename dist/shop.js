@@ -923,6 +923,29 @@ window.NeoShop=(()=>{
    if(result.checked&&typeof cloud.privateReviewStatus==='function'){
     const review=await cloud.privateReviewStatus().catch(()=>null);
     if(current())append(output,'p',review?.current_reviewer?'Você é o responsável pela revisão documental.':review?.designated?'Encaminhe a conferência ao responsável pela revisão documental.':'A designação do responsável pela revisão documental está indisponível ou pendente.');
+    if(current()&&review?.designated&&result.rows.length>0&&result.rows.length<=100&&typeof cloud.privateReviewSubmitJSON==='function'){
+     const send=append(output,'button','Encaminhar à revisão privada');
+     send.type='button';send.className='secondary';
+     const receipt=append(output,'p','Será enviado um resumo dos produtos. O backup e as imagens ficam no aparelho.');
+     send.addEventListener('click',async()=>{
+      if(!current()||send.disabled||!send.isConnected)return;
+      send.disabled=true;
+      try{
+       const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+       if(!current()||!send.isConnected)return;
+       const source=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+       const rows=result.rows.map(({id,name,category,description,state})=>({id,name,category,description,state}));
+       const saved=await cloud.privateReviewSubmitJSON(source,rows);
+       if(current()&&send.isConnected)receipt.textContent='Comprovante registrado na central privada: '+saved.id+'.';
+      }catch{
+       if(current()&&send.isConnected){
+        receipt.textContent='Não foi possível confirmar o envio à central privada.';
+        send.disabled=false;
+       }
+      }
+     });
+    }else if(current()&&result.rows.length>100)append(output,'p','O encaminhamento à central aceita até 100 produtos por comprovante.');
+
    }
   }catch(err){if(current())status.textContent=err.message||'Não foi possível conferir o backup.';}
   finally{if(token===generation){busy=false;input.disabled=false;}}

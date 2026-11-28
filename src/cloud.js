@@ -245,6 +245,20 @@ const api={configured,connectTestEnabled:connectEnabled,
  async privateReviewOpinion(payload){need();const version=identityVersion,account=user?.id;if(!account||!isAdmin)throw Error('Acesso administrativo obrigatório.');const r=await client.rpc('neo_private_review_opinion',{p_id:payload.id,p_version:payload.version,p_hash:payload.hash,p_finding:payload.finding,p_opinion:payload.opinion,p_expected:payload.expected});if(version!==identityVersion||user?.id!==account||!isAdmin)throw Error('A conta mudou.');return ok(r);},
  async privateReviewArchivePDF(payload){need();const version=identityVersion,account=user?.id;if(!account||!isAdmin)throw Error('Acesso administrativo obrigatório.');const r=await client.rpc('neo_private_review_archive_pdf',{p_id:payload.id,p_expected:payload.expected,p_title:payload.title,p_base64:payload.base64});if(version!==identityVersion||user?.id!==account||!isAdmin)throw Error('A conta mudou.');return ok(r);},
  async privateReviewReadPDF(id,documentVersion){need();const version=identityVersion,account=user?.id;if(!account||!isAdmin)throw Error('Acesso administrativo obrigatório.');const r=await client.rpc('neo_private_review_read_pdf',{p_id:id,p_version:documentVersion});if(version!==identityVersion||user?.id!==account||!isAdmin)throw Error('A conta mudou.');return ok(r);},
+ async privateReviewSubmitJSON(source,rows){
+  const version=identityVersion,account=user?.id;
+  if(!account||!isAdmin)throw Error('Acesso administrativo obrigatório.');
+  const result=await need().rpc('neo_private_review_submit_json',{p_source:source,p_rows:rows});
+  if(version!==identityVersion||user?.id!==account||!isAdmin)throw Error('A conta mudou.');
+  return ok(result);
+ },
+ async privateReviewReadJSON(id){
+  const version=identityVersion,account=user?.id;
+  if(!account||!isAdmin)throw Error('Acesso administrativo obrigatório.');
+  const result=await need().rpc('neo_private_review_read_json',{p_id:id});
+  if(version!==identityVersion||user?.id!==account||!isAdmin)throw Error('A conta mudou.');
+  return ok(result);
+ },
  // END isolated private review status adapter
  // BEGIN isolated administrative quote adapter
  async adminInstallmentRequest(action,payload={}){need();if(!official||location.origin!=='https://app.neopep.com.br'||payload.environment!=='production'||!['status','save','sync'].includes(action))throw Error('Ambiente incompatível.');const version=identityVersion;const result=action==='sync'?await client.functions.invoke('shop-installment-admin',{body:{action:'sync',environment:'production'}}):await client.rpc('neo_shop_installments_v1',{p_action:action,p_payload:payload});if(version!==identityVersion)throw Error('A conta mudou.');if(result.error)throw Error('Não foi possível consultar as taxas administrativas.');return result.data},

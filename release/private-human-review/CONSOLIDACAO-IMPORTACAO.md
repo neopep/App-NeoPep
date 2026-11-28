@@ -6,7 +6,7 @@ A branch `desenvolvimento/consolidacao-revisao-importacao` usa `011d43e` para re
 
 O botão Importar produtos (JSON) abre o seletor nativo em Loja → Gerenciar, junto à exportação. A comparação só lê o manifesto V2 autorizado pelo servidor. O navegador verifica o arquivo selecionado, mostra novos e existentes e destaca registros inválidos ou duplicados. Produtos válidos continuam pendentes de revisão. Preço, estoque, regra de visibilidade, identificação e contagem de fotos aparecem na conferência privada. Hashes e referências de imagem usam o validador V2 existente. A conferência informa a quantidade de promoções e a presença de metadados opcionais de parcelamento. O significado e a aplicação de políticas financeiras continuam na frente reservada.
 
-O arquivo não entra no catálogo nem na Central de Pareceres automaticamente. A prévia indica o responsável cadastrado na mesma designação de revisão documental. O parecer, a autorização de exposição individual e uma eventual restauração persistente exigem controles próprios. A conferência não envia o arquivo nem consulta URLs ou imagens informadas no JSON.
+Após a prévia íntegra, o administrador pode encaminhar à central um comprovante explícito de até 100 produtos, desde que haja responsável ativo. O comprovante contém os campos permitidos de identificação e descrição. A prévia não consulta URLs do JSON e o envio mantém o backup, fotos, custos e membros de listas no aparelho. A central mostra o comprovante junto aos documentos e usa o fluxo de parecer e histórico do mesmo responsável. O parecer não altera o catálogo e não decide elegibilidade comercial.
 
 ## Designação e procedimento
 
@@ -21,3 +21,23 @@ Antes da integração coordenada, conferir novamente os pontos de corte financei
 ## Homologação isolada
 
 `tests/private-inventory-import-browser.cjs` usa Playwright e Chromium para acionar o seletor de arquivos e conferir a prévia em desktop e celular emulado. As requisições ficam interceptadas; o catálogo e a sessão administrativa são fictícios. O teste SQL de designação usa PostgreSQL isolado via PGlite. A ativação conjunta da função Edge, do painel e das RPCs continua pendente no ambiente autorizado.
+
+## Comprovante JSON e rastreabilidade
+
+[json-intake.sql](json-intake.sql) acrescenta uma tabela privada com RLS, duas RPCs sem grants de execução e um bloqueio de alteração do documento do comprovante. O servidor exige sessão administrativa e designação ativa para registrar, revalida a estrutura e descarta campos fora da lista permitida. Registra autor, data, SHA-256 informado pelo navegador para o backup integral e SHA-256 calculado no servidor sobre a projeção arquivada. Como o backup bruto fica no aparelho, seu hash é uma referência declarada para futura comparação. Reenvios idênticos retornam o mesmo documento. O parecer exige o responsável atual, a versão e o hash arquivado e a revisão do histórico.
+
+[json-intake-activate.sql](json-intake-activate.sql) habilita somente as duas RPCs do comprovante para o papel autenticado após aprovação e homologação dos pré-requisitos. [json-intake-rollback.sql](json-intake-rollback.sql) reverte a extensão quando estiver vazia, preservando o módulo PDF. Com comprovantes registrados, o rollback estrutural é bloqueado. Revogue as RPCs de comprovante e recoloque o frontend anterior enquanto a retenção dos registros é revisada.
+
+### Produção
+
+Partir da referência `a998aff`, que tem o backup V2. O esquema privado de revisão estava ausente na auditoria anterior. Preparar a base de revisão, designação, registro, parecer e arquivo em pacote dormente, seguida de `designation-options.sql` e `json-intake.sql`. Executar a instalação base em transação com os grants finais revogados. Antes de qualquer ativação, verificar a definição do administrador principal no serviço, o endpoint de designação, retenção, rollback e sessão de cada perfil. A ativação do comprovante é separada da ativação da vitrine.
+
+### Teste
+
+Partir da referência `9324258`. O esquema de revisão já existia com execução revogada, e a RPC V2 estava ausente na auditoria anterior. Verificar assinaturas e grants, evitar recriar as tabelas instaladas e preparar somente a configuração V2 compatível e as extensões de opções e comprovante. A homologação de sessão e função Edge exige autorização nesse ambiente. Não aplicar o pacote financeiro de Produção em Teste nem vice-versa.
+
+## Revisão da vitrine `086e0b6`
+
+O worktree destacado executou 44 testes de isolamento, cadastro e retorno. A vitrine restringe a montagem a loopback, não carrega no HTML de Produção e não chama checkout. O cadastro simplificado mostrado pela prévia ainda é um protótipo, com ponte de Auth e onboarding para ensaio local. O retorno testado usa pedidos simulados e separa respostas de contas diferentes, pedidos ausentes ou divergentes e sinais contraditórios na URL. Ainda faltam a abertura por servidor para itens autorizados, prova de elegibilidade vinculada à versão, entrega autorizada de imagens, continuidade comercial e homologação do retorno público. A revisão documental não concede nenhum desses acessos.
+
+Para consolidar, comparar os trechos de `dist/shop.js`, `src/cloud.js`, HTML e cache com os dois candidatos financeiros. Transportar somente os adaptadores de catálogo e Auth, a montagem da vitrine e as verificações de leitura do retorno que tiverem contrato compatível. A API de cotação, as políticas de parcelamento, os limites por produto e a apresentação das condições efetivas devem vir da frente financeira após sua homologação. O checkout, o webhook, os links atuais e os gates financeiros ficam sob seus contratos existentes. Conferir o hash dos arquivos de pagamento e o catálogo de RPCs de cada ambiente antes de uma publicação coordenada.

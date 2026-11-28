@@ -144,8 +144,33 @@ async function privateAuditRead(button,kind){
     state.documents.set(item.id,item);
     article.append(privateAuditElement('strong',item.title),privateAuditElement('p','Versão '+item.version+' · '+(privateAuditLabels[item.finding]||'Sem parecer na versão atual')));
     const b=privateAuditElement('button','Ver histórico');b.type='button';b.className='secondary';b.dataset.privateHistoryRead='';b.dataset.auditId=item.id;article.append(b);
+    if(item.kind==='json'){
+     const review=privateAuditElement('button','Ler comprovante JSON');review.type='button';review.className='secondary';
+     review.dataset.privateJsonRead='';review.dataset.auditId=item.id;article.append(review);
+     const receipt=privateAuditElement('div','');article.append(receipt);
+     review.addEventListener('click',async()=>{
+      if(!current()||review.disabled)return;
+      review.disabled=true;
+      try{
+       const report=await window.NeoCloud.privateReviewReadJSON(item.id);
+       if(!current())return;
+       if(report.id!==item.id||report.hash!==item.hash||!/^[a-f0-9]{64}$/.test(report.source_hash)||
+          !Array.isArray(report.rows)||report.rows.length>100)throw Error('invalid_receipt');
+       receipt.replaceChildren(privateAuditElement('p','SHA-256 informado do backup: '+report.source_hash),
+        privateAuditElement('p','SHA-256 do comprovante: '+report.hash),privateAuditElement('p','Recebido em '+report.recorded_at));
+       for(const row of report.rows){
+        const details=privateAuditElement('details','');
+        details.append(privateAuditElement('summary',row.name),privateAuditElement('p',row.id+' · '+row.category),
+         privateAuditElement('p',row.description||'Sem descrição'));
+        receipt.append(details);
+       }
+      }catch{if(current())receipt.textContent='Comprovante indisponível.';}
+      finally{if(current())review.disabled=false;}
+     });
+    }else{
     const download=privateAuditElement('button','Baixar versão arquivada');download.type='button';download.className='secondary';download.dataset.privatePdfRead='';download.dataset.auditId=item.id;download.dataset.auditVersion=item.version;download.dataset.auditHash=item.hash;article.append(download);
     const newer=privateAuditElement('button','Arquivar nova versão');newer.type='button';newer.className='secondary';newer.dataset.privatePdfUpdate='';newer.dataset.auditId=item.id;article.append(newer);
+    }
    }else{
     if(!Object.hasOwn(privateAuditLabels,item.finding)||typeof item.opinion!=='string'||item.opinion.length>4000||(item.reviewer!==null&&!privateAuditUUID.test(item.reviewer||'')))throw Error('invalid_row');
     article.append(privateAuditElement('strong',privateAuditLabels[item.finding]+' · versão '+item.version),privateAuditElement('p',item.opinion),privateAuditElement('p','Responsável: '+(item.reviewer||'Conta excluída')+' · '+item.recorded_at));

@@ -12,7 +12,7 @@ test('integrated private audit: archive, version, sole reviewer, revocation and 
  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('fixture.actor',true),'')::uuid$$;
  create function public.neo_admin_access() returns boolean language sql stable security definer set search_path=pg_catalog as $$select exists(select 1 from neo_private.admin_members where user_id=auth.uid()) or exists(select 1 from neo_private.community_moderators where user_id=auth.uid())$$;
  insert into auth.users values ('${a}'),('${b}'),('${c}');insert into neo_private.admin_members values ('${a}'),('${b}');`);
- for(const p of ['candidate.sql','audit-status.sql','designation.sql','audit-register.sql','document-files.sql','opinion.sql'])await db.exec(fs.readFileSync('release/private-human-review/'+p,'utf8'));
+ for(const p of ['candidate.sql','audit-status.sql','designation.sql','audit-register.sql','document-files.sql','opinion.sql','json-intake.sql'])await db.exec(fs.readFileSync('release/private-human-review/'+p,'utf8'));
  const rpc=async(name,args=[])=> (await db.query('select public.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') as data',args)).rows[0].data;
  const as=async(role,id)=>{await db.exec('reset role');await db.query("select set_config('fixture.actor',$1,false)",[id||'']);await db.exec('set role '+role);};
  const assign=(target,rev)=>rpc('neo_private_review_designation',[a,'set',target,rev]);
@@ -49,5 +49,42 @@ test('integrated private audit: archive, version, sole reviewer, revocation and 
  for(const role of ['anon','authenticated','service_role']){
  const r=(await db.query("select has_schema_privilege($1,'neo_review_private','USAGE') as schema_access,has_table_privilege($1,'neo_review_private.document_files','SELECT') as files,has_table_privilege($1,'neo_review_private.history','UPDATE') as edit_history",[role])).rows[0];assert.deepEqual(r,{schema_access:false,files:false,edit_history:false});}
  assert.equal((await db.query("select count(*)::int as n from neo_review_private.history")).rows[0].n,3);
+ const source=sha(Buffer.from('backup V2 fictício'));
+ const item={id:'11111111-0000-4000-8000-000000000001',name:'Guia fictício de escrita',
+  category:'Material educativo',description:'Exercícios fictícios.',state:'new',approval:true,secret:'descartar'};
+ const submit=(rows=[item],hash=source)=>rpc('neo_private_review_submit_json',[hash,JSON.stringify(rows)]);
+ const readJSON=id=>rpc('neo_private_review_read_json',[id]);
+ await as('authenticated',a);await assert.rejects(submit(),/permission denied/);
+ await db.exec('reset role');
+ await db.exec(fs.readFileSync('release/private-human-review/json-intake-rollback.sql','utf8'));
+ await db.exec(fs.readFileSync('release/private-human-review/json-intake.sql','utf8'));
+ await db.exec(fs.readFileSync('release/private-human-review/json-intake-activate.sql','utf8'));
+ await as('authenticated',a);await assert.rejects(submit(),/Designe/);
+ await as('service_role');const result=await rpc('neo_private_review_designation',[a,'status',null,null]);
+ const reassigned=await assign(b,result.revision);
+ await as('authenticated',a);
+ await assert.rejects(submit([item,item]),/duplicados/);
+ await assert.rejects(submit([item],'inválido'),/inválido/);
+ const receipt=await submit();assert.deepEqual(await submit(),receipt);
+ const entry=(await list()).rows.find(row=>row.id===receipt.id);
+ assert.equal(entry.kind,'json');assert.equal(entry.finding,null);
+ const saved=await readJSON(receipt.id);
+ assert.equal(saved.source_hash,source);assert.equal(saved.hash,receipt.hash);assert.equal(saved.recorded_by,a);
+ assert.deepEqual(saved.rows,[{id:item.id,name:item.name,category:item.category,description:item.description,state:item.state}]);
+ await assert.rejects(db.query('select * from neo_review_private.json_intakes'),/permission denied/);
+ await assert.rejects(save(receipt.id,'1',pdf2),/imutável/);
+ await assert.rejects(opinion(entry,'0'),/responsável/);
+ await as('authenticated',b);const finding=await opinion(entry,'0');
+ assert.equal((await history(receipt.id)).rows[0].finding,'reviewed');
+ await assert.rejects(opinion({...entry,hash:'0'.repeat(64)},finding.id),/Versão/);
+ await as('service_role');await assign(null,reassigned.revision);
+ await as('authenticated',b);await assert.rejects(opinion(entry,finding.id),/responsável/);
+ await as('authenticated',c);await assert.rejects(readJSON(receipt.id),/administrativo/);
+ await assert.rejects(submit(),/administrativo/);
+ await as('anon');await assert.rejects(readJSON(receipt.id),/permission denied/);
+ await db.exec('reset role');
+ await assert.rejects(db.exec(fs.readFileSync('release/private-human-review/json-intake-rollback.sql','utf8')),/Preserve/);
+ await db.exec('rollback');
+
  }finally{await db.close();}
 });
