@@ -42,5 +42,5 @@ test('read-only panel renders safe text, history and empty results; rejects stal
  finish({rows:[{id,title:'Stale response',version:'1',hash,kind:'pdf',finding:null}],next_cursor:null});
  await pending;assert.doesNotMatch(out.textContent,/Stale response/);
  const block=admin.slice(admin.indexOf('function privateReviewStatusCard()'),end);
- assert.doesNotMatch(block,/privateReviewOpinion|privateReviewArchivePDF|privateReviewReadPDF|privateReviewReadJSON|privateReviewSubmitJSON|data-private-pdf-archive/);
+ assert.doesNotMatch(block,/privateReviewArchivePDF|privateReviewReadPDF|privateReviewSubmitJSON|data-private-pdf-archive/);assert.equal(out.querySelector('[data-private-json-read]'),null);assert.equal(history.querySelector('[data-private-json-opinion]'),null);
 });
