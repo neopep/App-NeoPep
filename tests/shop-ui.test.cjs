@@ -132,3 +132,26 @@ test('unverified payment callback cannot confirm a missing order',async()=>{
  assert.deepEqual(s.navigation,[]);
  assert.equal(s.calls.some(([action])=>['order','cart'].includes(action)),false);
 });
+
+test('payment polling discards a previous account response after switching sessions',async()=>{
+ let poll;const s=setup({onInterval:(fn,ms)=>{if(ms===5000)poll=fn;},url:'https://app.test/neo/?order='+O+'&status=approved#loja'});
+ Object.defineProperty(s.document,'visibilityState',{value:'visible',configurable:true});
+ await s.ui.load();
+ const cloud=s.window.NeoCloud,original=cloud.shop;
+ let release;cloud.shop=async(action,payload)=>action==='orders'?new Promise(resolve=>{release=resolve;}):original(action,payload);
+ const pending=poll();assert.equal(typeof release,'function');
+ s.ui.session({id:'B'});
+ s.document.querySelector('main').innerHTML=s.ui.view({...s.context,user:{id:'B'}});
+ cloud.shop=original;await s.ui.load();
+ release([{id:O,items:[],address:{name:'PRIVATE_OLD_ACCOUNT'},total_cents:2490,status:'paid',fulfillment:'processing',created_at:new Date().toISOString()}]);
+ await pending;await tick();
+ assert.doesNotMatch(s.document.querySelector('main').textContent,/PRIVATE_OLD_ACCOUNT|Retorno do Mercado Pago|Pagamento confirmado/);
+ const before=s.calls.filter(([action])=>action==='orders').length;
+ await poll();assert.equal(s.calls.filter(([action])=>action==='orders').length,before);
+});
+test('payment return does not show completion from an unmatched order or callback status',async()=>{
+ const s=setup({url:'https://app.test/neo/?order='+O+'&status=approved#loja'});
+ await s.ui.load();
+ assert.doesNotMatch(s.document.querySelector('main').textContent,/Pagamento concluído no Mercado Pago/);
+ assert.match(s.document.querySelector('main').textContent,/Aguardando pagamento/);
+});
