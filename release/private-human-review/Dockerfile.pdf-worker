@@ -1,0 +1,8 @@
+# QA candidate only; pin and review the final image and package versions before deployment.
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends python3 qpdf && rm -rf /var/lib/apt/lists/*
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 LANG=C TMPDIR=/tmp
+WORKDIR /opt/neopep-pdf
+COPY pdf-preflight-candidate.py pdf-worker.py ./
+USER 65532:65532
+ENTRYPOINT ["/usr/bin/python3","/opt/neopep-pdf/pdf-worker.py"]
