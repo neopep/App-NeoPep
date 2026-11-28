@@ -87,3 +87,16 @@ jobs:
           persist-credentials: false
       - run: psql --version
       - run: psql -X -v neo_review_disposable=1 -v ON_ERROR_STOP=1 -f tests/fixtures/private-review-json-opinion.sql
+
+
+  pdf-preflight:
+    if: github.ref == 'refs/heads/desenvolvimento/publicacao-designacao-privada-producao'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qpdf
+      - run: qpdf --version
+      - run: python3 tests/private-review-pdf-preflight.py
