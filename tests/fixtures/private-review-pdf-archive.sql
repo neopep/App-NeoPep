@@ -46,6 +46,8 @@ begin
  exception when insufficient_privilege then null;end;
 end $test$;
 reset role;
+insert into neo_review_private.documents(id,title,content_sha256) values ('50000000-0000-4000-8000-000000000001','JSON fictício',encode(sha256(convert_to('[]','UTF8')),'hex'));
+insert into neo_review_private.json_intakes(document_id,source_sha256,receipt,receipt_sha256) values ('50000000-0000-4000-8000-000000000001',repeat('a',64),'[]',encode(sha256(convert_to('[]','UTF8')),'hex'));
 set local role service_role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 do $test$
@@ -55,6 +57,7 @@ begin
  begin perform public.neo_private_review_archive_validated_pdf(actor,'20000000-0000-4000-8000-000000000002',req,null,0,'Teste',q.bytes,q.structure,q.scan);raise exception 'Invalid session accepted';exception when insufficient_privilege then null;end;
  begin perform public.neo_private_review_archive_validated_pdf(actor,sid,req,null,0,'Teste',q.bytes,q.structure,q.scan||'{"clean":false}');raise exception 'Rejected scan accepted';exception when invalid_parameter_value then null;end;
  begin perform public.neo_private_review_archive_validated_pdf(actor,sid,req,null,0,'Teste',q.bytes,q.structure||jsonb_build_object('sha256',repeat('0',64)),q.scan);raise exception 'Wrong hash accepted';exception when invalid_parameter_value then null;end;
+ begin perform public.neo_private_review_archive_validated_pdf(actor,sid,req,'50000000-0000-4000-8000-000000000001',1,'Teste',q.bytes,q.structure,q.scan);raise exception 'JSON conversion accepted';exception when invalid_parameter_value then null;end;
  first:=public.neo_private_review_archive_validated_pdf(actor,sid,req,null,0,'Teste',q.bytes,q.structure,q.scan);
  again:=public.neo_private_review_archive_validated_pdf(actor,sid,req,null,0,'Teste',q.bytes,q.structure,q.scan);
  if first is distinct from again or first->>'hash' is distinct from q.structure->>'sha256' or first->>'version' is distinct from '1' then raise exception 'Idempotency or receipt mismatch';end if;
@@ -64,7 +67,7 @@ begin
 end $test$;
 reset role;
 do $$begin
- if (select count(*) from neo_review_private.documents)<>1 or (select count(*) from neo_review_private.document_files)<>1 or (select count(*) from neo_review_private.pdf_archive_requests)<>1 then raise exception 'Unexpected archive count';end if;
+ if (select count(*) from neo_review_private.documents)<>2 or (select count(*) from neo_review_private.json_intakes)<>1 or (select count(*) from neo_review_private.document_files)<>1 or (select count(*) from neo_review_private.pdf_archive_requests)<>1 then raise exception 'Unexpected archive count';end if;
 end$$;
 rollback;
 do $$begin
