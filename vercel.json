@@ -73,7 +73,8 @@
       "desenvolvimento/campanhas-entrega-edicao-20261127": false,
       "desenvolvimento/pacote-campanhas-estatisticas-producao-20261127": false,
       "desenvolvimento/backup-privado-catalogo": false,
-      "desenvolvimento/revisao-documental-privada": false
+      "desenvolvimento/revisao-documental-privada": false,
+      "desenvolvimento/consolidacao-revisao-importacao": false
     }
   }
 }

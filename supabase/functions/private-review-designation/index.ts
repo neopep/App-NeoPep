@@ -16,7 +16,7 @@ Deno.serve(async req=>{
   if(!allowed.includes(identity.user.id))return out(403,{error:'principal_administrator_required'});
   const raw=await req.text();if(raw.length>1024)return out(413,{error:'request_too_large'});
   let body;try{body=JSON.parse(raw)}catch{return out(400,{error:'invalid_json'})}
-  if(!body||typeof body!=='object'||!['status','set'].includes(body.action))return out(400,{error:'invalid_action'});
+  if(!body||typeof body!=='object'||!['status','set','options'].includes(body.action))return out(400,{error:'invalid_action'});
   if(body.action==='set'&&(!(body.target===null||(typeof body.target==='string'&&uuid.test(body.target)))||typeof body.expected!=='string'||!/^\d{1,18}$/.test(body.expected)))return out(400,{error:'invalid_assignment'});
   const result=await client.rpc('neo_private_review_designation',{p_actor:identity.user.id,p_action:body.action,p_target:body.action==='set'?body.target:null,p_expected:body.action==='set'?body.expected:null});
   if(result.error)return out(result.error.code==='42501'?403:result.error.code==='22023'?409:503,{error:'assignment_unavailable_read_again'});

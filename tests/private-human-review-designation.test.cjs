@@ -11,7 +11,7 @@ test('private designation: trusted server only, single reviewer, stale revision 
    create table neo_private.community_moderators(user_id uuid primary key);
    insert into auth.users values ('${a}'),('${b}'),('${c}');
    insert into neo_private.admin_members values ('${a}'),('${b}');`);
-  for(const p of ['candidate.sql','designation.sql'])await db.exec(fs.readFileSync('release/private-human-review/'+p,'utf8'));
+  for(const p of ['candidate.sql','designation.sql','designation-options.sql'])await db.exec(fs.readFileSync('release/private-human-review/'+p,'utf8'));
   const call=async(actor,action,target=null,rev=null)=>(await db.query('select public.neo_private_review_designation($1,$2,$3,$4) as result',[actor,action,target,rev])).rows[0].result;
   await db.exec('set role authenticated');
   await assert.rejects(call(a,'set',b,'0'),/permission denied/);
@@ -20,6 +20,10 @@ test('private designation: trusted server only, single reviewer, stale revision 
   await db.exec('reset role;set role service_role');
   await assert.rejects(call(c,'status'),/Administrador/);
   assert.deepEqual(await call(a,'status'),{reviewer_id:null,revision:'0'});
+  assert.deepEqual(await call(a,'options'),{reviewer_id:null,revision:'0',candidates:[
+   {id:a,label:'Minha conta'},{id:b,label:'Administrador '+b.slice(0,8)}
+  ]});
+  await assert.rejects(call(c,'options'),/Administrador/);
   await assert.rejects(call(a,'set',c,'0'),/administrador/);
   assert.deepEqual(await call(a,'set',b,'0'),{reviewer_id:b,revision:'1'});
   await assert.rejects(call(a,'set',a,'0'),/Consulte/);
