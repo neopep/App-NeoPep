@@ -64,7 +64,7 @@ async function signupExport(cloud,filters,current){
  throw Error('A exportação excedeu '+(size*maxBatches).toLocaleString('pt-BR')+' registros. Reduza o intervalo.');
 }
 function input(name,label,value='',extra=''){return `<label>${label}<input name="${name}" value="${esc(value)}" ${extra}></label>`;}
-function privateReviewStatusCard(){return '<section class="card space"><h2>Revisão documental privada</h2><p class="sub">Consulta de pareceres para a futura loja pública. Não altera a loja interna nem concede autorização comercial.</p><button type="button" class="secondary" data-private-review-read>Consultar situação da revisão</button><p role="status" data-private-review-result>Consulta ainda não realizada.</p><hr><h3>Responsável pela revisão documental</h3><p class="sub">Somente o administrador principal pode designar ou substituir. A função não libera produtos.</p><button type="button" class="secondary" data-private-designation-read>Consultar responsável</button><form data-private-designation-form hidden><label>Administrador responsável<select name="reviewer" required></select></label><button type="submit" class="primary">Salvar responsável</button><button type="button" class="secondary" data-private-designation-clear>Retirar designação</button></form><p role="status" data-private-designation-result>Consulta ainda não realizada.</p><hr><p class="sub">A consulta de situação e a designação estão disponíveis. O envio de documentos e o registro de pareceres ainda não estão habilitados.</p><h3>Central de pareceres privados</h3><p class="sub">Consulta restrita ao administrador. Sem autorização comercial.</p><button type="button" class="secondary" data-private-register-read>Consultar documentos</button><div data-private-register-result aria-live="polite"></div><div data-private-history-result aria-live="polite"></div></section>';}
+function privateReviewStatusCard(){return '<section class="card space"><h2>Revisão documental privada</h2><p class="sub">Consulta de pareceres para a futura loja pública. Não altera a loja interna nem concede autorização comercial.</p><button type="button" class="secondary" data-private-review-read>Consultar situação da revisão</button><p role="status" data-private-review-result>Consulta ainda não realizada.</p><hr><h3>Responsável pela revisão documental</h3><p class="sub">Somente o administrador principal pode designar ou substituir. A função não libera produtos.</p><button type="button" class="secondary" data-private-designation-read>Consultar responsável</button><form data-private-designation-form hidden><label>Administrador responsável<select name="reviewer" required></select></label><button type="submit" class="primary">Salvar responsável</button><button type="button" class="secondary" data-private-designation-clear>Retirar designação</button></form><p role="status" data-private-designation-result>Consulta ainda não realizada.</p><hr><p class="sub">A consulta de situação e a designação estão disponíveis. O envio e o registro de pareceres dependem da liberação no servidor. O arquivamento PDF permanece bloqueado.</p><h3>Central de pareceres privados</h3><p class="sub">Consulta restrita ao administrador. Sem autorização comercial.</p><button type="button" class="secondary" data-private-register-read>Consultar documentos</button><div data-private-register-result aria-live="polite"></div><div data-private-history-result aria-live="polite"></div></section>';}
 async function readPrivateReviewStatus(button){
  if(!authorized||tab!=='settings'||button.disabled)return;
  const gen=generation,account=window.NeoCloud.user?.id,output=button.parentElement.querySelector('[data-private-review-result]');
@@ -118,6 +118,63 @@ document.addEventListener('submit',event=>{if(event.target.matches?.('[data-priv
 
 const privateAuditState=new WeakMap();
 const privateAuditLabels={reviewed:'Revisado',needs_changes:'Correções solicitadas',withdrawn:'Parecer retirado'};
+async function privateJsonCapabilities(){
+ try{
+  const r=await window.NeoCloud.privateReviewCapabilities();
+  if(!r||!['read_json','submit_json','submit_opinion'].every(k=>typeof r[k]==='boolean'))return null;
+  return r;
+ }catch{return null;}
+}
+function privateJsonReceipt(article,item,active){
+ const button=privateAuditElement('button','Ler comprovante JSON'),output=privateAuditElement('div','');
+ button.type='button';button.className='secondary';button.dataset.privateJsonRead='';output.setAttribute('aria-live','polite');
+ article.append(button,output);
+ button.addEventListener('click',async()=>{
+  if(!active()||button.disabled)return;
+  button.disabled=true;output.textContent='Consultando…';
+  try{
+   const capabilities=await privateJsonCapabilities();if(!active())return;
+   if(!capabilities?.read_json)throw Error('unavailable');
+   const r=await window.NeoCloud.privateReviewReadJSON(item.id);if(!active())return;
+   if(r?.id!==item.id||r.hash!==item.hash||!/^[a-f0-9]{64}$/.test(r.source_hash||'')||!Array.isArray(r.rows)||r.rows.length<1||r.rows.length>100)throw Error('invalid_receipt');
+   const fragment=document.createDocumentFragment();
+   fragment.append(privateAuditElement('p','SHA-256 informado do arquivo original: '+r.source_hash),privateAuditElement('p','SHA-256 do comprovante arquivado: '+r.hash));
+   for(const row of r.rows){
+    if(!privateAuditUUID.test(row?.id||'')||typeof row.name!=='string'||row.name.length>120||typeof row.category!=='string'||row.category.length>40||typeof row.description!=='string'||row.description.length>5000||!['new','existing'].includes(row.state))throw Error('invalid_row');
+    const details=privateAuditElement('details','');details.append(privateAuditElement('summary',row.name),privateAuditElement('p',row.category+' · '+row.id),privateAuditElement('p',row.description||'Sem descrição'));fragment.append(details);
+   }
+   output.replaceChildren(fragment);
+  }catch{if(active())output.textContent='Comprovante indisponível ou não autorizado.';}
+  finally{if(active())button.disabled=false;}
+ });
+}
+function privateJsonOpinionForm(item,expected,active){
+ const form=privateAuditElement('form','');form.className='space';form.dataset.privateJsonOpinion='';
+ const label=privateAuditElement('label','Resultado do parecer'),select=document.createElement('select');select.name='finding';
+ for(const [value,name] of Object.entries(privateAuditLabels)){const option=privateAuditElement('option',name);option.value=value;select.append(option);}
+ label.append(select);
+ const note=privateAuditElement('label','Parecer fundamentado'),input=document.createElement('textarea');input.required=true;input.maxLength=4000;input.rows=4;note.append(input);
+ const submit=privateAuditElement('button','Registrar parecer'),status=privateAuditElement('p','');submit.type='submit';submit.className='primary';status.setAttribute('role','status');
+ form.append(privateAuditElement('h4','Parecer privado — '+item.title),privateAuditElement('p','Versão '+item.version+' · Sem efeito comercial.'),label,note,submit,status);
+ let busy=false;
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();if(busy||!active()||!form.isConnected)return;
+  const finding=select.value,opinion=input.value.trim();
+  if(!Object.hasOwn(privateAuditLabels,finding)||!opinion||opinion.length>4000){status.textContent='Informe um parecer válido.';return;}
+  if(!window.confirm('Registrar parecer exclusivamente documental?'))return;
+  busy=true;submit.disabled=true;select.disabled=true;input.disabled=true;
+  try{
+   const caps=await privateJsonCapabilities();if(!active()||!form.isConnected)return;
+   if(!caps?.submit_opinion)throw Error('unavailable');
+   const r=await window.NeoCloud.privateReviewOpinion({id:item.id,version:item.version,hash:item.hash,expected,finding,opinion});
+   if(!active()||!form.isConnected)return;
+   if(!r||!/^\d{1,19}$/.test(r.id||'')||r.version!==item.version||r.finding!==finding)throw Error('invalid_result');
+   input.value='';status.textContent='Parecer registrado. Consulte os documentos novamente.';
+  }catch{if(active()&&form.isConnected)status.textContent='Não foi possível confirmar. Consulte o histórico antes de repetir.';}
+ });
+ return form;
+}
+
 function privateAuditElement(tag,value){const el=document.createElement(tag);el.textContent=String(value);return el;}
 async function privateAuditRead(button,kind){
  const root=button.closest('section'),output=root?.querySelector(kind==='history'?'[data-private-history-result]':'[data-private-register-result]'),history=root?.querySelector('[data-private-history-result]');
@@ -129,11 +186,12 @@ async function privateAuditRead(button,kind){
  const id=button.dataset.auditId||null,before=button.dataset.auditBefore||null;
  if(kind==='history'&&!privateAuditUUID.test(id||''))return;
  output.replaceChildren(privateAuditElement('p','Consultando…'));
- if(kind==='register'){history?.replaceChildren();}
+ if(kind==='register'){history?.replaceChildren();state.documents=new Map();state.capabilities=null;}
  try{
   const r=kind==='history'?await window.NeoCloud.privateReviewHistory(id,before):await window.NeoCloud.privateReviewRegister(before);
   
   if(!current())return;
+  const capabilities=await privateJsonCapabilities();if(!current())return;
   if(!Array.isArray(r?.rows)||r.rows.length>50||!(r.next_cursor===null||(typeof r.next_cursor==='string'&&(kind==='history'?/^\d{1,19}$/.test(r.next_cursor):privateAuditUUID.test(r.next_cursor)))))throw Error('invalid_result');
   const fragment=document.createDocumentFragment();
   if(!r.rows.length)fragment.append(privateAuditElement('p',kind==='history'?'Nenhum parecer registrado.':'Nenhum documento registrado.'));
@@ -147,6 +205,8 @@ async function privateAuditRead(button,kind){
     const b=privateAuditElement('button','Ver histórico');b.type='button';b.className='secondary';b.dataset.privateHistoryRead='';b.dataset.auditId=item.id;article.append(b);
     if(!['json','pdf'].includes(item.kind))throw Error('invalid_kind');
      article.append(privateAuditElement('p',item.kind==='json'?'Comprovante JSON':'Documento PDF'));
+    state.documents?.set(item.id,item);
+    if(item.kind==='json'&&capabilities?.read_json)privateJsonReceipt(article,item,()=>gen===generation&&authorized&&tab==='settings'&&window.NeoCloud.user?.id===account&&article.isConnected);
     }else{
     if(!Object.hasOwn(privateAuditLabels,item.finding)||typeof item.opinion!=='string'||item.opinion.length>4000||(item.reviewer!==null&&!privateAuditUUID.test(item.reviewer||'')))throw Error('invalid_row');
     article.append(privateAuditElement('strong',privateAuditLabels[item.finding]+' · versão '+item.version),privateAuditElement('p',item.opinion),privateAuditElement('p','Responsável: '+(item.reviewer||'Conta excluída')+' · '+item.recorded_at));
@@ -154,6 +214,7 @@ async function privateAuditRead(button,kind){
    fragment.append(article);
   }
   if(r.next_cursor){const next=privateAuditElement('button','Próxima página');next.type='button';next.className='secondary';next.dataset.auditBefore=r.next_cursor;if(kind==='history'){next.dataset.privateHistoryRead='';next.dataset.auditId=id;}else next.dataset.privateRegisterRead='';fragment.append(next);}
+  if(kind==='history'&&!before&&capabilities?.submit_opinion){const item=state.documents?.get(id),expected=r.rows[0]?.id??'0';if(item?.kind==='json'&&typeof expected==='string'&&/^\d{1,19}$/.test(expected))fragment.append(privateJsonOpinionForm(item,expected,current));}
   output.replaceChildren(fragment);
  }catch{if(current())output.replaceChildren(privateAuditElement('p','Consulta indisponível ou não autorizada.'));}
 }
