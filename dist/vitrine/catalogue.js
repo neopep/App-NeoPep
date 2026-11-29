@@ -20,7 +20,6 @@
  }
 
  function shell(content,detail){
-  const signIn=detail?'/?produto='+encodeURIComponent(detail.id)+'&vitrine=1#loja':'/neo/?vitrine=1#bemvindo';
   const options=Object.entries({system:'Sistema',light:'Claro',dark:'Escuro'}).map(([value,label])=>
    `<option value="${value}" ${window.NeoAppearance.value===value?'selected':''}>${label}</option>`).join('');
   root.innerHTML=`<section class="shop-page"><header class="page-head"><div><span class="eyebrow">VITRINE</span><h1 class="brand"><img src="../assets/logo-neopep.png" width="36" height="36" alt="">Loja NeoPep</h1></div>
@@ -42,7 +41,7 @@
   });
  }
  async function loadGallery(detail,token,signal){
-  const response=await readProjection('neo_public_shop_gallery',detail.id,signal);
+  const response=await readProjection('neo_public_educational_gallery_v1',detail.id,signal);
   if(!response.ok)return;
   const images=await response.json();
   if(token!==generation||!Array.isArray(images)||images.length>6)return;
@@ -77,7 +76,8 @@
     typeof row.description==='string'&&typeof row.category==='string'&&(!target||row.id===target))
     .map(({id,name,description,category})=>({id,name,description,category,active:true}));
    draw();
-   // No gallery from the private shop is exposed by this informational route.
+   if(config.publicEducationalGalleryEnabled===true&&target&&products.length)
+    await loadGallery(products[0],token,signal).catch(()=>{});
   }catch{
    if(token===generation)shell('<p role="status">Não foi possível consultar a vitrine.</p><button type="button" class="secondary" data-public-retry>Tentar novamente</button>');
   }finally{clearTimeout(timer);}

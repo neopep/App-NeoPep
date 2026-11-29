@@ -28,17 +28,17 @@ const types={'.js':'text/javascript','.css':'text/css','.html':'text/html','.png
     if(url.origin==='https://fixture.supabase.co'){
      const headers={'access-control-allow-origin':origin,'access-control-allow-headers':'apikey,content-type','access-control-allow-methods':'POST'};
      if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
-     if(url.pathname.endsWith('/neo_public_shop_gallery')){
+     if(url.pathname.endsWith('/neo_public_educational_gallery_v1')){
       assert.equal(route.request().postDataJSON().p_id,id);
       return route.fulfill({json:images,headers});
      }
-     assert.ok(url.pathname.endsWith('/neo_public_shop_information'));
+     assert.ok(url.pathname.endsWith('/neo_public_educational_display_v1'));
      reads.push(route.request().postDataJSON().p_id);
      return route.fulfill({json:{items:[{id,name:'Caderno fictício',category:'Papelaria',description:'Papel pautado.'}]},headers});
     }
     if(url.origin!==origin)return route.abort();
     if(url.pathname==='/config.js')return route.fulfill({contentType:'text/javascript',
-     body:'window.NEO_CONFIG={publicStoreEnabled:true,supabaseUrl:"https://fixture.supabase.co",supabasePublishableKey:"sb_publishable_fixture"};'});
+     body:'window.NEO_CONFIG={publicEducationalGalleryEnabled:true,publicEducationalDisplayEnabled:true,supabaseUrl:"https://fixture.supabase.co",supabasePublishableKey:"sb_publishable_fixture"};'});
     const file=files.get(url.pathname);
     if(!file)return route.abort();
     return route.fulfill({contentType:types[path.extname(file)],body:fs.readFileSync(path.resolve(__dirname,'../dist',file))});
@@ -59,7 +59,6 @@ const types={'.js':'text/javascript','.css':'text/css','.html':'text/html','.png
    assert.equal(await photo.getAttribute('src'),'data:image/jpeg;base64,'+images[1]);
    await photo.evaluate(img=>img.decode());
    assert.equal(await page.locator('[data-shop=buy],[data-shop=add]').count(),0);
-   assert.equal(await page.getByRole('link',{name:'Entrar na conta'}).getAttribute('href'),'/?produto='+id+'&vitrine=1#loja');
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
    await page.close();
    console.log(label+' aprovado');
