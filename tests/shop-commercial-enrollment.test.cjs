@@ -50,7 +50,7 @@ test('commercial context preserves the product link and offers the existing onbo
   icon:()=>'',pendingShopProduct:()=>product});
  const markup=vm.runInContext(helpers+'commercialWelcome()',context);
  assert.match(markup,new RegExp('/vitrine/\\?produto='+product));
- assert.match(markup,/data-start-profile/);
+ assert.doesNotMatch(markup,/data-start-profile|ganhou acesso/);
  await vm.runInContext('enrollCommercial(button)',context);
  assert.match(status.textContent,/Cadastro comercial confirmado/);
  context.Cloud.onboardingComplete=true;

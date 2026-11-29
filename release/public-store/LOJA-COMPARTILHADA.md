@@ -32,7 +32,7 @@ O candidato `commercial-cart-handoff.candidate.sql` depende do catálogo comerci
 
 O cadastro iniciado pela compra pede e-mail e senha, conserva o aceite existente e usa a confirmação de e-mail do Auth. Nome e endereço entram na etapa de entrega. Um retorno com pedido comercial válido e ainda sem confirmação abre o acompanhamento. O convite ao onboarding completo depende do estado pago confirmado pelo servidor.
 
-O botão **Abrir loja pública** fica no cabeçalho da loja para administradores com acesso de gerenciamento. O seletor **Exibir na vitrine pública** continua por produto e depende da elegibilidade retornada pelo servidor. A conta comercial com perfil inicial incompleto recebe o convite ao onboarding mesmo antes de finalizar a compra. O convite apenas encaminha ao cadastro normal. A política de confirmação de e-mail e a integração privada permanecem preservadas.
+O botão **Abrir loja pública** fica no cabeçalho da loja para administradores com acesso de gerenciamento. O seletor **Exibir na vitrine pública** continua por produto e depende da elegibilidade retornada pelo servidor. A conta comercial com perfil inicial incompleto recebe o convite ao onboarding após a confirmação do pagamento pelo servidor. O convite apenas encaminha ao cadastro normal. A política de confirmação de e-mail e a integração privada permanecem preservadas.
 
 O catálogo consulta os dados atuais ao abrir a página. Alterações cobertas pela autorização vigente aparecem na próxima consulta. Alterações que invalidem o conteúdo autorizado exigem nova validação antes da divulgação.
 

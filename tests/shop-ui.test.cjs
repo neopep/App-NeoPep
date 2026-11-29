@@ -147,10 +147,10 @@ test('public shop shortcut is visible only to administrators with store access',
  }
 });
 
-test('commercial onboarding invitation can appear before order creation',async()=>{
+test('checkout never displays the onboarding invitation before order creation',async()=>{
  const s=setup();
  await s.ui.load();
  assert.doesNotMatch(s.ui.view(s.context),/Você ganhou acesso/);
- assert.match(s.ui.view({...s.context,showAppInvite:true}),/Você ganhou acesso ao aplicativo NeoPep/);
+ assert.doesNotMatch(s.ui.view({...s.context,showAppInvite:true}),/Você ganhou acesso/);
  assert.equal(s.calls.some(([action])=>action==='order'),false);
 });
