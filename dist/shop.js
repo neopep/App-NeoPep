@@ -830,7 +830,7 @@ window.NeoShop=(()=>{
   void run('Consultando produtos…',()=>list(1));
  }
  function inventoryBackupAllowed(){return Boolean(owner&&data?.can_manage&&window.NeoCloud?.admin===true&&window.NeoCloud?.user?.id===owner);}
- function inventoryBackupControls(){return inventoryBackupAllowed()?'<section class="card space"><h3>Backup privado de produtos</h3><p class="sub">Exporte o backup completo ou importe os dados básicos diretamente para seu arquivo privado. A importação não publica, reativa nem altera produtos da loja; fotos, preços e estoque permanecem no JSON original.</p><div class="shop-admin-actions">'+button('inventory_backup','Exportar backup completo','type="button"','secondary')+'<button class="secondary" type="button" data-inventory-preview-open>Importar JSON para arquivo privado</button><button class="secondary" type="button" data-documentary-archive-open>Consultar arquivos importados</button><input type="file" accept=".json,application/json" data-inventory-backup-file hidden></div><p role="status" data-inventory-backup-status></p><div data-inventory-review-results></div><div data-documentary-archive-results aria-live="polite"></div></section>':'';}
+ function inventoryBackupControls(){return inventoryBackupAllowed()?'<section class="card space"><h3>Backup privado de produtos</h3><p class="sub">Exporte o backup completo ou selecione os materiais educativos do backup validado para importar na loja. Os cadastros importados permanecem inativos, como no arquivo original.</p><div class="shop-admin-actions">'+button('inventory_backup','Exportar backup completo','type="button"','secondary')+'<button class="secondary" type="button" data-inventory-preview-open>Importar produtos (JSON)</button><button class="secondary" type="button" data-documentary-archive-open>Consultar arquivos importados</button><input type="file" accept=".json,application/json" data-inventory-backup-file hidden></div><p role="status" data-inventory-backup-status></p><div data-inventory-review-results></div><div data-documentary-archive-results aria-live="polite"></div></section>':'';}
  async function exportInventoryBackup(){
   if(!inventoryBackupAllowed()||mode!=='manage')throw Error('Autorização administrativa obrigatória.');
   const token=generation,cloud=window.NeoCloud;
@@ -1081,39 +1081,81 @@ window.NeoShop=(()=>{
   });
  }
  async function previewInventoryImport(event){
-  const input=event.target;
-  if(!input.matches('[data-inventory-backup-file]'))return;
+  const input=event.target;if(!input.matches('[data-inventory-backup-file]'))return;
   const file=input.files?.[0];input.value='';
   if(!file||busy||!inventoryBackupAllowed()||mode!=='manage')return;
   const token=generation,cloud=window.NeoCloud,account=cloud.user?.id,host=input.closest('section');
   const current=()=>!!account&&token===generation&&inventoryBackupAllowed()&&mode==='manage'&&cloud===window.NeoCloud&&cloud.user?.id===account&&host?.isConnected;
-  const status=host?.querySelector('[data-inventory-backup-status]');
-  if(!current()||!status)return;
-  busy=true;input.disabled=true;
-  const trigger=host.querySelector('[data-inventory-preview-open]');
-  if(trigger)trigger.disabled=true;
-  status.textContent='Validando e importando para o arquivo privado…';
+  const status=host?.querySelector('[data-inventory-backup-status]'),output=host?.querySelector('[data-inventory-review-results]'),trigger=host?.querySelector('[data-inventory-preview-open]');
+  if(!current()||!status||!output||!trigger)return;
+  const append=(parent,tag,value='')=>{const node=document.createElement(tag);node.textContent=value;parent.append(node);return node;};
+  busy=true;trigger.disabled=input.disabled=true;output.replaceChildren();status.textContent='Validando o backup…';
   try{
    if(file.size>C.archiveMaxBytes)throw Error('Arquivo acima do limite de 150 MiB.');
-   const text=await file.text();if(!current())return;
+   const bytes=await file.arrayBuffer();if(!current())return;
+   const source=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+   if(!current())return;
+   const text=new TextDecoder().decode(bytes);
    const checked=await C.inspectCatalogArchive(text);if(!current())return;
    if(!checked.complete)throw Error('Selecione um backup completo V2.');
-   const rows=JSON.parse(text).metadata.records;
-   if(!rows.length||rows.length>100)throw Error('O arquivo privado aceita de 1 a 100 registros.');
-   const ids=new Set(),records=rows.map(row=>{
-    const id=String(row.id).toLowerCase(),name=row.name,category=row.category,description=row.description??'';
-    if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)||ids.has(id)||typeof name!=='string'||!name.trim()||name.trim().length>120||typeof category!=='string'||!category.trim()||category.trim().length>40||typeof description!=='string'||description.length>5000)throw Error('Há registros inválidos ou duplicados no arquivo.');
-    ids.add(id);return {id,name,category,description};
+   const value=JSON.parse(text);
+   if(source!=='03f7da57e6f0bb589aa99af6265ab3a18db17f31478e8b87bae3e2e739ea2716'){
+    status.textContent='Este arquivo não está habilitado para importação de produtos. Nenhum cadastro foi alterado.';
+    return;
+   }
+   if(typeof cloud.importEducationalBackup!=='function')throw Error('Importação indisponível.');
+   const images=new Map(value.images.map(i=>[i.path,i])),existing=new Set(data.products.map(p=>p.id));
+   const form=append(output,'div');form.className='space';
+   append(form,'p','Selecione os materiais que deseja importar. Todos estão inativos e sem preço no backup. Informe um preço positivo para cada seleção; estoque permanece zero.');
+   const all=append(form,'button','Selecionar todos disponíveis');all.type='button';all.className='secondary';
+   const items=[];
+   for(const row of value.metadata.records){
+    const section=append(form,'section');section.className='card space';
+    const label=append(section,'label'),check=document.createElement('input');check.type='checkbox';check.disabled=existing.has(row.id);label.append(check,document.createTextNode(' '+row.name));
+    append(section,'p',row.description);
+    const image=images.get(row.photo_path||row.photo_paths[0]);
+    if(image&&image.mime==='image/png'&&image.base64.startsWith('iVBORw0KGgo')){
+     const preview=append(section,'img');preview.alt='Capa do material';preview.width=110;preview.loading='lazy';preview.src='data:image/png;base64,'+image.base64;
+    }
+    const priceLabel=append(section,'label','Preço (R$)'),price=document.createElement('input');price.type='text';price.inputMode='decimal';price.placeholder='0,00';price.disabled=check.disabled;priceLabel.append(price);
+    const result=append(section,'p',check.disabled?'Já cadastrado — não será sobrescrito.':'Inativo no backup · estoque 0');
+    items.push({row,image,check,price,result});
+   }
+   all.addEventListener('click',()=>{if(!current()||busy)return;for(const i of items)if(!i.check.disabled)i.check.checked=true;});
+   const submit=append(form,'button','Importar selecionados na loja');submit.type='button';submit.className='primary';
+   submit.addEventListener('click',async()=>{
+    if(!current()||busy||submit.disabled)return;
+    const selected=items.filter(i=>i.check.checked&&!i.check.disabled);
+    if(!selected.length){status.textContent='Selecione ao menos um material.';return;}
+    let prices;try{prices=selected.map(i=>C.cents(i.price.value));}catch(err){status.textContent=err.message;return;}
+    if(!window.confirm('Criar '+selected.length+' cadastro(s) inativo(s) na loja, com os preços informados e estoque zero?'))return;
+    busy=true;submit.disabled=trigger.disabled=all.disabled=true;
+    for(const i of items){i.price.disabled=true;i.check.disabled=true;}
+    let imported=0,skipped=0,failed=0;
+    try{
+     for(const [index,i] of selected.entries()){
+      if(!current())return;
+      try{
+       if(!i.image||i.image.mime!=='image/png')throw Error('Capa indisponível.');
+       const imgBytes=Uint8Array.from(atob(i.image.base64),c=>c.charCodeAt(0));
+       const blob=await context.sanitizePhoto(new File([imgBytes],'capa.png',{type:'image/png'}));if(!current())return;
+       const path=await cloud.uploadShopPhoto(blob);if(!current())return;
+       const {id,name,category,description,payment_name,featured}=i.row;
+       const saved=await cloud.importEducationalBackup(source,{id,name,category,description,payment_name,featured},prices[index],path);
+       if(!current())return;
+       if(saved?.status==='imported'){imported++;i.result.textContent='Importado na loja (inativo).';}
+       else if(saved?.status==='skipped'){skipped++;i.result.textContent='Já existente — preservado.';}
+       else throw Error('Resposta inválida.');
+      }catch(err){if(!current())return;failed++;i.result.textContent='Falha: '+(err?.message||'não importado');}
+     }
+     status.textContent=imported+' importados · '+skipped+' ignorados · '+failed+' erros. Os produtos importados estão inativos.';
+     const refresh=append(form,'button','Atualizar lista da loja');refresh.type='button';refresh.className='secondary';
+     refresh.addEventListener('click',()=>{if(current()&&!busy){homeLast=0;void load(true);}});
+    }finally{if(token===generation){busy=false;trigger.disabled=false;}}
    });
-   const source=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),byte=>byte.toString(16).padStart(2,'0')).join('');
-   if(!current())return;
-   if(typeof cloud.privateDocumentaryBackup!=='function')throw Error('Arquivo privado indisponível.');
-   const saved=await cloud.privateDocumentaryBackup('save',source,records);
-   if(!current())return;
-   if(!saved||saved.record_count!==records.length)throw Error('Não foi possível confirmar a importação.');
-   status.textContent=saved.record_count+' registros guardados no arquivo privado. Nenhum produto da loja foi alterado. Consulte os arquivos importados.';
-  }catch(err){if(current())status.textContent=err?.message||'Não foi possível importar o arquivo privado.';}
-  finally{if(token===generation){busy=false;input.disabled=false;if(trigger)trigger.disabled=false;}}
+   status.textContent=items.length+' materiais encontrados. Escolha os que deseja importar.';
+  }catch(err){if(current())status.textContent=err?.message||'Não foi possível validar o arquivo.';}
+  finally{if(token===generation){busy=false;trigger.disabled=input.disabled=false;}}
  }
  function manager(){const fresh=newOrderCount();return `<div class="shop-admin-head"><h2>Gerenciar loja</h2><div class="shop-admin-actions">${button('new','＋ Adicionar produto','','primary')}${button('bulk','Gerenciamento em massa')}${data.can_manage_orders===false?'':button('manage_orders',`Pedidos${fresh?` (${fresh} novos)`:''}`)+button('settings','Entrega e condições')+button('promotions','Promoções',data.promotions_ready?'':'disabled')+button('coupons','Cupons e origem',data.promotions_ready?'':'disabled')}</div></div>${!data.shop_extensions?.gallery?'<p class="sub">Atualize a estrutura da loja no Supabase para ativar várias fotos e exclusão de produtos.</p>':''}${!data.promotions_ready?'<p class="sub">Promoções e cupons precisam da atualização de descontos no Supabase.</p>':''}${inventoryBackupControls()}${orderDashboard(false)}<div class="shop-manage-list">${data.products.map(p=>`<div class="card shop-manage-row">${p.photo_url?`<img class="shop-manage-photo" src="${e(p.photo_url)}" alt="" width="64" height="64">`:''}<div class="shop-manage-copy"><strong>${e(p.name)}</strong><p class="sub">${C.money(p.price_cents)} · ${p.stock} disponíveis · ${p.active?'Publicado':'Rascunho'}</p></div><div class="shop-manage-tools">${button('edit','Editar',`data-id="${e(p.id)}"`)}${productLinkButton(p)}${data.shop_extensions?.duplicate_product?button('duplicate_product',duplicateIcon,`data-id="${e(p.id)}" aria-label="Duplicar produto" title="Duplicar produto"`,'icon-btn'):''}${button('delete_product',trash,`data-id="${e(p.id)}" aria-label="Excluir ${e(p.name)}" title="Excluir produto" ${data.shop_extensions?.delete_product?'':'disabled'}`,'icon-btn shop-delete-product')}</div></div>`).join('')||empty('Cadastre seu primeiro produto','Adicione fotos, descrição, preço e estoque para publicar.')}</div>`}
  function visibilityEditor(){
