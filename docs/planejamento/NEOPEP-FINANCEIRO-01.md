@@ -28,3 +28,10 @@ As bases são os deployments READY efetivamente servidos em 29/11/2026. Produç�
 ## Próximo gate
 
 Homologar em Teste com produtos e contas fictícios, verificar cotação, conciliação, renovação e push sem clientes reais. A promoção financeira depende da comprovação do Orders e da verificação das funções publicadas. Após o aceite técnico, a ordem final pedida é Produção antes de Teste. Nenhuma cobrança real foi executada.
+
+## Evidência de regressão
+
+- Teste: 604 testes passaram na suíte completa.
+- Produção: 663 passaram e quatro falhas foram reproduzidas na base oficial: identificação de cache dos scripts, HTML portátil e dois cenários de importação JSON. O teste adicional de máximo total e faixa sem juros passou em execução direcionada. Não houve mudança no importador.
+- Chromium em desktop claro e perfil iPhone 13 escuro: nas duas candidatas, aviso exibido uma vez e cotação do valor exato retornada por provedor simulado.
+- Em Produção, os três registros em análise consultados tinham reserva liberada, sem divergência no valor ou no identificador em relação ao registro do pagamento. O motivo histórico do caso com estado aprovado não foi inferido.
