@@ -288,6 +288,13 @@ const api={configured,connectTestEnabled:connectEnabled,
   if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');
   return ok(response);
  },
+ async privateDocumentaryBackup(action,source=null,records=null,id=null){
+  need();const version=identityVersion,account=user?.id;
+  if(!account)throw Error('Acesso administrativo obrigatório.');
+  const result=await client.rpc('neo_private_documentary_backup_v1',{p_action:action,p_source:source,p_records:records,p_id:id});
+  if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');
+  return ok(result);
+ },
  async privateCatalogEvidenceRequest(documentId,productId,reference=null){
   need();
   const version=identityVersion,account=user?.id;
