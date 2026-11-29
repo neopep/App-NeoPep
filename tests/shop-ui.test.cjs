@@ -99,3 +99,22 @@ test('Gerenciar exige autorização administrativa para disponibilizar a importa
  await tick();
  assert.equal(s.document.querySelector('[data-inventory-preview-open]'),null);
 });
+
+test('atualização silenciosa mantém o DOM e os controles quando o catálogo não mudou',async()=>{
+ const s=setup();await s.ui.load();const root=s.document.querySelector('[data-shop-root]'),card=s.document.querySelector('.shop-product');
+ await s.ui.load(true,true);assert.equal(s.document.querySelector('[data-shop-root]'),root);assert.equal(s.document.querySelector('.shop-product'),card);
+ const orig=s.window.NeoCloud.shop;s.window.NeoCloud.shop=async(a,p)=>{const r=await orig(a,p);if(a==='catalog')return {...r,products:r.products.map(row=>({...row,price_cents:2990}))};return r;};
+ await s.ui.load(true,true);assert.notEqual(s.document.querySelector('[data-shop-root]'),root);assert.match(s.document.querySelector('.shop-price').textContent,/29,90/);
+});
+test('link autorizado mantém detalhe completo mesmo fora da primeira página do catálogo',async()=>{
+ const s=setup({ready:true,photoPaths:['fixture/photo.jpg']});const original=s.window.NeoCloud.shop;
+ let allowed=true;s.window.NeoCloud.shop=async(a,p)=>{
+  if(a==='catalog'){const r=await original(a,p);return {...r,products:[]};}
+  if(a==='product_detail'){assert.equal(p.id,P);return {product:allowed?{id:P,active:true,name:'Produto fictício',description:'Descrição completa',category:'Acessórios',price_cents:1990,stock:4,photo_path:'fixture/photo.jpg'}:null};}
+  return original(a,p);
+ };
+ s.ui.openCampaignProduct(P,s.context.user);await s.ui.load();
+ assert.ok(s.document.querySelector('.shop-detail-photo img'));assert.match(s.document.querySelector('.shop-description').textContent,/Descrição completa/);assert.ok(s.document.querySelector('.shop-price'));assert.ok(s.document.querySelector('[data-shop=buy]'));assert.ok(s.document.querySelector('.shop-mp'));
+ await s.ui.load(true,true);assert.ok(s.document.querySelector('.shop-detail [data-shop=buy]'));
+ allowed=false;await s.ui.load(true,true);assert.match(s.document.querySelector('[data-shop-root]').textContent,/Produto indisponível/);assert.equal(s.document.querySelector('.shop-detail-photo img'),null);
+});

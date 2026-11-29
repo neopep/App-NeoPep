@@ -10,7 +10,9 @@ const tests=[
   "tests/shop-notices-renewal-production.test.cjs",
   "tests/shop-seller-fee-sync.test.cjs",
   "tests/shop-release-check.test.cjs",
-  "tests/shop-discounts.test.cjs"
+  "tests/shop-discounts.test.cjs",
+  "tests/shop-ui.test.cjs",
+  "tests/shop-product-share-link.test.cjs"
 ];
 const result=spawnSync(process.execPath,['--test',...tests],{stdio:'inherit'});
 if(result.error)throw result.error;

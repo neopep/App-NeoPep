@@ -33,3 +33,10 @@ test('vitrine destaca somente parcelas e ordena número de parcelas crescente se
  assert.equal((detail.match(/6x<\/td>/g)||[]).length,1);
  assert.match(detail,/Confirme as condições no Mercado Pago/);
 });
+
+test('não anuncia subsídio global não homologado por produto, mantém as cotações com juros',()=>{
+ const opts=[{method:'visa',installments:10,installment_cents:1000,total_cents:10000,buyer_rate:0},{method:'visa',installments:12,installment_cents:1000,total_cents:12000,buyer_rate:20}];
+ const render=new Function('C','e','data','installmentState','installmentRows','demandView',s.slice(s.indexOf(' function installmentDisplay('),s.indexOf('\n }',s.indexOf(' function installmentContent('))+3)+';return installmentDisplay')({money:n=>(n/100).toFixed(2)},String,{}, {enabled:true,quotes:[]},()=>({rows:opts}));
+ const markup=render(10000,true);assert.match(markup,/Até 12x de 10.00/);assert.doesNotMatch(markup,/10x<\/td>/);assert.match(markup,/benefício sem juros da conta ainda não é confirmado/);
+ opts.pop();assert.match(render(10000,true),/Consulte o parcelamento no Mercado Pago/);assert.doesNotMatch(render(10000,true),/Até 10x/);
+});

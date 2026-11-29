@@ -11,13 +11,14 @@ window.NeoShop=(()=>{
  let visibilityUnsubscribe,visibilityEpoch=0,visibilityTimer=0,visibilityPoll=0;
  const visibilityPanels=new WeakMap(),duplicateRequests=new Map();
  let visibilityDirty=false;
+ let lastShopRenderKey='';
  const visibilityNames={public:'Visível para todos',blocklist:'Bloquear membros específicos',allowlist:'Ocultar para todos, exceto'};
  const rpc=(action,payload={})=>window.NeoCloud.shop(action,payload);
  function clearPhoto(){mediaVersion++;mediaBusy=false;for(const image of productImages)if(image.local)URL.revokeObjectURL(image.url);productImages=[]}
  const photoPaths=p=>[...new Set((p.photo_paths?.length?p.photo_paths:p.photo_path?[p.photo_path]:[]).filter(x=>typeof x==='string'&&x))];
  async function hydratePhotos(p,all=false){const paths=photoPaths(p),token=generation;const photos=await Promise.all(paths.slice(0,all?6:1).map(async path=>{const cached=photoCache.get(path);if(cached&&cached.expires>Date.now())return {path,url:cached.url};try{const url=await window.NeoCloud.shopPhotoURL(path);if(token===generation)photoCache.set(path,{url,expires:Date.now()+120000});return {path,url}}catch{return {path,url:''}}}));if(token!==generation)return;p.photos=photos;p.photo_url=photos[0]?.url||'';}
  const trash='<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 10v7m4-7v7"/></svg>';
- function session(user){window.NeoShopPromotions?.session(user);const key=user?.id||'';if(key===owner)return;visibilityUnsubscribe?.();visibilityUnsubscribe=null;clearTimeout(visibilityTimer);if(visibilityPoll)clearInterval(visibilityPoll);visibilityPoll=0;visibilityTimer=0;owner=key;generation++;clearTimeout(demandTimer);demandView=null;demandAttempts.clear();feeSnapshot=null;feeSyncMessage='';generalInstallments=null;paymentReturned=false;paymentReturnOrder='';shopNoticeSettings=null;shopNoticeList=[];shopNoticeBusy=false;productInstallmentPolicies.clear();cartInstallmentPolicy=null;installmentRequest++;installmentState=null;installmentAdmin=null;installmentAdminBusy=false;data=null;homeProducts=[];homeLast=0;homeBusy=false;homeIndex=0;pendingProduct=null;homeRequest++;busy=false;error='';mode='catalog';selected=null;search='';category='';cart=[];quote=null;orders=[];orderFilter='all';orderSearch='';orderEnvironment='production';stopOrderScanner?.();document.querySelector('[data-shop-label-dialog]')?.remove();document.querySelector('[data-shop-queue-dialog]')?.remove();orderID=null;requestKey='';address={};savedAddresses=[];addressError='';addressEditing=false;product={};clearPhoto();photoCache.clear();duplicateRequests.clear();costRetries.clear();lastLoad=0;
+ function session(user){window.NeoShopPromotions?.session(user);const key=user?.id||'';if(key===owner)return;visibilityUnsubscribe?.();visibilityUnsubscribe=null;clearTimeout(visibilityTimer);if(visibilityPoll)clearInterval(visibilityPoll);visibilityPoll=0;visibilityTimer=0;owner=key;generation++;lastShopRenderKey='';clearTimeout(demandTimer);demandView=null;demandAttempts.clear();feeSnapshot=null;feeSyncMessage='';generalInstallments=null;paymentReturned=false;paymentReturnOrder='';shopNoticeSettings=null;shopNoticeList=[];shopNoticeBusy=false;productInstallmentPolicies.clear();cartInstallmentPolicy=null;installmentRequest++;installmentState=null;installmentAdmin=null;installmentAdminBusy=false;data=null;homeProducts=[];homeLast=0;homeBusy=false;homeIndex=0;pendingProduct=null;homeRequest++;busy=false;error='';mode='catalog';selected=null;search='';category='';cart=[];quote=null;orders=[];orderFilter='all';orderSearch='';orderEnvironment='production';stopOrderScanner?.();document.querySelector('[data-shop-label-dialog]')?.remove();document.querySelector('[data-shop-queue-dialog]')?.remove();orderID=null;requestKey='';address={};savedAddresses=[];addressError='';addressEditing=false;product={};clearPhoto();photoCache.clear();duplicateRequests.clear();costRetries.clear();lastLoad=0;
   if(owner&&window.NeoCloud.watchShopVisibility){
    const token=generation;
    let revision=null,reading=false;
@@ -43,10 +44,11 @@ window.NeoShop=(()=>{
  }
  function refreshVisibility(changed){
   if(!owner||mode==='product'||mode==='bulk')return;
+  if(!changed&&data&&!['catalog','detail'].includes(mode))return;
   if(context.admin){
    lastLoad=homeLast=0;
    if(document.querySelector('[data-shop-home]'))void loadHome(context);
-   if(document.querySelector('[data-shop-root]')&&!busy)void load(true);
+   if(document.querySelector('[data-shop-root]')&&!busy)void load(true,!changed);
    return;
   }
   if(changed){
@@ -59,7 +61,7 @@ window.NeoShop=(()=>{
   homeLast=lastLoad=0;
   if(document.querySelector('[data-shop-home]'))void loadHome(context);
   if(!document.querySelector('[data-shop-root]'))return;
-  if(!busy){void load(true);return;}
+  if(!busy){void load(true,!changed);return;}
   clearTimeout(visibilityTimer);
   visibilityTimer=setTimeout(()=>refreshVisibility(false),150);
  }
@@ -70,9 +72,15 @@ window.NeoShop=(()=>{
   if(document.querySelector('[data-shop-home]'))void loadHome(context);
   if(document.querySelector('[data-shop-root]')&&!busy)void load(true);
  }
- // Refresh scheduled/paused offers while browsing, never redraw the checkout or product editor.
- setInterval(()=>{if(!owner||busy||document.visibilityState!=='visible'||!['catalog','detail'].includes(mode)||!document.querySelector('[data-shop-root]')||document.activeElement?.matches?.('input,textarea,select,dialog *'))return;void load(true);},30000);
- function draw(){const root=document.querySelector('[data-shop-root]');if(root)root.outerHTML=view(context)}
+ // Refresh offers quietly while browsing; preserve the existing DOM when the visible data is unchanged.
+ setInterval(()=>{if(!owner||busy||document.visibilityState!=='visible'||!['catalog','detail'].includes(mode)||!document.querySelector('[data-shop-root]')||document.querySelector('dialog[open],.shop-installment-popover[open],.shop-installment-details[open]')||document.activeElement?.matches?.('input,textarea,select,dialog *'))return;void load(true,true);},60000);
+ function shopRenderKey(){
+  if(!data||!['catalog','detail'].includes(mode))return '';
+  const products=data.products.map(p=>({id:p.id,name:p.name,description:p.description,category:p.category,price:p.price_cents,stock:p.stock,active:p.active,hidden:p.shop_store_hidden,paths:photoPaths(p),offer:activeOffer(p)}));
+  const settings=data.settings||{},q=quote;
+  return JSON.stringify({owner,mode,selected,photoIndex,search,category,sort,error,products,cart,can_manage:data.can_manage,payments_ready:settings.payments_ready,payment_environment:settings.payment_environment,shipping_ready:settings.shipping_ready,shipping_cents:settings.shipping_cents,quote:q?{subtotal_cents:q.subtotal_cents,total_cents:q.total_cents,shipping_cents:q.shipping_cents,discount_cents:q.discount_cents,discounts:q.discounts}:null});
+ }
+ function draw(quiet=false){const root=document.querySelector('[data-shop-root]');if(!root)return;const key=shopRenderKey();if(quiet&&key&&key===lastShopRenderKey){paintInstallmentSlots();return;}root.outerHTML=view(context);}
  const shopButton=(action,label,extra='',cls='secondary',disabled=false)=>`<button class="${cls}" data-shop="${action}" ${extra} ${disabled?'disabled':''}>${label}</button>`;
  const button=(action,label,extra,cls)=>shopButton(action,label,extra,cls,busy);
  const field=(name,label,type='text',value='',extra='')=>`<label>${label}<input name="${name}" type="${type}" value="${e(value)}" ${extra}></label>`;
@@ -117,8 +125,14 @@ window.NeoShop=(()=>{
  let demandTimer=null,demandActive=false,demandView=null;
  const demandAttempts=new Map();
  function paintInstallmentSlots(){
-  for(const slot of document.querySelectorAll('[data-installment-amount]'))
-   slot.innerHTML=installmentContent(Number(slot.dataset.installmentAmount),slot.dataset.expanded==='true');
+  for(const slot of document.querySelectorAll('[data-installment-amount]')){
+   const html=installmentContent(Number(slot.dataset.installmentAmount),slot.dataset.expanded==='true');
+   const open=slot.querySelector('details[open]');
+   const normalized=slot.innerHTML.replace(/<details([^>]*?) open(?:="")?/g,'<details$1');
+   if(slot.innerHTML===html||normalized===html)continue;
+   slot.innerHTML=html;
+   if(open)slot.querySelector('details')?.setAttribute('open','');
+  }
  }
  function queueInstallmentDemand({amount,product,state}){
   if(!owner||installmentState?.enabled!==true||typeof window.NeoCloud?.shopInstallmentDemand!=='function'||
@@ -186,9 +200,12 @@ window.NeoShop=(()=>{
  function installmentContent(amount,expanded=false){
   if(installmentState?.enabled!==true||data?.settings?.payment_environment&&installmentState.environment&&data.settings.payment_environment!==installmentState.environment)return '';
   const {rows}=installmentRows(amount,installmentState.quotes);
+  // The account-wide seller subsidy is not a verified per-product policy.
+  // Keep real interest-bearing quotes; never advertise an unverified zero-interest amount.
+  const hasUnverifiedFree=rows.some(r=>r.installments>1&&(r.buyer_rate===0||r.total_cents<=amount));
   const grouped=new Map();
   for(const r of rows){
-   if(r.installments<2)continue;
+   if(r.installments<2||r.buyer_rate===0||r.total_cents<=amount)continue;
    const prev=grouped.get(r.installments);
    if(!prev)grouped.set(r.installments,{installments:r.installments,min:r.installment_cents,max:r.installment_cents});
    else{prev.min=Math.min(prev.min,r.installment_cents);prev.max=Math.max(prev.max,r.installment_cents);}
@@ -198,7 +215,7 @@ window.NeoShop=(()=>{
   if(!plans.length)return '<span class="shop-installment-hint shop-installment-unavailable">Consulte o parcelamento no Mercado Pago</span>';
   const best=plans.reduce((a,b)=>b.installments>a.installments?b:a);
   const summary='Até '+best.installments+'x '+(best.min!==best.max?'a partir de ':'de ')+C.money(best.min);
-  const table='<div class="shop-installment-table"><table aria-label="Opções de parcelamento"><thead><tr><th>Parcelas</th><th>Valor da parcela</th></tr></thead><tbody>'+plans.map(r=>'<tr><td>'+e(r.installments)+'x</td><td>'+(r.min!==r.max?'<small>a partir de </small>':'')+e(C.money(r.min))+'</td></tr>').join('')+'</tbody></table></div><p class="sub shop-installment-note">Valores indicativos. Confirme as condições no Mercado Pago.</p>';
+  const table='<div class="shop-installment-table"><table aria-label="Opções de parcelamento"><thead><tr><th>Parcelas</th><th>Valor da parcela</th></tr></thead><tbody>'+plans.map(r=>'<tr><td>'+e(r.installments)+'x</td><td>'+(r.min!==r.max?'<small>a partir de </small>':'')+e(C.money(r.min))+'</td></tr>').join('')+'</tbody></table></div><p class="sub shop-installment-note">Valores indicativos. Confirme as condições no Mercado Pago.'+(hasUnverifiedFree?' O benefício sem juros da conta ainda não é confirmado individualmente por produto.':'')+'</p>';
   if(!expanded)return '<details class="shop-installment-popover"><summary aria-label="'+e(summary+' — Ver parcelas')+'"><span class="shop-installment-hint shop-installment-highlight">'+e(summary)+'</span><span class="shop-installment-chevron" aria-hidden="true"></span></summary><div class="shop-installment-bubble">'+table+'</div></details>';
   return '<details class="shop-installment-details"><summary><span class="shop-installment-highlight">'+e(summary)+'</span><span class="shop-installment-expand">Ver parcelas</span></summary>'+table+'</details>';
  }
@@ -1702,10 +1719,23 @@ window.NeoShop=(()=>{
   try{localStorage.setItem(key,'1');}catch{}
  }
  const shopSecuritySeen=new Set();
- function view(ctx){context=ctx;session(ctx.cloud?ctx.user:null);
- if(ctx.cloud&&mode==='catalog'&&data&&!pendingProduct&&!paymentReturned)
+ function view(ctx){context=ctx;session(ctx.cloud?ctx.user:null);lastShopRenderKey=shopRenderKey();
+ if(ctx.cloud&&['catalog','detail'].includes(mode)&&data&&!pendingProduct&&!paymentReturned)
   requestAnimationFrame(()=>showSecureShoppingNotice(ctx.user?.id));if(mode!==lastMeasuredShopMode&&data&&ctx.cloud){lastMeasuredShopMode=mode;if(mode==='catalog')window.NeoEngagement?.track('product_list_view','loja')}let content;if(!ctx.cloud)content=empty('Entre na sua conta para acessar a loja','O catálogo e o carrinho são vinculados à conta.');else if(!data)content=`<section class="card">${empty('Preparando sua loja',error||'Carregando os produtos disponíveis…')}${button('refresh','Tentar novamente')}</section>`;else content=mode==='bulk'&&data.can_manage?(requestAnimationFrame(()=>mountBulk(document.querySelector('[data-bulk]'))),bulkPage()):mode==='catalog'?catalogue():mode==='detail'?detail():['cart','address','payment'].includes(mode)?checkout():mode==='orders'?orderCards():mode==='manage_orders'?orderCards(true):mode==='manage'?manager():mode==='product'?productForm():mode==='promotions'?window.NeoShopPromotions?.view()||'':settingsForm();return `<section data-shop-root class="shop-page"><button class="text-btn shop-back-home" ${mode==='catalog'?'data-go="inicio"':'data-shop="back"'} aria-label="Voltar">‹ Voltar</button><div class="page-head"><div><span class="eyebrow">SEU ESPAÇO DE COMPRAS</span><h1>Loja NeoPep</h1></div><div class="shop-header-actions">${button('orders','Meus pedidos')}${button('cart',`Carrinho (${cartCount()})`,'','secondary')}${data?.can_manage?button('manage','Gerenciar','','primary'):''}</div></div>${data&&error?`<p class="notice error" role="alert">${e(error)}</p>`:''}<div data-shop-error role="alert"></div>${content}</section>`}
- async function load(force=false){if(!owner||busy||(!force&&data&&Date.now()-lastLoad<30000))return;busy=true;const token=generation,epoch=visibilityEpoch;try{const result=await rpc('catalog');if(token!==generation||epoch!==visibilityEpoch)return;await Promise.all(result.products.map(p=>hydratePhotos(p)));if(token!==generation||epoch!==visibilityEpoch)return;data=result;cart=result.cart||[];if(result.promotions_ready&&cart.length){await getQuote();if(token!==generation||epoch!==visibilityEpoch)return;}if(pendingProduct){if(!data.products.some(p=>p.id===pendingProduct&&p.shop_store_hidden!==true)){const detail=await rpc('product_detail',{id:pendingProduct});if(token!==generation||epoch!==visibilityEpoch)return;if(detail.product){await hydratePhotos(detail.product,true);if(token!==generation||epoch!==visibilityEpoch)return;data.products.push(detail.product)}}const found=data.products.some(p=>p.id===pendingProduct&&p.shop_store_hidden!==true);if(found){selected=pendingProduct;photoIndex=0;await hydratePhotos(data.products.find(p=>p.id===selected),true);if(token!==generation||epoch!==visibilityEpoch)return;mode='detail';window.NeoEngagement?.track('product_detail_view','loja')}pendingProduct=null;}await Promise.all([readInstallments(),readProductInstallments()]);if(token!==generation||epoch!==visibilityEpoch)return;lastLoad=Date.now();error='';const orderShortcut=new URL(location.href);if(orderShortcut.searchParams.get('meus_pedidos')==='1'){mode='orders';orderShortcut.searchParams.delete('meus_pedidos');history.replaceState(null,'',orderShortcut.href);}const returned=new URL(location.href).searchParams.get('order');if(returned&&/^[a-f0-9-]{36}$/.test(returned)){paymentReturned=true;paymentReturnOrder=returned;orders=await rpc('orders');if(token!==generation||epoch!==visibilityEpoch)return;mode='orders';const current=new URL(location.href);for(const key of ['order','collection_id','collection_status','payment_id','status','external_reference','payment_type','merchant_order_id','preference_id','site_id','processing_mode','merchant_account_id'])current.searchParams.delete(key);history.replaceState(null,'',current.href)}if(mode==='detail'){const current=data.products.find(p=>p.id===selected);if(current){await hydratePhotos(current,true);if(token!==generation||epoch!==visibilityEpoch)return;photoIndex=Math.min(photoIndex,Math.max(0,(current.photos?.length||1)-1));}}if(mode==='orders'||mode==='manage_orders'){orders=await rpc(mode==='manage_orders'?'manage_orders':'orders');if(mode==='orders')await readShopNoticeList();if(token!==generation||epoch!==visibilityEpoch)return}}catch(err){if(token===generation&&epoch===visibilityEpoch)error=['PGRST202','42883'].includes(err.code)?'Falta executar a configuração da loja no Supabase.':err.message}finally{if(token===generation){busy=false;draw()}}}
+ async function load(force=false,quiet=false){if(!owner||busy||(!force&&data&&Date.now()-lastLoad<30000))return;busy=true;const token=generation,epoch=visibilityEpoch;try{const result=await rpc('catalog');if(token!==generation||epoch!==visibilityEpoch)return;await Promise.all(result.products.map(p=>hydratePhotos(p)));if(token!==generation||epoch!==visibilityEpoch)return;data=result;cart=result.cart||[];if(result.promotions_ready&&cart.length){await getQuote();if(token!==generation||epoch!==visibilityEpoch)return;}const targetProduct=pendingProduct||(mode==='detail'?selected:null);
+ if(targetProduct){
+  let current=data.products.find(p=>p.id===targetProduct&&p.active&&p.shop_store_hidden!==true);
+  if(!current){
+   const detail=await rpc('product_detail',{id:targetProduct});
+   if(token!==generation||epoch!==visibilityEpoch)return;
+   if(detail.product?.id===targetProduct&&detail.product.active&&detail.product.shop_store_hidden!==true){
+    current=detail.product;data.products.push(current);
+   }
+  }
+  if(pendingProduct){selected=targetProduct;photoIndex=0;mode='detail';pendingProduct=null;if(current)window.NeoEngagement?.track('product_detail_view','loja');}
+  if(current){await hydratePhotos(current,true);if(token!==generation||epoch!==visibilityEpoch)return;}
+ }
+ await Promise.all([readInstallments(),readProductInstallments()]);if(token!==generation||epoch!==visibilityEpoch)return;lastLoad=Date.now();error='';const orderShortcut=new URL(location.href);if(orderShortcut.searchParams.get('meus_pedidos')==='1'){mode='orders';orderShortcut.searchParams.delete('meus_pedidos');history.replaceState(null,'',orderShortcut.href);}const returned=new URL(location.href).searchParams.get('order');if(returned&&/^[a-f0-9-]{36}$/.test(returned)){paymentReturned=true;paymentReturnOrder=returned;orders=await rpc('orders');if(token!==generation||epoch!==visibilityEpoch)return;mode='orders';const current=new URL(location.href);for(const key of ['order','collection_id','collection_status','payment_id','status','external_reference','payment_type','merchant_order_id','preference_id','site_id','processing_mode','merchant_account_id'])current.searchParams.delete(key);history.replaceState(null,'',current.href)}if(mode==='detail'){const current=data.products.find(p=>p.id===selected);if(current){await hydratePhotos(current,true);if(token!==generation||epoch!==visibilityEpoch)return;photoIndex=Math.min(photoIndex,Math.max(0,(current.photos?.length||1)-1));}}if(mode==='orders'||mode==='manage_orders'){orders=await rpc(mode==='manage_orders'?'manage_orders':'orders');if(mode==='orders')await readShopNoticeList();if(token!==generation||epoch!==visibilityEpoch)return}}catch(err){if(token===generation&&epoch===visibilityEpoch)error=['PGRST202','42883'].includes(err.code)?'Falta executar a configuração da loja no Supabase.':err.message}finally{if(token===generation){busy=false;draw(quiet)}}}
  async function getQuote(){const token=generation,payload=address?.state?{state:address.state}:{};let result=await rpc('quote',payload);if(token!==generation)throw Error('A conta mudou.');if(data?.promotions_ready&&!showCheckoutPaymentMethods&&(result.payment_method||data.payment_method||'any')!=='any'){quote=null;await rpc('discount_options',{coupon_code:result.coupon_code??data.coupon_code??'',payment_method:'any'});if(token!==generation)throw Error('A conta mudou.');result=await rpc('quote',payload);if(token!==generation)throw Error('A conta mudou.');if(result.payment_method&&result.payment_method!=='any')throw Error('Não foi possível atualizar a forma de pagamento. Tente novamente.');data.payment_method='any';requestKey='';}quote=result;for(const item of quote.items||[]){const p=data?.products.find(p=>p.id===item.product_id);if(p)p.price_cents=item.unit_price_cents;}if(data?.settings)for(const key of ['shipping_ready','payments_ready','payment_environment','delivery_min','delivery_max','seller_name','seller_document','business_address','support_email','returns_policy'])if(Object.hasOwn(quote,key))data.settings[key]=quote[key];await readInstallments();if(token!==generation)throw Error('A conta mudou.');return quote}
  const report=message=>{const target=document.querySelector('[data-shop-error]');if(target)target.textContent=message};
  async function changeCart(id,delta,buy=false){const token=generation;const p=data.products.find(p=>p.id===id);if(!p)throw Error('Produto indisponível.');const next=cart.map(r=>({...r})),row=next.find(r=>r.product_id===id);if(row)row.quantity=buy?Math.max(row.quantity,1):row.quantity+delta;else if(delta>0)next.push({product_id:id,quantity:1});const clean=next.filter(r=>r.quantity>0);if(clean.some(r=>r.quantity>20))throw Error('Limite de 20 unidades por produto.');const result=await rpc('cart',{items:clean});if(token!==generation)throw Error('A conta mudou.');cart=result;if(delta>0)window.NeoEngagement?.track('cart_add','loja');requestKey='';orderID=null;quote=null;if(buy&&!address.state)await loadAddresses();if(data.promotions_ready||buy)await getQuote();if(buy){mode='cart';window.NeoEngagement?.track('checkout_started','loja')}draw()}
