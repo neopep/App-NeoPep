@@ -2252,7 +2252,7 @@ function confirmedReturnedPayment(order){
   (window.NEO_CONFIG?.supabaseUrl==='https://qnuluspqfazdppciermw.supabase.co'&&order?.status==='test_paid'&&order.environment==='test');
 }
 function orderReturnInvitation(order,account,complete,dismissed){
- return !!account&&complete===false&&confirmedReturnedPayment(order)&&!dismissed.has(account+':'+order.id);
+ return !!account&&complete===false&&validSharedMaterial(order?.id)&&!dismissed.has(account+':'+order.id);
 }
 function mountReturnedOrders(){
  const root=$('[data-returned-orders]');if(!root||root.dataset.mounted||!Cloud.user||mode!=='cloud'||demo)return;
@@ -2268,12 +2268,13 @@ function mountReturnedOrders(){
    if(!Array.isArray(orders))throw Error('Resposta inválida.');
    content.replaceChildren();const order=orders.find(o=>o.id===returned);
    status.textContent=returned&&!order?'Pedido não localizado nesta conta. Confira o acesso utilizado.':confirmedReturnedPayment(order)?'Pagamento confirmado.':order?'Confira o estado atual do pedido abaixo.':'Consulte a situação dos seus pedidos.';
-   if(orderReturnInvitation(order,account,Cloud.onboardingComplete,orderReturnDismissed)){
+   const inviteOrder=returned?order:orders.find(row=>validSharedMaterial(row?.id));
+   if(orderReturnInvitation(inviteOrder,account,Cloud.onboardingComplete,orderReturnDismissed)){
     const invite=append(content,'section','','card space');
-    append(invite,'h2','Você ganhou acesso ao aplicativo NeoPep!');
+    append(invite,'h2','Conheça o aplicativo NeoPep!');
     append(invite,'p','Acompanhe sua evolução de peso, participe da comunidade e tenha acesso a materiais exclusivos.','sub');
     const start=append(invite,'button','Começar minha evolução','primary full');start.type='button';start.addEventListener('click',()=>{if(current())startPurchasedOnboarding();});
-    const later=append(invite,'button','Agora não','text-btn full');later.type='button';later.addEventListener('click',()=>{if(current()){orderReturnDismissed.add(account+':'+order.id);invite.remove();}});
+    const later=append(invite,'button','Agora não','text-btn full');later.type='button';later.addEventListener('click',()=>{if(current()){orderReturnDismissed.add(account+':'+inviteOrder.id);invite.remove();}});
    }
    if(order&&['pending','awaiting_payment'].includes(order.status))setTimeout(()=>{if(current())void load();},5000);
    const labels={paid:'Pago',test_paid:'Pagamento de teste confirmado',awaiting_payment:'Aguardando pagamento',pending:'Pendente',cancelled:'Cancelado',expired:'Expirado',refunded:'Reembolsado',rejected:'Recusado'};

@@ -6,7 +6,7 @@ O link privado seleciona o cadastro já existente e dispensa a orientação de i
 
 O aceite comercial continua sujeito ao consentimento `terms` já existente. O cadastro pode registrar esse aceite depois de autenticar a conta. Uma decisão anterior recusada ou revogada exige confirmação explícita. O checkout continua validando termos, visibilidade, preço, disponibilidade e pedido no servidor. A jornada comercial não concede consentimento de saúde nem marca o perfil como completo.
 
-O convite em Meus pedidos usa o pedido da conta retornado pela RPC da Loja. Em Produção exige `paid` e ambiente de pagamento `production`. A combinação `test_paid` e `test` é aceita somente no Supabase de Teste. Parâmetros de retorno não confirmam pagamento. “Começar minha evolução” abre as boas-vindas do onboarding existente. “Agora não” mantém os pedidos visíveis.
+O convite em Meus pedidos usa o pedido da conta retornado pela RPC da Loja. O convite também aparece para pedidos sem pagamento. O aviso de pagamento confirmado exige `paid` e ambiente `production`, ou `test_paid` e ambiente `test` no Supabase de Teste. Parâmetros de retorno não confirmam pagamento. “Começar minha evolução” abre as boas-vindas do onboarding existente. “Agora não” mantém os pedidos visíveis.
 
 Build, check e empacotamento passaram. Dos 126 testes selecionados, 124 passaram. As duas falhas de testes de importação JSON também ocorreram na revisão oficial em checkout separado. O importador, exportador, checkout, webhook, Connect AI, cookies e produtos foram preservados. Nenhuma cobrança ou alteração remota executada.
 

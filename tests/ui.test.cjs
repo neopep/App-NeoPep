@@ -825,17 +825,17 @@ test('callback preserva destino do cadastro e o convite depende do pedido do ser
  const id='11111111-2222-4333-8444-555555555555';
  const a=setup({}, {url:'https://example.test/?code=synthetic&status=approved',cloud:{user:{id:'comprador',user_metadata:{shop_product:id}}}});
  assert.equal(a.run('accountShopProduct()'),id);
- assert.equal(a.run("orderReturnInvitation({id:'pedido',status:'pending',environment:'production'},'comprador',false,new Set())"),false);
- assert.equal(a.run("orderReturnInvitation({id:'pedido',status:'paid',environment:'production'},'comprador',false,new Set())"),true);
- assert.equal(a.run("orderReturnInvitation({id:'pedido',status:'paid',environment:'production'},'comprador',false,new Set(['comprador:pedido']))"),false);
- assert.equal(a.run("orderReturnInvitation({id:'pedido',status:'test_paid',environment:'test'},'comprador',false,new Set())"),false);
+ assert.equal(a.run("orderReturnInvitation({id:'11111111-2222-4333-8444-555555555555',status:'pending',environment:'production'},'comprador',false,new Set())"),true);
+ assert.equal(a.run("orderReturnInvitation({id:'11111111-2222-4333-8444-555555555555',status:'paid',environment:'production'},'comprador',false,new Set())"),true);
+ assert.equal(a.run("orderReturnInvitation({id:'11111111-2222-4333-8444-555555555555',status:'paid',environment:'production'},'comprador',false,new Set(['comprador:11111111-2222-4333-8444-555555555555']))"),false);
+ assert.equal(a.run("orderReturnInvitation({id:'11111111-2222-4333-8444-555555555555',status:'test_paid',environment:'test'},'comprador',false,new Set())"),true);
 });
 
-test('Meus pedidos só mostra convite após pagamento e permite adiar ou iniciar',async()=>{
+test('Meus pedidos convida antes do pagamento sem apresentá-lo como confirmado',async()=>{
  const id='11111111-2222-4333-8444-555555555555';
- let status='pending';
+ let status='pending', visible=false;
  const a=setup({}, {url:'https://example.test/?order='+id+'&status=approved',cloud:{
-  user:{id:'comprador'},onboardingComplete:false,shop:async()=>[{id,status,environment:'production'}]
+  user:{id:'comprador'},onboardingComplete:false,shop:async()=>visible?[{id,status,environment:'production'}]:[]
  }});
  const refresh=async()=>{
   await a.run("mode='cloud';go('pedidos-retorno',false)");
@@ -844,15 +844,18 @@ test('Meus pedidos só mostra convite após pagamento e permite adiar ou iniciar
  const find=label=>[...a.document.querySelectorAll('button')].find(button=>button.textContent===label);
  await refresh();
  assert.equal(find('Começar minha evolução'),undefined);
- status='paid';
+ visible=true;
  await refresh();
  assert.ok(find('Começar minha evolução'));
+ assert.doesNotMatch(a.document.querySelector('[data-return-status]').textContent,/Pagamento confirmado/);
  find('Agora não').click();
  assert.equal(a.run('page'),'pedidos-retorno');
  await refresh();
  assert.equal(find('Começar minha evolução'),undefined);
  await a.run('orderReturnDismissed.clear()');
+ status='paid';
  await refresh();
+ assert.match(a.document.querySelector('[data-return-status]').textContent,/Pagamento confirmado/);
  find('Começar minha evolução').click();
  assert.equal(a.run('page'),'preparar');
 });
