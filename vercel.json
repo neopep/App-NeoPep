@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm run build && npm run check && node --test tests/shop-private-catalog-import.test.cjs tests/production-payment-preservation.test.cjs tests/shop-installment-demand.test.cjs tests/shop-installment-demand-concurrency.test.cjs tests/shop-installment-table.test.cjs tests/shop-installment-preparatory-production.test.cjs tests/shop-observed-fees-admin.test.cjs tests/shop-notices-renewal-production.test.cjs tests/shop-seller-fee-sync.test.cjs tests/shop-release-check.test.cjs tests/shop-discounts.test.cjs",
+  "buildCommand": "npm run build && npm run check && node scripts/financeiro-01-release-check.cjs",
   "outputDirectory": "dist",
   "rewrites": [
     {
