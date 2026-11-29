@@ -106,11 +106,16 @@ test('reviewed backup imports only independently authorized private drafts', asy
   assert.equal(await recover(values),true);
   assert.equal(await recover(values),false);
   await db.exec(`reset role;
-   alter table neo_private.shop_products add column active boolean, add column stock integer, add column deleted_at timestamptz;
+   alter table neo_private.shop_products add column active boolean, add column stock integer, add column deleted_at timestamptz, add column photo_paths text[];
+   create schema storage;
+   create table storage.objects(bucket_id text,name text);
+   create table neo_private.shop_photos(path text,user_id uuid,created_at timestamptz);
+   insert into storage.objects values('neo-shop-products','fixture.jpg');
+   insert into neo_private.shop_photos values('fixture.jpg','${actor}',now());
    create function public.neo_shop(text,jsonb) returns jsonb language plpgsql as $$
    begin
-    insert into neo_private.shop_products(id,name,category,description,active,stock)
-    values(($2->>'id')::uuid,$2->>'name',$2->>'category',$2->>'description',($2->>'active')::boolean,($2->>'stock')::int);
+    insert into neo_private.shop_products(id,name,category,description,active,stock,photo_paths)
+    values(($2->>'id')::uuid,$2->>'name',$2->>'category',$2->>'description',($2->>'active')::boolean,($2->>'stock')::int,array(select jsonb_array_elements_text($2->'photo_paths')));
     return jsonb_build_object('id',$2->>'id');
    end $$;`);
   await db.exec(readFileSync('release/private-human-review/catalog-promote-draft.candidate.sql','utf8'));
@@ -118,14 +123,16 @@ test('reviewed backup imports only independently authorized private drafts', asy
   await db.exec(readFileSync('release/private-human-review/catalog-import-image-preview.candidate.sql','utf8'));
   await db.exec('grant execute on function public.neo_private_catalog_import_image_preview(uuid) to authenticated');
   await db.exec('grant execute on function public.neo_private_catalog_import_selection() to authenticated');
-  await db.exec('grant execute on function public.neo_private_promote_catalog_draft(uuid) to authenticated; set role authenticated');
-  const promote=async()=>(await db.query('select public.neo_private_promote_catalog_draft($1) as result',[first])).rows[0].result;
+  await db.exec('grant execute on function public.neo_private_promote_catalog_draft(uuid,text[]) to authenticated; set role authenticated');
+  const promote=async(photos=['fixture.jpg'])=>(await db.query('select public.neo_private_promote_catalog_draft($1,$2) as result',[first,photos])).rows[0].result;
   const selectImports=async()=>(await db.query('select public.neo_private_catalog_import_selection() as items')).rows[0].items;
   assert.equal((await selectImports())[0].product_id,first);
   assert.equal((await selectImports())[0].price_cents,values.price_cents);
   const previewImages=async id=>(await db.query('select public.neo_private_catalog_import_image_preview($1) images',[id])).rows[0].images;
   assert.deepEqual(await previewImages(first),values.images);
   await assert.rejects(previewImages(existing),/indisponível/);
+  await assert.rejects(promote([]),/Imagens autorizadas indisponíveis/);
+  await assert.rejects(promote(['other.jpg']),/Imagens autorizadas indisponíveis/);
   assert.equal((await promote()).status,'imported');
   assert.equal((await promote()).status,'skipped');
   assert.deepEqual(await selectImports(),[]);

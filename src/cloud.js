@@ -271,7 +271,17 @@ const api={configured,connectTestEnabled:connectEnabled,
  async promoteCatalogDraft(id){
   const account=user?.id,version=identityVersion;
   if(!account||!isAdmin)throw Error('Acesso administrativo obrigatório.');
-  const result=await need().rpc('neo_private_promote_catalog_draft',{p_product:id});
+  const images=await api.catalogImportImagePreview(id);
+  if(!Array.isArray(images)||images.length>6)throw Error('Galeria inválida.');
+  const photos=[];
+  for(const value of images){
+   if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');
+   if(typeof value!=='string'||value.length>262144||!/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(value))throw Error('Imagem inválida.');
+   const bytes=Uint8Array.from(atob(value),char=>char.charCodeAt(0));
+   photos.push(await api.uploadShopPhoto(new Blob([bytes],{type:'image/jpeg'})));
+  }
+  if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');
+  const result=await need().rpc('neo_private_promote_catalog_draft',{p_product:id,p_photos:photos});
   if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');
   return ok(result);
  },

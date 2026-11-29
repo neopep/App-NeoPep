@@ -13,3 +13,11 @@ A limpeza remove do cliente o cadastro comercial separado, o adaptador de pedido
 Os candidatos históricos continuam versionados como referência de integração. O script de retirada verifica a existência de cada assinatura antes de revogar os grants. A presença de um candidato no Git não comprova sua instalação. A revisão do destino deve conferir as ACLs efetivas, incluindo eventuais grants de papéis personalizados. O classificador interno de pedidos usado pela Edge financeira fica fora da revogação.
 
 A importação V2 continua oferecendo conferência e recuperação privada com as validações atuais. A rotina ainda não executa recuperação comercial automática. O acesso a links continua sujeito ao onboarding e às permissões vigentes da loja.
+
+## Importação de imagens autorizadas
+
+A seleção usa os complementos aprovados. O cliente copia JPEGs pelo upload existente da loja e a RPC de promoção exige o número aprovado de imagens, caminhos distintos e objetos recentemente reservados pelo titular. O banco confere propriedade e existência dos objetos. A leitura dos bytes sai do acervo aprovado, e o banco não recalcula o hash dos bytes que chegam ao Storage. A confirmação grava um cadastro inativo com estoque zero.
+
+A ordem de implantação do recurso é conferir os guards e as tabelas existentes, instalar ou revisar os candidatos de promoção, seleção e prévia de imagem e, após ensaio de Storage no destino isolado, conceder execução das três funções a authenticated. A promoção usa a assinatura `(uuid,text[])`. Se a assinatura anterior tiver sido habilitada no destino, revogar sua execução no mesmo ciclo coordenado antes de abrir a nova. Para reversão, revogar os grants novos e voltar à versão anterior do cliente. Preservar os produtos e as imagens já vinculadas.
+
+Promoções, custos, listas de visibilidade, parcelamento e configurações globais continuam fora da gravação. A cópia não deve ser apresentada como restauração integral do backup.

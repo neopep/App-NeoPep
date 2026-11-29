@@ -997,7 +997,7 @@ window.NeoShop=(()=>{
    submit.type='button';submit.className='primary';submit.textContent='Importar selecionados como inativos';
    const summary=document.createElement('p');
    summary.setAttribute('role','status');
-   summary.textContent='Os cadastros entram com estoque zero. As imagens permanecem no arquivo privado.';
+   summary.textContent='Os cadastros entram com estoque zero e as imagens JPEG autorizadas.';
    output.append(heading,form,submit,summary);
    submit.addEventListener('click',async()=>{
     if(!current()||!submit.isConnected||submit.disabled)return;

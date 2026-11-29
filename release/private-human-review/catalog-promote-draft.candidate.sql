@@ -1,6 +1,6 @@
 -- Requires catalog-import, catalog-complements and the review session guard.
 begin;
-create function public.neo_private_promote_catalog_draft(p_product uuid)
+create function public.neo_private_promote_catalog_draft(p_product uuid,p_photos text[] default array[]::text[])
 returns jsonb language plpgsql security definer set search_path=pg_catalog as $$
 declare
  draft neo_review_private.catalog_import_drafts%rowtype;
@@ -34,14 +34,21 @@ begin
  if exists(select 1 from neo_private.shop_products where id=p_product) then
   return jsonb_build_object('status','skipped','id',p_product);
  end if;
+ if p_photos is null or cardinality(p_photos)<>coalesce(jsonb_array_length(fields->'images'),0)
+  or cardinality(p_photos)>6 or cardinality(p_photos)<>(select count(distinct path) from unnest(p_photos) as requested(path))
+  or exists(select 1 from unnest(p_photos) as requested(path) where not exists(
+   select 1 from neo_private.shop_photos f join storage.objects o
+    on o.bucket_id='neo-shop-products' and o.name=f.path
+   where f.path=requested.path and f.user_id=auth.uid() and f.created_at>clock_timestamp()-interval '1 hour'
+  )) then raise exception 'Imagens autorizadas indisponíveis para importação' using errcode='22023';end if;
  result:=public.neo_shop('product',jsonb_build_object('id',p_product,'name',draft.name,
   'description',draft.description,'category',draft.category,'payment_name',coalesce(fields->>'payment_name','Produto'),
   'price_cents',(fields->>'price_cents')::integer,'stock',0,'active',false,'featured',false,
-  'photo_paths','[]'::jsonb));
+  'photo_path',p_photos[1],'photo_paths',to_jsonb(p_photos)));
  if result->>'id' is distinct from p_product::text or not exists (
-  select 1 from neo_private.shop_products where id=p_product and not active and stock=0 and deleted_at is null
+  select 1 from neo_private.shop_products where id=p_product and not active and stock=0 and deleted_at is null and photo_paths=p_photos
  ) then raise exception 'Importação não confirmada';end if;
  return jsonb_build_object('status','imported','id',p_product);
 end $$;
-revoke all on function public.neo_private_promote_catalog_draft(uuid) from public,anon,authenticated,service_role;
+revoke all on function public.neo_private_promote_catalog_draft(uuid,text[]) from public,anon,authenticated,service_role;
 commit;
