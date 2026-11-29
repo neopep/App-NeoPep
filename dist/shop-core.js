@@ -128,6 +128,54 @@
   return {checked,comparison:result};
  }
 
+ // Import intake uses the V2 validation path and never constructs a restore request.
+ async function previewCatalogImport(text,readLive,isCurrent){
+  const ensure=()=>{if(!isCurrent())throw Error('A sessão mudou. Conferência cancelada.');};
+  ensure();
+  if(typeof text!=='string'||text.length>archiveMaxBytes)throw Error('Arquivo acima do limite de 150 MiB.');
+  let input;try{input=JSON.parse(text);}catch{throw Error('Arquivo JSON inválido.');}
+  const meta=input?.metadata;
+  if(input?.format!==archiveFormat)throw Error('Selecione um backup privado V2.');
+  if(!Array.isArray(meta?.records)||meta.records.length>20000)throw Error('Manifesto de catálogo inválido.');
+  const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+  const frequencies=new Map();
+  for(const row of meta.records){
+   const id=typeof row?.id==='string'?row.id.toLowerCase():'';
+   frequencies.set(id,(frequencies.get(id)||0)+1);
+  }
+  const rows=meta.records.map((row,index)=>{
+   const id=typeof row?.id==='string'?row.id.toLowerCase():'';
+   try{
+    const item=snapshotRow(row);
+    if(!uuid.test(id)||!item.category.trim()||item.category.length>40||item.description.length>5000||
+      item.price_cents<1||item.price_cents>100000000||item.stock>1000000||
+      typeof row.featured!=='boolean'||typeof row.payment_name!=='string'||!Array.isArray(row.photo_paths))throw Error();
+    return {...item,id,state:frequencies.get(id)>1?'duplicate':'pending',photos:new Set([...row.photo_paths,row.photo_path].filter(Boolean)).size};
+   }catch{return {state:'invalid',name:'Registro '+(index+1)};}
+  });
+  const blocked=rows.some(row=>['duplicate','invalid'].includes(row.state));
+  const counts={new:0,existing:0,duplicate:0,invalid:0,pending:0};
+  let checked=null,supplemental=null;
+  if(!blocked){
+   checked=await inspectCatalogArchive(text);ensure();
+   const live=checkArchiveMetadata(await readLive());ensure();
+   const existing=new Set(live.records.map(row=>row.id.toLowerCase()));
+   const visibility=new Map(meta.visibility_rules.map(rule=>[rule.product_id.toLowerCase(),rule.mode]));
+   for(const row of rows){
+    row.state=existing.has(row.id)?'existing':'new';
+    row.visibility=visibility.get(row.id);
+
+   }
+   supplemental={promotions:meta.promotions.length,visibilityRules:meta.visibility_rules.length,
+    installmentData:meta.installments!=null||meta.records.some(row=>row.installments!=null||row.installment_policy!=null)};
+  }
+  for(const row of rows){
+   counts[row.state]++;
+   if(row.state==='existing'||row.state==='new')counts.pending++;
+  }
+  return {rows,counts,checked,supplemental};
+ }
+
  // Eligibility triage is local and non-authorizing: a category is not proof of content.
  const normalizeReviewText=value=>String(value??'').normalize('NFKC').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLocaleLowerCase('pt-BR').replace(/\s+/g,' ');
  const reviewCategories=new Set(['curso','cursos','treinamento','treinamentos','cursos e treinamentos','acompanhamento','acompanhamentos','protocolo','protocolos','protocolos digitais','protocolos educativos digitais']);
@@ -145,5 +193,5 @@
   });
   ensure();return {counts,items,canRestore:false};
  }
- return {money,cents,address,paymentURL,inventorySnapshot,inspectInventorySnapshot,snapshotMaxBytes,createCatalogArchive,inspectCatalogArchive,archiveMaxBytes,auditCatalogRecovery,reviewCatalogEligibility};
+ return {money,cents,address,paymentURL,inventorySnapshot,inspectInventorySnapshot,snapshotMaxBytes,createCatalogArchive,inspectCatalogArchive,archiveMaxBytes,auditCatalogRecovery,reviewCatalogEligibility,previewCatalogImport};
 });
