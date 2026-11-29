@@ -8,6 +8,7 @@
  const demo=new URL(location.href).searchParams.get('demo')==='1'&&['localhost','127.0.0.1','app.neopep.com.br'].includes(location.hostname);
  const localCheckout=demo&&['localhost','127.0.0.1'].includes(location.hostname);
  const commercialCatalogue=!demo&&config?.publicCommercialCatalogueEnabled===true;
+ const handoff=commercialCatalogue&&config.commercialCheckoutEnabled===true&&config.publicStoreEnabled===true;
  const cart=new Set();
  const fixtures=[
   {id:'90200000-0000-4000-8000-000000000001',name:'Caderno fictício',category:'Papelaria',description:'Caderno pautado de demonstração.',price_cents:1600,stock:1,active:true},
@@ -42,8 +43,8 @@
 
  function draw(){
   const detail=target?products.find(item=>item.id===target):undefined;
-  const content=target===null?renderer.catalogue({products,search,category,informational:!localCheckout,priceOnly:commercialCatalogue}):
-   renderer.detail(detail,photoIndex,!localCheckout,commercialCatalogue);
+  const content=target===null?renderer.catalogue({products,search,category,informational:!(localCheckout||handoff),priceOnly:commercialCatalogue}):
+   renderer.detail(detail,photoIndex,!(localCheckout||handoff),commercialCatalogue);
   shell(content+visitorCart(),detail);
  }
 
@@ -113,6 +114,11 @@
   const button=event.target.closest('button');
   if(!button)return;
   const action=button.dataset.shop;
+  if(handoff&&['add','buy'].includes(action)&&products.some(item=>item.id===button.dataset.id&&item.stock>0)){
+   event.stopPropagation();
+   location.assign('/?compra='+encodeURIComponent(button.dataset.id)+'&vitrine=1#bemvindo');
+   return;
+  }
   if(localCheckout&&button.dataset.demoRemove){cart.delete(button.dataset.demoRemove);draw();return;}
   if(localCheckout&&['add','buy'].includes(action)&&fixtures.some(item=>item.id===button.dataset.id)){
    event.stopPropagation();cart.add(button.dataset.id);draw();

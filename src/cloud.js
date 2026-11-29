@@ -222,6 +222,13 @@ const api={configured,connectTestEnabled:connectEnabled,
  async campaignVisit(action,impression=null){if(!campaignsEnabled)return null;return ok(await need().rpc('neo_campaign_visit',{p_action:action,p_impression:impression}));},get remember(){return rememberSession},get persistenceLimited(){return persistenceLimited},
  async pushDevice(action,subscription,timezone){need();return ok(await client.rpc("neo_push_device",{p_action:action,p_subscription:subscription,p_timezone:timezone||"UTC"}))},
  // BEGIN isolated commercial checkout adapter
+ async startCommercialCart(id){
+  const account=user?.id,version=identityVersion;
+  if(!account||config.commercialCheckoutEnabled!==true)throw Error('Compra comercial indisponível.');
+  const result=await need().rpc('neo_commercial_start_cart',{p_product:id});
+  if(version!==identityVersion||account!==user?.id)throw Error('A conta mudou.');
+  return ok(result);
+ },
  async commercialOrderStatus(id){
   const account=user?.id,version=identityVersion;
   if(!account||config.commercialCheckoutEnabled!==true)return null;

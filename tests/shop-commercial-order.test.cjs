@@ -18,11 +18,17 @@ test('commercial order validates final items transactionally and only returns th
     price_cents integer,photo_path text,photo_paths text[],active boolean,deleted_at timestamptz,stock integer);
    create table neo_private.shop_orders(id uuid primary key default gen_random_uuid(),user_id uuid,request_key uuid,
     items jsonb,status text,environment text not null default 'test',unique(user_id,request_key));
+   create table neo_private.shop_carts(user_id uuid primary key,items jsonb);
    create table neo_private.shop_product_visibility(product_id uuid primary key,mode text);
    create table neo_private.shop_product_visibility_members(product_id uuid,user_id uuid);
    create function public.neo_shop(p_action text,p_payload jsonb) returns jsonb
    language plpgsql security definer set search_path=pg_catalog as $$
    declare id uuid; begin
+    if p_action='cart' then
+     insert into neo_private.shop_carts values(auth.uid(),p_payload->'items')
+      on conflict(user_id) do update set items=excluded.items;
+     return p_payload->'items';
+    end if;
     update neo_private.shop_products set stock=stock-1 where shop_products.id='${product}';
     insert into neo_private.shop_orders(user_id,request_key,items,status)
     values(auth.uid(),(p_payload->>'request_key')::uuid,'[{"product_id":"${product}"}]','awaiting_payment')
@@ -57,6 +63,10 @@ test('commercial order validates final items transactionally and only returns th
   await db.exec(fs.readFileSync('release/public-store/commercial-catalogue-price.candidate.sql','utf8'));
   const catalogue=async()=>(await db.query('select public.neo_public_commercial_catalogue_v1() data')).rows[0].data.items;
   assert.deepEqual(await catalogue(),[]);
+  await db.exec(fs.readFileSync('release/public-store/commercial-cart-handoff.candidate.sql','utf8'));
+  const start=async()=>(await db.query('select public.neo_commercial_start_cart($1) as items',[product])).rows[0].items;
+  await assert.rejects(start(),/indisponível para compra/);
+
   const run=async()=>(await db.query('select public.neo_commercial_order($1,$2::jsonb) as r',
    [actor,JSON.stringify({request_key:request,status:'paid'})])).rows[0].r;
   await db.exec('set role authenticated');
@@ -69,6 +79,12 @@ test('commercial order validates final items transactionally and only returns th
   await db.exec(`insert into neo_private.shop_public_sale_authorizations
    select p.id,neo_private.shop_public_snapshot(p),gen_random_uuid(),now()+interval '1 day' from neo_private.shop_products p;
    set role authenticated`);
+  await assert.rejects(start(),/permission denied/);
+  await db.exec('reset role; grant execute on function public.neo_commercial_start_cart(uuid) to authenticated; set role authenticated');
+  assert.deepEqual(await start(),[{product_id:product,quantity:1}]);
+  assert.deepEqual(await start(),[{product_id:product,quantity:1}]);
+  await db.exec("reset role; update neo_private.shop_carts set items=jsonb_set(items,'{0,quantity}','2'); set role authenticated");
+  await assert.rejects(start(),/outro carrinho/);
   const order=await run();
   assert.equal(order.status,'awaiting_payment');
   assert.deepEqual(await run(),order);

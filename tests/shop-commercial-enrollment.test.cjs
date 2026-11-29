@@ -64,7 +64,7 @@ test('onboarding invitation requires a persisted paid commercial order for the s
  const user={id:'buyer'};
  let status='awaiting_payment';
  const Cloud={user,onboardingComplete:false,commercialOrderStatus:async()=>({id:'order',status})};
- const context=vm.createContext({Cloud,user,window:{},pendingCommercialReturn:()=> 'order'});
+ const context=vm.createContext({Cloud,user,window:{},URL,location:{href:'https://example.test/'},history:{replaceState(){}},go:async()=>{},pendingCommercialReturn:()=> 'order'});
  vm.runInContext(helpers,context);
  await vm.runInContext('confirmCommercialWelcome(user)',context);
  assert.equal(vm.runInContext('commercialWelcome()',context),'');
