@@ -830,7 +830,7 @@ window.NeoShop=(()=>{
   void run('Consultando produtos…',()=>list(1));
  }
  function inventoryBackupAllowed(){return Boolean(owner&&data?.can_manage&&window.NeoCloud?.admin===true&&window.NeoCloud?.user?.id===owner);}
- function inventoryBackupControls(){return inventoryBackupAllowed()?'<section class="card space"><h3>Backup privado de produtos</h3><p class="sub">Carregue um backup V2 válido e selecione os materiais elegíveis. Não há vinculação a um arquivo específico. Cadastros importados permanecem inativos.</p><div class="shop-admin-actions">'+button('inventory_backup','Exportar backup completo','type="button"','secondary')+'<button class="secondary" type="button" data-inventory-preview-open>Importar produtos (JSON)</button><button class="secondary" type="button" data-documentary-archive-open>Consultar arquivos importados</button><input type="file" accept=".json,application/json" data-inventory-backup-file hidden></div><p role="status" data-inventory-backup-status></p><div data-inventory-review-results></div><div data-documentary-archive-results aria-live="polite"></div></section>':'';}
+ function inventoryBackupControls(){return inventoryBackupAllowed()?'<section class="card space"><h3>Backup privado de produtos</h3><p class="sub">Carregue um backup V2 válido e selecione os materiais elegíveis. Não há vinculação a um arquivo específico. Cadastros importados permanecem inativos.</p><div class="shop-admin-actions">'+button('inventory_backup','Exportar backup completo','type="button"','secondary')+'<button class="secondary" type="button" data-inventory-preview-open>Importar produtos (JSON)</button><button class="secondary" type="button" data-private-drafts-open>Rascunhos privados</button><button class="secondary" type="button" data-documentary-archive-open>Consultar arquivos importados</button><input type="file" accept=".json,application/json" data-inventory-backup-file hidden></div><p role="status" data-inventory-backup-status></p><div data-inventory-review-results></div><div data-private-catalog-drafts aria-live="polite"></div><div data-documentary-archive-results aria-live="polite"></div></section>':'';}
  async function exportInventoryBackup(){
   if(!inventoryBackupAllowed()||mode!=='manage')throw Error('Autorização administrativa obrigatória.');
   const token=generation,cloud=window.NeoCloud;
@@ -951,6 +951,78 @@ window.NeoShop=(()=>{
     list.append(item);
    }
    output.append(list);
+   if(typeof cloud.catalogImportSelection!=='function'||typeof cloud.promoteCatalogDraft!=='function')return;
+   const candidates=await cloud.catalogImportSelection().catch(()=>null);
+   if(!current()||!candidates?.length)return;
+   const heading=document.createElement('h4');
+   heading.textContent='Selecionar produtos para importar na loja';
+   const form=document.createElement('div');
+   const selection=candidates.map(row=>{
+    const label=document.createElement('label');
+    const checkbox=document.createElement('input');
+    const line=document.createElement('p');
+    const feedback=document.createElement('span');
+    checkbox.type='checkbox';
+    label.append(checkbox,' '+row.name+' · '+C.money(row.price_cents)+' · '+row.image_count+' imagens no arquivo privado');
+    feedback.setAttribute('role','status');
+    line.append(label,' ',feedback);form.append(line);
+    if(row.image_count>0&&typeof cloud.catalogImportImagePreview==='function'){
+     const preview=document.createElement('button');
+     preview.type='button';preview.className='secondary';preview.textContent='Ver imagens';
+     const gallery=document.createElement('div');
+     form.append(preview,gallery);
+     preview.addEventListener('click',async()=>{
+      if(!current()||!preview.isConnected||preview.disabled)return;
+      if(gallery.childNodes.length){gallery.replaceChildren();return;}
+      preview.disabled=true;
+      try{
+       const images=await cloud.catalogImportImagePreview(row.product_id);
+       if(!current()||!preview.isConnected)return;
+       if(!Array.isArray(images)||images.length>6)throw Error('Galeria inválida.');
+       for(const [index,value] of images.entries()){
+        if(typeof value!=='string'||value.length>262144||!/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(value))continue;
+        const image=document.createElement('img');
+        image.src='data:image/jpeg;base64,'+value;
+        image.alt='Imagem '+(index+1)+' de '+row.name;
+        image.width=120;image.loading='lazy';gallery.append(image);
+       }
+       if(!gallery.childNodes.length)feedback.textContent='Nenhuma imagem disponível.';
+      }catch(error){if(current()&&preview.isConnected)feedback.textContent=error.message||'Imagens indisponíveis.';}
+      finally{if(current()&&preview.isConnected)preview.disabled=false;}
+     });
+    }
+    return {row,checkbox,feedback};
+   });
+   const submit=document.createElement('button');
+   submit.type='button';submit.className='primary';submit.textContent='Importar selecionados como inativos';
+   const summary=document.createElement('p');
+   summary.setAttribute('role','status');
+   summary.textContent='Os cadastros entram com estoque zero e as imagens JPEG autorizadas.';
+   output.append(heading,form,submit,summary);
+   submit.addEventListener('click',async()=>{
+    if(!current()||!submit.isConnected||submit.disabled)return;
+    const selected=selection.filter(item=>item.checkbox.checked&&!item.checkbox.disabled);
+    if(!selected.length){summary.textContent='Selecione pelo menos um produto.';return;}
+    submit.disabled=true;
+    let imported=0,skipped=0,failed=0;
+    try{
+     for(const item of selected){
+      if(!current()||!submit.isConnected)return;
+      try{
+       const result=await cloud.promoteCatalogDraft(item.row.product_id);
+       if(!current()||!submit.isConnected)return;
+       if(result?.status==='imported'){imported++;item.feedback.textContent='Importado.';}
+       else if(result?.status==='skipped'){skipped++;item.feedback.textContent='Cadastro preservado.';}
+       else throw Error('Importação não confirmada.');
+       item.checkbox.checked=false;item.checkbox.disabled=true;
+      }catch(error){
+       if(!current()||!submit.isConnected)return;
+       failed++;item.feedback.textContent=error.message||'Importação indisponível.';
+      }
+     }
+     summary.textContent=imported+' importados · '+skipped+' ignorados · '+failed+' erros.';
+    }finally{if(current()&&submit.isConnected)submit.disabled=false;}
+   });
   }catch{
    if(current())output.textContent='Rascunhos privados indisponíveis.';
   }finally{if(current())button.disabled=false;}
