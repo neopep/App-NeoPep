@@ -1,0 +1,78 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const {parseHTML}=require('linkedom');
+const id='11111111-0000-4000-8000-000000000001';
+
+function setup({enabled=true,url='https://example.test/vitrine/',rows}={}){
+ const {window}=parseHTML('<html><body><main id="content"></main></body></html>');
+ const location=new URL(url);
+ const calls=[];
+ window.NeoCore=require('../dist/core.js');
+ window.NeoShopCore=require('../dist/shop-core.js');
+ window.NeoAppearance={value:'system',save(){}};
+ window.NEO_CONFIG={publicStoreEnabled:enabled,supabaseUrl:'https://fixture.supabase.co',supabasePublishableKey:'sb_publishable_fixture'};
+ window.NeoCloud={shop(){assert.fail('Internal shop called');}};
+ const context=vm.createContext({window,document:window.document,location,URL,AbortController,setTimeout,clearTimeout,setInterval:()=>0,
+  history:{pushState(_a,_b,dest){location.href=String(dest);}},
+  fetch:async(route,options)=>{
+   calls.push({route,options});
+   const target=JSON.parse(options.body).p_id;
+   return {ok:true,json:async()=>({items:rows??[{id,name:'Caderno fictício',description:'Papel pautado.',category:'Papelaria',
+    stock:999,price_cents:900,photo_path:'private/path'}].filter(row=>!target||row.id===target)})};
+  }});
+ for(const script of ['shop.js','vitrine/catalogue.js'])vm.runInContext(fs.readFileSync('dist/'+script,'utf8'),context);
+ return {window,root:window.document.querySelector('main'),location,calls};
+}
+const tick=()=>new Promise(setImmediate);
+
+test('public route reads only the approved projection and preserves the existing product sign-in link',async()=>{
+ const s=setup();
+ await tick();
+ assert.equal(s.calls.length,1);
+ assert.match(s.calls[0].route,/neo_public_shop_information$/);
+ assert.equal(s.calls[0].options.cache,'no-store');
+ assert.match(s.root.textContent,/Caderno fictício/);
+ assert.doesNotMatch(s.root.innerHTML,/private\/path|data-shop="buy"|data-shop="add"|shop-price/);
+ assert.equal(s.root.querySelector('[href="/?meus_pedidos=1&vitrine=1#loja"]').textContent,'Acompanhar pedidos');
+ s.root.querySelector('[data-shop=detail]').click();
+ await tick();
+ assert.equal(s.location.search,'?produto='+id);
+ assert.equal(s.root.querySelector('a[href="/?produto='+id+'&vitrine=1#loja"]').textContent,'Entrar na conta');
+ assert.match(s.root.textContent,/Papel pautado/);
+});
+
+test('disabled configuration, invalid IDs and invisible products fail closed',async()=>{
+ for(const options of [{enabled:false},{url:'https://example.test/vitrine/?produto=inválido'}]){
+  const s=setup(options);
+  await tick();
+  assert.equal(s.calls.length,0);
+  assert.match(s.root.textContent,/indisponível/);
+ }
+ const hidden=setup({url:'https://example.test/vitrine/?produto='+id,rows:[]});
+ await tick();
+ assert.equal(hidden.calls.length,1);
+ assert.match(hidden.root.textContent,/Produto indisponível/);
+ assert.equal(hidden.root.querySelector('[href="/?produto='+id+'&vitrine=1#loja"]'),null);
+});
+
+test('a same-tab login callback restores the orders shortcut without a payment claim',async()=>{
+ const app=fs.readFileSync('src/app.js','utf8');
+ const helpers=app.slice(app.indexOf('function pendingShopOrders(){'),app.indexOf('async function go('));
+ const location=new URL('https://example.test/?meus_pedidos=1&vitrine=1#loja');
+ const saved=new Map([['neo-shop-destination',id]]);
+ const calls=[];
+ const context=vm.createContext({URL,location,Cloud:{user:{id}},
+  history:{replaceState(_a,_b,href){location.href=href;}},
+  sessionStorage:{setItem:(k,v)=>saved.set(k,v),getItem:k=>saved.get(k),removeItem:k=>saved.delete(k)},
+  go:async page=>calls.push(page)});
+ assert.equal(vm.runInContext(helpers+'\npendingShopOrders()',context),true);
+ location.href='https://example.test/neo/?code=fixture';
+ await vm.runInContext('openAccountDestination(false)',context);
+ assert.deepEqual(calls,['loja']);
+ assert.equal(location.searchParams.get('meus_pedidos'),'1');
+ assert.equal(location.searchParams.get('status'),null);
+ assert.equal(saved.size,0);
+});

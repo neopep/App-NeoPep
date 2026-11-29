@@ -2204,6 +2204,13 @@ function navigateBack(fallback='auto'){if(formDirty&&!confirm('Há alterações 
 const validSharedMaterial=value=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(String(value||''));
 function pendingLibraryMaterial(){let fromURL='';try{fromURL=new URL(location.href).searchParams.get('material')||'';}catch{}if(validSharedMaterial(fromURL)){try{if(typeof sessionStorage!=='undefined')sessionStorage.setItem('neo-library-destination',fromURL);}catch{}return fromURL;}try{const saved=typeof sessionStorage!=='undefined'?sessionStorage.getItem('neo-library-destination'):'';return validSharedMaterial(saved)?saved:'';}catch{return '';}}
 function pendingShopProduct(){let fromURL='';try{fromURL=new URL(location.href).searchParams.get('produto')||'';}catch{}if(validSharedMaterial(fromURL)){try{sessionStorage.setItem('neo-shop-destination',fromURL);}catch{}return fromURL;}try{const saved=sessionStorage.getItem('neo-shop-destination');return validSharedMaterial(saved)?saved:'';}catch{return '';}}
+function pendingShopOrders(){
+ const requested=/[?&]meus_pedidos=1(?:&|$)/.test(location.search||'');
+ try{
+  if(requested)sessionStorage.setItem('neo-shop-orders','1');
+  return requested||sessionStorage.getItem('neo-shop-orders')==='1';
+ }catch{return requested;}
+}
 async function openAccountDestination(checkPrivacy=true){
  const account=Cloud.user?.id;
  if(checkPrivacy&&account&&Cloud.privacyPreferences){
@@ -2212,6 +2219,13 @@ async function openAccountDestination(checkPrivacy=true){
    if(Cloud.user?.id!==account)return;
    if(preferences.pending)return go('permissoes-iniciais',false);
   }catch{if(Cloud.user?.id!==account)return;}
+ }
+ if(account&&pendingShopOrders()){
+  try{sessionStorage.removeItem('neo-shop-orders');sessionStorage.removeItem('neo-shop-destination');}catch{}
+  const url=new URL(location.href);
+  url.searchParams.set('meus_pedidos','1');
+  history.replaceState(history.state||null,'',url.href);
+  await go('loja');return;
  }
  const product=pendingShopProduct();if(product&&Cloud.user){window.NeoShop?.openCampaignProduct?.(product,Cloud.user);await go('loja');try{sessionStorage.removeItem('neo-shop-destination');const url=new URL(location.href);url.searchParams.delete('produto');history.replaceState(history.state||null,'',url.href);}catch{}return;}
  const material=pendingLibraryMaterial();if(material){await go('comunidade',true,false,'library',material);try{if(typeof sessionStorage!=='undefined')sessionStorage.removeItem('neo-library-destination');const url=new URL(location.href);url.searchParams.delete('material');history.replaceState(history.state||null,'',url.href);}catch{}return;}if(/[?&]conversa=1(?:&|$)/.test(location.search||''))await go('comunidade',true,true);else await go('inicio');}
@@ -2490,7 +2504,7 @@ window.NeoArrival?.configure({savePreference:async enabled=>{if(mode!=='cloud'||
 document.addEventListener('input',event=>{if(!event.target.matches('#onboardingForm [name=initialWeight],#onboardingForm [name=goal]'))return;const form=event.target.form||document.querySelector('#onboardingForm');const message=document.querySelector('#onboardingGoalIntent');if(message)message.textContent=goalIntent(form.querySelector('[name=initialWeight]').value,form.querySelector('[name=goal]').value);});
 function updateResetCooldown(){if(page!=='bemvindo'||authMode!=='reset')return;const button=$('#authForm button.primary');if(!button)return;const remaining=Math.max(0,Math.ceil((resetNextAt-Date.now())/1000));if(remaining){button.disabled=true;button.dataset.resetCooldown='true';button.textContent='Reenviar em '+remaining+' s';}else if(button.dataset.resetCooldown){delete button.dataset.resetCooldown;button.textContent='Enviar código';const cfg=window.NEO_CONFIG;button.disabled=!(Cloud.configured&&cfg.providers?.email&&(!cfg.captchaRequired||cfg.captchaSiteKey));}}
 setInterval(updateResetCooldown,1000);
-const initial=location.hash.slice(1),paymentReturn=/^[a-f0-9-]{36}$/.test(new URL(location.href).searchParams.get('order')||'');let hasLocal=false;try{hasLocal=!!localStorage.getItem(KEY)}catch{}page=paymentReturn?'loja':pendingShopProduct()?'bemvindo':routes[initial]?initial:hasLocal?'inicio':'bemvindo';workspaceEntered=hasLocal&&page!=='bemvindo';restoreRecovery();
+const initial=location.hash.slice(1),paymentReturn=/^[a-f0-9-]{36}$/.test(new URL(location.href).searchParams.get('order')||'');let hasLocal=false;try{hasLocal=!!localStorage.getItem(KEY)}catch{}page=paymentReturn?'loja':(pendingShopProduct()||pendingShopOrders())?'bemvindo':routes[initial]?initial:hasLocal?'inicio':'bemvindo';workspaceEntered=hasLocal&&page!=='bemvindo';restoreRecovery();
 let startupRecovery=null;
 async function restoreSession(){
  const checking=!!Cloud.configured;
@@ -2515,7 +2529,7 @@ async function restoreSession(){
    authMessage='Sua sessão de recuperação expirou. Solicite um novo código.';
    render();
   }
-  if(pendingLibraryMaterial()||pendingShopProduct()){await go('bemvindo',false);return}
+  if(pendingLibraryMaterial()||pendingShopProduct()||pendingShopOrders()){await go('bemvindo',false);return}
   const link=new URL(location.href);
   if(link.searchParams.has('code')){
    authMode='login';authMessage='Não foi possível abrir uma sessão por este link. Se já confirmou seu e-mail, entre com e-mail e senha.';

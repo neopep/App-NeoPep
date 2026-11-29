@@ -1,0 +1,54 @@
+// Playwright + Chromium. Static files and a synthetic RPC, with all network intercepted.
+const {chromium,devices}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const origin='https://example.test';
+const id='11111111-0000-4000-8000-000000000001';
+const files=new Map([
+ ['/vitrine/','vitrine/index.html'],['/vitrine/catalogue.js','vitrine/catalogue.js'],
+ ['/core.js','core.js'],['/shop-core.js','shop-core.js'],['/shop.js','shop.js'],
+ ['/appearance.js','appearance.js'],['/style.css','style.css'],['/assets/logo-neopep.png','assets/logo-neopep.png']
+]);
+const types={'.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png'};
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',
+  args:['--no-sandbox','--disable-dev-shm-usage','--no-zygote']});
+ try{
+  for(const [label,settings] of [['desktop',{viewport:{width:1280,height:800}}],['celular',devices['iPhone 13']]]){
+   const page=await browser.newPage(settings);
+   const reads=[];
+   await page.route('**/*',route=>{
+    const url=new URL(route.request().url());
+    if(url.href==='https://fixture.supabase.co/rest/v1/rpc/neo_public_shop_information'){
+     const headers={'access-control-allow-origin':origin,'access-control-allow-headers':'apikey,content-type','access-control-allow-methods':'POST'};
+     if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+     reads.push(route.request().postDataJSON().p_id);
+     return route.fulfill({json:{items:[{id,name:'Caderno fictício',category:'Papelaria',description:'Papel pautado.'}]},headers});
+    }
+    if(url.origin!==origin)return route.abort();
+    if(url.pathname==='/config.js')return route.fulfill({contentType:'text/javascript',
+     body:'window.NEO_CONFIG={publicStoreEnabled:true,supabaseUrl:"https://fixture.supabase.co",supabasePublishableKey:"sb_publishable_fixture"};'});
+    const file=files.get(url.pathname);
+    if(!file)return route.abort();
+    return route.fulfill({contentType:types[path.extname(file)],body:fs.readFileSync(path.resolve(__dirname,'../dist',file))});
+   });
+   await page.goto(origin+'/vitrine/');
+   await page.getByRole('heading',{name:'Caderno fictício'}).waitFor();
+   await page.getByLabel('Buscar produtos').fill('sem resultado');
+   await page.getByRole('button',{name:'Buscar',exact:true}).click();
+   assert.equal(await page.getByRole('heading',{name:'Caderno fictício'}).count(),0);
+   await page.getByLabel('Buscar produtos').fill('Caderno');
+   await page.getByRole('button',{name:'Buscar',exact:true}).click();
+   await page.getByRole('button',{name:'Ver Caderno fictício'}).click();
+   await page.getByText('Papel pautado.').waitFor();
+   assert.match(page.url(),new RegExp('produto='+id));
+   assert.deepEqual(reads,[null,id]);
+   assert.equal(await page.locator('[data-shop=buy],[data-shop=add]').count(),0);
+   assert.equal(await page.getByRole('link',{name:'Entrar na conta'}).getAttribute('href'),'/?produto='+id+'&vitrine=1#loja');
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+   await page.close();
+   console.log(label+' aprovado');
+  }
+ }finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

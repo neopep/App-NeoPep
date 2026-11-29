@@ -6,6 +6,7 @@ test('verified information is fail-closed, excludes restricted and changed goods
  try{
   await db.exec("create role anon; create role authenticated; create role service_role; create schema neo_private; create table neo_private.shop_products(id uuid primary key,name text,description text,category text,payment_name text,price_cents integer,photo_path text,photo_paths text[],active boolean,deleted_at timestamptz); create table neo_private.shop_product_visibility(product_id uuid primary key,mode text);create table neo_private.shop_product_visibility_members(product_id uuid,user_id uuid);");
   await db.exec(fs.readFileSync('release/public-store/verified-information-candidate.sql','utf8'));
+  await db.exec(fs.readFileSync('release/public-store/verified-information-route.sql','utf8'));
   for(const [id,name] of [[a,'Caderno fictício'],[b,'Caneca fictícia'],[c,'Estojo fictício'],[d,'Agenda fictícia']]){
    await db.query("insert into neo_private.shop_products values($1,$2,'Descrição sintética','Papelaria',$2,1000,'private/path',array['private/path'],true,null)",[id,name]);
    await db.query("insert into neo_private.shop_product_visibility values($1,'public')",[id]);
@@ -20,6 +21,14 @@ test('verified information is fail-closed, excludes restricted and changed goods
   const rows=await read();
   assert.deepEqual(rows,[{id:a,name:'Caderno fictício',description:'Descrição sintética',category:'Papelaria'}]);
   assert.deepEqual(await read(b),[]);assert.deepEqual(await read(c),[]);assert.deepEqual(await read(d),[]);
+  await db.exec('set role anon');
+  await assert.rejects(db.query('select public.neo_public_shop_information()'),/permission denied/);
+  await db.exec('reset role; grant execute on function public.neo_public_shop_information(uuid) to anon; set role anon;');
+  const projection=(await db.query('select public.neo_public_shop_information() as info')).rows[0].info;
+  assert.deepEqual(projection.items,rows);
+  await assert.rejects(db.query('select * from neo_private.shop_products'),/permission denied/);
+  await db.exec('reset role; revoke execute on function public.neo_public_shop_information(uuid) from anon;');
+
   await db.query("update neo_private.shop_products set description='Alteração sem autorização' where id=$1",[a]);
   assert.deepEqual(await read(a),[]);
   const access=await db.query("select has_function_privilege('anon','neo_private.shop_public_information(uuid)','execute') as anon,has_function_privilege('authenticated','neo_private.shop_public_information(uuid)','execute') as authenticated,has_function_privilege('service_role','neo_private.shop_public_information(uuid)','execute') as service_role,has_table_privilege('authenticated','neo_private.shop_public_verified_items','insert') as writes");
