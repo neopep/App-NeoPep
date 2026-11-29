@@ -35,3 +35,15 @@ Homologar em Teste com produtos e contas fictícios, verificar cotação, concil
 - Produção: 663 passaram e quatro falhas foram reproduzidas na base oficial: identificação de cache dos scripts, HTML portátil e dois cenários de importação JSON. O teste adicional de máximo total e faixa sem juros passou em execução direcionada. Não houve mudança no importador.
 - Chromium em desktop claro e perfil iPhone 13 escuro: nas duas candidatas, aviso exibido uma vez e cotação do valor exato retornada por provedor simulado.
 - Em Produção, os três registros em análise consultados tinham reserva liberada, sem divergência no valor ou no identificador em relação ao registro do pagamento. O motivo histórico do caso com estado aprovado não foi inferido.
+
+## Continuação de homologação
+
+Os deployments inicialmente ativos mantinham os SHAs registrados no início deste arquivo. As branches de trabalho foram enviadas ao GitHub com publicação automática desativada. O projeto Vercel oficial de Produção não foi alterado.
+
+Em Teste, as duas migrações foram ensaiadas juntas com rollback e verificações de cálculo e permissões. Foram instaladas e registradas como `20261129155454` (desconto por unidade) e `20261129155455` (cotação sob demanda). A Edge Function `shop-integrations` foi atualizada para a versão 8 com alteração limitada ao novo endpoint e à reutilização da reserva pelo worker. O corpo anteriormente publicado e seus módulos de tarifas foram preservados.
+
+A RPC real da Loja recalculou preço, quantidade 1–3, desconto por unidade e por pedido, cupom e frete usando apenas fixtures, numa transação revertida. A consulta autenticada de parcelamento rejeitou valor diferente e retornou uma cotação válida para o preço exato por meio do Mercado Pago de Teste. A conta temporária foi removida e o produto sintético foi retirado do catálogo por exclusão lógica. Nenhum pedido ou cobrança foi criado.
+
+O painel administrativo ganhou a edição da regra geral. Em Teste, a configuração 12/6 foi herdada pelo produto e a configuração individual 10/4 prevaleceu no ensaio transacional. Essas regras de configuração não habilitaram o checkout sem juros. O gate permaneceu desligado.
+
+Tarifas e relatórios do vendedor, entrega das notificações em dispositivo e renovação com confirmação de encerramento no provedor continuam pendentes de um ensaio ponta a ponta. O catálogo consultado em Teste estava sem observações de tarifas. As quatro falhas já reproduzidas na base de Produção continuam fora das alterações financeiras. Nenhum deploy, migração ou alteração de pedidos em Produção foi executado.
