@@ -76,6 +76,8 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "desenvolvimento/financeiro-01-teste": false,
+      "desenvolvimento/financeiro-01-producao": false,
       "desenvolvimento/calculadora-ajustes-lote": false,
       "desenvolvimento/ajuste-010-04-editor-custos": false,
       "desenvolvimento/ajuste-010-05-dashboard-financeiro": false,
