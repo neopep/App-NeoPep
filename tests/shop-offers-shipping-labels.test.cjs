@@ -6,11 +6,13 @@ function verify(source,css,sql){
  const get=(a,b)=>{const i=source.indexOf(a),j=source.indexOf(b,i+1);check(i>=0&&j>i,'anchors '+a);return source.slice(i,j)};
  const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  new Function(source);
- const api=new Function('C','e',get(' function activeOffer(p){',' // Provider quotes')+get(' const offerBadge=',' function catalogue(){')+'return {activeOffer,displayPrice,offerBadge,offerPrice};')({money:v=>'R$ '+(v/100).toFixed(2)},e);
+ const api=new Function('C','e',get(' const unitDiscountLabel=',' function discountDetails(q)')+get(' function activeOffer(p){',' // Provider quotes')+get(' const offerBadge=',' function catalogue(){')+'return {activeOffer,displayPrice,offerBadge,offerPrice};')({money:v=>'R$ '+(v/100).toFixed(2)},e);
  const p={active:true,stock:5,price_cents:99700,offer:{original_price_cents:99700,price_cents:79760,valid_until:'2099-01-01T00:00:00Z'}};
  check(api.activeOffer(p).percent==='20'&&api.displayPrice(p)===79760,'percent and price');
  check(api.offerPrice(p).includes('<del>R$ 997.00</del>')&&api.offerPrice(p).includes('R$ 797.60'),'original and sale');
  check(api.offerBadge(p).includes('OFERTA'),'offer badge');
+ check(api.offerPrice({...p,offer:{...p.offer,unit_discount_cents:19940}}).includes('R$ 199.40 por unidade'),'authoritative per-unit label');
+ check(!api.offerPrice(p).includes('por unidade'),'legacy offers retain their existing label');
  for(const invalid of [{...p,offer:null},{...p,stock:0},{...p,active:false},{...p,shop_store_hidden:true},{...p,offer:{...p.offer,valid_until:'2020-01-01'}},{...p,price_cents:99800},{...p,offer:{...p.offer,price_cents:100000}}])check(!api.activeOffer(invalid)&&!api.offerBadge(invalid)&&!api.offerPrice(invalid).includes('<del>'),'invalid offer must be absent');
  const labels=new Function('e','formatCEP','window',get(' function shippingLabelAllowed(o){',' const ordersAdmin=')+'return {shippingLabelAllowed,shippingLabelHTML};')(e,v=>String(v).replace(/^(\d{5})(\d{3})$/,'$1-$2'),{NeoOrderQR:{svg:()=>'<svg class="shop-label-qr"></svg>'}});
  const real={id:'12345678-0000-0000-0000-000000000001',environment:'production',status:'paid',cancellation_status:'none',fulfillment:'processing',address:{name:'Cliente & teste',street:'Rua Exemplo',number:'100',complement:'Apto 12',district:'Centro',city:'Cidade',state:'SC',postal_code:'88220000',phone:'47999999999',email:'omit@example.com',document_number:'11111111111'}};
