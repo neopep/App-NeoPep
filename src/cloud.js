@@ -221,6 +221,7 @@ const api={configured,connectTestEnabled:connectEnabled,
  async campaignPushPreference(enabled=null){if(!campaignsEnabled)return false;return ok(await need().rpc('neo_campaign_push_preference',{p_enabled:enabled}));},
  async campaignVisit(action,impression=null){if(!campaignsEnabled)return null;return ok(await need().rpc('neo_campaign_visit',{p_action:action,p_impression:impression}));},get remember(){return rememberSession},get persistenceLimited(){return persistenceLimited},
  async pushDevice(action,subscription,timezone){need();return ok(await client.rpc("neo_push_device",{p_action:action,p_subscription:subscription,p_timezone:timezone||"UTC"}))},
+ // BEGIN isolated commercial checkout adapter
  async createCommercialOrder(payload){
   const account=user?.id,version=identityVersion;
   if(!account||config.publicStoreEnabled!==true||config.commercialCheckoutEnabled!==true)throw Error('Compra comercial indisponível.');
@@ -228,6 +229,7 @@ const api={configured,connectTestEnabled:connectEnabled,
   if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');
   return ok(response);
  },
+ // END isolated commercial checkout adapter
  async shop(action,payload={}){need();const version=identityVersion;const data=ok(await client.rpc('neo_shop',{p_action:action,p_payload:payload}));if(version!==identityVersion)throw Error('A conta mudou. Reabra a loja.');return data},
  // BEGIN isolated private catalog backup adapter
  async shopCatalogBackup(){need();if(!isAdmin)throw Error('Autorização administrativa obrigatória.');const version=identityVersion;const data=ok(await client.rpc('neo_shop_catalog_backup_v2'));if(version!==identityVersion||!isAdmin)throw Error('A conta mudou.');return data},
