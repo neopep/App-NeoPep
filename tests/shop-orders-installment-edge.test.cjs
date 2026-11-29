@@ -7,7 +7,7 @@ const source=fs.readFileSync(base+'index.ts','utf8').replace(/^import (?!.*insta
 const bundled=buildSync({stdin:{contents:source,resolveDir:base,loader:'ts'},bundle:true,write:false,format:'cjs'}).outputFiles[0].text;
 const orderId='10000000-0000-4000-8000-000000000001';
 
-async function run(mode,enabled,acknowledged,storedMatches=true,policy={mode:'seller',max:12,free:6}){
+async function run(mode,enabled,acknowledged,storedMatches=true,policy={mode:'seller',max:12,free:6},providerId='ORDTST01234567890'){
  const calls=[];
  const env={SHOP_APP_URL:'https://app.example.test/',MP_ACCESS_TOKEN:'fixture',MP_COLLECTOR_ID:'12',MP_MODE:mode,
   SHOP_SANDBOX_ORDER_INSTALLMENTS:String(enabled)};
@@ -19,16 +19,16 @@ async function run(mode,enabled,acknowledged,storedMatches=true,policy={mode:'se
  }};
  const fetcher=async(url,options)=>{
   if(url.endsWith('/users/me'))return Response.json({id:12});
-  if(url.endsWith('/ORD01234567890')){
+  if(url.endsWith('/'+providerId)){
    calls.push(['lookup']);
    const [,body]=calls.find(([name])=>name==='provider');
-   return Response.json({id:'ORD01234567890',external_reference:storedMatches?orderId:'another-order',
+   return Response.json({id:providerId,external_reference:storedMatches?orderId:'another-order',
     config:{payment_method:{...body.config.payment_method,installments_cost:'seller'}}});
   }
   const body=JSON.parse(options.body);
   calls.push(['provider',body,options.headers['X-Idempotency-Key']]);
   const payment_method={...body.config.payment_method,...(acknowledged?{installments_cost:'seller'}:{})};
-  return Response.json({id:'ORD01234567890',checkout_url:'https://sandbox.mercadopago.com.br/checkout',config:{payment_method}});
+  return Response.json({id:providerId,external_reference:orderId,checkout_url:'https://sandbox.mercadopago.com.br/checkout',config:{payment_method}});
  };
  let handler;
  const Deno={env:{get:key=>env[key]},serve:fn=>{handler=fn}};
@@ -76,4 +76,18 @@ test('sandbox exercises 2x, 6x, 10x and 18x total, and refuses buyer and mixed m
   assert.equal(response.status,502);
   assert.equal(calls.some(([name])=>name==='provider'),false);
  }
+});
+
+
+test('sandbox inheritance omits payment_method and verifies the test order identity',async()=>{
+ const {response,calls}=await run('test',true,false,true,{mode:'default'});
+ assert.equal(response.status,200);
+ assert.equal(calls.find(([name])=>name==='provider')[1].config.payment_method,undefined);
+ assert.ok(calls.some(([name])=>name==='lookup'));
+});
+
+test('sandbox cannot deliver a checkout link for a live provider order',async()=>{
+ const {response,calls}=await run('test',true,true,true,{mode:'seller',max:10,free:10},'ORD01234567890');
+ assert.equal(response.status,422);
+ assert.equal(calls.some(([name])=>name==='lookup'||name==='neo_shop_payment_link'),false);
 });

@@ -47,18 +47,19 @@ Deno.serve(async(req:Request)=>{
   policy=snapshot.data;
   paymentMethod=paymentMethodForPolicy(policy);
  }
- const attemptKey=paymentMethod?orderId+'-installments-v1':crypto.randomUUID();
+ const attemptKey=verifyInstallments?orderId+'-installments-v1':crypto.randomUUID();
  const response=await fetch('https://api.mercadopago.com/v1/orders',{method:'POST',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json','X-Idempotency-Key':attemptKey},body:JSON.stringify({type:'online',processing_mode:'manual',capture_mode:'automatic_async',total_amount:(order.total_cents/100).toFixed(2),external_reference:order.id,description:'Pedido NeoPeptídeos',payer:{email:order.email},items:items.map((i:{id:string;title:string;quantity:number;unit_price:number},index:number)=>({external_code:`item-${index+1}`,title:i.title,quantity:i.quantity,unit_price:i.unit_price.toFixed(2)})),config:{...(paymentMethod?{payment_method:paymentMethod}:{}),online:{success_url:paymentReturn('success'),pending_url:paymentReturn('pending'),failure_url:paymentReturn('failure'),auto_return:'approved'}}}),signal:AbortSignal.timeout(20000)});
  const providerText=await response.text();if(!response.ok){await admin.rpc('neo_shop_payment_release',{p_order:order.id,p_user:auth.data.user.id,p_force:true});console.error('mercadopago order rejected',response.status,providerText.slice(0,1000));let detail:any={};try{detail=JSON.parse(providerText)}catch{}const reason=String(detail.errors?.[0]?.details?.[0]||detail.errors?.[0]?.message||detail.message||detail.error||detail.cause?.[0]?.description||'revise a configuração da aplicação').slice(0,240);return out(response.status===401?503:422,{error:'Mercado Pago recusou a criação do pagamento: '+reason})}const providerOrder=JSON.parse(providerText),url=providerOrder.checkout_url;
  if(!paymentURL(url)||!/^ORD[A-Z0-9]{10,60}$/i.test(String(providerOrder.id)))throw Error('provider response');
- if(paymentMethod){
-  const stored=providerPolicyMatches(policy,providerOrder)
+ if(verifyInstallments){
+  const testOrder=/^ORDTST[A-Z0-9]{10,57}$/i.test(String(providerOrder.id));
+  const stored=testOrder&&providerOrder.external_reference===order.id&&providerPolicyMatches(policy,providerOrder)
    ?await fetch('https://api.mercadopago.com/v1/orders/'+encodeURIComponent(providerOrder.id),{
     headers:{Authorization:'Bearer '+access},redirect:'error',signal:AbortSignal.timeout(15000)
    }).then(async result=>result.ok?await result.json():null).catch(()=>null)
    :null;
   if(stored?.id!==providerOrder.id||stored?.external_reference!==order.id||!providerPolicyMatches(policy,stored)){
-  return out(422,{error:'O Mercado Pago não confirmou as condições de parcelamento deste pedido de teste.'});
+   return out(422,{error:'O Mercado Pago não confirmou as condições de parcelamento deste pedido de teste.'});
   }
  }
  const saved=await admin.rpc('neo_shop_payment_link',{p_order:order.id,p_preference:String(providerOrder.id),p_url:url});if(saved.error)throw Error('save');
