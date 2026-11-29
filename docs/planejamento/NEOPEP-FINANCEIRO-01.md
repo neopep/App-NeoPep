@@ -1,0 +1,30 @@
+# NeoPep Financeiro 01
+
+As bases são os deployments READY efetivamente servidos em 29/11/2026. Produção: `1bca77e2be10725c0eb174238e106ae4c7d98054`. Teste: `b297f7e7795cfb52ac49f8f4aa89d14cc66d696c`. Trabalho separado nas branches `desenvolvimento/financeiro-01-producao` e `desenvolvimento/financeiro-01-teste`. Foram reaproveitados módulos financeiros da candidata `b6dcc7e`, com revisão do planejamento anterior. Nenhuma branch anterior foi mesclada.
+
+| Frente | Estado local | Falta |
+|---|---|---|
+| P01 · Parcelamento | Consulta exata autenticada no backend, opta pelo cache válido, debounce, fila e trava existentes, cotação por total do servidor, retorno indicativo e fallback sem números fabricados. | Validar a cotação hospedada, throughput e resposta por bandeira no ambiente Teste. |
+| P02 · Promoções | Modalidades percentual, reais por unidade e reais por pedido. A migração mantém todas as regras fixas existentes por pedido e altera o cálculo único do servidor. | Instalar incrementalmente e testar exemplos sintéticos de carrinho e checkout em Teste. |
+| P03 · Compra segura | Aviso informativo descartável na Loja autenticada, uma vez por conta e navegador. O link de produto e o retorno não abrem o modal. | Revisar temas e tela física. |
+| P04 · Tarifas | Reutilizados normalizadores e worker de tarifas da candidata, com agenda existente e separação por projeto/ambiente. | Aplicar somente a estrutura ausente em Produção após conciliação e validar relatórios de liberação ponta a ponta. |
+| P05 · Painel | Status, dados observados, bruto, custo, líquido e atualização sob demanda para admin financeiro. | Confirmar cobertura real e navegação administrativa em Teste. |
+| P06 · Regras | SQL geral v2 reaproveitado e campo de máximo total separado do limite sem juros no editor individual. Gate oficial mantido. | Completar e homologar edição geral, política de carrinho misto e resolução por pedido antes de ativar. |
+| P07 · Orders | Serializador e verificador da candidata aceitam máximo total independente. O máximo legado permanece quando não há valor novo. Checkout oficial não recebeu a alteração. | Provar a regra real com cartão, emissor, valor, política e conta sandbox autorizados. |
+| P08 · Simulador | Sugestão com tarifas observadas da modalidade, origem explícita, referência manual, preço anunciado, custo, líquido, lucro e margem. | Comparar preço descontado e taxas com casos reais homologados. |
+| P09 · Em revisão | Leitura agregada de Produção encontrou 3 pedidos: 2 têm registro de mediação e 1 tem registro aprovado. Nenhum dado individual foi exportado. | Um registro aprovado não prova o motivo da revisão. Consultar o evento financeiro correspondente por operador autorizado antes de qualquer correção. |
+| P10 · Notificações | Estrutura e testes já existentes reaproveitados. RPC instalada em Teste e ausente em Produção. | Homologar entrega no dispositivo e estados pendente/expirado; reconciliar patch de Produção. |
+| P11 · Renovação | Estrutura e testes já existentes reaproveitados. RPC instalada em Teste e ausente em Produção. | Homologar expiração, fechamento da preferência anterior e retomada com estoque em Teste. |
+| P12 · Release | Builds e testes direcionados executados nas duas candidatas. | Gates reais impedem promoção. |
+
+## Migrações e implantação
+
+- `20261129190000_shop_promotion_per_unit.sql`: checa constraints e definição legada, preserva linhas existentes e adiciona modalidade e cálculo. Executar uma vez por ledger. Se não houver linhas da modalidade nova, o rollback pode restaurar a função e os constraints anteriores; caso já existam regras novas, desativá-las mediante autorização antes de reverter a interface e preferir correção incremental.
+- `20261129191000_shop_installment_demand.sql`: tem pré-requisitos no catálogo, cache, lease e worker de parcelamento já instalados. O endpoint Edge autentica e só uma RPC service-role pode assumir a consulta, com escopo de projeto e validação do produto ou total do carrinho. Primeiro instalar a RPC e validar permissões; depois implantar a versão reconciliada de `shop-integrations`. A reversão pode restaurar o Edge anterior e revogar o novo ponto de entrada sem apagar caches ou pedidos.
+- `shop-installment-general-v2.candidate.sql` e `shop-seller-fee-sync.candidate.sql`: Teste já possui regra geral, observações e RPC de sincronização, confirmadas por catálogo. Produção não possui essas estruturas. Conferir o delta antes de instalar em Produção. O arquivo auxiliar de observações mantém o contrato da candidata e não deve integrar automaticamente o lote.
+- As duas Edge Functions de pagamento e webhook estão ativas nos dois ambientes. Metadados de Produção: criação versão 16, webhook 11, integrações 9 e agendamento 1. Teste: criação versão 2, webhook 2, integrações 7 e agendamento 2. Esses metadados não comprovam equivalência dos corpos de função. Nenhum overwrite, deploy ou alteração de credencial foi executado.
+- Nenhuma alteração de flags de parcelamento, checkout, webhook, dados de pedidos, estoque, cadastro, onboarding, documentos, campanhas, Connect AI ou credenciais remotas foi aplicada.
+
+## Próximo gate
+
+Homologar em Teste com produtos e contas fictícios, verificar cotação, conciliação, renovação e push sem clientes reais. A promoção financeira depende da comprovação do Orders e da verificação das funções publicadas. Após o aceite técnico, a ordem final pedida é Produção antes de Teste. Nenhuma cobrança real foi executada.

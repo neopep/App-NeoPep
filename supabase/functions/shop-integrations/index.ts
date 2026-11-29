@@ -1,3 +1,4 @@
+import {syncSellerFees} from './seller-fee-sync.ts';
 import {createClient} from 'npm:@supabase/supabase-js@2.80.0';
 import {syncInstallments,stagingInstallmentConfig} from './installment-sync.ts';
 import {normalizeInstallments} from './installments.ts';
@@ -28,7 +29,35 @@ Deno.serve(async(req:Request)=>{
  if(!permitted)return out(403,{error:'origin'});if(req.method==='OPTIONS')return new Response(null,{status:204,headers});if(req.method!=='POST')return out(405,{error:'method'});
  const token=req.headers.get('Authorization')?.replace(/^Bearer /i,'');if(!token)return out(401,{error:'auth'});
  const admin=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}}),auth=await admin.auth.getUser(token);if(auth.error||!auth.data.user)return out(401,{error:'auth'});
- try{const body=await req.json(),action=String(body.action||'status');const financialAdmin=await admin.rpc('neo_shop_financial_admin_v1',{p_actor:auth.data.user.id});if(financialAdmin.error||financialAdmin.data!==true)throw Error('forbidden');
+ try{const body=await req.json(),action=String(body.action||'status');
+  if(action==='installment_demand'){
+   const amount=body.amount_cents,product=body.product_id??null,state=body.state??null;
+   if(!Number.isSafeInteger(amount)||amount<1||amount>100000000
+     ||product!==null&&(typeof product!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(product))
+     ||state!==null&&(typeof state!=='string'||!/^[A-Z]{2}$/.test(state)))return out(400,{error:'installments_input'});
+   const project=new URL(Deno.env.get('SUPABASE_URL')!).hostname;
+   const environment=project==='cpslafpzjtbpmoxxysaa.supabase.co'?'production':project==='qnuluspqfazdppciermw.supabase.co'?'test':null;
+   if(!environment)return out(403,{error:'installments_environment'});
+   const result=await admin.rpc('neo_shop_installment_demand_edge_v1',{
+    p_actor:auth.data.user.id,p_environment:environment,p_amount:amount,p_product:product,p_state:state
+   });
+   if(result.error)return out(409,{error:'installments_unavailable'});
+   if(result.data?.status!=='claimed')return out(200,{status:result.data?.status||'unavailable'});
+   if(result.data.environment!==environment)return out(403,{error:'installments_environment'});
+   const sync=await syncInstallments(admin,environment,false,fetch,result.data);
+   return out(200,{status:sync?.status||'unavailable'});
+  }
+  const financialAdmin=await admin.rpc('neo_shop_financial_admin_v1',{p_actor:auth.data.user.id});if(financialAdmin.error||financialAdmin.data!==true)throw Error('forbidden');
+  if(action==='seller_fees_status'||action==='seller_fees_sync'){
+   const host=new URL(Deno.env.get('SUPABASE_URL')!).hostname;
+   const environment=host==='cpslafpzjtbpmoxxysaa.supabase.co'?'production':host==='qnuluspqfazdppciermw.supabase.co'?'test':null;
+   if(!environment||body.environment!==environment)return out(403,{error:'fee_environment'});
+   if(action==='seller_fees_sync')return out(200,await syncSellerFees(admin,environment,()=>stagingInstallmentConfig(admin)));
+   const fees=await admin.rpc('neo_shop_fee_sync_v1',{p_action:'status',p_environment:environment,p_payload:{}});
+   if(fees.error){if(['PGRST202','42883'].includes(fees.error.code))return out(200,{status:'not_installed',enabled:false,rows:[]});throw Error('fee_database');}
+   return out(200,fees.data);
+  }
+
   if(action==='status'){const r=await admin.rpc('neo_shop_payment_integration',{p_actor:auth.data.user.id,p_action:'status',p_payload:{}});if(r.error)throw r.error;return out(200,{...r.data,webhook_url:new URL('/functions/v1/mercadopago-webhook',Deno.env.get('SUPABASE_URL')).href})}
   if(action==='installment_sync'){
    const environment=body.environment;if(environment!=='test')return out(400,{error:'environment'});

@@ -17,9 +17,9 @@ export function retrySeconds(value:string|null,now=Date.now()){
  const n=value&&/^\d+$/.test(value)?Number(value):value?Math.ceil((Date.parse(value)-now)/1000):1800;
  return Number.isFinite(n)?Math.min(604800,Math.max(1800,n)):1800;
 }
-export async function syncInstallments(admin:any,environment:'test'|'production',manual=false,fetcher=fetch){
+export async function syncInstallments(admin:any,environment:'test'|'production',manual=false,fetcher=fetch,demandClaim?:any){
  const call=async(action:string,payload:any)=>{const r=await admin.rpc('neo_shop_installment_worker_v1',{p_action:action,p_payload:{environment,...payload}});if(r.error)throw Error('sync_database');return r.data;};
- const claim=await call('claim',{manual});
+ const claim=demandClaim??await call('claim',{manual});
  if(claim.status!=='claimed')return claim;
  const quotes:any[]=[];let result='success',retry=1800;
  try{

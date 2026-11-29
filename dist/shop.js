@@ -13,7 +13,7 @@ window.NeoShop=(()=>{
  const photoPaths=p=>[...new Set((p.photo_paths?.length?p.photo_paths:p.photo_path?[p.photo_path]:[]).filter(x=>typeof x==='string'&&x))];
  async function hydratePhotos(p,all=false){const paths=photoPaths(p),token=generation;const photos=await Promise.all(paths.slice(0,all?6:1).map(async path=>{const cached=photoCache.get(path);if(cached&&cached.expires>Date.now())return {path,url:cached.url};try{const url=await window.NeoCloud.shopPhotoURL(path);if(token===generation)photoCache.set(path,{url,expires:Date.now()+120000});return {path,url}}catch{return {path,url:''}}}));if(token!==generation)return;p.photos=photos;p.photo_url=photos[0]?.url||'';}
  const trash='<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 10v7m4-7v7"/></svg>';
- function session(user){window.NeoShopPromotions?.session(user);const key=user?.id||'';if(key===owner)return;visibilityUnsubscribe?.();visibilityUnsubscribe=null;clearTimeout(visibilityTimer);if(visibilityPoll)clearInterval(visibilityPoll);visibilityPoll=0;visibilityTimer=0;owner=key;generation++;shopNoticeSettings=null;shopNoticeList=[];shopNoticeBusy=false;productInstallmentPolicies.clear();cartInstallmentPolicy=null;installmentRequest++;installmentState=null;installmentAdmin=null;installmentAdminBusy=false;data=null;homeProducts=[];homeLast=0;homeBusy=false;homeIndex=0;pendingProduct=null;homeRequest++;busy=false;error='';mode='catalog';selected=null;search='';category='';cart=[];quote=null;orders=[];orderFilter='all';orderSearch='';orderEnvironment='production';stopOrderScanner?.();document.querySelector('[data-shop-label-dialog]')?.remove();document.querySelector('[data-shop-queue-dialog]')?.remove();orderID=null;requestKey='';address={};savedAddresses=[];addressError='';addressEditing=false;product={};clearPhoto();photoCache.clear();duplicateRequests.clear();costRetries.clear();lastLoad=0;
+ function session(user){window.NeoShopPromotions?.session(user);const key=user?.id||'';if(key===owner)return;visibilityUnsubscribe?.();visibilityUnsubscribe=null;clearTimeout(visibilityTimer);if(visibilityPoll)clearInterval(visibilityPoll);visibilityPoll=0;visibilityTimer=0;owner=key;generation++;clearTimeout(demandTimer);demandView=null;demandAttempts.clear();shopNoticeSettings=null;shopNoticeList=[];shopNoticeBusy=false;productInstallmentPolicies.clear();cartInstallmentPolicy=null;installmentRequest++;installmentState=null;installmentAdmin=null;installmentAdminBusy=false;data=null;homeProducts=[];homeLast=0;homeBusy=false;homeIndex=0;pendingProduct=null;homeRequest++;busy=false;error='';mode='catalog';selected=null;search='';category='';cart=[];quote=null;orders=[];orderFilter='all';orderSearch='';orderEnvironment='production';stopOrderScanner?.();document.querySelector('[data-shop-label-dialog]')?.remove();document.querySelector('[data-shop-queue-dialog]')?.remove();orderID=null;requestKey='';address={};savedAddresses=[];addressError='';addressEditing=false;product={};clearPhoto();photoCache.clear();duplicateRequests.clear();costRetries.clear();lastLoad=0;
   if(owner&&window.NeoCloud.watchShopVisibility){
    const token=generation;
    let revision=null,reading=false;
@@ -108,16 +108,70 @@ window.NeoShop=(()=>{
   return {rows:[],estimated:false};
  }
  let installmentState=null,installmentRequest=0,installmentAdmin=null,installmentAdminBusy=false,installmentAdminMessage='';
- async function readInstallments(products=data?.products||[]){
+ let demandTimer=null,demandActive=false,demandView=null;
+ const demandAttempts=new Map();
+ function paintInstallmentSlots(){
+  for(const slot of document.querySelectorAll('[data-installment-amount]'))
+   slot.innerHTML=installmentContent(Number(slot.dataset.installmentAmount),slot.dataset.expanded==='true');
+ }
+ function queueInstallmentDemand({amount,product,state}){
+  if(!owner||installmentState?.enabled!==true||typeof window.NeoCloud?.shopInstallmentDemand!=='function'||
+     !Number.isSafeInteger(amount)||amount<1||installmentRows(amount,installmentState.quotes).rows.length)return;
+  const token=generation,environment=installmentState.environment;
+  const key=[token,environment,amount].join(':');
+  for(const [entry,until] of demandAttempts)if(until<=Date.now())demandAttempts.delete(entry);
+  if(demandAttempts.has(key)||demandView?.key===key||demandActive&&product)return;
+  if(demandView&&!demandView.product&&product)return;
+  clearTimeout(demandTimer);
+  demandView={key,amount,product};
+  demandTimer=setTimeout(async()=>{
+   if(token!==generation||demandView?.key!==key)return;
+   if(demandActive){demandView=null;return;}
+   demandActive=true;paintInstallmentSlots();
+   try{
+    await window.NeoCloud.shopInstallmentDemand({amount_cents:amount,product_id:product||null,state:state||null});
+    if(token!==generation||installmentState?.environment!==environment)return;
+    await readInstallments(undefined,false);
+   }catch{}finally{
+    demandActive=false;
+    if(token===generation){
+     demandAttempts.set(key,Date.now()+60000);
+     if(demandView?.key===key)demandView=null;
+     paintInstallmentSlots();
+    }
+   }
+  },300);
+ }
+ async function readInstallments(products=data?.products||[],demand=true){
   if(typeof window.NeoCloud?.shopInstallments!=='function')return;
   const token=generation,request=++installmentRequest;
   const visible=products.filter(p=>p.active!==false&&p.shop_store_hidden!==true&&p.stock>0).slice(0,99);
   const amounts=[...new Set([...visible.map(displayPrice),...(Number.isSafeInteger(quote?.total_cents)?[quote.total_cents]:[])])].filter(n=>Number.isSafeInteger(n)&&n>0).slice(0,100);
   try{const state=await window.NeoCloud.shopInstallments('read',{amounts,product_ids:visible.map(p=>p.id)});
-   if(token===generation&&request===installmentRequest)installmentState=state;
+   if(token===generation&&request===installmentRequest){
+    installmentState=state;
+    if(demand){
+     const cartTotal=['cart','address','payment'].includes(mode)&&address?.state?quote?.total_cents:null;
+     const current=visible.find(p=>p.id===selected);
+     if(cartTotal)queueInstallmentDemand({amount:cartTotal,state:address.state});
+     else if(current)queueInstallmentDemand({amount:displayPrice(current),product:current.id});
+     else if(mode==='catalog'){
+      const missing=visible.find(p=>!installmentRows(displayPrice(p),state.quotes).rows.length);
+      if(missing)queueInstallmentDemand({amount:displayPrice(missing),product:missing.id});
+     }
+    }
+   }
   }catch{if(token===generation&&request===installmentRequest)installmentState=null;}
  }
+ setInterval(()=>{
+  if(owner&&document.visibilityState==='visible'&&document.querySelector('[data-installment-amount]'))
+   void readInstallments().then(paintInstallmentSlots);
+ },60000);
  function installmentDisplay(amount,expanded=false){
+  if(!Number.isSafeInteger(amount)||amount<1)return '';
+  return `<span data-installment-amount="${amount}" data-expanded="${expanded}">${installmentContent(amount,expanded)}</span>`;
+ }
+ function installmentContent(amount,expanded=false){
   if(installmentState?.enabled!==true||data?.settings?.payment_environment&&installmentState.environment&&data.settings.payment_environment!==installmentState.environment)return '';
   const {rows}=installmentRows(amount,installmentState.quotes);
   const grouped=new Map();
@@ -128,6 +182,7 @@ window.NeoShop=(()=>{
    else{prev.min=Math.min(prev.min,r.installment_cents);prev.max=Math.max(prev.max,r.installment_cents);}
   }
   const plans=[...grouped.values()].sort((a,b)=>a.installments-b.installments);
+  if(!plans.length&&demandView?.amount===amount)return '<span class="shop-installment-hint" role="status">Atualizando parcelas…</span>';
   if(!plans.length)return '<span class="shop-installment-hint shop-installment-unavailable">Consulte o parcelamento no Mercado Pago</span>';
   const best=plans.reduce((a,b)=>b.installments>a.installments?b:a);
   const summary='Até '+best.installments+'x '+(best.min!==best.max?'a partir de ':'de ')+C.money(best.min);
@@ -1128,20 +1183,42 @@ window.NeoShop=(()=>{
   const id=host.dataset.productInstallment,token=generation,status=host.querySelector('[data-product-installment-status]'),body=host.querySelector('[data-product-installment-body]');
   if(host.dataset.loading||host.dataset.loaded)return;host.dataset.loading='1';status.textContent='Consultando…';
   const current=()=>token===generation&&product.id===id&&host.isConnected;
-  const render=r=>{
+  const render=(r,observed=[])=>{
    if(!current())return;
    status.textContent=r.enabled?'Condição disponível após confirmação no checkout.':'Configuração preparatória: ainda não altera o checkout nem anuncia parcelas sem juros.';
-   body.innerHTML='<form data-product-installment-form class="space"><label>Condição<select name="policy"><option value="default">Padrão da loja</option><option value="buyer">Juros por conta do comprador</option><option value="seller">Sem juros · loja assume o custo</option></select></label><label data-product-free>Máximo sem juros<select name="free">'+Array.from({length:11},(_,i)=>'<option value="'+(i+2)+'">'+(i+2)+'x</option>').join('')+'</select></label><button class="secondary" type="submit">Salvar condição</button></form><div class="space"><h3>Simulação financeira</h3><p class="sub">Use as tarifas do vendedor no Mercado Pago. Não são os juros do comprador. Não inclui frete, impostos nem outros custos.</p><p>Preço salvo: '+e(C.money(r.price_cents))+' · Custo de referência: '+(r.unit_cost_cents==null?'não informado':e(C.money(Math.round(Number(r.unit_cost_cents)))))+'</p><div class="form-grid"><label>Tarifa de recebimento (%)<input data-base-fee type="number" min="0" max="100" step="0.01" placeholder="Consultar contrato"></label><label>Custo de parcelamento (%)<input data-finance-fee type="number" min="0" max="100" step="0.01" placeholder="Consultar contrato"></label></div><output data-margin-preview class="sub">Informe as tarifas para simular o valor líquido e lucro.</output></div>';
+   body.innerHTML='<form data-product-installment-form class="space"><label>Condição<select name="policy"><option value="default">Padrão da loja</option><option value="buyer">Juros por conta do comprador</option><option value="seller">Sem juros · loja assume o custo</option></select></label><label data-product-max>Máximo total de parcelas<input name="max" type="number" min="2" max="24" required></label><label data-product-free>Máximo sem juros<select name="free">'+Array.from({length:11},(_,i)=>'<option value="'+(i+2)+'">'+(i+2)+'x</option>').join('')+'</select></label><button class="secondary" type="submit">Salvar condição</button></form><div class="space"><h3>Simulação financeira</h3><p class="sub">Use as tarifas do vendedor no Mercado Pago. Não são os juros do comprador. Não inclui frete, impostos nem outros custos.</p><p>Preço salvo: '+e(C.money(r.price_cents))+' · Custo de referência: '+(r.unit_cost_cents==null?'não informado':e(C.money(Math.round(Number(r.unit_cost_cents)))))+'</p><div class="form-grid"><label>Tarifa de recebimento (%)<input data-base-fee type="number" min="0" max="100" step="0.01" placeholder="Consultar contrato"></label><label>Custo de parcelamento (%)<input data-finance-fee type="number" min="0" max="100" step="0.01" placeholder="Consultar contrato"></label></div><output data-margin-preview class="sub">Informe as tarifas para simular o valor líquido e lucro.</output></div>';
+   const price=displayPrice(data?.products?.find(row=>row.id===id)||{price_cents:r.price_cents});
+   const conditions=observed.filter(row=>Number(row.gross_cents)>0&&Number(row.samples)>0);
+   const baseFee=body.querySelector('[data-base-fee]'),financeFee=body.querySelector('[data-finance-fee]');
+   const selector=document.createElement('select');
+   selector.setAttribute('aria-label','Fonte das tarifas para simulação');
+   selector.innerHTML='<option value="">Referência manual</option>'+conditions.map((row,i)=>'<option value="'+i+'">'+e(row.method)+' · '+e(row.installments)+'x · '+e(row.samples)+' venda(s) conciliada(s)</option>').join('');
+   body.querySelector('[data-margin-preview]').before(selector);
+   const priceNote=document.createElement('p');priceNote.className='sub';
+   priceNote.textContent='Preço usado na simulação: '+C.money(price)+' · desconto anunciado: '+C.money(Math.max(0,r.price_cents-price));
+   selector.before(priceNote);
    const form=body.querySelector('form'),policy=form.elements.policy,free=form.elements.free;
-   policy.value=r.policy;free.value=String(Math.max(2,r.free_installments));
-   const toggle=()=>{form.querySelector('[data-product-free]').hidden=policy.value!=='seller';free.disabled=policy.value!=='seller';};policy.onchange=toggle;toggle();
+   const max=form.elements.max;max.value=String(r.max_installments??12);policy.value=r.policy;free.value=String(Math.max(2,r.free_installments));
+   const toggle=()=>{form.querySelector('[data-product-free]').hidden=policy.value!=='seller';free.disabled=policy.value!=='seller';max.disabled=policy.value==='default';form.querySelector('[data-product-max]').hidden=max.disabled;};policy.onchange=toggle;toggle();
    const update=()=>{const base=body.querySelector('[data-base-fee]').value,finance=body.querySelector('[data-finance-fee]').value,out=body.querySelector('[data-margin-preview]');
-    const m=base!==''&&finance!==''&&r.unit_cost_cents!=null?estimateInstallmentMargin(r.price_cents,Math.round(Number(r.unit_cost_cents)),Number(base),Number(finance)):null;
-    out.textContent=m?'Tarifas: '+C.money(m.fees)+' · Líquido: '+C.money(m.net)+' · Lucro estimado: '+C.money(m.profit):'Informe as duas tarifas e o custo do produto para simular.';
-   };body.querySelector('[data-base-fee]').oninput=update;body.querySelector('[data-finance-fee]').oninput=update;
-   form.onsubmit=async ev=>{ev.preventDefault();ev.stopPropagation();const submit=form.querySelector('button');if(submit.disabled||!current())return;submit.disabled=true;try{const saved=await window.NeoCloud.shopProductInstallments('save',{product_id:id,policy:policy.value,free_installments:policy.value==='seller'?Number(free.value):1});if(current()){render(saved);status.textContent='Condição salva. '+status.textContent;}}catch(err){if(current())status.textContent=err.message||'Não foi possível salvar.';}finally{submit.disabled=false;}};
+    const m=base!==''&&finance!==''&&r.unit_cost_cents!=null?estimateInstallmentMargin(price,Math.round(Number(r.unit_cost_cents)),Number(base),Number(finance)):null;
+    out.textContent=m?'Tarifas: '+C.money(m.fees)+' · Líquido: '+C.money(m.net)+' · Lucro estimado: '+C.money(m.profit)+' · Margem: '+(m.profit*100/price).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%':'Informe as duas tarifas e o custo do produto para simular.';
+   };
+   baseFee.oninput=financeFee.oninput=()=>{selector.value='';update();};
+   selector.onchange=()=>{
+    const row=selector.value===''?null:conditions[Number(selector.value)];
+    if(row){
+     baseFee.value=(100*row.processing_cents/row.gross_cents).toFixed(2);
+     financeFee.value=(100*row.financing_cents/row.gross_cents).toFixed(2);
+    }else baseFee.value=financeFee.value='';
+    update();
+   };
+   form.onsubmit=async ev=>{ev.preventDefault();ev.stopPropagation();const submit=form.querySelector('button');if(submit.disabled||!current())return;submit.disabled=true;try{const saved=await window.NeoCloud.shopProductInstallments('save',{product_id:id,policy:policy.value,max_installments:max.disabled?null:Number(max.value),free_installments:policy.value==='seller'?Number(free.value):1});if(current()){render(saved,observed);status.textContent='Condição salva. '+status.textContent;}}catch(err){if(current())status.textContent=err.message||'Não foi possível salvar.';}finally{submit.disabled=false;}};
   };
-  try{const r=await window.NeoCloud.shopProductInstallments('admin_read',{product_id:id});if(current()){host.dataset.loaded='1';render(r);}}catch{if(current())status.textContent='Configuração ainda indisponível. Atualize o servidor.';}finally{delete host.dataset.loading;}
+  try{const [r,fees]=await Promise.all([
+    window.NeoCloud.shopProductInstallments('admin_read',{product_id:id}),
+    window.NeoCloud.shopPaymentIntegration('seller_fees_status',{environment:data.settings.payment_environment}).catch(()=>null)
+   ]);if(current()){host.dataset.loaded='1';render(r,Array.isArray(fees?.rows)?fees.rows:[]);}}catch{if(current())status.textContent='Configuração ainda indisponível. Atualize o servidor.';}finally{delete host.dataset.loading;}
  }
  document.addEventListener('toggle',ev=>{const h=ev.target;if(h.matches?.('[data-product-installment]')&&h.open)void mountProductInstallment(h);},true);
 
@@ -1164,7 +1241,34 @@ window.NeoShop=(()=>{
  document.addEventListener('click',event=>{const step=event.target.closest('[data-featured-step]'),pause=event.target.closest('[data-featured-pause]'),buy=event.target.closest('[data-featured-product]');if(step&&homeProducts.length){homeIndex=(homeIndex+Number(step.dataset.featuredStep)+homeProducts.length)%homeProducts.length;homePaused=true;paintHome()}if(pause){homePaused=!homePaused;paintHome()}if(buy){pendingProduct=buy.dataset.featuredProduct;if(data?.products.some(p=>p.id===pendingProduct&&p.shop_store_hidden!==true)){selected=pendingProduct;pendingProduct=null;mode='detail'}lastLoad=0;const button=document.createElement('button');button.dataset.go='loja';button.hidden=true;document.body.append(button);button.click();button.remove()}});
  setInterval(()=>{if(document.visibilityState!=='visible'||homePaused||homeProducts.length<2||!document.querySelector('[data-shop-home]')||document.querySelector('[data-shop-home]:focus-within')||document.querySelector('[data-shop-home]:hover')||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;homeIndex=(homeIndex+1)%homeProducts.length;paintHome()},6500);
  let lastMeasuredShopMode=null;
- function view(ctx){context=ctx;session(ctx.cloud?ctx.user:null);if(mode!==lastMeasuredShopMode&&data&&ctx.cloud){lastMeasuredShopMode=mode;if(mode==='catalog')window.NeoEngagement?.track('product_list_view','loja')}let content;if(!ctx.cloud)content=empty('Entre na sua conta para acessar a loja','O catálogo e o carrinho são vinculados à conta.');else if(!data)content=`<section class="card">${empty('Preparando sua loja',error||'Carregando os produtos disponíveis…')}${button('refresh','Tentar novamente')}</section>`;else content=mode==='bulk'&&data.can_manage?(requestAnimationFrame(()=>mountBulk(document.querySelector('[data-bulk]'))),bulkPage()):mode==='catalog'?catalogue():mode==='detail'?detail():['cart','address','payment'].includes(mode)?checkout():mode==='orders'?orderCards():mode==='manage_orders'?orderCards(true):mode==='manage'?manager():mode==='product'?productForm():mode==='promotions'?window.NeoShopPromotions?.view()||'':settingsForm();return `<section data-shop-root class="shop-page"><button class="text-btn shop-back-home" ${mode==='catalog'?'data-go="inicio"':'data-shop="back"'} aria-label="Voltar">‹ Voltar</button><div class="page-head"><div><span class="eyebrow">SEU ESPAÇO DE COMPRAS</span><h1>Loja NeoPep</h1></div><div class="shop-header-actions">${button('orders','Meus pedidos')}${button('cart',`Carrinho (${cartCount()})`,'','secondary')}${data?.can_manage?button('manage','Gerenciar','','primary'):''}</div></div>${data&&error?`<p class="notice error" role="alert">${e(error)}</p>`:''}<div data-shop-error role="alert"></div>${content}</section>`}
+ function showSecureShoppingNotice(account){
+  if(!account||context.user?.id!==account||!document.querySelector('[data-shop-root]')||
+   typeof HTMLDialogElement==='undefined'||document.querySelector('dialog[open]'))return;
+  const key='neo-shop-security-v1:'+account;
+  if(shopSecuritySeen.has(key))return;
+  try{if(localStorage.getItem(key)==='1')return;}catch{}
+  const dialog=document.createElement('dialog');
+  dialog.className='card';
+  dialog.style.maxWidth='min(32rem,calc(100% - 2rem))';
+  dialog.setAttribute('aria-labelledby','shop-security-title');
+  dialog.innerHTML=`<form method="dialog"><button class="icon-btn" type="submit" aria-label="Fechar aviso">×</button>
+   <img src="assets/brands/mercadopago.svg" width="140" alt="Mercado Pago">
+   <h2 id="shop-security-title">🛡 Compre com segurança</h2>
+   <p>Seus pagamentos são processados no ambiente do Mercado Pago.</p>
+   <ul><li>O NeoPep não recebe os dados completos do cartão.</li>
+   <li>A proteção ao comprador depende da elegibilidade e das regras do Mercado Pago.</li>
+   <li>Usamos os dados necessários para processar seu pedido e realizar a entrega.</li></ul>
+   <button class="primary full" type="submit">Entendi, continuar comprando</button></form>`;
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  document.body.append(dialog);
+  dialog.showModal();
+  shopSecuritySeen.add(key);
+  try{localStorage.setItem(key,'1');}catch{}
+ }
+ const shopSecuritySeen=new Set();
+ function view(ctx){context=ctx;session(ctx.cloud?ctx.user:null);
+ if(ctx.cloud&&mode==='catalog'&&data&&!pendingProduct&&!paymentReturned)
+  requestAnimationFrame(()=>showSecureShoppingNotice(ctx.user?.id));if(mode!==lastMeasuredShopMode&&data&&ctx.cloud){lastMeasuredShopMode=mode;if(mode==='catalog')window.NeoEngagement?.track('product_list_view','loja')}let content;if(!ctx.cloud)content=empty('Entre na sua conta para acessar a loja','O catálogo e o carrinho são vinculados à conta.');else if(!data)content=`<section class="card">${empty('Preparando sua loja',error||'Carregando os produtos disponíveis…')}${button('refresh','Tentar novamente')}</section>`;else content=mode==='bulk'&&data.can_manage?(requestAnimationFrame(()=>mountBulk(document.querySelector('[data-bulk]'))),bulkPage()):mode==='catalog'?catalogue():mode==='detail'?detail():['cart','address','payment'].includes(mode)?checkout():mode==='orders'?orderCards():mode==='manage_orders'?orderCards(true):mode==='manage'?manager():mode==='product'?productForm():mode==='promotions'?window.NeoShopPromotions?.view()||'':settingsForm();return `<section data-shop-root class="shop-page"><button class="text-btn shop-back-home" ${mode==='catalog'?'data-go="inicio"':'data-shop="back"'} aria-label="Voltar">‹ Voltar</button><div class="page-head"><div><span class="eyebrow">SEU ESPAÇO DE COMPRAS</span><h1>Loja NeoPep</h1></div><div class="shop-header-actions">${button('orders','Meus pedidos')}${button('cart',`Carrinho (${cartCount()})`,'','secondary')}${data?.can_manage?button('manage','Gerenciar','','primary'):''}</div></div>${data&&error?`<p class="notice error" role="alert">${e(error)}</p>`:''}<div data-shop-error role="alert"></div>${content}</section>`}
  async function load(force=false){if(!owner||busy||(!force&&data&&Date.now()-lastLoad<30000))return;busy=true;const token=generation,epoch=visibilityEpoch;try{const result=await rpc('catalog');if(token!==generation||epoch!==visibilityEpoch)return;await Promise.all(result.products.map(p=>hydratePhotos(p)));if(token!==generation||epoch!==visibilityEpoch)return;data=result;cart=result.cart||[];if(result.promotions_ready&&cart.length){await getQuote();if(token!==generation||epoch!==visibilityEpoch)return;}if(pendingProduct){if(!data.products.some(p=>p.id===pendingProduct&&p.shop_store_hidden!==true)){const detail=await rpc('product_detail',{id:pendingProduct});if(token!==generation||epoch!==visibilityEpoch)return;if(detail.product){await hydratePhotos(detail.product,true);if(token!==generation||epoch!==visibilityEpoch)return;data.products.push(detail.product)}}const found=data.products.some(p=>p.id===pendingProduct&&p.shop_store_hidden!==true);if(found){selected=pendingProduct;photoIndex=0;await hydratePhotos(data.products.find(p=>p.id===selected),true);if(token!==generation||epoch!==visibilityEpoch)return;mode='detail';window.NeoEngagement?.track('product_detail_view','loja')}pendingProduct=null;}await Promise.all([readInstallments(),readProductInstallments()]);if(token!==generation||epoch!==visibilityEpoch)return;lastLoad=Date.now();error='';const orderShortcut=new URL(location.href);if(orderShortcut.searchParams.get('meus_pedidos')==='1'){mode='orders';orderShortcut.searchParams.delete('meus_pedidos');history.replaceState(null,'',orderShortcut.href);}const returned=new URL(location.href).searchParams.get('order');if(returned&&/^[a-f0-9-]{36}$/.test(returned)){paymentReturned=true;paymentReturnOrder=returned;orders=await rpc('orders');if(token!==generation||epoch!==visibilityEpoch)return;mode='orders';const current=new URL(location.href);for(const key of ['order','collection_id','collection_status','payment_id','status','external_reference','payment_type','merchant_order_id','preference_id','site_id','processing_mode','merchant_account_id'])current.searchParams.delete(key);history.replaceState(null,'',current.href)}if(mode==='detail'){const current=data.products.find(p=>p.id===selected);if(current){await hydratePhotos(current,true);if(token!==generation||epoch!==visibilityEpoch)return;photoIndex=Math.min(photoIndex,Math.max(0,(current.photos?.length||1)-1));}}if(mode==='orders'||mode==='manage_orders'){orders=await rpc(mode==='manage_orders'?'manage_orders':'orders');if(mode==='orders')await readShopNoticeList();if(token!==generation||epoch!==visibilityEpoch)return}}catch(err){if(token===generation&&epoch===visibilityEpoch)error=['PGRST202','42883'].includes(err.code)?'Falta executar a configuração da loja no Supabase.':err.message}finally{if(token===generation){busy=false;draw()}}}
  async function getQuote(){const token=generation,payload=address?.state?{state:address.state}:{};let result=await rpc('quote',payload);if(token!==generation)throw Error('A conta mudou.');if(data?.promotions_ready&&!showCheckoutPaymentMethods&&(result.payment_method||data.payment_method||'any')!=='any'){quote=null;await rpc('discount_options',{coupon_code:result.coupon_code??data.coupon_code??'',payment_method:'any'});if(token!==generation)throw Error('A conta mudou.');result=await rpc('quote',payload);if(token!==generation)throw Error('A conta mudou.');if(result.payment_method&&result.payment_method!=='any')throw Error('Não foi possível atualizar a forma de pagamento. Tente novamente.');data.payment_method='any';requestKey='';}quote=result;for(const item of quote.items||[]){const p=data?.products.find(p=>p.id===item.product_id);if(p)p.price_cents=item.unit_price_cents;}if(data?.settings)for(const key of ['shipping_ready','payments_ready','payment_environment','delivery_min','delivery_max','seller_name','seller_document','business_address','support_email','returns_policy'])if(Object.hasOwn(quote,key))data.settings[key]=quote[key];await readInstallments();if(token!==generation)throw Error('A conta mudou.');return quote}
  const report=message=>{const target=document.querySelector('[data-shop-error]');if(target)target.textContent=message};
@@ -1212,9 +1316,33 @@ window.NeoShop=(()=>{
  document.addEventListener('submit',event=>{const f=event.target;if(!f.matches('[data-shop-installment-config]'))return;event.preventDefault();event.stopImmediatePropagation();void changeInstallmentAdmin('save',{show_enabled:f.elements.show.checked,auto_enabled:f.elements.auto.checked,frequency_hours:Number(f.elements.hours.value)});},true);
  document.addEventListener('click',event=>{if(event.target.closest('[data-installment-sync]'))void changeInstallmentAdmin('sync');if(event.target.closest('[data-installment-verify]')){const enable=!installmentAdmin?.checkout_verified;if(!enable||window.confirm('Você conferiu as condições no checkout hospedado do Mercado Pago para esta conta? A disponibilidade ainda varia por cartão.'))void changeInstallmentAdmin('verify',{confirmed:enable});}});
 
- function paymentSettingsPanel(){const root=mpConfig||{},active=root.active_environment||root.environment||data.settings.payment_environment||'test',c=root.environments?.[mpSelected]||(root.environment===mpSelected?root:{}),webhook=root.webhook_url||new URL('/functions/v1/mercadopago-webhook',window.NEO_CONFIG.supabaseUrl).href,saved=c.configured?' <span class="tag">✓ Salvo</span>':'';return `<section class="card space"><div class="between"><div><h2>Pagamento · Mercado Pago</h2><p class="sub">Teste e Produção ficam salvos separadamente. Somente o ambiente ativo recebe novas compras.</p></div><span class="tag">Ativo: ${active==='production'?'Produção':'Teste'}</span></div><div class="segmented shop-payment-environments" role="tablist"><button type="button" data-payment-environment="test" class="${mpSelected==='test'?'active':''}" aria-selected="${mpSelected==='test'}">Teste</button><button type="button" data-payment-environment="production" class="${mpSelected==='production'?'active':''}" aria-selected="${mpSelected==='production'}">Produção</button></div><form data-shop-payment-form class="space"><input type="hidden" name="environment" value="${mpSelected}"><label>Access Token${saved}<input name="access_token" type="password" autocomplete="new-password" placeholder="${c.configured?'Salvo · deixe vazio para manter':'Cole o Access Token deste ambiente'}"></label><label>Assinatura secreta do webhook${saved}<input name="webhook_secret" type="password" autocomplete="new-password" placeholder="${c.configured?'Salva · deixe vazio para manter':'Cole a assinatura secreta deste ambiente'}"></label><label>URL de notificação<input data-shop-webhook-url readonly value="${e(webhook)}"></label><button type="button" class="secondary" data-shop-copy-webhook>Copiar URL do webhook</button><p class="notice">${c.validated_at?'Conexão validada · conta '+e(c.collector_id):c.configured?'Credenciais salvas. Teste esta conexão antes de ativar.':'Cadastre as credenciais de '+(mpSelected==='production'?'Produção':'Teste')+'.'}</p><div class="shop-admin-actions"><button class="secondary" ${mpConfigBusy?'disabled':''}>Salvar credenciais</button><button type="button" class="secondary" data-shop-payment-test ${!c.configured||mpConfigBusy?'disabled':''}>Testar conexão</button><button type="button" class="primary" data-shop-payment-activate ${!c.validated_at||active===mpSelected||mpConfigBusy?'disabled':''}>${active===mpSelected?'Ambiente ativo':'Ativar '+(mpSelected==='production'?'Produção':'Teste')}</button></div></form></section>`+installmentSyncPanel()+installmentPanel()+shopNoticePanel()}
+ let feeSnapshot=null,feeBusy=false;
+ async function readFeeSnapshot(sync=false){
+  if(feeBusy)return;
+  const token=generation,environment=mpSelected;
+  feeBusy=true;
+  try{
+   if(sync)await window.NeoCloud.shopPaymentIntegration('seller_fees_sync',{environment});
+   const result=await window.NeoCloud.shopPaymentIntegration('seller_fees_status',{environment});
+   if(token===generation&&environment===mpSelected)feeSnapshot={environment,result};
+  }catch{if(token===generation&&environment===mpSelected)feeSnapshot={environment,result:{status:'unavailable',rows:[]}};}
+  finally{feeBusy=false;if(sync&&token===generation)draw();}
+ }
+ function observedFeesPanel(){
+  const snapshot=feeSnapshot?.environment===mpSelected?feeSnapshot.result:null;
+  if(!snapshot)return '';
+  const labels={not_installed:'Sincronização ainda não instalada',unavailable:'Dados indisponíveis',not_synced:'Aguardando sincronização',success:'Sincronização concluída',partial:'Cobertura parcial',no_evidence:'Sem vendas elegíveis na amostra',disabled:'Sincronização desativada',provider_error:'Falha na consulta ao Mercado Pago'};
+  const rows=Array.isArray(snapshot.rows)?snapshot.rows:[];
+  return `<section class="card space"><h3>Tarifas observadas</h3><p>${e(labels[snapshot.status]||snapshot.status||'Indisponível')}${snapshot.last_success?' · '+e(new Date(snapshot.last_success).toLocaleString('pt-BR')):''}</p>
+   <p class="sub">Amostra de vendas conciliadas no Mercado Pago. Frequência prevista: diária. As tarifas de vendas futuras podem variar.</p>
+   ${snapshot.enabled?'<button type="button" class="secondary" data-shop-sync-fees>Atualizar tarifas</button>':''}
+   ${rows.length?'<div class="table-wrap"><table><thead><tr><th>Modalidade</th><th>Vendas</th><th>Bruto</th><th>Processamento</th><th>Parcelamento do vendedor</th><th>Líquido</th></tr></thead><tbody>'+
+   rows.map(row=>'<tr><td>'+e(row.method)+' · '+e(row.installments)+'x</td><td>'+e(row.samples)+'</td><td>'+e(C.money(Number(row.gross_cents)))+'</td><td>'+e(C.money(Number(row.processing_cents)))+'</td><td>'+e(C.money(Number(row.financing_cents)))+'</td><td>'+e(C.money(Number(row.net_cents)))+'</td></tr>').join('')+'</tbody></table></div>':''}</section>`;
+ }
+ document.addEventListener('click',event=>{if(event.target.closest('[data-shop-sync-fees]')&&data?.can_manage)void readFeeSnapshot(true);});
+ function paymentSettingsPanel(){const root=mpConfig||{},active=root.active_environment||root.environment||data.settings.payment_environment||'test',c=root.environments?.[mpSelected]||(root.environment===mpSelected?root:{}),webhook=root.webhook_url||new URL('/functions/v1/mercadopago-webhook',window.NEO_CONFIG.supabaseUrl).href,saved=c.configured?' <span class="tag">✓ Salvo</span>':'';return `<section class="card space"><div class="between"><div><h2>Pagamento · Mercado Pago</h2><p class="sub">Teste e Produção ficam salvos separadamente. Somente o ambiente ativo recebe novas compras.</p></div><span class="tag">Ativo: ${active==='production'?'Produção':'Teste'}</span></div><div class="segmented shop-payment-environments" role="tablist"><button type="button" data-payment-environment="test" class="${mpSelected==='test'?'active':''}" aria-selected="${mpSelected==='test'}">Teste</button><button type="button" data-payment-environment="production" class="${mpSelected==='production'?'active':''}" aria-selected="${mpSelected==='production'}">Produção</button></div><form data-shop-payment-form class="space"><input type="hidden" name="environment" value="${mpSelected}"><label>Access Token${saved}<input name="access_token" type="password" autocomplete="new-password" placeholder="${c.configured?'Salvo · deixe vazio para manter':'Cole o Access Token deste ambiente'}"></label><label>Assinatura secreta do webhook${saved}<input name="webhook_secret" type="password" autocomplete="new-password" placeholder="${c.configured?'Salva · deixe vazio para manter':'Cole a assinatura secreta deste ambiente'}"></label><label>URL de notificação<input data-shop-webhook-url readonly value="${e(webhook)}"></label><button type="button" class="secondary" data-shop-copy-webhook>Copiar URL do webhook</button><p class="notice">${c.validated_at?'Conexão validada · conta '+e(c.collector_id):c.configured?'Credenciais salvas. Teste esta conexão antes de ativar.':'Cadastre as credenciais de '+(mpSelected==='production'?'Produção':'Teste')+'.'}</p><div class="shop-admin-actions"><button class="secondary" ${mpConfigBusy?'disabled':''}>Salvar credenciais</button><button type="button" class="secondary" data-shop-payment-test ${!c.configured||mpConfigBusy?'disabled':''}>Testar conexão</button><button type="button" class="primary" data-shop-payment-activate ${!c.validated_at||active===mpSelected||mpConfigBusy?'disabled':''}>${active===mpSelected?'Ambiente ativo':'Ativar '+(mpSelected==='production'?'Produção':'Teste')}</button></div></form></section>`+installmentSyncPanel()+installmentPanel()+shopNoticePanel()+observedFeesPanel()}
  const deliverySettingsForm=settingsForm;settingsForm=()=>deliverySettingsForm().replace(/<p class="notice">Mercado Pago:[\s\S]*?<\/p>/,'');
- async function loadPaymentSettings(){if(mpConfigBusy)return;mpConfigBusy=true;try{const first=!mpConfig;mpConfig=await window.NeoCloud.shopPaymentIntegration('status');if(first)mpSelected=mpConfig.active_environment||mpConfig.environment||mpSelected;await Promise.all([readInstallmentAdmin(),readShopNoticeSettings()])}catch(err){error=err.message}finally{mpConfigBusy=false;draw()}}
+ async function loadPaymentSettings(){if(mpConfigBusy)return;mpConfigBusy=true;try{const first=!mpConfig;mpConfig=await window.NeoCloud.shopPaymentIntegration('status');if(first)mpSelected=mpConfig.active_environment||mpConfig.environment||mpSelected;await Promise.all([readInstallmentAdmin(),readShopNoticeSettings(),readFeeSnapshot()])}catch(err){error=err.message}finally{mpConfigBusy=false;draw()}}
  document.addEventListener('click',event=>{if(event.target.closest('[data-shop=settings]'))setTimeout(loadPaymentSettings);const environment=event.target.closest('[data-payment-environment]');if(environment&&!mpConfigBusy){mpSelected=environment.dataset.paymentEnvironment;installmentAdmin=null;draw();void readInstallmentAdmin().then(()=>draw());return}const copy=event.target.closest('[data-shop-copy-webhook]');if(copy){const input=document.querySelector('[data-shop-webhook-url]');navigator.clipboard?.writeText(input?.value||'').then(()=>{copy.textContent='URL copiada'});return}const activate=event.target.closest('[data-shop-payment-activate]');if(activate&&!mpConfigBusy){mpConfigBusy=true;window.NeoCloud.shopPaymentIntegration('activate',{environment:mpSelected}).then(()=>{error=(mpSelected==='production'?'Produção':'Teste')+' ativado para novas compras.';return load(true)}).then(()=>{mpConfigBusy=false;return loadPaymentSettings()}).catch(err=>{error=err.message;mpConfigBusy=false;draw()});return}const test=event.target.closest('[data-shop-payment-test]');if(!test||mpConfigBusy)return;mpConfigBusy=true;test.disabled=true;window.NeoCloud.shopPaymentIntegration('test',{environment:mpSelected}).then(()=>{error='Conexão '+(mpSelected==='production'?'de Produção':'de Teste')+' validada.';mpConfigBusy=false;return loadPaymentSettings()}).catch(err=>{error=err.message;mpConfigBusy=false;draw()})});
  document.addEventListener('submit',async event=>{
   const form=event.target;if(!form.matches('[data-shop-installments]'))return;event.preventDefault();event.stopImmediatePropagation();

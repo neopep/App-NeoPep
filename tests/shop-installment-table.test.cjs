@@ -15,7 +15,7 @@ test('operações financeiras exigem administrador efetivo e não moderador',()=
 test('vitrine destaca somente parcelas e ordena número de parcelas crescente sem divulgar taxas',()=>{
  const c={money:n=>(n/100).toFixed(2)},e=String;
  const opts=[{method:'visa',installments:2,installment_cents:5500,total_cents:11000,buyer_rate:10},{method:'master',installments:6,installment_cents:2000,total_cents:12000,buyer_rate:20},{method:'visa',installments:6,installment_cents:2100,total_cents:12600,buyer_rate:26},{method:'visa',installments:3,installment_cents:3800,total_cents:11400,buyer_rate:14}];
- const render=new Function('C','e','data','installmentState','installmentRows',s.slice(s.indexOf(' function installmentDisplay('),s.indexOf('\n }',s.indexOf(' function installmentDisplay('))+3)+';return installmentDisplay')(c,e,{}, {enabled:true,quotes:[]},()=>({rows:opts}));
+ const render=new Function('C','e','data','installmentState','installmentRows','demandView',s.slice(s.indexOf(' function installmentDisplay('),s.indexOf('\n }',s.indexOf(' function installmentContent('))+3)+';return installmentDisplay')(c,e,{}, {enabled:true,quotes:[]},()=>({rows:opts}));
  const card=render(10000),detail=render(10000,true);
  assert.match(card,/Até 6x a partir de 20.00/);
  const summary=card.slice(card.indexOf('<summary'),card.indexOf('</summary>'));
