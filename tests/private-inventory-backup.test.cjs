@@ -24,3 +24,31 @@ test('manager backup is read only, limited to a current admin session and does n
  assert.match(section,/Nenhum produto foi importado ou alterado/);
  assert.doesNotMatch(section,/\brpc\(|\.shop\(|\.fetch\(|localStorage|sessionStorage|\.upload\(/);
 });
+
+test('V2 intake verifies images and classifies existing and new fictional educational items',async()=>{
+ const id='11111111-0000-4000-8000-000000000001';
+ const next='11111111-0000-4000-8000-000000000002';
+ const path='fixture/card.jpg';
+ const item={...example,id,category:'Material educativo',description:'Exercícios fictícios de escrita.',
+  featured:false,payment_name:'Caderno fictício',photo_paths:[path],photo_path:path};
+ const meta={records:[item,{...item,id:next,name:'Guia fictício'}],
+  visibility_rules:[{product_id:id,mode:'allowlist'},{product_id:next,mode:'blocklist'}],
+  visibility_members:[],promotions:[{id:'promotion-fixture'}],acquisitions:[],costs:[],fx_rates:[],
+  files:[{path,exists:true,size:3}],installments:[]};
+ const archive=await C.createCatalogArchive(async()=>meta,async()=>new Blob(['abc'],{type:'image/jpeg'}),()=>true);
+ const live={...meta,records:[item],visibility_rules:meta.visibility_rules.slice(0,1)};
+ const result=await C.previewCatalogImport(JSON.stringify(archive),async()=>live,()=>true);
+ assert.deepEqual(result.counts,{new:1,existing:1,duplicate:0,invalid:0,pending:2});
+ assert.equal(result.checked.images,1);
+ assert.deepEqual(result.rows.map(row=>[row.id,row.state,row.visibility,row.photos]),
+  [[id,'existing','allowlist',1],[next,'new','blocklist',1]]);
+ assert.deepEqual(result.supplemental,{promotions:1,visibilityRules:2,installmentData:true});
+ assert.equal(result.rows[0].secret,undefined);
+ const damaged={...archive,images:archive.images.map(image=>({...image,sha256:'0'.repeat(64)}))};
+ await assert.rejects(C.previewCatalogImport(JSON.stringify(damaged),async()=>assert.fail('live called'),()=>true),/Integridade/);
+ const invalid={...archive,metadata:{...meta,records:[item,item,{...item,id:next,stock:-1}]}};
+ const rejected=await C.previewCatalogImport(JSON.stringify(invalid),async()=>assert.fail('live called'),()=>true);
+ assert.equal(rejected.checked,null);
+ assert.deepEqual(rejected.counts,{new:0,existing:0,duplicate:2,invalid:1,pending:0});
+ await assert.rejects(C.previewCatalogImport(JSON.stringify(C.inventorySnapshot([])),async()=>live,()=>true),/V2/);
+});
