@@ -348,6 +348,11 @@ const api={configured,connectTestEnabled:connectEnabled,
  async sellerTariffs(action,payload={}){need();const version=identityVersion;if(!['status','save'].includes(action))throw Error('Operação inválida.');const r=await client.rpc('neo_shop_seller_tariffs_v1',{p_action:action,p_payload:payload});if(version!==identityVersion)throw Error('A conta mudou.');return ok(r)},
  // END isolated seller tariff adapter
  // BEGIN isolated installment demand adapter
+ async shopCustomerNotices(action,payload={}){need();const version=identityVersion;
+  if(!['read','seen','settings','save','remind'].includes(action))throw Error('Operação inválida.');
+  const result=await client.rpc('neo_shop_customer_notices_v1',{p_action:action,p_payload:payload});
+  if(version!==identityVersion)throw Error('A conta mudou.');return ok(result);
+ },
  async shopProductInstallments(action,payload={}){need();const version=identityVersion;
   const result=await client.rpc('neo_shop_product_installments_v1',{p_action:action,p_payload:payload});
   if(version!==identityVersion)throw Error('A conta mudou.');return ok(result);
