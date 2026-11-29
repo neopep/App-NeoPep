@@ -31,3 +31,9 @@ O botão Comprar registra somente a intenção de abrir um item, com validade de
 O candidato `commercial-cart-handoff.candidate.sql` depende do catálogo comercial e da conta comercial. A função nasce revogada. Após revisão, conceder execução apenas a `authenticated` para o ensaio isolado. O carrinho abre os componentes existentes de entrega e pagamento. A criação do pedido comercial continua sob a validação transacional de elegibilidade. Para reverter, manter as flags comerciais desligadas e revogar a execução. Nenhuma publicação remota foi necessária para este incremento.
 
 O cadastro iniciado pela compra pede e-mail e senha, conserva o aceite existente e usa a confirmação de e-mail do Auth. Nome e endereço entram na etapa de entrega. Um retorno com pedido comercial válido e ainda sem confirmação abre o acompanhamento. O convite ao onboarding completo depende do estado pago confirmado pelo servidor.
+
+O botão **Abrir loja pública** fica no cabeçalho da loja para administradores com acesso de gerenciamento. O seletor **Exibir na vitrine pública** continua por produto e depende da elegibilidade retornada pelo servidor. A conta comercial com perfil inicial incompleto recebe o convite ao onboarding mesmo antes de finalizar a compra. O convite apenas encaminha ao cadastro normal. A política de confirmação de e-mail e a integração privada permanecem preservadas.
+
+O catálogo consulta os dados atuais ao abrir a página. Alterações cobertas pela autorização vigente aparecem na próxima consulta. Alterações que invalidem o conteúdo autorizado exigem nova validação antes da divulgação.
+
+Links de campanha mantêm o endereço canônico do produto. Sem sessão, o encaminhamento consulta a mesma projeção usada pela loja pública antes de abrir o detalhe. Com sessão, o fluxo interno é preservado.

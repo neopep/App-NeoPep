@@ -26,7 +26,7 @@
  function shell(content,detail){
   const options=Object.entries({system:'Sistema',light:'Claro',dark:'Escuro'}).map(([value,label])=>
    `<option value="${value}" ${window.NeoAppearance.value===value?'selected':''}>${label}</option>`).join('');
-  root.innerHTML=`<section class="shop-page"><header class="page-head"><div><span class="eyebrow">VITRINE</span><h1 class="brand"><img src="../assets/logo-neopep.png" width="36" height="36" alt="">Loja NeoPep</h1></div>
+  root.innerHTML=`<section class="shop-page"><header class="page-head"><div><span class="eyebrow">SEU ESPAÇO DE COMPRAS</span><h1 class="brand"><img src="../assets/logo-neopep.png" width="36" height="36" alt="">Loja NeoPep</h1></div>
    <label>Tema<select data-public-theme>${options}</select></label></header>
    ${demo?'<p role="status">DEMONSTRAÇÃO — somente itens fictícios, sem vendas e sem acesso ao catálogo real.</p>':''}${content}${!demo&&detail?`<a class="secondary" href="${esc(renderer.productShareURL(detail.id))}">Link direto do produto</a><button class="secondary" type="button" data-public-share>Compartilhar produto</button><p role="status" data-public-share-status></p>`:''}</section>`;
  }

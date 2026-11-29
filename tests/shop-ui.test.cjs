@@ -137,3 +137,20 @@ test('Gerenciar reuses the original fingerprint for the reviewed selection and r
  assert.doesNotMatch(JSON.stringify(operations[1].rows),/price_cents|stock|photo_paths/);
  assert.equal(s.calls.some(([action])=>['product','cart','order'].includes(action)),false);
 });
+
+test('public shop shortcut is visible only to administrators with store access',async()=>{
+ for(const [canManage,admin,expected] of [[true,true,true],[true,false,false],[false,true,false]]){
+  const s=setup({admin:canManage});
+  s.context.admin=admin;
+  await s.ui.load();
+  assert.equal(!!s.document.querySelector('.shop-header-actions a[href="/vitrine/"]'),expected);
+ }
+});
+
+test('commercial onboarding invitation can appear before order creation',async()=>{
+ const s=setup();
+ await s.ui.load();
+ assert.doesNotMatch(s.ui.view(s.context),/Você ganhou acesso/);
+ assert.match(s.ui.view({...s.context,showAppInvite:true}),/Você ganhou acesso ao aplicativo NeoPep/);
+ assert.equal(s.calls.some(([action])=>action==='order'),false);
+});
