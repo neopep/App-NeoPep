@@ -1108,7 +1108,7 @@ window.NeoShop=(()=>{
    if(result.supplemental){
     const x=result.supplemental;
     append(output,'p',result.checked.images+' imagens verificadas por hash · '+x.visibilityRules+' regras de visibilidade · '+x.promotions+' promoções. '+(x.installmentData?'Dados de parcelamento presentes para conferência financeira.':'Sem dados opcionais de parcelamento identificados.'));
-   }else append(output,'p','Corrija os registros inválidos ou duplicados para conferir a integridade do arquivo e comparar o catálogo.');
+   }else append(output,'p',result.full?'Corrija os registros inválidos ou duplicados para completar a conferência V2.':'Prévia de inventário. Use o backup V2 original para recuperar registros autorizados.');
    for(const row of result.rows.slice(0,100)){
     const detail=append(output,'details','');
     append(detail,'summary',labels[row.state]+' · '+row.name);

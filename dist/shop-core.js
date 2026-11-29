@@ -135,28 +135,29 @@
   if(typeof text!=='string'||text.length>archiveMaxBytes)throw Error('Arquivo acima do limite de 150 MiB.');
   let input;try{input=JSON.parse(text);}catch{throw Error('Arquivo JSON inválido.');}
   const meta=input?.metadata;
-  if(input?.format!==archiveFormat)throw Error('Selecione um backup privado V2.');
-  if(!Array.isArray(meta?.records)||meta.records.length>20000)throw Error('Manifesto de catálogo inválido.');
+  const full=input?.format===archiveFormat;
+  const records=full?meta?.records:Array.isArray(input)?input:!input?.format||input.format===snapshotFormat?input?.records:undefined;
+  if(!Array.isArray(records)||records.length>20000)throw Error('Selecione um backup V2, um inventário V1 ou uma lista JSON de produtos.');
   const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
   const frequencies=new Map();
-  for(const row of meta.records){
+  for(const row of records){
    const id=typeof row?.id==='string'?row.id.toLowerCase():'';
    frequencies.set(id,(frequencies.get(id)||0)+1);
   }
-  const rows=meta.records.map((row,index)=>{
+  const rows=records.map((row,index)=>{
    const id=typeof row?.id==='string'?row.id.toLowerCase():'';
    try{
     const item=snapshotRow(row);
     if(!uuid.test(id)||!item.category.trim()||item.category.length>40||item.description.length>5000||
       item.price_cents<1||item.price_cents>100000000||item.stock>1000000||
-      typeof row.featured!=='boolean'||typeof row.payment_name!=='string'||!Array.isArray(row.photo_paths))throw Error();
-    return {...item,id,state:frequencies.get(id)>1?'duplicate':'pending',photos:new Set([...row.photo_paths,row.photo_path].filter(Boolean)).size};
+      full&&(typeof row.featured!=='boolean'||typeof row.payment_name!=='string'||!Array.isArray(row.photo_paths)))throw Error();
+    return {...item,id,state:frequencies.get(id)>1?'duplicate':'pending',photos:new Set([...(Array.isArray(row.photo_paths)?row.photo_paths:[]),row.photo_path].filter(Boolean)).size};
    }catch{return {state:'invalid',name:'Registro '+(index+1)};}
   });
   const blocked=rows.some(row=>['duplicate','invalid'].includes(row.state));
   const counts={new:0,existing:0,duplicate:0,invalid:0,pending:0};
   let checked=null,supplemental=null,complements=null;
-  if(!blocked){
+  if(full&&!blocked){
    checked=await inspectCatalogArchive(text);ensure();
    const live=checkArchiveMetadata(await readLive());ensure();
    const existing=new Set(live.records.map(row=>row.id.toLowerCase()));
@@ -167,19 +168,19 @@
 
    }
    const images=new Map(input.images.map(image=>[image.path,image]));
-   complements=new Map(meta.records.map(row=>[row.id.toLowerCase(),{
+   complements=new Map(records.map(row=>[row.id.toLowerCase(),{
     active:row.active,featured:row.featured,paymentName:row.payment_name,
     installments:row.installments??row.installment_policy,
     images:[...new Set([row.photo_path,...row.photo_paths].filter(Boolean))].map(path=>images.get(path))
    }]));
    supplemental={promotions:meta.promotions.length,visibilityRules:meta.visibility_rules.length,
-    installmentData:meta.installments!=null||meta.records.some(row=>row.installments!=null||row.installment_policy!=null)};
+    installmentData:meta.installments!=null||records.some(row=>row.installments!=null||row.installment_policy!=null)};
   }
   for(const row of rows){
    counts[row.state]++;
    if(row.state==='existing'||row.state==='new')counts.pending++;
   }
-  return {rows,counts,checked,supplemental,complements};
+  return {rows,counts,checked,supplemental,complements,full};
  }
 
  // Eligibility triage is local and non-authorizing: a category is not proof of content.

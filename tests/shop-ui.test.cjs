@@ -137,3 +137,13 @@ test('Gerenciar reuses the original fingerprint for the reviewed selection and r
  assert.doesNotMatch(JSON.stringify(operations[1].rows),/price_cents|stock|photo_paths/);
  assert.equal(s.calls.some(([action])=>['product','cart','order'].includes(action)),false);
 });
+
+test('generic JSON and V1 inventory can be inspected without a server request',async()=>{
+ const row={id:'11111111-0000-4000-8000-000000000001',name:'Caderno',category:'Papelaria',price_cents:100,stock:1,active:false};
+ for(const payload of [[row,null],{records:[row,null]},{format:'neopep.private-inventory.v1',records:[row,null]}]){
+  const result=await C.previewCatalogImport(JSON.stringify(payload),()=>assert.fail('unexpected RPC'),()=>true);
+  assert.equal(result.counts.pending,1);
+  assert.equal(result.counts.invalid,1);
+  assert.equal(result.checked,null);
+ }
+});
