@@ -2231,6 +2231,19 @@ function pendingShopOrders(){
   return requested||sessionStorage.getItem('neo-shop-orders')==='1';
  }catch{return requested;}
 }
+function pendingCommercialReturn(){
+ if(typeof window==='undefined'||window.NEO_CONFIG?.commercialCheckoutEnabled!==true)return '';
+ const query=new URL(location.href).searchParams;
+ const order=query.get('order');
+ if(query.get('vitrine')==='1'&&validSharedMaterial(order)){
+  try{sessionStorage.setItem('neo-commercial-return',order);}catch{}
+  return order;
+ }
+ try{
+  const saved=sessionStorage.getItem('neo-commercial-return');
+  return validSharedMaterial(saved)?saved:'';
+ }catch{return '';}
+}
 async function openAccountDestination(checkPrivacy=true){
  const account=Cloud.user?.id;
  if(checkPrivacy&&account&&Cloud.privacyPreferences){
@@ -2239,6 +2252,15 @@ async function openAccountDestination(checkPrivacy=true){
    if(Cloud.user?.id!==account)return;
    if(preferences.pending)return go('permissoes-iniciais',false);
   }catch{if(Cloud.user?.id!==account)return;}
+ }
+ const returnOrder=pendingCommercialReturn();
+ if(account&&returnOrder){
+  try{sessionStorage.removeItem('neo-commercial-return');}catch{}
+  const returned=new URL(location.href);
+  returned.searchParams.set('order',returnOrder);
+  returned.searchParams.set('vitrine','1');
+  history.replaceState(history.state||null,'',returned.href);
+  await go('loja');return;
  }
  if(account&&pendingShopOrders()){
   try{sessionStorage.removeItem('neo-shop-orders');sessionStorage.removeItem('neo-shop-destination');}catch{}
@@ -2549,7 +2571,7 @@ async function restoreSession(){
    authMessage='Sua sessão de recuperação expirou. Solicite um novo código.';
    render();
   }
-  if(pendingLibraryMaterial()||pendingShopProduct()||pendingShopOrders()){await go('bemvindo',false);return}
+  if(pendingCommercialReturn()||pendingLibraryMaterial()||pendingShopProduct()||pendingShopOrders()){await go('bemvindo',false);return}
   const link=new URL(location.href);
   if(link.searchParams.has('code')){
    authMode='login';authMessage='Não foi possível abrir uma sessão por este link. Se já confirmou seu e-mail, entre com e-mail e senha.';

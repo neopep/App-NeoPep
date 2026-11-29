@@ -18,5 +18,6 @@ window.NEO_CONFIG = Object.freeze({
   legalVersion: '2026-11-v1',
   publicRegistration: true, // Intenção confirmada: cadastro aberto ao público, sujeito ao gate de publicação.
   publicStoreEnabled: false,
+  commercialCheckoutEnabled: false,
   previewRegistration: false
 });

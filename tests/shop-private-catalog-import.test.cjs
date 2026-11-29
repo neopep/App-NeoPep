@@ -77,16 +77,29 @@ test('reviewed backup imports only independently authorized private drafts', asy
   const recover=async (payload,source=hash)=>(await db.query(
    'select public.neo_private_recover_catalog_complement($1,$2,$3,$4::jsonb) saved',
    [actor,first,source,JSON.stringify(payload)])).rows[0].saved;
-  const values={price_cents:1200,stock:3};
+  const values={price_cents:1200,stock:3,payment_name:'Aula fictícia',images:['/9j/AA==']};
   await db.exec('set role authenticated');
   await assert.rejects(recover(values),/permission denied/);
   await db.exec('reset role; grant execute on function public.neo_private_recover_catalog_complement(uuid,uuid,text,jsonb) to authenticated; set role authenticated');
   await assert.rejects(recover(values),/sem autorização/);
   await db.exec('reset role');
-  await db.query(`insert into neo_review_private.catalog_complement_authorizations
-   values($1,1,encode(sha256(convert_to($2::jsonb::text,'UTF8')),'hex'),$3,now()+interval '1 day')`,
+  await db.query(`insert into neo_review_private.catalog_verified_evidence
+   values($3,$1,1,encode(sha256(convert_to($2::jsonb::text,'UTF8')),'hex'),now()+interval '1 day')`,
    [first,JSON.stringify(values),document]);
   await db.exec('set role authenticated');
+  await db.exec('reset role; grant execute on function public.neo_private_manage_catalog_complement(uuid,uuid,uuid,boolean) to authenticated; set role authenticated');
+  const manage=async(enable,id=document)=>(await db.query(
+   'select public.neo_private_manage_catalog_complement($1,$2,$3,$4) updated',[actor,first,id,enable])).rows[0].updated;
+  await assert.rejects(manage(true),/designado/);
+  await db.query('reset role');
+  await db.query('insert into neo_review_private.responsible(user_id) values($1)',[actor]);
+  await db.exec('set role authenticated');
+  await assert.rejects(manage(true,existing),/Evidência verificada/);
+  assert.equal(await manage(true),true);
+  assert.equal(await manage(true),false);
+  assert.equal(await manage(false),true);
+  await assert.rejects(recover(values),/sem autorização/);
+  assert.equal(await manage(true),true);
   await assert.rejects(recover(values,'c'.repeat(64)),/Backup ou rascunho/);
   await assert.rejects(recover({...values,stock:99}),/sem autorização/);
   await assert.rejects(recover({...values,active:true}),/inválidos/);

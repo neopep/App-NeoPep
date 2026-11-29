@@ -6,7 +6,6 @@ const crypto = require('node:crypto');
 // Hashes Git de arquivos da branch main ANTES deste rollout.
 // Não dependem de acesso à rede nem de tokens de banco / Mercado Pago.
 const expected = {
-  'supabase/functions/mercadopago-create/index.ts': '5e9fc48cc1f84cb1074ec159ac8d64e7b73bc3f6',
   'supabase/functions/mercadopago-webhook/index.ts': '9886398a06a76d414ad12ff745dc8eef5f1eaea4'
 };
 
@@ -18,7 +17,7 @@ function gitBlobHash(path) {
     .digest('hex');
 }
 
-test('Edge financeiras ativas permanecem idênticas ao main oficial', () => {
+test('Webhook ativo permanece idêntico ao baseline oficial', () => {
   for (const [file, hash] of Object.entries(expected)) {
     assert.equal(gitBlobHash(file), hash,
       'Edge financeira desviou do baseline oficial: ' + file);

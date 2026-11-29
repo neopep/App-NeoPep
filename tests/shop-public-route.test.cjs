@@ -90,3 +90,21 @@ test('a verified detail displays only JPEG projections from its own gallery RPC'
  s.root.querySelector('button[data-index="1"]').click();
  assert.equal(s.root.querySelector('.shop-detail-photo img').getAttribute('src'),'data:image/jpeg;base64,/9j/AA==');
 });
+
+test('commercial payment return survives reauthentication and carries no payment result',async()=>{
+ const app=fs.readFileSync('src/app.js','utf8');
+ const helpers=app.slice(app.indexOf('const validSharedMaterial='),app.indexOf('async function go('));
+ const location=new URL('https://example.test/neo/?order='+id+'&vitrine=1#loja');
+ const saved=new Map(),calls=[];
+ const context=vm.createContext({URL,location,window:{NEO_CONFIG:{commercialCheckoutEnabled:true}},
+  Cloud:{user:{id}},history:{replaceState(_a,_b,href){location.href=href;}},
+  sessionStorage:{setItem:(k,v)=>saved.set(k,v),getItem:k=>saved.get(k),removeItem:k=>saved.delete(k)},
+  go:async page=>calls.push(page)});
+ assert.equal(vm.runInContext(helpers+'\npendingCommercialReturn()',context),id);
+ location.href='https://example.test/neo/?code=fixture';
+ await vm.runInContext('openAccountDestination(false)',context);
+ assert.deepEqual(calls,['loja']);
+ assert.equal(location.searchParams.get('order'),id);
+ assert.equal(location.searchParams.get('result'),null);
+ assert.equal(saved.size,0);
+});

@@ -11,13 +11,29 @@ Deno.serve(async(req:Request)=>{
  const admin=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}});
  const auth=await admin.auth.getUser(token);if(auth.error||!auth.data.user)return out(401,{error:'Sessão inválida.'});
  let activeOrder='';try{
+ const body=await req.json();
+ const orderId=body?.order_id,userId=auth.data.user.id;
+ if(typeof orderId!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(orderId))return out(400,{error:'Pedido inválido.'});
+ const commercialEnabled=Deno.env.get('SHOP_COMMERCIAL_PAYMENT_ENABLED')==='true';
+ async function paymentRoute(){
+  if(!commercialEnabled)return 'internal';
+  const route=await admin.rpc('neo_shop_commercial_payment_route',{p_order:orderId,p_user:userId});
+  return route.error?null:route.data;
+ }
+ const route=await paymentRoute();
+ if(route!=='internal'&&route!=='commercial')return out(403,{error:'Pagamento indisponível para este pedido.'});
+ activeOrder=orderId;
  const envAccess=Deno.env.get('MP_ACCESS_TOKEN'),envCollector=Deno.env.get('MP_COLLECTOR_ID'),envMode=(Deno.env.get('MP_MODE')||'test') as 'test'|'production';const {access,collector,mode}=envAccess&&envCollector?{access:envAccess,collector:envCollector,mode:envMode}:await shopPaymentConfig(admin);
- const body=await req.json();if(!/^[a-f0-9-]{36}$/.test(body.order_id))return out(400,{error:'Pedido inválido.'});activeOrder=body.order_id;
+
  const accountResponse=await fetch('https://api.mercadopago.com/users/me',{headers:{Authorization:'Bearer '+access},signal:AbortSignal.timeout(15000)});if(!accountResponse.ok)throw Error('account');const account=await accountResponse.json();if(String(account.id)!==collector)return out(503,{error:'Confira a conta vendedora configurada no Mercado Pago.'});
  let claim=await admin.rpc('neo_shop_payment_claim_v2',{p_order:body.order_id,p_user:auth.data.user.id});if(claim.error&&['PGRST202','42883'].includes(claim.error.code))claim=await admin.rpc('neo_shop_payment_claim',{p_order:body.order_id,p_user:auth.data.user.id});if(claim.error){const released=await admin.rpc('neo_shop_payment_release',{p_order:body.order_id,p_user:auth.data.user.id,p_force:false});if(!released.error&&released.data===true)claim=await admin.rpc('neo_shop_payment_claim_v2',{p_order:body.order_id,p_user:auth.data.user.id});}if(claim.error){console.error('payment claim rejected',claim.error.code,claim.error.message);return out(409,{error:'Este pedido não pode ser retomado agora. Aguarde 30 segundos; se persistir, cancele-o e refaça a compra.'})}const order=claim.data;
  if(order.environment!==mode)return out(503,{error:'Ambiente de pagamento não corresponde à configuração da loja.'});
+ if(route==='commercial'&&await paymentRoute()!=='commercial'){
+  if(!order.payment_url)await admin.rpc('neo_shop_payment_release',{p_order:orderId,p_user:userId,p_force:true});
+  return out(403,{error:'A autorização comercial do pedido mudou.'});
+ }
  if(order.payment_url){if(!paymentURL(order.payment_url))throw Error('redirect');return out(200,{payment_url:order.payment_url,environment:mode})}
- const base=new URL(app);base.hash='';base.search='';const paymentReturn=(result:'success'|'pending'|'failure')=>{const url=new URL('payment-return.html',base);url.searchParams.set('result',result);url.searchParams.set('order',order.id);return url.href};
+ const base=new URL(app);base.hash='';base.search='';const paymentReturn=(result:'success'|'pending'|'failure')=>{const url=new URL(route==='commercial'?'./':'payment-return.html',base);if(route==='commercial'){url.searchParams.set('vitrine','1');url.hash='#loja';}else url.searchParams.set('result',result);url.searchParams.set('order',order.id);return url.href};
  const items=order.discount_cents>0?[{id:order.id,title:order.items.map((i:{payment_name?:string,name:string})=>i.payment_name||i.name).join(' + ').slice(0,120),quantity:1,currency_id:'BRL',unit_price:(order.total_cents-order.shipping_cents)/100}]:order.items.map((i:{product_id:string,name:string,payment_name?:string,quantity:number,unit_price_cents:number})=>({id:i.product_id,title:i.payment_name||i.name,quantity:i.quantity,currency_id:'BRL',unit_price:i.unit_price_cents/100}));
  if(order.shipping_cents>0)items.push({id:'shipping',title:'Entrega',quantity:1,currency_id:'BRL',unit_price:order.shipping_cents/100});
  const sum=items.reduce((n:number,i:{quantity:number,unit_price:number})=>n+Math.round(i.unit_price*100)*i.quantity,0);if(sum!==order.total_cents||sum<=0)throw Error('amount');
@@ -26,6 +42,7 @@ Deno.serve(async(req:Request)=>{
  const providerText=await response.text();if(!response.ok){await admin.rpc('neo_shop_payment_release',{p_order:order.id,p_user:auth.data.user.id,p_force:true});console.error('mercadopago order rejected',response.status,providerText.slice(0,1000));let detail:any={};try{detail=JSON.parse(providerText)}catch{}const reason=String(detail.errors?.[0]?.details?.[0]||detail.errors?.[0]?.message||detail.message||detail.error||detail.cause?.[0]?.description||'revise a configuração da aplicação').slice(0,240);return out(response.status===401?503:422,{error:'Mercado Pago recusou a criação do pagamento: '+reason})}const providerOrder=JSON.parse(providerText),url=providerOrder.checkout_url;
  if(!paymentURL(url)||!/^ORD[A-Z0-9]{10,60}$/i.test(String(providerOrder.id)))throw Error('provider response');
  const saved=await admin.rpc('neo_shop_payment_link',{p_order:order.id,p_preference:String(providerOrder.id),p_url:url});if(saved.error)throw Error('save');
+ if(route==='commercial'&&await paymentRoute()!=='commercial')return out(403,{error:'A autorização comercial do pedido mudou.'});
  return out(200,{payment_url:url,environment:mode});
  }catch(err){if(activeOrder)await admin.rpc('neo_shop_payment_release',{p_order:activeOrder,p_user:auth.data.user.id,p_force:true});console.error('mercadopago create failed',String(err));return out(502,{error:'Não foi possível preparar o pagamento. A tentativa foi liberada para você tentar novamente.'})}
 });
