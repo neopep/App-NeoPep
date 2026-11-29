@@ -5,6 +5,11 @@
  const config=window.NEO_CONFIG;
  const renderer=window.NeoShop.storefront;
  const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+ const demo=new URL(location.href).searchParams.get('demo')==='1'&&['localhost','127.0.0.1','app.neopep.com.br'].includes(location.hostname);
+ const fixtures=[
+  {id:'90200000-0000-4000-8000-000000000001',name:'Caderno fictício',category:'Papelaria',description:'Caderno pautado de demonstração.',active:true},
+  {id:'90200000-0000-4000-8000-000000000002',name:'Curso fictício de desenho',category:'Cursos',description:'Material educacional de demonstração.',active:true}
+ ];
  const esc=window.NeoCore.escape;
  let generation=0,request,products=[],search='',category='',target=null,photoIndex=0;
 
@@ -20,8 +25,8 @@
    `<option value="${value}" ${window.NeoAppearance.value===value?'selected':''}>${label}</option>`).join('');
   root.innerHTML=`<section class="shop-page"><header class="page-head"><div><span class="eyebrow">VITRINE</span><h1 class="brand"><img src="../assets/logo-neopep.png" width="36" height="36" alt="">Loja NeoPep</h1></div>
    <label>Tema<select data-public-theme>${options}</select></label></header>
-   <div class="shop-header-actions"><a class="secondary" href="${esc(signIn)}">Entrar na conta</a>
-   <a class="secondary" href="/?meus_pedidos=1&amp;vitrine=1#loja">Acompanhar pedidos</a></div>${content}</section>`;
+   ${demo?'<p role="status">DEMONSTRAÇÃO — somente itens fictícios, sem vendas e sem acesso ao catálogo real.</p>':'<div class="shop-header-actions">'+`<a class="secondary" href="${esc(signIn)}">Entrar na conta</a>
+   <a class="secondary" href="/?meus_pedidos=1&amp;vitrine=1#loja">Acompanhar pedidos</a></div>`}${content}${!demo&&detail?`<a class="secondary" href="${esc(location.href)}">Link direto do produto</a><button class="secondary" type="button" data-public-share>Compartilhar produto</button><p role="status" data-public-share-status></p>`:''}</section>`;
  }
 
  function draw(){
@@ -52,6 +57,7 @@
   target=destination();
   photoIndex=0;
   products=[];
+  if(demo){products=fixtures;draw();return;}
   if(config?.publicStoreEnabled!==true||!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(config.supabaseUrl||'')||
      !/^sb_publishable_[A-Za-z0-9_-]+$/.test(config.supabasePublishableKey||'')){
    return shell('<p role="status">Vitrine indisponível.</p>');
@@ -81,6 +87,7 @@
  function navigate(id){
   const link=new URL(location.href);
   link.search='';
+  if(demo)link.searchParams.set('demo','1');
   if(id)link.searchParams.set('produto',id);
   link.hash='';
   history.pushState(null,'',link);
@@ -91,6 +98,15 @@
   const button=event.target.closest('button');
   if(!button)return;
   const action=button.dataset.shop;
+  if(button.hasAttribute('data-public-share')){
+   const status=root.querySelector('[data-public-share-status]');
+   const url=location.href;
+   Promise.resolve().then(()=>{
+    if(window.navigator?.share)return window.navigator.share({url});
+    return window.navigator?.clipboard?.writeText(url).then(()=>{status.textContent='Link copiado.';});
+   }).catch(()=>{status.textContent='Use o link direto para compartilhar.';});
+   return;
+  }
   if(!action&&!button.hasAttribute('data-public-retry'))return;
   event.stopPropagation();
   if(button.hasAttribute('data-public-retry'))void load();
