@@ -1597,6 +1597,19 @@ window.NeoShop=(()=>{
   const fees=Math.round(price*base/100)+Math.round(price*financing/100),net=price-fees;
   return {fees,net,profit:net-cost};
  }
+ const sellerReference={confirmed:'29/11/2026',freeLimit:10,processing:2.99,
+  financing:[0,4.52,6.61,8.68,10.65,11.95,13.13,14.39,15.62,16.82,18.01,19.17,20.51,21.69,22.68,23.96,25.05,26.17]};
+ function sellerReferenceTable(price,cost){
+  const percent=n=>n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
+  const amount=n=>e(C.money(n));
+  const rows=sellerReference.financing.map((rate,index)=>{
+   const installments=index+1;
+   const processing=Math.round(price*sellerReference.processing/100),financing=Math.round(price*rate/100);
+   const margin=cost==null?null:estimateInstallmentMargin(price,cost,sellerReference.processing,rate);
+   return '<tr><td>'+installments+'x'+(installments>sellerReference.freeLimit?' · fora do limite atual':'')+'</td><td>'+percent(rate)+'</td><td>'+amount(processing)+'</td><td>'+amount(financing)+'</td><td>'+amount(price-processing-financing)+'</td><td>'+(margin?amount(margin.profit)+' · '+percent(margin.profit*100/price):'Custo não informado')+'</td></tr>';
+  }).join('');
+  return '<details class="space"><summary>Tarifas informadas pelo administrador · '+sellerReference.confirmed+'</summary><p class="sub">Conta de Produção: Parcelado Vendedor até '+sellerReference.freeLimit+'x, com tarifa de venda de '+percent(sellerReference.processing)+'. Nenhum mínimo personalizado informado para 2x a 10x. Estimativa por parcela escolhida, sujeita à confirmação do Mercado Pago. As linhas de 11x a 18x são referências de tarifa.</p><div class="shop-installment-table"><table><thead><tr><th>Parcelas</th><th>Taxa de financiamento</th><th>Processamento</th><th>Financiamento</th><th>Líquido</th><th>Lucro e margem</th></tr></thead><tbody>'+rows+'</tbody></table></div></details>';
+ }
  async function mountProductInstallment(host){
   if(!preparatoryInstallmentConfig||!data?.can_manage)return;
   const id=host.dataset.productInstallment,token=generation,status=host.querySelector('[data-product-installment-status]'),body=host.querySelector('[data-product-installment-body]');
@@ -1616,6 +1629,10 @@ window.NeoShop=(()=>{
    const priceNote=document.createElement('p');priceNote.className='sub';
    priceNote.textContent='Preço usado na simulação: '+C.money(price)+' · desconto anunciado: '+C.money(Math.max(0,r.price_cents-price));
    selector.before(priceNote);
+   if(data?.settings?.payment_environment==='production'&&price>0){
+    const cost=r.unit_cost_cents==null?null:Math.round(Number(r.unit_cost_cents));
+    body.insertAdjacentHTML('beforeend',sellerReferenceTable(price,cost));
+   }
    const form=body.querySelector('form'),policy=form.elements.policy,free=form.elements.free;
    const max=form.elements.max;max.value=String(r.max_installments??r.configured?.max??12);policy.value=r.policy;free.value=String(Math.max(2,r.free_installments));
    const toggle=()=>{const seller=policy.value==='seller';if(seller&&Number(max.value)<2)max.value='2';const cap=Math.min(12,Math.max(2,Math.floor(Number(max.value)||2))),old=Math.min(cap,Math.max(2,Number(free.value)||2));free.innerHTML=Array.from({length:cap-1},(_,i)=>'<option value="'+(i+2)+'">'+(i+2)+'x</option>').join('');free.value=String(old);form.querySelector('[data-product-free]').hidden=!seller;free.disabled=!seller;max.disabled=policy.value==='default';form.querySelector('[data-product-max]').hidden=max.disabled;};policy.onchange=toggle;max.oninput=toggle;toggle();
