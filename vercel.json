@@ -86,7 +86,8 @@
       "integracao/importacao-seletiva-educacional-20261129": false,
       "integracao/importacao-validacao-individual-20261129": false,
       "integracao/importacao-imagens-autorizadas-20261129": false,
-      "integracao/cadastro-retorno-consolidado-20261129": false
+      "integracao/cadastro-retorno-consolidado-20261129": false,
+      "desenvolvimento/cadastro-comercial-pos-compra-20261129": false
     }
   }
 }
