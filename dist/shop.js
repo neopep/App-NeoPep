@@ -948,28 +948,56 @@ window.NeoShop=(()=>{
    for(const row of rows){
     const item=document.createElement('li');
     item.textContent=row.name+' · '+row.category+' · '+row.product_id;
-    if(typeof cloud.promoteCatalogDraft==='function'){
-     const importButton=document.createElement('button');
-     const feedback=document.createElement('span');
-     importButton.type='button';importButton.className='secondary';
-     importButton.textContent='Importar como inativo';
-     feedback.setAttribute('role','status');
-     item.append(' ',importButton,' ',feedback);
-     importButton.addEventListener('click',async()=>{
-      if(!current()||!importButton.isConnected||importButton.disabled)return;
-      importButton.disabled=true;
-      try{
-       const saved=await cloud.promoteCatalogDraft(row.product_id);
-       if(!current()||!importButton.isConnected)return;
-       if(!['imported','skipped'].includes(saved?.status))throw Error('Importação não confirmada.');
-       feedback.textContent=saved.status==='imported'?'Importado com estoque zero.':'O cadastro existente foi preservado.';
-      }catch(error){if(current()&&importButton.isConnected)feedback.textContent=error.message||'Importação indisponível.';}
-      finally{if(current()&&importButton.isConnected)importButton.disabled=false;}
-     });
-    }
     list.append(item);
    }
    output.append(list);
+   if(typeof cloud.catalogImportSelection!=='function'||typeof cloud.promoteCatalogDraft!=='function')return;
+   const candidates=await cloud.catalogImportSelection().catch(()=>null);
+   if(!current()||!candidates?.length)return;
+   const heading=document.createElement('h4');
+   heading.textContent='Selecionar produtos para importar na loja';
+   const form=document.createElement('div');
+   const selection=candidates.map(row=>{
+    const label=document.createElement('label');
+    const checkbox=document.createElement('input');
+    const line=document.createElement('p');
+    const feedback=document.createElement('span');
+    checkbox.type='checkbox';
+    label.append(checkbox,' '+row.name+' · '+C.money(row.price_cents)+' · '+row.image_count+' imagens no arquivo privado');
+    feedback.setAttribute('role','status');
+    line.append(label,' ',feedback);form.append(line);
+    return {row,checkbox,feedback};
+   });
+   const submit=document.createElement('button');
+   submit.type='button';submit.className='primary';submit.textContent='Importar selecionados como inativos';
+   const summary=document.createElement('p');
+   summary.setAttribute('role','status');
+   summary.textContent='Os cadastros entram com estoque zero. As imagens permanecem no arquivo privado.';
+   output.append(heading,form,submit,summary);
+   submit.addEventListener('click',async()=>{
+    if(!current()||!submit.isConnected||submit.disabled)return;
+    const selected=selection.filter(item=>item.checkbox.checked&&!item.checkbox.disabled);
+    if(!selected.length){summary.textContent='Selecione pelo menos um produto.';return;}
+    submit.disabled=true;
+    let imported=0,skipped=0,failed=0;
+    try{
+     for(const item of selected){
+      if(!current()||!submit.isConnected)return;
+      try{
+       const result=await cloud.promoteCatalogDraft(item.row.product_id);
+       if(!current()||!submit.isConnected)return;
+       if(result?.status==='imported'){imported++;item.feedback.textContent='Importado.';}
+       else if(result?.status==='skipped'){skipped++;item.feedback.textContent='Cadastro preservado.';}
+       else throw Error('Importação não confirmada.');
+       item.checkbox.checked=false;item.checkbox.disabled=true;
+      }catch(error){
+       if(!current()||!submit.isConnected)return;
+       failed++;item.feedback.textContent=error.message||'Importação indisponível.';
+      }
+     }
+     summary.textContent=imported+' importados · '+skipped+' ignorados · '+failed+' erros.';
+    }finally{if(current()&&submit.isConnected)submit.disabled=false;}
+   });
   }catch{
    if(current())output.textContent='Rascunhos privados indisponíveis.';
   }finally{if(current())button.disabled=false;}
