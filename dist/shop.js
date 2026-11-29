@@ -15,7 +15,7 @@ window.NeoShop=(()=>{
  const photoPaths=p=>[...new Set((p.photo_paths?.length?p.photo_paths:p.photo_path?[p.photo_path]:[]).filter(x=>typeof x==='string'&&x))];
  async function hydratePhotos(p,all=false){const paths=photoPaths(p),token=generation;const photos=await Promise.all(paths.slice(0,all?6:1).map(async path=>{const cached=photoCache.get(path);if(cached&&cached.expires>Date.now())return {path,url:cached.url};try{const url=await window.NeoCloud.shopPhotoURL(path);if(token===generation)photoCache.set(path,{url,expires:Date.now()+120000});return {path,url}}catch{return {path,url:''}}}));if(token!==generation)return;p.photos=photos;p.photo_url=photos[0]?.url||'';}
  const trash='<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 10v7m4-7v7"/></svg>';
- function session(user){window.NeoShopPromotions?.session(user);const key=user?.id||'';if(key===owner)return;visibilityUnsubscribe?.();visibilityUnsubscribe=null;clearTimeout(visibilityTimer);if(visibilityPoll)clearInterval(visibilityPoll);visibilityPoll=0;visibilityTimer=0;owner=key;generation++;clearTimeout(demandTimer);demandView=null;demandAttempts.clear();paymentReturned=false;paymentReturnOrder='';shopNoticeSettings=null;shopNoticeList=[];shopNoticeBusy=false;productInstallmentPolicies.clear();cartInstallmentPolicy=null;installmentRequest++;installmentState=null;installmentAdmin=null;installmentAdminBusy=false;data=null;homeProducts=[];homeLast=0;homeBusy=false;homeIndex=0;pendingProduct=null;homeRequest++;busy=false;error='';mode='catalog';selected=null;search='';category='';cart=[];quote=null;orders=[];orderFilter='all';orderSearch='';orderEnvironment='production';stopOrderScanner?.();document.querySelector('[data-shop-label-dialog]')?.remove();document.querySelector('[data-shop-queue-dialog]')?.remove();orderID=null;requestKey='';address={};savedAddresses=[];addressError='';addressEditing=false;product={};clearPhoto();photoCache.clear();duplicateRequests.clear();costRetries.clear();lastLoad=0;
+ function session(user){window.NeoShopPromotions?.session(user);const key=user?.id||'';if(key===owner)return;visibilityUnsubscribe?.();visibilityUnsubscribe=null;clearTimeout(visibilityTimer);if(visibilityPoll)clearInterval(visibilityPoll);visibilityPoll=0;visibilityTimer=0;owner=key;generation++;clearTimeout(demandTimer);demandView=null;demandAttempts.clear();feeSnapshot=null;feeSyncMessage='';generalInstallments=null;paymentReturned=false;paymentReturnOrder='';shopNoticeSettings=null;shopNoticeList=[];shopNoticeBusy=false;productInstallmentPolicies.clear();cartInstallmentPolicy=null;installmentRequest++;installmentState=null;installmentAdmin=null;installmentAdminBusy=false;data=null;homeProducts=[];homeLast=0;homeBusy=false;homeIndex=0;pendingProduct=null;homeRequest++;busy=false;error='';mode='catalog';selected=null;search='';category='';cart=[];quote=null;orders=[];orderFilter='all';orderSearch='';orderEnvironment='production';stopOrderScanner?.();document.querySelector('[data-shop-label-dialog]')?.remove();document.querySelector('[data-shop-queue-dialog]')?.remove();orderID=null;requestKey='';address={};savedAddresses=[];addressError='';addressEditing=false;product={};clearPhoto();photoCache.clear();duplicateRequests.clear();costRetries.clear();lastLoad=0;
   if(owner&&window.NeoCloud.watchShopVisibility){
    const token=generation;
    let revision=null,reading=false;
@@ -120,16 +120,22 @@ window.NeoShop=(()=>{
  function queueInstallmentDemand({amount,product,state}){
   if(!owner||installmentState?.enabled!==true||typeof window.NeoCloud?.shopInstallmentDemand!=='function'||
      !Number.isSafeInteger(amount)||amount<1||installmentRows(amount,installmentState.quotes).rows.length)return;
-  const token=generation,environment=installmentState.environment;
-  const key=[token,environment,amount].join(':');
+  const token=generation,environment=installmentState.environment,key=[token,environment,amount].join(':');
   for(const [entry,until] of demandAttempts)if(until<=Date.now())demandAttempts.delete(entry);
-  if(demandAttempts.has(key)||demandView?.key===key||demandActive&&product)return;
+  if(demandAttempts.has(key)||demandView?.key===key)return;
   if(demandView&&!demandView.product&&product)return;
   clearTimeout(demandTimer);
-  demandView={key,amount,product};
+  demandView={key,amount,product,state,token,environment};
+  scheduleInstallmentDemand();
+ }
+ function scheduleInstallmentDemand(){
+  clearTimeout(demandTimer);
+  if(demandActive||!demandView)return;
   demandTimer=setTimeout(async()=>{
-   if(token!==generation||demandView?.key!==key)return;
-   if(demandActive){demandView=null;return;}
+   const target=demandView;if(!target||demandActive)return;
+   const {key,amount,product,state,token,environment}=target;
+   if(token!==generation||installmentState?.environment!==environment){demandView=null;return;}
+   if(installmentRows(amount,installmentState.quotes).rows.length){demandView=null;paintInstallmentSlots();return;}
    demandActive=true;paintInstallmentSlots();
    try{
     await window.NeoCloud.shopInstallmentDemand({amount_cents:amount,product_id:product||null,state:state||null});
@@ -142,6 +148,9 @@ window.NeoShop=(()=>{
      if(demandView?.key===key)demandView=null;
      paintInstallmentSlots();
     }
+    // A newer total may have arrived while the provider was busy.
+    // Do not drop it, or allow an old session to paint another account.
+    scheduleInstallmentDemand();
    }
   },300);
  }
@@ -1744,13 +1753,13 @@ window.NeoShop=(()=>{
  document.addEventListener('submit',event=>{const f=event.target;if(!f.matches('[data-shop-installment-config]'))return;event.preventDefault();event.stopImmediatePropagation();void changeInstallmentAdmin('save',{show_enabled:f.elements.show.checked,auto_enabled:f.elements.auto.checked,frequency_hours:Number(f.elements.hours.value)});},true);
  document.addEventListener('click',event=>{if(event.target.closest('[data-installment-sync]'))void changeInstallmentAdmin('sync');if(event.target.closest('[data-installment-verify]')){const enable=!installmentAdmin?.checkout_verified;if(!enable||window.confirm('Você conferiu as condições no checkout hospedado do Mercado Pago para esta conta? A disponibilidade ainda varia por cartão.'))void changeInstallmentAdmin('verify',{confirmed:enable});}});
 
- let feeSnapshot=null,feeBusy=false;
+ let feeSnapshot=null,feeBusy=false,feeSyncMessage='';
  async function readFeeSnapshot(sync=false){
-  if(feeBusy)return;
+  if(feeBusy||!data?.can_manage)return;
   const token=generation,environment=mpSelected;
-  feeBusy=true;
+  feeBusy=true;feeSyncMessage='';
   try{
-   if(sync)await window.NeoCloud.shopPaymentIntegration('seller_fees_sync',{environment});
+   if(sync){const response=await window.NeoCloud.shopPaymentIntegration('seller_fees_sync',{environment});if(token===generation&&environment===mpSelected)feeSyncMessage=response.status==='cooldown'?'A sincronização diária já foi executada.':response.status==='busy'?'Consulta em andamento.':'Consulta concluída: '+(response.status||'indisponível');}
    const result=await window.NeoCloud.shopPaymentIntegration('seller_fees_status',{environment});
    if(token===generation&&environment===mpSelected)feeSnapshot={environment,result};
   }catch{if(token===generation&&environment===mpSelected)feeSnapshot={environment,result:{status:'unavailable',rows:[]}};}
@@ -1758,12 +1767,12 @@ window.NeoShop=(()=>{
  }
  function observedFeesPanel(){
   const snapshot=feeSnapshot?.environment===mpSelected?feeSnapshot.result:null;
-  if(!snapshot)return '';
+  if(!data?.can_manage||!snapshot)return '';
   const labels={not_installed:'Sincronização ainda não instalada',unavailable:'Dados indisponíveis',not_synced:'Aguardando sincronização',success:'Sincronização concluída',partial:'Cobertura parcial',no_evidence:'Sem vendas elegíveis na amostra',disabled:'Sincronização desativada',provider_error:'Falha na consulta ao Mercado Pago'};
   const rows=Array.isArray(snapshot.rows)?snapshot.rows:[];
   return `<section class="card space"><h3>Tarifas observadas</h3><p>${e(labels[snapshot.status]||snapshot.status||'Indisponível')}${snapshot.last_success?' · '+e(new Date(snapshot.last_success).toLocaleString('pt-BR')):''}</p>
-   <p class="sub">Amostra de vendas conciliadas no Mercado Pago. Frequência prevista: diária. As tarifas de vendas futuras podem variar.</p>
-   ${snapshot.enabled?'<button type="button" class="secondary" data-shop-sync-fees>Atualizar tarifas</button>':''}
+   <p class="sub">Amostra de vendas conciliadas na API do Mercado Pago. Atualização diária. As tarifas de vendas futuras podem variar.</p>
+   ${snapshot.enabled?'<button type="button" class="secondary" data-shop-sync-fees>Atualizar tarifas</button>':''}<p class="sub" role="status">${e(feeSyncMessage)}</p>
    ${rows.length?'<div class="table-wrap"><table><thead><tr><th>Modalidade</th><th>Vendas</th><th>Bruto</th><th>Processamento</th><th>Parcelamento do vendedor</th><th>Líquido</th></tr></thead><tbody>'+
    rows.map(row=>'<tr><td>'+e(row.method)+' · '+e(row.installments)+'x</td><td>'+e(row.samples)+'</td><td>'+e(C.money(Number(row.gross_cents)))+'</td><td>'+e(C.money(Number(row.processing_cents)))+'</td><td>'+e(C.money(Number(row.financing_cents)))+'</td><td>'+e(C.money(Number(row.net_cents)))+'</td></tr>').join('')+'</tbody></table></div>':''}</section>`;
  }
