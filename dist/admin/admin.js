@@ -125,6 +125,32 @@ async function privateJsonCapabilities(){
   return r;
  }catch{return null;}
 }
+function privateCatalogEvidenceControls(item,row,active){
+ const panel=privateAuditElement('div','');panel.className='space';
+ const info=privateAuditElement('p','A referência documental fica privada. O registro não comprova elegibilidade nem libera a venda.');
+ const label=privateAuditElement('label','Referência do documento de evidência (não inclua dados pessoais)');
+ const input=document.createElement('input');input.type='text';input.maxLength=180;input.autocomplete='off';label.append(input);
+ const save=privateAuditElement('button','Registrar evidência para análise');save.type='button';save.className='secondary';
+ const check=privateAuditElement('button','Consultar autorização de recuperação');check.type='button';check.className='secondary';
+ const status=privateAuditElement('p','');status.setAttribute('role','status');
+ panel.append(info,label,save,check,status);
+ async function request(register){
+  if(!active()||!panel.isConnected||save.disabled)return;
+  const reference=register?input.value.trim():null;
+  if(register&&reference.length<3){status.textContent='Informe a referência de um documento real.';return;}
+  save.disabled=check.disabled=true;
+  try{
+   const r=await window.NeoCloud.privateCatalogEvidenceRequest(item.id,row.id,reference);
+   if(!active()||!panel.isConnected)return;
+   if(typeof r?.registered!=='boolean'||typeof r?.authorized!=='boolean')throw Error('invalid');
+   status.textContent=(r.registered?'Referência registrada. ':'Sem referência registrada. ')+(r.authorized?'Recuperação documental autorizada.':'Autorização individual pendente de verificação independente.');
+   if(register)input.value='';
+  }catch{if(active()&&panel.isConnected)status.textContent='Não foi possível registrar ou consultar. Confira o parecer vigente e a sessão.';}
+  finally{if(active()&&panel.isConnected)save.disabled=check.disabled=false;}
+ }
+ save.addEventListener('click',()=>void request(true));check.addEventListener('click',()=>void request(false));
+ return panel;
+}
 function privateJsonReceipt(article,item,active){
  const button=privateAuditElement('button','Ler comprovante JSON'),output=privateAuditElement('div','');
  button.type='button';button.className='secondary';button.dataset.privateJsonRead='';output.setAttribute('aria-live','polite');
@@ -141,7 +167,7 @@ function privateJsonReceipt(article,item,active){
    fragment.append(privateAuditElement('p','SHA-256 informado do arquivo original: '+r.source_hash),privateAuditElement('p','SHA-256 do comprovante arquivado: '+r.hash));
    for(const row of r.rows){
     if(!privateAuditUUID.test(row?.id||'')||typeof row.name!=='string'||row.name.length>120||typeof row.category!=='string'||row.category.length>40||typeof row.description!=='string'||row.description.length>5000||!['new','existing'].includes(row.state))throw Error('invalid_row');
-    const details=privateAuditElement('details','');details.append(privateAuditElement('summary',row.name),privateAuditElement('p',row.category+' · '+row.id),privateAuditElement('p',row.description||'Sem descrição'));fragment.append(details);
+    const details=privateAuditElement('details','');details.append(privateAuditElement('summary',row.name),privateAuditElement('p',row.category+' · '+row.id),privateAuditElement('p',row.description||'Sem descrição'));if(item.finding==='reviewed'&&typeof window.NeoCloud.privateCatalogEvidenceRequest==='function')details.append(privateCatalogEvidenceControls(item,row,active));fragment.append(details);
    }
    output.replaceChildren(fragment);
   }catch{if(active())output.textContent='Comprovante indisponível ou não autorizado.';}
