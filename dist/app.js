@@ -2604,7 +2604,7 @@ async function restoreSession(){
    authMessage='Sua sessão de recuperação expirou. Solicite um novo código.';
    render();
   }
-  if(!recoveryFlow&&await openPublicSharedProduct())return;
+  if(!recoveryFlow&&window.NEO_CONFIG?.publicCommercialCatalogueEnabled===true&&await openPublicSharedProduct())return;
   if(pendingCommercialReturn()||pendingLibraryMaterial()||pendingShopProduct()||pendingShopOrders()){await go('bemvindo',false);return}
   const link=new URL(location.href);
   if(link.searchParams.has('code')){
