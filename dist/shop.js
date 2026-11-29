@@ -1,6 +1,7 @@
 window.NeoShop=(()=>{
  // Release interlock: new financial functions remain isolated in Teste until separately homologated.
  const newFinancialFeatures=false;
+ const preparatoryInstallmentConfig=true;
  const C=window.NeoShopCore,e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const bag='<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M10 15h28l3 28H7l3-28Z"/><path d="M17 17V12a7 7 0 0 1 14 0v5"/></svg>';
  const statusNames={awaiting_payment:'Aguardando pagamento',pending:'Pagamento em análise',paid:'Pagamento aprovado',test_paid:'Teste aprovado · sem cobrança real',paid_review:'Pagamento em conferência pela loja',expired:'Pedido expirado',rejected:'Pagamento não aprovado',cancelled:'Pagamento cancelado',refunded:'Pagamento reembolsado',charged_back:'Pagamento contestado'};
@@ -1566,7 +1567,7 @@ window.NeoShop=(()=>{
    costPanels.add(host);mountCosts(host);
   }
  },true);
- function productInstallmentEditor(){if(!newFinancialFeatures)return '';return product.id&&data?.can_manage?'<details class="shop-cost-editor" data-product-installment="'+e(product.id)+'"><summary>Parcelamento e lucro</summary><p class="sub" role="status" data-product-installment-status>Abra para consultar a condição do produto.</p><div data-product-installment-body></div></details>':'<p class="sub">Salve o produto para configurar seu parcelamento individual.</p>';}
+ function productInstallmentEditor(){if(!preparatoryInstallmentConfig||!data?.can_manage)return '';return product.id&&data?.can_manage?'<details class="shop-cost-editor" data-product-installment="'+e(product.id)+'"><summary>Parcelamento e lucro</summary><p class="sub" role="status" data-product-installment-status>Abra para consultar a condição do produto.</p><div data-product-installment-body></div></details>':'<p class="sub">Salve o produto para configurar seu parcelamento individual.</p>';}
  let productInstallmentPolicies=new Map(),cartInstallmentPolicy=null;
  async function readProductInstallments(){
   if(!newFinancialFeatures)return;
@@ -1595,27 +1596,27 @@ window.NeoShop=(()=>{
   return {fees,net,profit:net-cost};
  }
  async function mountProductInstallment(host){
-  if(!newFinancialFeatures)return;
+  if(!preparatoryInstallmentConfig||!data?.can_manage)return;
   const id=host.dataset.productInstallment,token=generation,status=host.querySelector('[data-product-installment-status]'),body=host.querySelector('[data-product-installment-body]');
   if(host.dataset.loading||host.dataset.loaded)return;host.dataset.loading='1';status.textContent='Consultando…';
   const current=()=>token===generation&&product.id===id&&host.isConnected;
   const render=(r,observed=[])=>{
    if(!current())return;
-   status.textContent=r.enabled?'Condição disponível após confirmação no checkout.':'Configuração preparatória: ainda não altera o checkout nem anuncia parcelas sem juros.';
-   body.innerHTML='<form data-product-installment-form class="space"><label>Condição<select name="policy"><option value="default">Padrão da loja</option><option value="buyer">Juros por conta do comprador</option><option value="seller">Sem juros · loja assume o custo</option></select></label><label data-product-max>Máximo total de parcelas<input name="max" type="number" min="1" max="18" required></label><label data-product-free>Máximo sem juros<select name="free">'+Array.from({length:11},(_,i)=>'<option value="'+(i+2)+'">'+(i+2)+'x</option>').join('')+'</select></label><button class="secondary" type="submit">Salvar condição</button></form><div class="space"><h3>Simulação financeira</h3><p class="sub">Use as tarifas do vendedor no Mercado Pago. Não são os juros do comprador. Não inclui frete, impostos nem outros custos.</p><p>Preço salvo: '+e(C.money(r.price_cents))+' · Custo de referência: '+(r.unit_cost_cents==null?'não informado':e(C.money(Math.round(Number(r.unit_cost_cents)))))+'</p><div class="form-grid"><label>Tarifa de recebimento (%)<input data-base-fee type="number" min="0" max="100" step="0.01" placeholder="Consultar contrato"></label><label>Custo de parcelamento (%)<input data-finance-fee type="number" min="0" max="100" step="0.01" placeholder="Consultar contrato"></label></div><output data-margin-preview class="sub">Informe as tarifas para simular o valor líquido e lucro.</output></div>';
+   const cfg=r.configured;const rule=cfg?.mode==='seller'?'até '+cfg.max+'x, até '+cfg.free+'x sem juros':cfg?.mode==='buyer'?'até '+cfg.max+'x com juros do comprador':'condições do Mercado Pago';status.textContent=(cfg?(cfg.source==='general'?'Regra geral: ':'Regra individual: ')+rule+'. ':'')+'Configuração preparatória: ainda não altera o checkout nem anuncia parcelas sem juros.';
+   body.innerHTML='<form data-product-installment-form class="space"><label>Condição<select name="policy"><option value="default">Padrão da loja</option><option value="buyer">Juros por conta do comprador</option><option value="seller">Sem juros · loja assume o custo</option></select></label><label data-product-max>Máximo total de parcelas<input name="max" type="number" min="1" max="18" required></label><label data-product-free>Máximo sem juros<select name="free">'+Array.from({length:11},(_,i)=>'<option value="'+(i+2)+'">'+(i+2)+'x</option>').join('')+'</select></label><button class="secondary" type="submit">Salvar condição</button></form><div class="space"><h3>Simulação financeira</h3><p class="sub">Estimativa com tarifa observada da modalidade escolhida ou referência manual alternativa. Não é tarifa contratual garantida. Não inclui frete, impostos nem outros custos.</p><p>Preço salvo: '+e(C.money(r.price_cents))+' · Custo de referência: '+(r.unit_cost_cents==null?'não informado':e(C.money(Math.round(Number(r.unit_cost_cents)))))+'</p><div class="form-grid"><label>Tarifa de recebimento (%)<input data-base-fee type="number" min="0" max="100" step="0.01" placeholder="Consultar contrato"></label><label>Custo de parcelamento (%)<input data-finance-fee type="number" min="0" max="100" step="0.01" placeholder="Consultar contrato"></label></div><output data-margin-preview class="sub">Informe as tarifas para simular o valor líquido e lucro.</output></div>';
    const price=displayPrice(data?.products?.find(row=>row.id===id)||{price_cents:r.price_cents});
-   const conditions=observed.filter(row=>Number(row.gross_cents)>0&&Number(row.samples)>0);
+   const conditions=observed.filter(row=>[row.gross_cents,row.processing_cents,row.financing_cents,row.net_cents].every(Number.isSafeInteger)&&row.gross_cents>0&&row.processing_cents>=0&&row.financing_cents>=0&&row.net_cents>=0&&row.gross_cents===row.processing_cents+row.financing_cents+row.net_cents&&Number.isSafeInteger(row.samples)&&row.samples>0);
    const baseFee=body.querySelector('[data-base-fee]'),financeFee=body.querySelector('[data-finance-fee]');
    const selector=document.createElement('select');
    selector.setAttribute('aria-label','Fonte das tarifas para simulação');
-   selector.innerHTML='<option value="">Referência manual</option>'+conditions.map((row,i)=>'<option value="'+i+'">'+e(row.method)+' · '+e(row.installments)+'x · '+e(row.samples)+' venda(s) conciliada(s)</option>').join('');
+   selector.innerHTML='<option value="">Referência manual (alternativa)</option>'+conditions.map((row,i)=>'<option value="'+i+'">'+e(row.method)+' · '+e(row.installments)+'x · '+e(row.samples)+' venda(s) conciliada(s)</option>').join('');
    body.querySelector('[data-margin-preview]').before(selector);
    const priceNote=document.createElement('p');priceNote.className='sub';
    priceNote.textContent='Preço usado na simulação: '+C.money(price)+' · desconto anunciado: '+C.money(Math.max(0,r.price_cents-price));
    selector.before(priceNote);
    const form=body.querySelector('form'),policy=form.elements.policy,free=form.elements.free;
-   const max=form.elements.max;max.value=String(r.max_installments??12);policy.value=r.policy;free.value=String(Math.max(2,r.free_installments));
-   const toggle=()=>{form.querySelector('[data-product-free]').hidden=policy.value!=='seller';free.disabled=policy.value!=='seller';max.disabled=policy.value==='default';form.querySelector('[data-product-max]').hidden=max.disabled;};policy.onchange=toggle;toggle();
+   const max=form.elements.max;max.value=String(r.max_installments??r.configured?.max??12);policy.value=r.policy;free.value=String(Math.max(2,r.free_installments));
+   const toggle=()=>{const seller=policy.value==='seller';if(seller&&Number(max.value)<2)max.value='2';const cap=Math.min(12,Math.max(2,Math.floor(Number(max.value)||2))),old=Math.min(cap,Math.max(2,Number(free.value)||2));free.innerHTML=Array.from({length:cap-1},(_,i)=>'<option value="'+(i+2)+'">'+(i+2)+'x</option>').join('');free.value=String(old);form.querySelector('[data-product-free]').hidden=!seller;free.disabled=!seller;max.disabled=policy.value==='default';form.querySelector('[data-product-max]').hidden=max.disabled;};policy.onchange=toggle;max.oninput=toggle;toggle();
    const update=()=>{const base=body.querySelector('[data-base-fee]').value,finance=body.querySelector('[data-finance-fee]').value,out=body.querySelector('[data-margin-preview]');
     const m=base!==''&&finance!==''&&r.unit_cost_cents!=null?estimateInstallmentMargin(price,Math.round(Number(r.unit_cost_cents)),Number(base),Number(finance)):null;
     out.textContent=m?'Tarifas: '+C.money(m.fees)+' · Líquido: '+C.money(m.net)+' · Lucro estimado: '+C.money(m.profit)+' · Margem: '+(m.profit*100/price).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%':'Informe as duas tarifas e o custo do produto para simular.';
@@ -1629,6 +1630,7 @@ window.NeoShop=(()=>{
     }else baseFee.value=financeFee.value='';
     update();
    };
+   if(conditions.length){selector.value='0';selector.onchange();}else body.querySelector('[data-margin-preview]').textContent='Nenhuma tarifa conciliada para seleção. Referência manual opcional, não sincronizada.';
    form.onsubmit=async ev=>{ev.preventDefault();ev.stopPropagation();const submit=form.querySelector('button');if(submit.disabled||!current())return;submit.disabled=true;try{const saved=await window.NeoCloud.shopProductInstallments('save',{product_id:id,policy:policy.value,max_installments:max.disabled?null:Number(max.value),free_installments:policy.value==='seller'?Number(free.value):1});if(current()){render(saved,observed);status.textContent='Condição salva. '+status.textContent;}}catch(err){if(current())status.textContent=err.message||'Não foi possível salvar.';}finally{submit.disabled=false;}};
   };
   try{const [r,fees]=await Promise.all([
