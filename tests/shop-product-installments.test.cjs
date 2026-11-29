@@ -16,3 +16,13 @@ test('máximo total de 12 parcelas preserva a faixa sem juros até 6',()=>{
  assert.equal(providerPolicyMatches(policy,{config:{payment_method:{...method,installments_cost:'seller',max_installments:6}}}),false);
  assert.throws(()=>paymentMethodForPolicy({...policy,max:5}),/installment_policy_invalid/);
 });
+
+test('admin reference simulates the discounted price and marks financing beyond the selected limit',()=>{
+ const shop=fs.readFileSync('dist/shop.js','utf8');
+ const table=new Function('C','e',shop.slice(shop.indexOf(' function estimateInstallmentMargin('),shop.indexOf(' async function mountProductInstallment('))+'return sellerReferenceTable')({money:String},String);
+ const html=table(10000,5000);
+ assert.match(html,/<td>10x<\/td><td>16,82%<\/td><td>299<\/td><td>1682<\/td><td>8019<\/td><td>3019/);
+ assert.match(html,/18x · fora do limite atual/);
+ assert.equal((html.match(/<tbody>/g)||[]).length,1);
+ assert.match(table(10000,null),/Custo não informado/);
+});
