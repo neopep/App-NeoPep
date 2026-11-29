@@ -1108,7 +1108,7 @@ window.NeoShop=(()=>{
    if(result.supplemental){
     const x=result.supplemental;
     append(output,'p',result.checked.images+' imagens verificadas por hash · '+x.visibilityRules+' regras de visibilidade · '+x.promotions+' promoções. '+(x.installmentData?'Dados de parcelamento presentes para conferência financeira.':'Sem dados opcionais de parcelamento identificados.'));
-   }else append(output,'p',result.full?'Corrija os registros inválidos ou duplicados para completar a conferência V2.':'Prévia de inventário. Use o backup V2 original para recuperar registros autorizados.');
+   }else append(output,'p',result.full?'Corrija os registros inválidos ou duplicados para completar a conferência V2.':'Os registros válidos podem ser arquivados em privado. Para recuperação autorizada com imagens, use o backup V2 original.');
    for(const row of result.rows.slice(0,100)){
     const detail=append(output,'details','');
     append(detail,'summary',labels[row.state]+' · '+row.name);
@@ -1141,7 +1141,9 @@ window.NeoShop=(()=>{
     }
    }
    if(result.rows.length>100)append(output,'p','Exibidos os primeiros 100 registros.');
-   if(result.checked?.complete&&result.rows.length>0&&result.rows.length<=100&&typeof cloud.privateDocumentaryBackup==='function'){
+   const documentaryRows=result.rows.filter(row=>['pending','new','existing'].includes(row.state));
+   if(!result.full&&documentaryRows.length>100)append(output,'p','O arquivo documental aceita até 100 registros válidos por envio.');
+   if((!result.full||result.checked?.complete)&&documentaryRows.length>0&&documentaryRows.length<=100&&typeof cloud.privateDocumentaryBackup==='function'){
     append(output,'p','A cópia documental guarda apenas ID, nome, categoria e descrição. O arquivo original completo permanece no seu aparelho. Não recupera preços, estoque, imagens ou ofertas na loja.');
     const archive=append(output,'button','Arquivar cópia documental privada');archive.type='button';archive.className='secondary';
     const resultStatus=append(output,'p','');resultStatus.setAttribute('role','status');
@@ -1151,7 +1153,7 @@ window.NeoShop=(()=>{
      archive.disabled=true;
      try{
       const source=await fingerprint();if(!current()||!archive.isConnected)return;
-      const records=result.rows.map(({id,name,category,description})=>({id,name,category,description}));
+      const records=documentaryRows.map(({id,name,category,description})=>({id,name,category,description}));
       const saved=await cloud.privateDocumentaryBackup('save',source,records);
       if(current()&&archive.isConnected){resultStatus.textContent=saved.record_count+' registros arquivados para consulta privada.';const open=host.querySelector('[data-documentary-archive-open]');if(open)void showDocumentaryArchive(open);}
      }catch{if(current())resultStatus.textContent='Não foi possível guardar o arquivo documental.';}
