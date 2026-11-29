@@ -59,6 +59,7 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "desenvolvimento/financeiro-02-fechamento": false,
       "fix/loja-modal-promocao-producao": false,
       "fix/loja-modal-promocao-teste": false,
       "desenvolvimento/financeiro-01-teste": false,

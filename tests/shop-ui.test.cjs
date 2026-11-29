@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),vm=require('vm'),{parseHTML}=require('linkedom'),C=require('../dist/shop-core.js'),{webcrypto}=require('node:crypto');
 const P='20000000-0000-4000-8000-000000000001',O='10000000-0000-4000-8000-000000000001';
-function setup({ready=false,admin=false,gallery=false,promotions=false,initialMethod='any',initialCoupon='',rejectOrder=false,photoPaths=[],url='https://app.test/neo/#loja',onInterval=()=>{}}={}){const {window}=parseHTML('<html><body><main></main></body></html>');const calls=[],navigation=[];let cart=[],addresses=[],couponCode=initialCoupon,paymentMethod=initialMethod;const promotionRows=[];const settings={seller_name:'Loja Teste',seller_document:'12345678901',business_address:'Rua Comercial 100',support_email:'loja@example.test',returns_policy:'Condições de troca da loja.',shipping_ready:true,shipping_cents:500,payments_ready:ready,payment_environment:'test',delivery_min:3,delivery_max:8};const products=[{id:P,name:'Produto de teste',description:'Descrição',category:'Acessórios',price_cents:1990,stock:4,active:true,photo_path:photoPaths[0]||null,photo_paths:photoPaths}];window.NeoShopCore=C;window.NeoCloud={shop:async(action,payload)=>{calls.push([action,payload]);if(action==='catalog')return {products,settings,cart,can_manage:admin,promotions_ready:promotions,...(gallery?{shop_extensions:{gallery:true,delete_product:true,max_photos:6}}:{})};if(action==='promotions')return {mode:'best',rules:promotionRows};if(action==='promotion_save'){promotionRows.push({...payload,id:'rule-1'});return {id:'rule-1'}}if(action==='discount_settings')return {ok:true};if(action==='discount_options'){couponCode=payload.coupon_code;paymentMethod=payload.payment_method;return {ok:true}}if(action==='delete_product'){const index=products.findIndex(p=>p.id===payload.id);if(index>=0)products.splice(index,1);return {ok:true}}if(action==='product'){Object.assign(products[0],payload);return {id:P}}if(action==='cart'){cart=payload.items;return cart}if(action==='quote')return {...settings,subtotal_cents:cart.reduce((n,r)=>n+1990*r.quantity,0),total_cents:cart.reduce((n,r)=>n+1990*r.quantity,500)-(promotions&&cart.some(r=>r.quantity>=2)?398:0),...(promotions?{discount_cents:cart.some(r=>r.quantity>=2)?398:0,discounts:cart.some(r=>r.quantity>=2)?[{id:'auto',name:'Duas unidades · 10%',amount_cents:398}]:[],coupon_code:couponCode,payment_method:paymentMethod,coupon_message:couponCode?'Cupom registrado.':'',quote_token:'server-token'}:{})};if(action==='order'){if(rejectOrder)throw Error('Os valores ou descontos mudaram.');return {id:O,status:'awaiting_payment'}};if(action==='manage_orders')return [];if(action==='orders')return [{id:O,items:[],address:{},total_cents:2490,status:'awaiting_payment',fulfillment:'processing',created_at:new Date().toISOString()}];return {ok:true}},shopAddress:async(action,payload)=>{calls.push(['shopAddress:'+action,payload]);if(action==='list')return addresses;if(action==='save'){const saved={...payload,id:payload.id||'10000000-0000-4000-8000-000000000099'};addresses=[saved];return saved}throw Error('Unexpected address action: '+action)},shopPhotoURL:async path=>'https://images.example.test/'+encodeURIComponent(path),uploadShopPhoto:async blob=>{calls.push(['upload',blob]);return 'A/upload-'+calls.filter(c=>c[0]==='upload').length+'.jpg'},shopPayment:async()=>({payment_url:'https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=x',environment:'test'})};const location={href:url,assign:value=>navigation.push(value)},ctx={window,document:window.document,location,history:{replaceState:(a,b,value)=>location.href=value},URL,Date,Intl,crypto:webcrypto,requestAnimationFrame:cb=>queueMicrotask(()=>cb(0)),setTimeout,clearTimeout,setInterval:(fn,ms)=>{onInterval(fn,ms);return 0}};window.location=location;window.confirm=()=>true;ctx.FormData=class extends Map{constructor(form){super();for(const input of form.querySelectorAll('input[name],textarea[name],select[name]'))if(input.type!=='checkbox'||input.checked)this.set(input.getAttribute('name'),input.type==='checkbox'?(input.getAttribute('value')||'on'):input.value)}};vm.createContext(ctx);vm.runInContext(fs.readFileSync('dist/shop-promotions.js','utf8'),ctx);vm.runInContext(fs.readFileSync('dist/shop.js','utf8'),ctx);const ui=window.NeoShop,context={cloud:true,user:{id:'A',email:'buyer@example.test'},sanitizePhoto:async file=>file};window.document.querySelector('main').innerHTML=ui.view(context);return {ui,context,document:window.document,window,calls,navigation}}
+function setup({ready=false,admin=false,gallery=false,promotions=false,initialMethod='any',initialCoupon='',rejectOrder=false,photoPaths=[],url='https://app.test/neo/#loja',onInterval=()=>{}}={}){const {window}=parseHTML('<html><body><main></main></body></html>');const calls=[],navigation=[];let cart=[],addresses=[],couponCode=initialCoupon,paymentMethod=initialMethod;const promotionRows=[];const settings={seller_name:'Loja Teste',seller_document:'12345678901',business_address:'Rua Comercial 100',support_email:'loja@example.test',returns_policy:'Condições de troca da loja.',shipping_ready:true,shipping_cents:500,payments_ready:ready,payment_environment:'test',delivery_min:3,delivery_max:8};const products=[{id:P,name:'Produto de teste',description:'Descrição',category:'Acessórios',price_cents:1990,stock:4,active:true,photo_path:photoPaths[0]||null,photo_paths:photoPaths}];window.NeoShopCore=C;window.NeoCloud={shop:async(action,payload)=>{calls.push([action,payload]);if(action==='catalog')return {products,settings,cart,can_manage:admin,promotions_ready:promotions,...(gallery?{shop_extensions:{gallery:true,delete_product:true,max_photos:6}}:{})};if(action==='promotions')return {mode:'best',rules:promotionRows};if(action==='promotion_save'){promotionRows.push({...payload,id:'rule-1'});return {id:'rule-1'}}if(action==='discount_settings')return {ok:true};if(action==='discount_options'){couponCode=payload.coupon_code;paymentMethod=payload.payment_method;return {ok:true}}if(action==='delete_product'){const index=products.findIndex(p=>p.id===payload.id);if(index>=0)products.splice(index,1);return {ok:true}}if(action==='product'){Object.assign(products[0],payload);return {id:P}}if(action==='cart'){cart=payload.items;return cart}if(action==='quote')return {...settings,subtotal_cents:cart.reduce((n,r)=>n+1990*r.quantity,0),total_cents:cart.reduce((n,r)=>n+1990*r.quantity,500)-(promotions&&cart.some(r=>r.quantity>=2)?398:0),...(promotions?{discount_cents:cart.some(r=>r.quantity>=2)?398:0,discounts:cart.some(r=>r.quantity>=2)?[{id:'auto',name:'Duas unidades · 10%',amount_cents:398}]:[],coupon_code:couponCode,payment_method:paymentMethod,coupon_message:couponCode?'Cupom registrado.':'',quote_token:'server-token'}:{})};if(action==='order'){if(rejectOrder)throw Error('Os valores ou descontos mudaram.');return {id:O,status:'awaiting_payment'}};if(action==='manage_orders')return [];if(action==='orders')return [{id:O,items:[],address:{},total_cents:2490,status:'awaiting_payment',fulfillment:'processing',created_at:new Date().toISOString()}];return {ok:true}},shopAddress:async(action,payload)=>{calls.push(['shopAddress:'+action,payload]);if(action==='list')return addresses;if(action==='save'){const saved={...payload,id:payload.id||'10000000-0000-4000-8000-000000000099'};addresses=[saved];return saved}throw Error('Unexpected address action: '+action)},shopPhotoURL:async path=>'https://images.example.test/'+encodeURIComponent(path),uploadShopPhoto:async blob=>{calls.push(['upload',blob]);return 'A/upload-'+calls.filter(c=>c[0]==='upload').length+'.jpg'},shopPayment:async()=>({payment_url:'https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=x',environment:'test'})};const location={href:url,assign:value=>navigation.push(value)},ctx={window,document:window.document,location,history:{replaceState:(a,b,value)=>location.href=value},URL,Date,Intl,TextDecoder,crypto:webcrypto,requestAnimationFrame:cb=>queueMicrotask(()=>cb(0)),setTimeout,clearTimeout,setInterval:(fn,ms)=>{onInterval(fn,ms);return 0}};window.location=location;window.confirm=()=>true;ctx.FormData=class extends Map{constructor(form){super();for(const input of form.querySelectorAll('input[name],textarea[name],select[name]'))if(input.type!=='checkbox'||input.checked)this.set(input.getAttribute('name'),input.type==='checkbox'?(input.getAttribute('value')||'on'):input.value)}};vm.createContext(ctx);vm.runInContext(fs.readFileSync('dist/shop-promotions.js','utf8'),ctx);vm.runInContext(fs.readFileSync('dist/shop.js','utf8'),ctx);const ui=window.NeoShop,context={cloud:true,user:{id:'A',email:'buyer@example.test'},sanitizePhoto:async file=>file};window.document.querySelector('main').innerHTML=ui.view(context);return {ui,context,document:window.document,window,calls,navigation}}
 const tick=()=>new Promise(setImmediate);
 function submit(document,window,values){const form=document.querySelector('[data-shop-form]');for(const [key,value] of Object.entries(values)){const input=form.querySelector(`[name=${key}]`);if(input.type==='checkbox'){input.checked=value;if(value)input.setAttribute('checked','')}else if(input.tagName==='SELECT'){for(const option of input.querySelectorAll('option')){if(option.value===value)option.setAttribute('selected','');else option.removeAttribute('selected')}}else input.value=value}form.reportValidity=()=>true;form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}))}
 test('catálogo mostra carrinho e entrega, mas bloqueia pagamento sem integração',async()=>{const s=setup();await s.ui.load();assert.equal(s.document.querySelector('.shop-hero h2').textContent,'Encontre o que você procura.');assert.equal(s.document.querySelector('[data-shop=manage]'),null);s.document.querySelector('[data-shop=buy]').click();await tick();assert.ok(s.document.querySelector('[data-shop=address]'));s.document.querySelector('[data-shop=address]').click();await tick();assert.ok(s.document.querySelector('[data-shop-form=address]'));assert.match(s.document.querySelector('.shop-summary').textContent,/Produto de teste/);submit(s.document,s.window,{name:'Pessoa Teste',email:'buyer@example.test',phone:'11999999999',document_type:'CPF',document_number:'11144477735',postal_code:'01001000',street:'Rua de Teste',number:'10',complement:'',district:'Centro',city:'São Paulo',state:'SP'});await tick();assert.ok(s.document.querySelector('[data-shop-form=pay] button').disabled);assert.equal(s.calls.filter(c=>c[0]==='order').length,0);assert.ok(s.document.querySelector('.shop-mp img'))});
@@ -55,17 +55,14 @@ test('vitrine mostra texto aprovado e um único atalho ao atendimento interno, c
 
 test('preferência antiga é normalizada sem perder cupom',async()=>{const s=setup({promotions:true,initialMethod:'pix',initialCoupon:'ORIGEM'});await s.ui.load();s.document.querySelector('[data-shop=buy]').click();await tick();const update=s.calls.find(c=>c[0]==='discount_options');assert.equal(update[1].payment_method,'any');assert.equal(update[1].coupon_code,'ORIGEM');const form=s.document.querySelector('[data-shop-form=discount_options]');assert.equal(form.querySelector('[name=coupon_code]').value,'ORIGEM');assert.deepEqual(Array.from(form.querySelectorAll('select[name=payment_method] option'),option=>option.value),['any']);assert.equal(s.navigation.length,0);});
 
-test('Gerenciar opens a private JSON preview and performs no catalog writes',async()=>{
+test('Gerenciar abre o seletor V2 e mantém material fictício não autorizado fora da importação',async()=>{
  const s=setup({admin:true});
  const cloud=s.window.NeoCloud;
- const item={id:P,name:'Guia fictício de escrita',description:'Exercícios fictícios.',category:'Material educativo',
+ const item={id:O,name:'Guia fictício de escrita',description:'Exercícios fictícios.',category:'Material educativo',
   price_cents:1200,stock:1,active:false,featured:false,payment_name:'Guia fictício',photo_paths:[]};
  const manifest=records=>({records,visibility_rules:records.map(row=>({product_id:row.id,mode:'allowlist'})),
   visibility_members:[],promotions:[],acquisitions:[],costs:[],fx_rates:[],files:[]});
- Object.assign(cloud,{admin:true, user:s.context.user,shopCatalogBackup:async()=>manifest([]),
-  privateReviewStatus:async()=>({designated:true,current_reviewer:false}),
-  privateReviewCapabilities:async()=>({submit_json:true}),
-  privateReviewSubmitJSON:async(hash,rows)=>{s.calls.push(['private-json',{hash,rows}]);return {id:P};}});
+ Object.assign(cloud,{admin:true,user:s.context.user,importEducationalBackup:async()=>assert.fail('gravação indevida')});
  await s.ui.load();
  s.document.querySelector('[data-shop=manage]').click();
  await tick();
@@ -76,64 +73,29 @@ test('Gerenciar opens a private JSON preview and performs no catalog writes',asy
  file.click=()=>{opened++;};
  button.click();
  assert.equal(opened,1);
- const data=JSON.stringify({format:'neopep.private-catalog.v2',metadata:manifest([item]),images:[]});
+ const data=JSON.stringify({format:'neopep.private-catalog.v2',metadata:manifest([item,{...item,id:P,name:'Já existente'}]),images:[]});
  Object.defineProperty(file,'files',{value:[{size:data.length,text:async()=>data,arrayBuffer:async()=>new TextEncoder().encode(data).buffer}]});
  file.dispatchEvent(new s.window.Event('change',{bubbles:true}));
- await tick();
- assert.match(s.document.querySelector('[data-inventory-backup-status]').textContent,/1 novos.*1 pendentes/);
- assert.match(s.document.querySelector('[data-inventory-review-results]').textContent,/Guia fictício.*responsável pela revisão documental/);
- assert.equal(s.calls.some(([action])=>action==='private-json'),false);
- const send=[...s.document.querySelectorAll('button')].find(button=>button.textContent==='Encaminhar à revisão privada');
- send.click();
- for(let attempt=0;attempt<300&&!s.calls.some(([action])=>action==='private-json');attempt++)
-  await new Promise(resolve=>setTimeout(resolve,10));
- const submitted=s.calls.find(([action])=>action==='private-json');
- assert.ok(submitted,'O resumo deve ser enviado após o cálculo assíncrono do hash');
- const submission=submitted[1];
- assert.match(submission.hash,/^[a-f0-9]{64}$/);
- assert.deepEqual(JSON.parse(JSON.stringify(submission.rows)),[{id:P,name:item.name,category:item.category,description:item.description,state:'new'}]);
+
+ const results=s.document.querySelector('[data-inventory-review-results]');
+ for(let attempt=0;attempt<100&&!results.querySelector('input[type=checkbox]');attempt++)
+  await new Promise(resolve=>setTimeout(resolve,5));
+ assert.match(results.textContent,/Guia fictício.*Não habilitado para importação comercial/);
+ assert.match(results.textContent,/Já existente.*Já cadastrado/);
+ assert.equal(results.querySelector('input[type=checkbox]').disabled,true);
+ const buttons=[...results.querySelectorAll('button')];
+ buttons.find(button=>button.textContent==='Selecionar todos disponíveis').click();
+ buttons.find(button=>button.textContent==='Importar selecionados na loja').click();
+ assert.match(s.document.querySelector('[data-inventory-backup-status]').textContent,/Selecione ao menos um material/);
  assert.equal(s.calls.some(([action])=>['product','cart','order'].includes(action)),false);
 });
 
-test('Gerenciar reuses the original fingerprint for the reviewed selection and refreshes private drafts',async()=>{
+
+test('Gerenciar exige autorização administrativa para disponibilizar a importação V2',async()=>{
  const s=setup({admin:true});
- const item={id:P,name:'Caderno de exercícios fictício',description:'Exercícios fictícios.',category:'Papelaria',
-  price_cents:1200,stock:1,active:false,featured:false,payment_name:'Caderno fictício',photo_paths:[]};
- const manifest=records=>({records,visibility_rules:records.map(row=>({product_id:row.id,mode:'allowlist'})),
-  visibility_members:[],promotions:[],acquisitions:[],costs:[],fx_rates:[],files:[]});
- let stored=false;
- const operations=[];
- Object.assign(s.window.NeoCloud,{admin:true,user:s.context.user,shopCatalogBackup:async()=>manifest([]),
-  privateCatalogImport:async(hash,rows,preview,selected)=>{
-   operations.push({hash,rows,preview,selected});
-   const state=selected?'imported':stored?'draft':'new';
-   if(selected)stored=true;
-   return {opinion:'1',session:'fixture',rows:[{id:P,state}]};
-  },
-  privateCatalogDrafts:async()=>stored?[{product_id:P,name:item.name,category:item.category}]:[]});
+ Object.assign(s.window.NeoCloud,{admin:false,user:s.context.user});
  await s.ui.load();
  s.document.querySelector('[data-shop=manage]').click();
  await tick();
- const file=s.document.querySelector('[data-inventory-backup-file]');
- const json=JSON.stringify({format:'neopep.private-catalog.v2',metadata:manifest([item]),images:[]});
- Object.defineProperty(file,'files',{value:[new Blob([json])]});
- file.dispatchEvent(new s.window.Event('change',{bubbles:true}));
- await tick();
- const findButton=text=>[...s.document.querySelectorAll('button')].find(button=>button.textContent===text);
- const waitFor=async(predicate)=>{
-  for(let attempt=0;attempt<100&&!predicate();attempt++)await new Promise(resolve=>setTimeout(resolve,5));
-  assert.ok(predicate());
- };
- findButton('Consultar importação revisada').click();
- await waitFor(()=>findButton('Selecionar todos os autorizados'));
- findButton('Selecionar todos os autorizados').click();
- findButton('Importar seleção como rascunho privado').click();
- await waitFor(()=>s.document.querySelector('[data-private-catalog-drafts]').textContent.includes(item.name));
- assert.equal(operations.length,3);
- assert.ok(operations.every(operation=>operation.hash===operations[0].hash));
- assert.match(operations[0].hash,/^[0-9a-f]{64}$/);
- assert.equal(operations[1].selected.join(','),P);
- assert.equal(operations[1].preview.opinion,'1');
- assert.doesNotMatch(JSON.stringify(operations[1].rows),/price_cents|stock|photo_paths/);
- assert.equal(s.calls.some(([action])=>['product','cart','order'].includes(action)),false);
+ assert.equal(s.document.querySelector('[data-inventory-preview-open]'),null);
 });
