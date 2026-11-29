@@ -145,7 +145,8 @@ window.NeoShop=(()=>{
  async function readInstallments(products=data?.products||[],demand=true){
   if(typeof window.NeoCloud?.shopInstallments!=='function')return;
   const token=generation,request=++installmentRequest;
-  const visible=products.filter(p=>p.active!==false&&p.shop_store_hidden!==true&&p.stock>0).slice(0,99);
+  const visible=products.filter(p=>p.active!==false&&p.shop_store_hidden!==true&&p.stock>0)
+   .sort((a,b)=>Number(b.id===selected)-Number(a.id===selected)).slice(0,99);
   const amounts=[...new Set([...visible.map(displayPrice),...(Number.isSafeInteger(quote?.total_cents)?[quote.total_cents]:[])])].filter(n=>Number.isSafeInteger(n)&&n>0).slice(0,100);
   try{const state=await window.NeoCloud.shopInstallments('read',{amounts,product_ids:visible.map(p=>p.id)});
    if(token===generation&&request===installmentRequest){
@@ -163,10 +164,6 @@ window.NeoShop=(()=>{
    }
   }catch{if(token===generation&&request===installmentRequest)installmentState=null;}
  }
- setInterval(()=>{
-  if(owner&&document.visibilityState==='visible'&&document.querySelector('[data-installment-amount]'))
-   void readInstallments().then(paintInstallmentSlots);
- },60000);
  function installmentDisplay(amount,expanded=false){
   if(!Number.isSafeInteger(amount)||amount<1)return '';
   return `<span data-installment-amount="${amount}" data-expanded="${expanded}">${installmentContent(amount,expanded)}</span>`;
@@ -1339,7 +1336,6 @@ window.NeoShop=(()=>{
    ${rows.length?'<div class="table-wrap"><table><thead><tr><th>Modalidade</th><th>Vendas</th><th>Bruto</th><th>Processamento</th><th>Parcelamento do vendedor</th><th>Líquido</th></tr></thead><tbody>'+
    rows.map(row=>'<tr><td>'+e(row.method)+' · '+e(row.installments)+'x</td><td>'+e(row.samples)+'</td><td>'+e(C.money(Number(row.gross_cents)))+'</td><td>'+e(C.money(Number(row.processing_cents)))+'</td><td>'+e(C.money(Number(row.financing_cents)))+'</td><td>'+e(C.money(Number(row.net_cents)))+'</td></tr>').join('')+'</tbody></table></div>':''}</section>`;
  }
- document.addEventListener('click',event=>{if(event.target.closest('[data-shop-sync-fees]')&&data?.can_manage)void readFeeSnapshot(true);});
  function paymentSettingsPanel(){const root=mpConfig||{},active=root.active_environment||root.environment||data.settings.payment_environment||'test',c=root.environments?.[mpSelected]||(root.environment===mpSelected?root:{}),webhook=root.webhook_url||new URL('/functions/v1/mercadopago-webhook',window.NEO_CONFIG.supabaseUrl).href,saved=c.configured?' <span class="tag">✓ Salvo</span>':'';return `<section class="card space"><div class="between"><div><h2>Pagamento · Mercado Pago</h2><p class="sub">Teste e Produção ficam salvos separadamente. Somente o ambiente ativo recebe novas compras.</p></div><span class="tag">Ativo: ${active==='production'?'Produção':'Teste'}</span></div><div class="segmented shop-payment-environments" role="tablist"><button type="button" data-payment-environment="test" class="${mpSelected==='test'?'active':''}" aria-selected="${mpSelected==='test'}">Teste</button><button type="button" data-payment-environment="production" class="${mpSelected==='production'?'active':''}" aria-selected="${mpSelected==='production'}">Produção</button></div><form data-shop-payment-form class="space"><input type="hidden" name="environment" value="${mpSelected}"><label>Access Token${saved}<input name="access_token" type="password" autocomplete="new-password" placeholder="${c.configured?'Salvo · deixe vazio para manter':'Cole o Access Token deste ambiente'}"></label><label>Assinatura secreta do webhook${saved}<input name="webhook_secret" type="password" autocomplete="new-password" placeholder="${c.configured?'Salva · deixe vazio para manter':'Cole a assinatura secreta deste ambiente'}"></label><label>URL de notificação<input data-shop-webhook-url readonly value="${e(webhook)}"></label><button type="button" class="secondary" data-shop-copy-webhook>Copiar URL do webhook</button><p class="notice">${c.validated_at?'Conexão validada · conta '+e(c.collector_id):c.configured?'Credenciais salvas. Teste esta conexão antes de ativar.':'Cadastre as credenciais de '+(mpSelected==='production'?'Produção':'Teste')+'.'}</p><div class="shop-admin-actions"><button class="secondary" ${mpConfigBusy?'disabled':''}>Salvar credenciais</button><button type="button" class="secondary" data-shop-payment-test ${!c.configured||mpConfigBusy?'disabled':''}>Testar conexão</button><button type="button" class="primary" data-shop-payment-activate ${!c.validated_at||active===mpSelected||mpConfigBusy?'disabled':''}>${active===mpSelected?'Ambiente ativo':'Ativar '+(mpSelected==='production'?'Produção':'Teste')}</button></div></form></section>`+installmentSyncPanel()+installmentPanel()+shopNoticePanel()+observedFeesPanel()}
  const deliverySettingsForm=settingsForm;settingsForm=()=>deliverySettingsForm().replace(/<p class="notice">Mercado Pago:[\s\S]*?<\/p>/,'');
  async function loadPaymentSettings(){if(mpConfigBusy)return;mpConfigBusy=true;try{const first=!mpConfig;mpConfig=await window.NeoCloud.shopPaymentIntegration('status');if(first)mpSelected=mpConfig.active_environment||mpConfig.environment||mpSelected;await Promise.all([readInstallmentAdmin(),readShopNoticeSettings(),readFeeSnapshot()])}catch(err){error=err.message}finally{mpConfigBusy=false;draw()}}
@@ -1362,6 +1358,11 @@ window.NeoShop=(()=>{
   session(user);
   pendingProduct=id;lastLoad=0;
  }
+ setInterval(()=>{
+  if(owner&&document.visibilityState==='visible'&&document.querySelector('[data-installment-amount]'))
+   void readInstallments().then(paintInstallmentSlots);
+ },60000);
+ document.addEventListener('click',event=>{if(event.target.closest('[data-shop-sync-fees]')&&data?.can_manage)void readFeeSnapshot(true);});
  function openCatalog(){lastMeasuredShopMode=null;mode='catalog';selected=null;error='';addressError='';}
  function openManageOrders(){mode='manage_orders';orderEnvironment='production';orderFilter='all';lastLoad=0;orders=[]}
  function openOrders(){mode='orders';lastLoad=0;orders=[];load(true)}
