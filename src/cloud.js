@@ -245,6 +245,32 @@ const api={configured,connectTestEnabled:connectEnabled,
  async privateReviewCapabilities(){need();const version=identityVersion,account=user?.id;if(!account)throw Error('Acesso administrativo obrigatório.');const permitted=ok(await client.rpc('neo_admin_access'));if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');if(permitted!==true)throw Error('Acesso administrativo obrigatório.');const result=await client.rpc('neo_private_review_json_capabilities');if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');return ok(result);},
  async privateReviewReadJSON(id){need();const version=identityVersion,account=user?.id;if(!account)throw Error('Acesso administrativo obrigatório.');const permitted=ok(await client.rpc('neo_admin_access'));if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');if(permitted!==true)throw Error('Acesso administrativo obrigatório.');const result=await client.rpc('neo_private_review_read_json',{p_id:id});if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');return ok(result);},
  async privateReviewOpinion(payload){need();const version=identityVersion,account=user?.id;if(!account)throw Error('Acesso administrativo obrigatório.');const permitted=ok(await client.rpc('neo_admin_access'));if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');if(permitted!==true)throw Error('Acesso administrativo obrigatório.');const result=await client.rpc('neo_private_review_opinion',{p_id:payload.id,p_version:payload.version,p_hash:payload.hash,p_finding:payload.finding,p_opinion:payload.opinion,p_expected:payload.expected});if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');return ok(result);},
+ async enrollCommercialAccount(){
+  const version=identityVersion,account=user?.id;
+  if(config.publicStoreEnabled!==true||!account||onboarded)throw Error('Cadastro comercial indisponível.');
+  const response=await need().rpc('neo_enroll_commercial_account',{p_actor:account});
+  if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');
+  const result=ok(response);
+  if(result?.id!==account)throw Error('Não foi possível confirmar sua conta.');
+  return result;
+ },
+ async privateCatalogDrafts(){
+  const version=identityVersion,account=user?.id;
+  if(!account||!isAdmin)throw Error('Acesso administrativo obrigatório.');
+  const response=await need().rpc('neo_private_catalog_drafts',{p_actor:account});
+  if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');
+  return ok(response);
+ },
+ async privateCatalogImport(source,rows,preview=null,selected=null){
+  const version=identityVersion,account=user?.id;
+  if(!account||!isAdmin)throw Error('Acesso administrativo obrigatório.');
+  const response=await need().rpc('neo_private_catalog_import',{
+   p_actor:account,p_source:source,p_rows:rows,p_selected:selected,
+   p_opinion:preview?.opinion??null,p_session:preview?.session??null
+  });
+  if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');
+  return ok(response);
+ },
  async privateReviewSubmitJSON(source,rows){need();const version=identityVersion,account=user?.id;if(!account)throw Error('Acesso administrativo obrigatório.');const permitted=ok(await client.rpc('neo_admin_access'));if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');if(permitted!==true)throw Error('Acesso administrativo obrigatório.');const result=await client.rpc('neo_private_review_submit_json',{p_source:source,p_rows:rows});if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');return ok(result);},
  // END isolated private review status adapter
  // BEGIN isolated administrative quote adapter

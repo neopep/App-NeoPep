@@ -19,7 +19,7 @@ if(window.NEO_CONFIG?.publicStoreEnabled===true){
 }
 function commercial(){
  if(visitUntil<=Date.now())return false;
- if(['#loja','#bemvindo'].includes(location.hash)||(callback&&!location.hash))return true;
+ if(['#loja','#bemvindo','#preparar'].includes(location.hash)||(callback&&!location.hash))return true;
  const activeHash=location.hash||'';
  if(activeHash){
   visitUntil=0;
@@ -28,7 +28,7 @@ function commercial(){
  return false;
 }
 let blocking=!seen&&!installed()&&!callback&&!recovery&&location.protocol!=='file:';
-const api={get blocking(){return !commercial()&&blocking;},guide,screen,loginNotice};window.NeoInstall=api;
+const api={get blocking(){return !commercial()&&blocking;},get commercialVisit(){return commercial();},guide,screen,loginNotice};window.NeoInstall=api;
 function mark(){seen=true;try{localStorage.setItem(key,'done');}catch{}}
 function finish(){handoffDismissed=true;handoff=false;mark();blocking=false;window.dispatchEvent(new Event('neo-install-continue'));}
 function showHandoff(){if(commercial()||handoffDismissed||installed())return;mark();handoff=true;blocking=true;window.dispatchEvent(new Event('neo-install-continue'));}

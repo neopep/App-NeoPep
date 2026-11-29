@@ -6,7 +6,7 @@ const vm=require('node:vm');
 const {parseHTML}=require('linkedom');
 const id='11111111-0000-4000-8000-000000000001';
 
-function setup({enabled=true,url='https://example.test/vitrine/',rows}={}){
+function setup({enabled=true,url='https://example.test/vitrine/',rows,images=[]}={}){
  const {window}=parseHTML('<html><body><main id="content"></main></body></html>');
  const location=new URL(url);
  const calls=[];
@@ -20,6 +20,7 @@ function setup({enabled=true,url='https://example.test/vitrine/',rows}={}){
   fetch:async(route,options)=>{
    calls.push({route,options});
    const target=JSON.parse(options.body).p_id;
+   if(route.endsWith('neo_public_shop_gallery'))return {ok:true,json:async()=>images};
    return {ok:true,json:async()=>({items:rows??[{id,name:'Caderno fictício',description:'Papel pautado.',category:'Papelaria',
     stock:999,price_cents:900,photo_path:'private/path'}].filter(row=>!target||row.id===target)})};
   }});
@@ -75,4 +76,17 @@ test('a same-tab login callback restores the orders shortcut without a payment c
  assert.equal(location.searchParams.get('meus_pedidos'),'1');
  assert.equal(location.searchParams.get('status'),null);
  assert.equal(saved.size,0);
+});
+
+
+test('a verified detail displays only JPEG projections from its own gallery RPC',async()=>{
+ const s=setup({url:'https://example.test/vitrine/?produto='+id,
+  images:['/9j//w==','https://example.test/private.png','/9j/AA==']});
+ await tick();
+ assert.equal(s.calls[1].options.cache,'no-store');
+ assert.equal(JSON.parse(s.calls[1].options.body).p_id,id);
+ assert.equal(s.root.querySelectorAll('button[data-shop=gallery]').length,2);
+ assert.doesNotMatch(s.root.innerHTML,/private.png/);
+ s.root.querySelector('button[data-index="1"]').click();
+ assert.equal(s.root.querySelector('.shop-detail-photo img').getAttribute('src'),'data:image/jpeg;base64,/9j/AA==');
 });

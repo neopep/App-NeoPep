@@ -94,3 +94,46 @@ test('Gerenciar opens a private JSON preview and performs no catalog writes',asy
  assert.deepEqual(JSON.parse(JSON.stringify(submission.rows)),[{id:P,name:item.name,category:item.category,description:item.description,state:'new'}]);
  assert.equal(s.calls.some(([action])=>['product','cart','order'].includes(action)),false);
 });
+
+test('Gerenciar reuses the original fingerprint for the reviewed selection and refreshes private drafts',async()=>{
+ const s=setup({admin:true});
+ const item={id:P,name:'Caderno de exercícios fictício',description:'Exercícios fictícios.',category:'Papelaria',
+  price_cents:1200,stock:1,active:false,featured:false,payment_name:'Caderno fictício',photo_paths:[]};
+ const manifest=records=>({records,visibility_rules:records.map(row=>({product_id:row.id,mode:'allowlist'})),
+  visibility_members:[],promotions:[],acquisitions:[],costs:[],fx_rates:[],files:[]});
+ let stored=false;
+ const operations=[];
+ Object.assign(s.window.NeoCloud,{admin:true,user:s.context.user,shopCatalogBackup:async()=>manifest([]),
+  privateCatalogImport:async(hash,rows,preview,selected)=>{
+   operations.push({hash,rows,preview,selected});
+   const state=selected?'imported':stored?'draft':'new';
+   if(selected)stored=true;
+   return {opinion:'1',session:'fixture',rows:[{id:P,state}]};
+  },
+  privateCatalogDrafts:async()=>stored?[{product_id:P,name:item.name,category:item.category}]:[]});
+ await s.ui.load();
+ s.document.querySelector('[data-shop=manage]').click();
+ await tick();
+ const file=s.document.querySelector('[data-inventory-backup-file]');
+ const json=JSON.stringify({format:'neopep.private-catalog.v2',metadata:manifest([item]),images:[]});
+ Object.defineProperty(file,'files',{value:[new Blob([json])]});
+ file.dispatchEvent(new s.window.Event('change',{bubbles:true}));
+ await tick();
+ const findButton=text=>[...s.document.querySelectorAll('button')].find(button=>button.textContent===text);
+ const waitFor=async(predicate)=>{
+  for(let attempt=0;attempt<100&&!predicate();attempt++)await new Promise(resolve=>setTimeout(resolve,5));
+  assert.ok(predicate());
+ };
+ findButton('Consultar importação revisada').click();
+ await waitFor(()=>findButton('Selecionar todos os autorizados'));
+ findButton('Selecionar todos os autorizados').click();
+ findButton('Importar seleção como rascunho privado').click();
+ await waitFor(()=>s.document.querySelector('[data-private-catalog-drafts]').textContent.includes(item.name));
+ assert.equal(operations.length,3);
+ assert.ok(operations.every(operation=>operation.hash===operations[0].hash));
+ assert.match(operations[0].hash,/^[0-9a-f]{64}$/);
+ assert.equal(operations[1].selected.join(','),P);
+ assert.equal(operations[1].preview.opinion,'1');
+ assert.doesNotMatch(JSON.stringify(operations[1].rows),/price_cents|stock|photo_paths/);
+ assert.equal(s.calls.some(([action])=>['product','cart','order'].includes(action)),false);
+});

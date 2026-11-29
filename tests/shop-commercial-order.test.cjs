@@ -1,0 +1,66 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {PGlite}=require('@electric-sql/pglite');
+
+test('commercial order validates final items transactionally and only returns the owner server state',async()=>{
+ const db=new PGlite();
+ const actor='00000000-0000-0000-0000-000000000001',request='00000000-0000-0000-0000-000000000002';
+ const product='00000000-0000-0000-0000-000000000003',other='00000000-0000-0000-0000-000000000004';
+ try{
+  await db.exec(`
+   create role anon; create role authenticated; create role service_role;
+   create schema auth; create schema neo_private;
+   create function auth.uid() returns uuid language sql as $$ select current_setting('fixture.actor')::uuid $$;
+   create function auth.jwt() returns jsonb language sql as $$ select '{"is_anonymous":false}'::jsonb $$;
+   create table neo_private.shop_commercial_accounts(user_id uuid primary key);
+   create table neo_private.shop_products(id uuid primary key,name text,description text,category text,payment_name text,
+    price_cents integer,photo_path text,photo_paths text[],active boolean,deleted_at timestamptz,stock integer);
+   create table neo_private.shop_orders(id uuid primary key default gen_random_uuid(),user_id uuid,request_key uuid,
+    items jsonb,status text,unique(user_id,request_key));
+   create table neo_private.shop_product_visibility(product_id uuid primary key,mode text);
+   create table neo_private.shop_product_visibility_members(product_id uuid,user_id uuid);
+   create function public.neo_shop(p_action text,p_payload jsonb) returns jsonb
+   language plpgsql security definer set search_path=pg_catalog as $$
+   declare id uuid; begin
+    update neo_private.shop_products set stock=stock-1 where shop_products.id='${product}';
+    insert into neo_private.shop_orders(user_id,request_key,items,status)
+    values(auth.uid(),(p_payload->>'request_key')::uuid,'[{"product_id":"${product}"}]','awaiting_payment')
+    returning shop_orders.id into id;
+    return jsonb_build_object('id',id);
+   end $$;
+   insert into neo_private.shop_commercial_accounts values ('${actor}');
+   insert into neo_private.shop_products values ('${product}','Caderno fictício','Pautado','Papelaria','Caderno',1000,null,'{}',true,null,10);
+   insert into neo_private.shop_product_visibility values ('${product}','public');
+   select set_config('fixture.actor','${actor}',false);
+  `);
+  for(const file of ['verified-information-candidate.sql','commercial-order-candidate.sql'])
+   await db.exec(fs.readFileSync('release/public-store/'+file,'utf8'));
+  await db.exec(`insert into neo_private.shop_public_verified_items(product_id,approved_snapshot,evidence_reference,expires_at)
+   select p.id,neo_private.shop_public_snapshot(p),gen_random_uuid(),now()+interval '1 day' from neo_private.shop_products p`);
+  const run=async()=>(await db.query('select public.neo_commercial_order($1,$2::jsonb) as r',
+   [actor,JSON.stringify({request_key:request,status:'paid'})])).rows[0].r;
+  await db.exec('set role authenticated');
+  await assert.rejects(run(),/permission denied/);
+  await db.exec('reset role; grant execute on function public.neo_commercial_order(uuid,jsonb),public.neo_commercial_order_status(uuid) to authenticated; set role authenticated');
+  await assert.rejects(run(),/sem autorização/);
+  await db.exec('reset role');
+  assert.equal((await db.query('select count(*)::int n from neo_private.shop_orders')).rows[0].n,0);
+  assert.equal((await db.query('select stock from neo_private.shop_products')).rows[0].stock,10);
+  await db.exec(`insert into neo_private.shop_public_sale_authorizations
+   select p.id,neo_private.shop_public_snapshot(p),gen_random_uuid(),now()+interval '1 day' from neo_private.shop_products p;
+   set role authenticated`);
+  const order=await run();
+  assert.equal(order.status,'awaiting_payment');
+  assert.deepEqual(await run(),order);
+  const read=async()=>(await db.query('select public.neo_commercial_order_status($1) as r',[order.id])).rows[0].r;
+  assert.deepEqual(await read(),order);
+  await db.exec(`reset role; update neo_private.shop_public_sale_authorizations
+   set expires_at=now()-interval '1 second'; set role authenticated`);
+  await assert.rejects(run(),/sem autorização/);
+  assert.deepEqual(await read(),order);
+  await db.query("select set_config('fixture.actor',$1,false)",[other]);
+  assert.equal(await read(),null);
+  await assert.rejects(run(),/Cadastro comercial/);
+ }finally{await db.close();}
+});

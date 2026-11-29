@@ -6,7 +6,7 @@
  const renderer=window.NeoShop.storefront;
  const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
  const esc=window.NeoCore.escape;
- let generation=0,request,products=[],search='',category='',target=null;
+ let generation=0,request,products=[],search='',category='',target=null,photoIndex=0;
 
  function destination(){
   const link=new URL(location.href);
@@ -27,14 +27,30 @@
  function draw(){
   const detail=target?products.find(item=>item.id===target):undefined;
   const content=target===null?renderer.catalogue({products,search,category,informational:true}):
-   renderer.detail(detail,0,true);
+   renderer.detail(detail,photoIndex,true);
   shell(content,detail);
  }
 
+ function readProjection(name,id,signal){
+  return fetch(config.supabaseUrl+'/rest/v1/rpc/'+name,{
+   method:'POST',headers:{apikey:config.supabasePublishableKey,'Content-Type':'application/json'},
+   body:JSON.stringify({p_id:id}),cache:'no-store',signal
+  });
+ }
+ async function loadGallery(detail,token,signal){
+  const response=await readProjection('neo_public_shop_gallery',detail.id,signal);
+  if(!response.ok)return;
+  const images=await response.json();
+  if(token!==generation||!Array.isArray(images)||images.length>6)return;
+  detail.photos=images.filter(value=>typeof value==='string'&&value.length<=262144&&
+   /^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(value)).map(value=>({url:'data:image/jpeg;base64,'+value}));
+  draw();
+ }
  async function load(){
   request?.abort();
   const token=++generation;
   target=destination();
+  photoIndex=0;
   products=[];
   if(config?.publicStoreEnabled!==true||!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(config.supabaseUrl||'')||
      !/^sb_publishable_[A-Za-z0-9_-]+$/.test(config.supabasePublishableKey||'')){
@@ -47,10 +63,7 @@
   const timer=setTimeout(()=>activeRequest.abort(),8000);
   shell('<p role="status">Consultando a vitrine…</p>');
   try{
-   const response=await fetch(config.supabaseUrl+'/rest/v1/rpc/neo_public_shop_information',{
-    method:'POST',headers:{apikey:config.supabasePublishableKey,'Content-Type':'application/json'},
-    body:JSON.stringify({p_id:target}),cache:'no-store',signal
-   });
+   const response=await readProjection('neo_public_shop_information',target,signal);
    if(!response.ok)throw Error();
    const data=await response.json();
    if(!Array.isArray(data.items)||data.items.length>100)throw Error();
@@ -59,6 +72,7 @@
     typeof row.description==='string'&&typeof row.category==='string'&&(!target||row.id===target))
     .map(({id,name,description,category})=>({id,name,description,category,active:true}));
    draw();
+   if(target&&products.length)await loadGallery(products[0],token,signal).catch(()=>{});
   }catch{
    if(token===generation)shell('<p role="status">Não foi possível consultar a vitrine.</p><button type="button" class="secondary" data-public-retry>Tentar novamente</button>');
   }finally{clearTimeout(timer);}
@@ -82,6 +96,7 @@
   if(button.hasAttribute('data-public-retry'))void load();
   else if(action==='catalog')navigate(null);
   else if(action==='detail'&&products.some(row=>row.id===button.dataset.id))navigate(button.dataset.id);
+  else if(action==='gallery'){photoIndex=Number(button.dataset.index);draw();root.querySelector('[data-shop=gallery][aria-pressed=true]')?.focus();}
   else if(action==='category'){category=button.dataset.category;draw();}
  });
  root.addEventListener('submit',event=>{

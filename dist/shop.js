@@ -830,7 +830,7 @@ window.NeoShop=(()=>{
   void run('Consultando produtos…',()=>list(1));
  }
  function inventoryBackupAllowed(){return Boolean(owner&&data?.can_manage&&window.NeoCloud?.admin===true&&window.NeoCloud?.user?.id===owner);}
- function inventoryBackupControls(){return inventoryBackupAllowed()?'<section class="card space"><h3>Backup privado de produtos</h3><p class="sub">Inclui configurações e arquivos de imagem quando o backup completo estiver habilitado no servidor. Contém dados privados; guarde o arquivo em segurança. A conferência não grava produtos.</p><div class="shop-admin-actions">'+button('inventory_backup','Exportar backup completo','type="button"','secondary')+'<button class="secondary" type="button" data-inventory-preview-open>Conferir produtos (JSON)</button><input type="file" accept=".json,application/json" data-inventory-backup-file hidden><label class="secondary file-label">Conferir diferenças do backup<input type="file" accept=".json,application/json" data-inventory-backup-audit hidden></label><label class="secondary file-label">Revisar elegibilidade<input type="file" accept=".json,application/json" data-inventory-backup-review hidden></label></div><p role="status" data-inventory-backup-status></p><div data-inventory-review-results></div></section>':'';}
+ function inventoryBackupControls(){return inventoryBackupAllowed()?'<section class="card space"><h3>Backup privado de produtos</h3><p class="sub">Inclui configurações e arquivos de imagem quando o backup completo estiver habilitado no servidor. Contém dados privados; guarde o arquivo em segurança. A conferência não grava produtos.</p><div class="shop-admin-actions">'+button('inventory_backup','Exportar backup completo','type="button"','secondary')+'<button class="secondary" type="button" data-inventory-preview-open>Conferir produtos (JSON)</button><button class="secondary" type="button" data-private-drafts-open>Rascunhos privados</button><input type="file" accept=".json,application/json" data-inventory-backup-file hidden><label class="secondary file-label">Conferir diferenças do backup<input type="file" accept=".json,application/json" data-inventory-backup-audit hidden></label><label class="secondary file-label">Revisar elegibilidade<input type="file" accept=".json,application/json" data-inventory-backup-review hidden></label></div><p role="status" data-inventory-backup-status></p><div data-inventory-review-results></div><div data-private-catalog-drafts aria-live="polite"></div></section>':'';}
  async function exportInventoryBackup(){
   if(!inventoryBackupAllowed()||mode!=='manage')throw Error('Autorização administrativa obrigatória.');
   const token=generation,cloud=window.NeoCloud;
@@ -897,6 +897,97 @@ window.NeoShop=(()=>{
   }catch(err){notify(err.message||'Não foi possível conferir as diferenças.');}
   finally{if(token===generation){busy=false;input.disabled=false;}}
  }
+ async function showPrivateCatalogDrafts(button){
+  const panel=button.closest('section'),output=panel?.querySelector('[data-private-catalog-drafts]');
+  const cloud=window.NeoCloud,account=cloud?.user?.id,token=generation;
+  const current=()=>inventoryBackupAllowed()&&mode==='manage'&&generation===token&&
+   cloud===window.NeoCloud&&account===cloud.user?.id&&button.isConnected;
+  if(!output||!current()||typeof cloud.privateCatalogDrafts!=='function')return;
+  button.disabled=true;output.textContent='Consultando rascunhos privados…';
+  try{
+   const rows=await cloud.privateCatalogDrafts();
+   if(!current())return;
+   output.replaceChildren();
+   output.textContent=rows.length?'Rascunhos privados recentes':'Nenhum rascunho privado registrado.';
+   if(!rows.length)return;
+   const list=document.createElement('ul');
+   for(const row of rows){
+    const item=document.createElement('li');
+    item.textContent=row.name+' · '+row.category+' · '+row.product_id;
+    list.append(item);
+   }
+   output.append(list);
+  }catch{
+   if(current())output.textContent='Rascunhos privados indisponíveis.';
+  }finally{if(current())button.disabled=false;}
+ }
+ function reviewedImportControls(parent,cloud,fingerprint,rows,current){
+  const panel=document.createElement('section');
+  const check=document.createElement('button');
+  const status=document.createElement('p');
+  const choices=document.createElement('div');
+  status.setAttribute('role','status');
+  check.type='button';check.className='secondary';check.textContent='Consultar importação revisada';
+  panel.append(check,status,choices);parent.append(panel);
+  const labels={new:'Novo autorizado',existing:'Existente',changed:'Existente com diferenças',
+   draft:'Rascunho privado existente',blocked:'Autorização individual pendente',imported:'Importado como rascunho privado'};
+  function render(preview,allowSelection=true){
+   choices.replaceChildren();
+   const names=new Map(rows.map(row=>[row.id,row.name]));
+   const selections=[];
+   for(const row of preview.rows){
+    const line=document.createElement('label');
+    line.className='block';
+    if(allowSelection&&row.state==='new'){
+     const option=document.createElement('input');
+     option.type='checkbox';option.value=row.id;
+     selections.push(option);
+     line.append(option,' ');
+    }
+    line.append(names.get(row.id)+' · '+labels[row.state]);
+    const entry=document.createElement('p');entry.append(line);choices.append(entry);
+   }
+   if(!selections.length)return;
+   const all=document.createElement('button'),save=document.createElement('button');
+   all.type=save.type='button';all.className=save.className='secondary';
+   all.textContent='Selecionar todos os autorizados';save.textContent='Importar seleção como rascunho privado';
+   choices.prepend(all);choices.append(save);
+   all.addEventListener('click',()=>{for(const item of selections)item.checked=true;});
+   save.addEventListener('click',async()=>{
+    if(!current()||!save.isConnected||save.disabled)return;
+    const selected=selections.filter(item=>item.checked).map(item=>item.value);
+    if(!selected.length){status.textContent='Selecione pelo menos um produto.';return;}
+    save.disabled=true;check.disabled=true;
+    try{
+     const source=await fingerprint();
+     if(!current()||!save.isConnected)return;
+     const applied=await cloud.privateCatalogImport(source,rows,preview,selected);
+     if(!current()||!save.isConnected)return;
+     const refreshed=await cloud.privateCatalogImport(source,rows);
+     if(!current()||!save.isConnected)return;
+     const imported=new Set(applied.rows.filter(row=>row.state==='imported').map(row=>row.id));
+     render({...refreshed,rows:refreshed.rows.map(row=>imported.has(row.id)&&row.state==='draft'?{...row,state:'imported'}:row)});
+     status.textContent=imported.size+' rascunhos privados gravados.';
+     const drafts=parent.closest('section')?.querySelector('[data-private-drafts-open]');
+     if(drafts)void showPrivateCatalogDrafts(drafts);
+    }catch{
+     if(current()&&save.isConnected)status.textContent='Consulte novamente para confirmar o resultado e a autorização vigente.';
+    }finally{if(current()&&check.isConnected)check.disabled=false;}
+   });
+  }
+  check.addEventListener('click',async()=>{
+   if(!current()||!check.isConnected||check.disabled)return;
+   check.disabled=true;choices.replaceChildren();status.textContent='Consultando comprovante e parecer…';
+   try{
+    const source=await fingerprint();
+    if(!current()||!check.isConnected)return;
+    const preview=await cloud.privateCatalogImport(source,rows);
+    if(current()&&check.isConnected){render(preview);status.textContent='Confira os rascunhos e as autorizações individuais.';}
+   }catch{
+    if(current()&&check.isConnected)status.textContent='Importação indisponível ou sem comprovante e parecer correspondentes.';
+   }finally{if(current()&&check.isConnected)check.disabled=false;}
+  });
+ }
  async function previewInventoryImport(event){
   const input=event.target;
   if(!input.matches('[data-inventory-backup-file]'))return;
@@ -912,6 +1003,10 @@ window.NeoShop=(()=>{
   try{
    if(file.size>C.archiveMaxBytes)throw Error('Arquivo acima do limite de 150 MiB.');
    const result=await C.previewCatalogImport(await file.text(),()=>cloud.shopCatalogBackup(),current);
+   let sourcePromise;
+   const fingerprint=()=>sourcePromise??=file.arrayBuffer()
+    .then(bytes=>crypto.subtle.digest('SHA-256',bytes))
+    .then(digest=>Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join(''));
    if(!current())return;
    const c=result.counts;
    status.textContent=c.new+' novos · '+c.existing+' existentes · '+c.duplicate+' duplicados · '+c.invalid+' inválidos · '+c.pending+' pendentes de revisão. Nenhum produto foi importado ou alterado.';
@@ -930,6 +1025,10 @@ window.NeoShop=(()=>{
     }
    }
    if(result.rows.length>100)append(output,'p','Exibidos os primeiros 100 registros.');
+   if(result.checked?.complete&&result.rows.length>0&&result.rows.length<=100&&typeof cloud.privateCatalogImport==='function'){
+    const rows=result.rows.map(({id,name,category,description})=>({id,name,category,description}));
+    reviewedImportControls(output,cloud,fingerprint,rows,current);
+   }
    if(result.checked&&typeof cloud.privateReviewStatus==='function'){
     const review=await cloud.privateReviewStatus().catch(()=>null);
     const caps=typeof cloud.privateReviewCapabilities==='function'?await cloud.privateReviewCapabilities().catch(()=>null):null;
@@ -942,12 +1041,11 @@ window.NeoShop=(()=>{
       if(!current()||send.disabled||!send.isConnected)return;
       send.disabled=true;
       try{
-       const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+       const source=await fingerprint();
        if(!current()||!send.isConnected)return;
        const available=await cloud.privateReviewCapabilities().catch(()=>null);
        if(!current()||!send.isConnected)return;
        if(available?.submit_json!==true)throw Error('unavailable');
-       const source=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
        const rows=result.rows.map(({id,name,category,description,state})=>({id,name,category,description,state}));
        const saved=await cloud.privateReviewSubmitJSON(source,rows);
        if(current()&&send.isConnected)receipt.textContent='Comprovante registrado na central privada: '+saved.id+'.';
@@ -1323,6 +1421,10 @@ window.NeoShop=(()=>{
   }else if(action==='edit'||action==='new'){if(!data.can_manage)throw Error('Sem permissão para gerenciar.');clearPhoto();product=action==='edit'?{...data.products.find(p=>p.id===b.dataset.id)}:{active:true,stock:0};if(action==='edit'){await hydratePhotos(product,true);if(token!==generation)return;productImages=(product.photos||[]).map(image=>({...image}))}mode='product'}else if(action==='orders'||action==='manage_orders'){orders=await rpc(action==='manage_orders'?'manage_orders':'orders');if(action==='orders')await readShopNoticeList();mode=action;if(action==='manage_orders'){orderEnvironment='production';orderFilter='all';}if(action==='manage_orders')try{localStorage.setItem('neo-shop-orders-seen:'+owner,new Date().toISOString())}catch{}}else if(action==='select_address'){const saved=savedAddresses.find(a=>a.id===b.dataset.id);if(saved)address={...saved};addressEditing=false;addressError=''}else if(action==='edit_address'){const saved=savedAddresses.find(a=>a.id===b.dataset.id);if(saved)address={...saved};addressEditing=true;addressError=''}else if(action==='new_address'){address=freshAddress();addressEditing=true;addressError=''}else if(action==='use_address'){address=C.address(address);await getQuote();mode='payment';window.NeoEngagement?.track('checkout_step_completed','loja')}else if(action==='address'){await loadAddresses();await getQuote();addressEditing=false;mode='address';window.NeoEngagement?.track('checkout_started','loja')}else if(action==='payment'){address=C.address(address);await getQuote();mode='payment';window.NeoEngagement?.track('checkout_step_completed','loja')}else if(action==='shipping_label'){await openShippingLabel(orders.find(o=>o.id===b.dataset.id))}else if(action==='shipping_labels'){await openLabelQueue()}else if(action==='scan_order'){openOrderScanner()}else if(['archive_test','archive_all_tests','restore_test','restore_all_tests'].includes(action)){await changeTestArchive(action.startsWith('restore')?'restore_test_orders':'archive_test_orders',b.dataset.id||null)}else if(action==='export_orders'){await exportOrders()}else if(action==='cancel_order'||action==='request_cancel'){const paid=action==='request_cancel',reason=window.prompt(paid?'Informe o motivo da solicitação de cancelamento:':'Deseja cancelar este pedido? Você pode informar o motivo:','');if(reason===null)return;await rpc('cancel_order',{id:b.dataset.id,reason});orders=await rpc('orders')}else if(action==='cancel_approve'||action==='cancel_reject'){const note=document.querySelector('[data-cancel-note="'+b.dataset.id+'"]')?.value||'';if(!window.confirm(action==='cancel_approve'?'Aprovar esta solicitação? O reembolso ainda deve ser conferido no Mercado Pago.':'Recusar esta solicitação?'))return;await rpc('cancellation_decision',{id:b.dataset.id,decision:action==='cancel_approve'?'approved':'rejected',note});orders=await rpc('manage_orders')}else if(action==='resume'||action==='renew_payment'){orderID=b.dataset.id;if(action==='renew_payment'){if(!window.confirm('Verificar estoque e retomar a compra? O checkout anterior só será substituído se estiver encerrado ou puder ser cancelado sem pagamento.'))return;await pay(orderID,true)}else await pay(orderID)}else if(action==='bulk'){if(data.can_manage)mode='bulk';}else if(action==='manage'){orders=await rpc('manage_orders');mode='manage';if(visibilityDirty){visibilityDirty=false;setTimeout(()=>{lastLoad=0;void load(true)},0)}}else if(action==='cart'){if(!address.state)await loadAddresses();await getQuote();mode='cart'}else if(['catalog','settings'].includes(action))mode=action;}catch(err){if(token===generation)error=err.message}finally{if(token===generation){busy=false;draw()}}});
  document.addEventListener('input',event=>{if(event.target.matches('[data-order-search]')){orderSearch=event.target.value;const position=event.target.selectionStart;draw();const next=document.querySelector('[data-order-search]');next?.focus({preventScroll:true});if(position!==null)next?.setSelectionRange(position,position);return;}const f=event.target.closest('[data-shop-form]');if(f?.dataset.shopForm==='address'){const input=event.target,name=input.name;let value=input.type==='checkbox'?input.checked:input.value;if(name==='phone'){value=formatPhone(value);input.value=value}else if(name==='postal_code'){value=formatCEP(value);input.value=value;clearTimeout(cepTimer);if(digits(value,8).length===8)cepTimer=setTimeout(()=>lookupCEP(value),250)}else if(name==='document_number'){value=address.document_type==='CNPJ'?formatCNPJ(value):formatCPF(value);input.value=value}address[name]=value;addressError='';requestKey=''}if(f?.dataset.shopForm==='product'&&event.target.type!=='file')product[event.target.name]=event.target.type==='checkbox'?event.target.checked:event.target.value;if(event.target.closest('[data-shop-search]')){clearTimeout(searchTimer);const input=event.target;searchTimer=setTimeout(()=>{search=document.querySelector('#shopQuery')?.value||'';sort=document.querySelector('[data-shop-search] select')?.value||'recent';const position=input.selectionStart;draw();const next=document.querySelector('#shopQuery');if(input.name==='q'&&next){next.focus({preventScroll:true});if(position!==null)next.setSelectionRange(position,position)}},180)}});
  document.addEventListener('change',auditInventoryBackup);
+ document.addEventListener('click',event=>{
+  const button=event.target.closest('[data-private-drafts-open]');
+  if(button)void showPrivateCatalogDrafts(button);
+ });
  document.addEventListener('change',previewInventoryImport);
  document.addEventListener('click',event=>{
   const control=event.target.closest?.('[data-inventory-preview-open]');
