@@ -8,7 +8,10 @@ let seen=false,pending=null,prompting=false,handoff=false,handoffDismissed=false
 try{seen=localStorage.getItem(key)==='done';}catch{}
 const callback=/[?&](code|token_hash|error)=/.test(location.search||'')||/access_token=|type=recovery|error=/.test(location.hash||'');
 let recovery=false;try{recovery=!!sessionStorage.getItem('neo-recovery-request');}catch{}
-const productLink=location.hash==='#loja'&&/^\?produto=[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(location.search||'');
+const validId=value=>/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value||'');
+const params=new URLSearchParams(location.search||'');
+let savedProduct='',savedOrder='';try{savedProduct=sessionStorage.getItem('neo-shop-destination')||'';savedOrder=sessionStorage.getItem('neo-order-return')||'';}catch{}
+const productLink=(location.hash==='#loja'&&params.getAll('produto').length===1&&validId(params.get('produto')))||(params.getAll('order').length===1&&validId(params.get('order')))||((callback||['#bemvindo','#pedidos-retorno','#preparar','#onboarding'].includes(location.hash))&&(validId(savedProduct)||validId(savedOrder)));
 let blocking=!seen&&!installed()&&!callback&&!recovery&&location.protocol!=='file:';
 const api={get blocking(){return !productLink&&blocking;},guide,screen,loginNotice};window.NeoInstall=api;
 function mark(){seen=true;try{localStorage.setItem(key,'done');}catch{}}
