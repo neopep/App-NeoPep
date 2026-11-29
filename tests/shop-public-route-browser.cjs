@@ -36,7 +36,7 @@ const types={'.js':'text/javascript','.css':'text/css','.html':'text/html','.png
      reads.push(route.request().postDataJSON().p_id);
      return route.fulfill({json:{items:[{id,name:'Caderno fictício',category:'Papelaria',description:'Papel pautado.'}]},headers});
     }
-    if(url.origin!==origin)return route.abort();
+    if(url.origin!==origin&&url.origin!=='http://localhost')return route.abort();
     if(url.pathname==='/config.js')return route.fulfill({contentType:'text/javascript',
      body:'window.NEO_CONFIG={publicStoreEnabled:true,supabaseUrl:"https://fixture.supabase.co",supabasePublishableKey:"sb_publishable_fixture"};'});
     const file=files.get(url.pathname);
@@ -61,6 +61,19 @@ const types={'.js':'text/javascript','.css':'text/css','.html':'text/html','.png
    assert.equal(await page.locator('[data-shop=buy],[data-shop=add]').count(),0);
    assert.equal(await page.getByRole('link',{name:'Entrar na conta'}).getAttribute('href'),'/?produto='+id+'&vitrine=1#loja');
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+   assert.ok(await page.getByRole('link',{name:'Link direto do produto'}).isVisible());
+   const beforeDemo=reads.length;
+   await page.goto('http://localhost/vitrine/?demo=1');
+   await page.getByText('Prévia local com itens fictícios.').waitFor();
+   assert.equal(await page.getByRole('link',{name:'Entrar na conta'}).count(),0);
+   await page.getByLabel('Tema').selectOption('dark');
+   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+   await page.getByLabel('Tema').selectOption('light');
+   assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
+   await page.getByRole('button',{name:'Ver Caderno fictício'}).click();
+   await page.getByText('Caderno pautado de demonstração.').waitFor();
+   assert.equal(new URL(page.url()).searchParams.get('demo'),'1');
+   assert.equal(reads.length,beforeDemo);
    await page.close();
    console.log(label+' aprovado');
   }

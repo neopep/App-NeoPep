@@ -20,3 +20,9 @@ A branch parte de Produção `764e6ef`. Teste `2239fe5` é referência de parida
 6. Para reverter, restaurar os deployments anteriores de cada ambiente. Desligar flags do laboratório e manter a Edge de pagamento original. Revogar apenas novos grants eventualmente concedidos no ensaio. Preservar rascunhos, auditoria, pedidos, reservas e eventos para conciliação.
 
 Referências operacionais: [#95](https://github.com/neopep/App-NeoPep/issues/95) e [#96](https://github.com/neopep/App-NeoPep/issues/96).
+
+## Incremento de execução
+
+A prévia fictícia funciona em loopback por `/vitrine/?demo=1`, com atalho na administração local. Ela usa um catálogo sintético sem chamadas ao Supabase. A rota informativa autorizada oferece compartilhamento do link de detalhe. A conferência privada informa a distinção entre recuperação e leitura.
+
+Depois de conferir V2 no destino, aplicar apenas `shop-order-installment-inheritance.candidate.sql` no banco isolado para ligar a herança da regra geral ao resolvedor utilizado pelo snapshot. O gate continua fechado por padrão. O adaptador candidato exige que o provedor confirme o máximo total e a faixa sem juros antes de devolver um link. A modalidade com juros do comprador continua sem contrato homologado. Para reverter o incremento, suspender o gate e restaurar a definição anterior de `neo_private.shop_interest_free_effective_v1` do candidato por produto. Preservar snapshots existentes. O checkout de Produção não usa o adaptador candidato.
