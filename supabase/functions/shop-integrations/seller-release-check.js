@@ -38,6 +38,11 @@ async function boundedText(res){
  const reader=res.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let size=0,s='';
  try{while(true){const r=await reader.read();if(r.done)break;size+=r.value.length;if(size>limit)throw Error('report_size');s+=decoder.decode(r.value,{stream:true});}return s+decoder.decode();}finally{await reader.cancel().catch(()=>{});}
 }
+function reportConfigurationFailure(stage,response){
+ // Provider bodies and headers can contain account data. Keep the log to fixed labels and HTTP status.
+ console.warn('mercadopago_release_configuration',stage,response.status);
+ return {status:response.status===429?'rate_limited':'configuration_unavailable',reports:0,matched:0};
+}
 export async function checkReleaseReports(config,evidence,fetcher=fetch,reserveGeneration=null,reserveConfiguration=null){
  if(config?.mode!=='production'||!Array.isArray(evidence)||!evidence.length)return {status:'no_evidence',reports:0,matched:0};
  if(evidence.length>10||typeof config.collector!=='string'||!config.access)throw Error('report_contract');
@@ -56,12 +61,11 @@ export async function checkReleaseReports(config,evidence,fetcher=fetch,reserveG
    if(!reserveConfiguration||(await reserveConfiguration()).status!=='reserved')return empty('configuration_missing');
    const body={file_name_prefix:'neopep-release-report',columns:["DATE","SOURCE_ID","EXTERNAL_REFERENCE","RECORD_TYPE","DESCRIPTION","GROSS_AMOUNT","NET_CREDIT_AMOUNT","NET_DEBIT_AMOUNT","MP_FEE_AMOUNT","FINANCING_FEE_AMOUNT","INSTALLMENTS","PAYMENT_METHOD","SHIPPING_FEE_AMOUNT","TAXES_AMOUNT","COUPON_AMOUNT"].map(key=>({key})),frequency:{type:'daily',hour:0,value:1},display_timezone:'GMT-03',include_withdrawal_at_end:false,execute_after_withdrawal:false,separator:','};
    const created=await fetcher('https://api.mercadopago.com/v1/account/release_report/config',{method:'POST',headers:{Authorization:'Bearer '+config.access,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(10000)});
-   if(!created.ok)return empty(created.status===429?'rate_limited':'configuration_unavailable');
+   if(!created.ok)return reportConfigurationFailure('create',created);
    cfg=await get('/v1/account/release_report/config');
-   if(!cfg.ok)return empty('configuration_unavailable');
+   if(!cfg.ok)return reportConfigurationFailure('read_after_create',cfg);
   }
-  if(cfg.status===429)throw Error('rate_limited');
-  if(!cfg.ok)return empty('unavailable');
+  if(!cfg.ok)return reportConfigurationFailure('read',cfg);
   const settings=JSON.parse(await boundedText(cfg)),keys=new Set((Array.isArray(settings.columns)?settings.columns:[]).map(x=>x?.key));
   const required=['SOURCE_ID','EXTERNAL_REFERENCE','RECORD_TYPE','DESCRIPTION','GROSS_AMOUNT','NET_CREDIT_AMOUNT','NET_DEBIT_AMOUNT','MP_FEE_AMOUNT','FINANCING_FEE_AMOUNT','INSTALLMENTS','PAYMENT_METHOD','SHIPPING_FEE_AMOUNT','TAXES_AMOUNT','COUPON_AMOUNT'];
   if(!required.every(k=>keys.has(k)))return empty('report_columns');

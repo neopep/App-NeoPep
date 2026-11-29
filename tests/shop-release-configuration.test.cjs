@@ -10,3 +10,27 @@ test('configuração inicial só após 404 e reserva explícita; preserva config
  await checkReleaseReports(cfg,e,f,async()=>({status:'already_requested'}),reserve);
  assert.equal(posts.length,1);assert.equal(reservations,1);
 });
+test('diagnóstico sanitizado diferencia falha de criação e limitação na leitura posterior', async t => {
+ const warn=t.mock.method(console,'warn',()=>{});
+ const cfg={mode:'production',collector:'12',access:'fixture'};
+ for(const [createStatus,readStatus,stage,httpStatus,result] of [
+  [403,404,'create',403,'configuration_unavailable'],
+  [201,429,'read_after_create',429,'rate_limited']
+ ]){
+  let posted=false;
+  const fetcher=async (url,opt)=>{
+   if(url.endsWith('/users/me'))return Response.json({id:12});
+   if(url.endsWith('/list'))return Response.json([]);
+   assert.ok(url.endsWith('/config'));
+   if(opt.method==='POST'){
+    assert.equal(posted,false);
+    posted=true;
+    return new Response('fixture sensitive body',{status:createStatus});
+   }
+   return new Response('fixture sensitive body',{status:posted?readStatus:404});
+  };
+  const status=await checkReleaseReports(cfg,[{}],fetcher,()=>assert.fail('geração indevida'),async()=>({status:'reserved'}));
+  assert.equal(status.status,result);
+  assert.deepEqual(warn.mock.calls.at(-1).arguments,['mercadopago_release_configuration',stage,httpStatus]);
+ }
+});
