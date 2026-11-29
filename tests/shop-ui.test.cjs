@@ -54,3 +54,43 @@ test('vitrine mostra texto aprovado e um único atalho ao atendimento interno, c
 });
 
 test('preferência antiga é normalizada sem perder cupom',async()=>{const s=setup({promotions:true,initialMethod:'pix',initialCoupon:'ORIGEM'});await s.ui.load();s.document.querySelector('[data-shop=buy]').click();await tick();const update=s.calls.find(c=>c[0]==='discount_options');assert.equal(update[1].payment_method,'any');assert.equal(update[1].coupon_code,'ORIGEM');const form=s.document.querySelector('[data-shop-form=discount_options]');assert.equal(form.querySelector('[name=coupon_code]').value,'ORIGEM');assert.deepEqual(Array.from(form.querySelectorAll('select[name=payment_method] option'),option=>option.value),['any']);assert.equal(s.navigation.length,0);});
+
+test('Gerenciar opens a private JSON preview and performs no catalog writes',async()=>{
+ const s=setup({admin:true});
+ const cloud=s.window.NeoCloud;
+ const item={id:P,name:'Guia fictício de escrita',description:'Exercícios fictícios.',category:'Material educativo',
+  price_cents:1200,stock:1,active:false,featured:false,payment_name:'Guia fictício',photo_paths:[]};
+ const manifest=records=>({records,visibility_rules:records.map(row=>({product_id:row.id,mode:'allowlist'})),
+  visibility_members:[],promotions:[],acquisitions:[],costs:[],fx_rates:[],files:[]});
+ Object.assign(cloud,{admin:true, user:s.context.user,shopCatalogBackup:async()=>manifest([]),
+  privateReviewStatus:async()=>({designated:true,current_reviewer:false}),
+  privateReviewCapabilities:async()=>({submit_json:true}),
+  privateReviewSubmitJSON:async(hash,rows)=>{s.calls.push(['private-json',{hash,rows}]);return {id:P};}});
+ await s.ui.load();
+ s.document.querySelector('[data-shop=manage]').click();
+ await tick();
+ const file=s.document.querySelector('[data-inventory-backup-file]');
+ const button=s.document.querySelector('[data-inventory-preview-open]');
+ assert.equal(button.textContent,'Conferir produtos (JSON)');
+ let opened=0;
+ file.click=()=>{opened++;};
+ button.click();
+ assert.equal(opened,1);
+ const data=JSON.stringify({format:'neopep.private-catalog.v2',metadata:manifest([item]),images:[]});
+ Object.defineProperty(file,'files',{value:[{size:data.length,text:async()=>data,arrayBuffer:async()=>new TextEncoder().encode(data).buffer}]});
+ file.dispatchEvent(new s.window.Event('change',{bubbles:true}));
+ await tick();
+ assert.match(s.document.querySelector('[data-inventory-backup-status]').textContent,/1 novos.*1 pendentes/);
+ assert.match(s.document.querySelector('[data-inventory-review-results]').textContent,/Guia fictício.*responsável pela revisão documental/);
+ assert.equal(s.calls.some(([action])=>action==='private-json'),false);
+ const send=[...s.document.querySelectorAll('button')].find(button=>button.textContent==='Encaminhar à revisão privada');
+ send.click();
+ for(let attempt=0;attempt<300&&!s.calls.some(([action])=>action==='private-json');attempt++)
+  await new Promise(resolve=>setTimeout(resolve,10));
+ const submitted=s.calls.find(([action])=>action==='private-json');
+ assert.ok(submitted,'O resumo deve ser enviado após o cálculo assíncrono do hash');
+ const submission=submitted[1];
+ assert.match(submission.hash,/^[a-f0-9]{64}$/);
+ assert.deepEqual(JSON.parse(JSON.stringify(submission.rows)),[{id:P,name:item.name,category:item.category,description:item.description,state:'new'}]);
+ assert.equal(s.calls.some(([action])=>['product','cart','order'].includes(action)),false);
+});
