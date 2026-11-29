@@ -830,7 +830,7 @@ window.NeoShop=(()=>{
   void run('Consultando produtos…',()=>list(1));
  }
  function inventoryBackupAllowed(){return Boolean(owner&&data?.can_manage&&window.NeoCloud?.admin===true&&window.NeoCloud?.user?.id===owner);}
- function inventoryBackupControls(){return inventoryBackupAllowed()?'<section class="card space"><h3>Backup privado de produtos</h3><p class="sub">Inclui configurações e arquivos de imagem quando o backup completo estiver habilitado no servidor. Contém dados privados; guarde o arquivo em segurança. A conferência não grava produtos.</p><div class="shop-admin-actions">'+button('inventory_backup','Exportar backup completo','type="button"','secondary')+'<button class="secondary" type="button" data-inventory-preview-open>Carregar JSON de produtos</button><button class="secondary" type="button" data-private-drafts-open>Rascunhos privados</button><a class="secondary" href="/vitrine/?demo=1" target="_blank" rel="noopener">Prévia fictícia da vitrine</a><input type="file" accept=".json,application/json" data-inventory-backup-file hidden><label class="secondary file-label">Conferir diferenças do backup<input type="file" accept=".json,application/json" data-inventory-backup-audit hidden></label><label class="secondary file-label">Revisar elegibilidade<input type="file" accept=".json,application/json" data-inventory-backup-review hidden></label></div><p role="status" data-inventory-backup-status></p><div data-inventory-review-results></div><div data-private-catalog-drafts aria-live="polite"></div></section>':'';}
+ function inventoryBackupControls(){return inventoryBackupAllowed()?'<section class="card space"><h3>Backup privado de produtos</h3><p class="sub">Inclui configurações e arquivos de imagem quando o backup completo estiver habilitado no servidor. Contém dados privados; guarde o arquivo em segurança. A conferência não grava produtos.</p><div class="shop-admin-actions">'+button('inventory_backup','Exportar backup completo','type="button"','secondary')+'<button class="secondary" type="button" data-inventory-preview-open>Carregar JSON de produtos</button><button class="secondary" type="button" data-private-drafts-open>Rascunhos privados</button><button class="secondary" type="button" data-documentary-archive-open>Arquivo documental privado</button><a class="secondary" href="/vitrine/?demo=1" target="_blank" rel="noopener">Prévia fictícia da vitrine</a><input type="file" accept=".json,application/json" data-inventory-backup-file hidden><label class="secondary file-label">Conferir diferenças do backup<input type="file" accept=".json,application/json" data-inventory-backup-audit hidden></label><label class="secondary file-label">Revisar elegibilidade<input type="file" accept=".json,application/json" data-inventory-backup-review hidden></label></div><p role="status" data-inventory-backup-status></p><div data-inventory-review-results></div><div data-private-catalog-drafts aria-live="polite"></div><div data-documentary-archive-results aria-live="polite"></div></section>':'';}
  async function exportInventoryBackup(){
   if(!inventoryBackupAllowed()||mode!=='manage')throw Error('Autorização administrativa obrigatória.');
   const token=generation,cloud=window.NeoCloud;
@@ -896,6 +896,40 @@ window.NeoShop=(()=>{
    notify('Conferência concluída. '+lines.join(' ')+' Modo de descontos: '+(result.comparison.discountModeChanged?'diferente.':'igual.')+' As imagens do backup foram verificadas por hash; os arquivos atuais foram comparados apenas pelo manifesto. Nenhum produto foi importado ou alterado.');
   }catch(err){notify(err.message||'Não foi possível conferir as diferenças.');}
   finally{if(token===generation){busy=false;input.disabled=false;}}
+ }
+ async function showDocumentaryArchive(button){
+  const output=button.closest('section')?.querySelector('[data-documentary-archive-results]');
+  const cloud=window.NeoCloud,account=cloud?.user?.id,token=generation;
+  const current=()=>inventoryBackupAllowed()&&mode==='manage'&&generation===token&&cloud===window.NeoCloud&&account===cloud.user?.id&&button.isConnected;
+  if(!output||!current()||button.disabled)return;
+  const append=(parent,tag,value)=>{const node=document.createElement(tag);node.textContent=value;parent.append(node);return node;};
+  button.disabled=true;output.textContent='Consultando arquivos documentais…';
+  try{
+   const archives=await cloud.privateDocumentaryBackup('list');if(!current())return;
+   if(!Array.isArray(archives))throw Error('invalid');
+   output.replaceChildren();append(output,'p','Arquivo documental privado — somente consulta, sem integração com vendas.');
+   if(!archives.length)append(output,'p','Nenhum arquivo documental salvo.');
+   for(const archive of archives){
+    const details=append(output,'details','');append(details,'summary',new Date(archive.created_at).toLocaleString('pt-BR')+' · '+archive.record_count+' registros');
+    const read=append(details,'button','Ler arquivo documental');read.type='button';read.className='secondary';
+    const result=append(details,'div','');
+    read.addEventListener('click',async()=>{
+     if(!current()||read.disabled||!read.isConnected)return;read.disabled=true;
+     try{
+      const saved=await cloud.privateDocumentaryBackup('read',null,null,archive.id);
+      if(!current()||!read.isConnected)return;
+      if(!Array.isArray(saved?.records))throw Error('invalid');
+      result.replaceChildren();
+      for(const row of saved.records){
+       const entry=append(result,'details','');append(entry,'summary',row.name);
+       append(entry,'p',row.id+' · '+row.category);append(entry,'p',row.description||'Sem descrição');
+      }
+     }catch{if(current())result.textContent='Arquivo indisponível.';}
+     finally{if(current())read.disabled=false;}
+    });
+   }
+  }catch{if(current())output.textContent='Não foi possível consultar os arquivos documentais.';}
+  finally{if(current())button.disabled=false;}
  }
  async function showPrivateCatalogDrafts(button){
   const panel=button.closest('section'),output=panel?.querySelector('[data-private-catalog-drafts]');
@@ -1107,6 +1141,23 @@ window.NeoShop=(()=>{
     }
    }
    if(result.rows.length>100)append(output,'p','Exibidos os primeiros 100 registros.');
+   if(result.checked?.complete&&result.rows.length>0&&result.rows.length<=100&&typeof cloud.privateDocumentaryBackup==='function'){
+    append(output,'p','A cópia documental guarda apenas ID, nome, categoria e descrição. O arquivo original completo permanece no seu aparelho. Não recupera preços, estoque, imagens ou ofertas na loja.');
+    const archive=append(output,'button','Arquivar cópia documental privada');archive.type='button';archive.className='secondary';
+    const resultStatus=append(output,'p','');resultStatus.setAttribute('role','status');
+    archive.addEventListener('click',async()=>{
+     if(!current()||archive.disabled||!archive.isConnected)return;
+     if(!window.confirm('Guardar somente a identificação e descrição dos registros em arquivo documental restrito à sua conta administrativa? Nenhum produto da loja será alterado.'))return;
+     archive.disabled=true;
+     try{
+      const source=await fingerprint();if(!current()||!archive.isConnected)return;
+      const records=result.rows.map(({id,name,category,description})=>({id,name,category,description}));
+      const saved=await cloud.privateDocumentaryBackup('save',source,records);
+      if(current()&&archive.isConnected){resultStatus.textContent=saved.record_count+' registros arquivados para consulta privada.';const open=host.querySelector('[data-documentary-archive-open]');if(open)void showDocumentaryArchive(open);}
+     }catch{if(current())resultStatus.textContent='Não foi possível guardar o arquivo documental.';}
+     finally{if(current()&&archive.isConnected)archive.disabled=false;}
+    });
+   }
    if(result.checked?.complete&&result.rows.length>0&&result.rows.length<=100&&typeof cloud.privateCatalogImport==='function'){
     const rows=result.rows.map(({id,name,category,description})=>({id,name,category,description}));
     reviewedImportControls(output,cloud,fingerprint,rows,current,result.rows,result.complements);
@@ -1506,6 +1557,8 @@ window.NeoShop=(()=>{
  document.addEventListener('click',event=>{
   const button=event.target.closest('[data-private-drafts-open]');
   if(button)void showPrivateCatalogDrafts(button);
+  const archive=event.target.closest('[data-documentary-archive-open]');
+  if(archive)void showDocumentaryArchive(archive);
  });
  document.addEventListener('change',previewInventoryImport);
  document.addEventListener('click',event=>{
