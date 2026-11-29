@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "node scripts/build-staging.cjs && npm run build",
+  "buildCommand": "node scripts/build-staging.cjs && npm run build && node --test tests/registration-checkout-fixture.test.cjs",
   "outputDirectory": "dist",
   "rewrites": [
     {
@@ -59,6 +59,19 @@
           "value": "camera=(self), microphone=(self), geolocation=(self)"
         }
       ]
+    },
+    {
+      "source": "/homologacao/cadastro-compra/:path*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+        }
+      ]
     }
   ],
   "git": {
@@ -79,7 +92,8 @@
       "desenvolvimento/videos-mov-teste-20261127": false,
       "desenvolvimento/campanhas-entrega-edicao-teste-20261127": false,
       "desenvolvimento/pacote-campanhas-estatisticas-teste-20261127": false,
-      "integracao/json-privado-teste-20261128": false
+      "integracao/json-privado-teste-20261128": false,
+      "homologacao/fluxo-cadastro-compra-simulado-20261129": false
     }
   }
 }
