@@ -71,7 +71,7 @@ test('Gerenciar opens a private JSON preview and performs no catalog writes',asy
  await tick();
  const file=s.document.querySelector('[data-inventory-backup-file]');
  const button=s.document.querySelector('[data-inventory-preview-open]');
- assert.equal(button.textContent,'Conferir produtos (JSON)');
+ assert.equal(button.textContent,'Importar produtos (JSON)');
  let opened=0;
  file.click=()=>{opened++;};
  button.click();
