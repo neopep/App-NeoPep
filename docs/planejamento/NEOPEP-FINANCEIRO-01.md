@@ -51,3 +51,5 @@ Tarifas e relatórios do vendedor, entrega das notificações em dispositivo e r
 ## Produção — retomada prioritária
 
 Instaladas no Supabase de Produção, após ensaio conjunto com rollback: `shop_promotion_per_unit_financeiro01`, `shop_installment_demand_financeiro01` e `shop_seller_fee_sync_financeiro01`. Regras antigas preservadas, nenhuma regra fixed_unit ativada, sincronização de tarifas desativada. Nenhuma alteração de pedido, preço, estoque, checkout ou webhook. Preparado patch aditivo de shop-integrations sobre o corpo efetivamente implantado da versão 9, preservando autenticação, status, save, test e activate; novos endpoints autenticados de cotação e administração financeira. A implantação e a verificação devem ser registradas separadamente.
+
+Integração shop-integrations v10 confirmada ACTIVE. Preparado worker agendado de Produção, baseado na função ativa v1, preservando nonce, credencial validada e consulta de parcelas; tarifas independentes da frequência de cotações. A ativação e o resultado operacional serão registrados separadamente.
