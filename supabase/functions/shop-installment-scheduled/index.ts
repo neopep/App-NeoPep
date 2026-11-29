@@ -1,6 +1,7 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.80.0';
 import {syncInstallments,productionInstallmentConfig} from './installment-sync.ts';
 import {syncSellerFees} from '../shop-integrations/seller-fee-sync.ts';
+import {syncReleaseChecks} from '../shop-integrations/seller-release-check.js';
 Deno.serve(async(req:Request)=>{
  const out=(status:number,body:object)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
  if(Deno.env.get('SUPABASE_URL')!=='https://cpslafpzjtbpmoxxysaa.supabase.co')return out(503,{error:'environment'});
@@ -14,6 +15,7 @@ Deno.serve(async(req:Request)=>{
   let quotes,fees;
   try{quotes=await syncInstallments(admin,'production',false);}catch{quotes={status:'sync_failed'};}
   try{fees=await syncSellerFees(admin,'production',()=>productionInstallmentConfig(admin));}catch{fees={status:'fee_sync_unavailable'};}
-  return out(200,{...quotes,seller_fees:fees});
+  let reports;try{reports=await syncReleaseChecks(admin,()=>productionInstallmentConfig(admin));}catch{reports={status:'unavailable'};}
+  return out(200,{...quotes,seller_fees:fees,release_reports:reports});
  }catch{return out(503,{error:'sync_failed'});}
 });
