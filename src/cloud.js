@@ -289,9 +289,13 @@ const api={configured,connectTestEnabled:connectEnabled,
   return ok(response);
  },
  async privateCatalogEvidenceRequest(documentId,productId,reference=null){
+  need();
   const version=identityVersion,account=user?.id;
-  if(!account||!isAdmin)throw Error('Acesso administrativo obrigatório.');
-  const result=await need().rpc('neo_private_catalog_evidence_request_v1',{p_document:documentId,p_product:productId,p_reference:reference});
+  if(!account)throw Error('Acesso administrativo obrigatório.');
+  const permitted=ok(await client.rpc('neo_admin_access'));
+  if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');
+  if(permitted!==true)throw Error('Acesso administrativo obrigatório.');
+  const result=await client.rpc('neo_private_catalog_evidence_request_v1',{p_document:documentId,p_product:productId,p_reference:reference});
   if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');
   return ok(result);
  },
