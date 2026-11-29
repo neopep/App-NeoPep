@@ -85,7 +85,8 @@
       "integracao/importacao-arquivo-direta-20261129": false,
       "integracao/importacao-seletiva-educacional-20261129": false,
       "integracao/importacao-validacao-individual-20261129": false,
-      "integracao/consolidacao-pos-compra-20261129": false
+      "integracao/consolidacao-pos-compra-20261129": false,
+      "integracao/cadastro-link-retorno-pedido-20261129": false
     }
   }
 }
