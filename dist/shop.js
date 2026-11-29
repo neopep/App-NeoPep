@@ -18,7 +18,7 @@ window.NeoShop=(()=>{
  const photoPaths=p=>[...new Set((p.photo_paths?.length?p.photo_paths:p.photo_path?[p.photo_path]:[]).filter(x=>typeof x==='string'&&x))];
  async function hydratePhotos(p,all=false){const paths=photoPaths(p),token=generation;const photos=await Promise.all(paths.slice(0,all?6:1).map(async path=>{const cached=photoCache.get(path);if(cached&&cached.expires>Date.now())return {path,url:cached.url};try{const url=await window.NeoCloud.shopPhotoURL(path);if(token===generation)photoCache.set(path,{url,expires:Date.now()+120000});return {path,url}}catch{return {path,url:''}}}));if(token!==generation)return;p.photos=photos;p.photo_url=photos[0]?.url||'';}
  const trash='<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 10v7m4-7v7"/></svg>';
- function session(user){window.NeoShopPromotions?.session(user);const key=user?.id||'';if(key===owner)return;visibilityUnsubscribe?.();visibilityUnsubscribe=null;clearTimeout(visibilityTimer);if(visibilityPoll)clearInterval(visibilityPoll);visibilityPoll=0;visibilityTimer=0;owner=key;generation++;lastShopRenderKey='';clearTimeout(demandTimer);demandView=null;demandAttempts.clear();feeSnapshot=null;feeSyncMessage='';generalInstallments=null;paymentReturned=false;paymentReturnOrder='';shopNoticeSettings=null;shopNoticeList=[];shopNoticeBusy=false;productInstallmentPolicies.clear();cartInstallmentPolicy=null;installmentRequest++;installmentState=null;installmentAdmin=null;installmentAdminBusy=false;data=null;homeProducts=[];homeLast=0;homeBusy=false;homeIndex=0;pendingProduct=null;homeRequest++;busy=false;error='';mode='catalog';selected=null;search='';category='';cart=[];quote=null;orders=[];orderFilter='all';orderSearch='';orderEnvironment='production';stopOrderScanner?.();document.querySelector('[data-shop-label-dialog]')?.remove();document.querySelector('[data-shop-queue-dialog]')?.remove();orderID=null;requestKey='';address={};savedAddresses=[];addressError='';addressEditing=false;product={};clearPhoto();photoCache.clear();duplicateRequests.clear();costRetries.clear();lastLoad=0;
+ function session(user){window.NeoShopPromotions?.session(user);const key=user?.id||'';if(key===owner)return;visibilityUnsubscribe?.();visibilityUnsubscribe=null;clearTimeout(visibilityTimer);if(visibilityPoll)clearInterval(visibilityPoll);visibilityPoll=0;visibilityTimer=0;owner=key;generation++;lastShopRenderKey='';clearTimeout(demandTimer);demandView=null;demandAttempts.clear();installmentPreferences.clear();cartInstallmentPreference=null;document.querySelector('.shop-payment-settings-dialog')?.close();feeSnapshot=null;feeSyncMessage='';generalInstallments=null;paymentReturned=false;paymentReturnOrder='';shopNoticeSettings=null;shopNoticeList=[];shopNoticeBusy=false;productInstallmentPolicies.clear();cartInstallmentPolicy=null;installmentRequest++;installmentState=null;installmentAdmin=null;installmentAdminBusy=false;data=null;homeProducts=[];homeLast=0;homeBusy=false;homeIndex=0;pendingProduct=null;homeRequest++;busy=false;error='';mode='catalog';selected=null;search='';category='';cart=[];quote=null;orders=[];orderFilter='all';orderSearch='';orderEnvironment='production';stopOrderScanner?.();document.querySelector('[data-shop-label-dialog]')?.remove();document.querySelector('[data-shop-queue-dialog]')?.remove();orderID=null;requestKey='';address={};savedAddresses=[];addressError='';addressEditing=false;product={};clearPhoto();photoCache.clear();duplicateRequests.clear();costRetries.clear();lastLoad=0;
   if(owner&&window.NeoCloud.watchShopVisibility){
    const token=generation;
    let revision=null,reading=false;
@@ -124,9 +124,11 @@ window.NeoShop=(()=>{
  let installmentState=null,installmentRequest=0,installmentAdmin=null,installmentAdminBusy=false,installmentAdminMessage='';
  let demandTimer=null,demandActive=false,demandView=null;
  const demandAttempts=new Map();
+ const installmentPreferences=new Map();
+ let cartInstallmentPreference=null;
  function paintInstallmentSlots(){
   for(const slot of document.querySelectorAll('[data-installment-amount]')){
-   const html=installmentContent(Number(slot.dataset.installmentAmount),slot.dataset.expanded==='true');
+   const html=installmentContent(Number(slot.dataset.installmentAmount),slot.dataset.expanded==='true',slot.dataset.installmentScope);
    const open=slot.querySelector('details[open]');
    const normalized=slot.innerHTML.replace(/<details([^>]*?) open(?:="")?/g,'<details$1');
    if(slot.innerHTML===html||normalized===html)continue;
@@ -193,32 +195,51 @@ window.NeoShop=(()=>{
    }
   }catch{if(token===generation&&request===installmentRequest)installmentState=null;}
  }
- function installmentDisplay(amount,expanded=false){
+ function installmentDisplay(amount,expanded=false,scope=''){
   if(!Number.isSafeInteger(amount)||amount<1)return '';
-  return `<span data-installment-amount="${amount}" data-expanded="${expanded}">${installmentContent(amount,expanded)}</span>`;
+  return `<div data-installment-amount="${amount}" data-expanded="${expanded}" data-installment-scope="${e(scope)}">${installmentContent(amount,expanded,scope)}</div>`;
  }
- function installmentContent(amount,expanded=false){
+ function installmentContent(amount,expanded=false,scope=''){
   if(installmentState?.enabled!==true||data?.settings?.payment_environment&&installmentState.environment&&data.settings.payment_environment!==installmentState.environment)return '';
   const {rows}=installmentRows(amount,installmentState.quotes);
-  // The account-wide seller subsidy is not a verified per-product policy.
-  // Keep real interest-bearing quotes; never advertise an unverified zero-interest amount.
-  const hasUnverifiedFree=rows.some(r=>r.installments>1&&(r.buyer_rate===0||r.total_cents<=amount));
+  const policy=scope==='cart'?cartInstallmentPolicy:productInstallmentPolicies.get(scope);
   const grouped=new Map();
-  for(const r of rows){
-   if(r.installments<2||r.buyer_rate===0||r.total_cents<=amount)continue;
-   const prev=grouped.get(r.installments);
-   if(!prev)grouped.set(r.installments,{installments:r.installments,min:r.installment_cents,max:r.installment_cents});
-   else{prev.min=Math.min(prev.min,r.installment_cents);prev.max=Math.max(prev.max,r.installment_cents);}
+  for(const row of rows){
+   if(row.installments<2||(row.buyer_rate===0)!==(row.total_cents===amount)||row.total_cents<amount)continue;
+   const free=row.buyer_rate===0;
+   if(policy?.enabled&&(row.installments>(policy.max||Infinity)||(free&&(policy.mode==='buyer'||(policy.mode==='seller'&&row.installments>policy.free)))))continue;
+   const key=row.installments+(free?'f':'i');
+   const plan=grouped.get(key);
+   if(plan){plan.min=Math.min(plan.min,row.installment_cents);plan.max=Math.max(plan.max,row.installment_cents);}
+   else grouped.set(key,{key,installments:row.installments,free,min:row.installment_cents,max:row.installment_cents});
   }
-  const plans=[...grouped.values()].sort((a,b)=>a.installments-b.installments);
+  const plans=[...grouped.values()].sort((a,b)=>a.installments-b.installments||Number(b.free)-Number(a.free));
   if(!plans.length&&demandView?.amount===amount)return '<span class="shop-installment-hint" role="status">Atualizando parcelas…</span>';
   if(!plans.length)return '<span class="shop-installment-hint shop-installment-unavailable">Consulte o parcelamento no Mercado Pago</span>';
-  const best=plans.reduce((a,b)=>b.installments>a.installments?b:a);
-  const summary='Até '+best.installments+'x '+(best.min!==best.max?'a partir de ':'de ')+C.money(best.min);
-  const table='<div class="shop-installment-table"><table aria-label="Opções de parcelamento"><thead><tr><th>Parcelas</th><th>Valor da parcela</th></tr></thead><tbody>'+plans.map(r=>'<tr><td>'+e(r.installments)+'x</td><td>'+(r.min!==r.max?'<small>a partir de </small>':'')+e(C.money(r.min))+'</td></tr>').join('')+'</tbody></table></div><p class="sub shop-installment-note">Valores indicativos. Confirme as condições no Mercado Pago.'+(hasUnverifiedFree?' O benefício sem juros da conta ainda não é confirmado individualmente por produto.':'')+'</p>';
-  if(!expanded)return '<details class="shop-installment-popover"><summary aria-label="'+e(summary+' — Ver parcelas')+'"><span class="shop-installment-hint shop-installment-highlight">'+e(summary)+'</span><span class="shop-installment-chevron" aria-hidden="true"></span></summary><div class="shop-installment-bubble">'+table+'</div></details>';
-  return '<details class="shop-installment-details"><summary><span class="shop-installment-highlight">'+e(summary)+'</span><span class="shop-installment-expand">Ver parcelas</span></summary>'+table+'</details>';
+  const carried=scope==='cart'?[...new Set(cart.map(item=>installmentPreferences.get(item.product_id)))]:[];
+  const preference=scope==='cart'?cartInstallmentPreference||(carried.length===1?carried[0]:null):installmentPreferences.get(scope);
+  const chosen=grouped.get(preference);
+  const best=chosen||plans[plans.length-1];
+  const price=plan=>(plan.min!==plan.max?'a partir de ':'')+C.money(plan.min);
+  const freeLabel=plan=>plan.free?'<small class="shop-installment-interest-free">sem juros</small>':'';
+  const summary=(chosen?'':'Até ')+best.installments+'x '+(best.min===best.max?'de ':'')+price(best);
+  const value=plan=>e(price(plan))+freeLabel(plan);
+  const table='<div class="shop-installment-table"><table aria-label="Opções de parcelamento"><thead><tr><th>Parcelas</th><th>Valor da parcela</th></tr></thead><tbody>'+plans.map(plan=>`<tr data-installment-choice="${plan.key}"><td>${plan.installments}x</td><td><button type="button" class="shop-installment-choice" data-installment-key="${plan.key}" aria-label="${e(plan.installments+'x '+price(plan)+(plan.free?' sem juros':''))}" aria-pressed="${plan===chosen}">${value(plan)}</button></td></tr>`).join('')+'</tbody></table></div><p class="sub shop-installment-note">Cotação para este valor e cartões consultados. Confirme as condições no Mercado Pago.</p>';
+  const label=e(summary)+freeLabel(best);
+  if(!expanded)return '<details class="shop-installment-popover"><summary><span class="shop-installment-hint shop-installment-highlight">'+label+'</span><span class="shop-installment-chevron" aria-hidden="true"></span></summary><div class="shop-installment-bubble">'+table+'</div></details>';
+  return '<details class="shop-installment-details"><summary><span class="shop-installment-highlight">'+label+'</span><span class="shop-installment-expand">Ver parcelas</span></summary>'+table+'</details>';
  }
+ document.addEventListener('click',event=>{
+  const choice=event.target.closest('[data-installment-choice]');
+  const slot=choice?.closest('[data-installment-scope]');
+  if(!slot?.dataset.installmentScope)return;
+  const scope=slot.dataset.installmentScope,key=choice.dataset.installmentChoice;
+  if(scope==='cart')cartInstallmentPreference=key;
+  else installmentPreferences.set(scope,key);
+  choice.closest('details').open=false;
+  paintInstallmentSlots();
+  slot.querySelector('summary')?.focus({preventScroll:true});
+ });
  document.addEventListener('click',event=>{
   const current=event.target.closest?.('.shop-installment-popover');
   for(const open of document.querySelectorAll('.shop-installment-popover[open]'))if(open!==current)open.open=false;
@@ -238,10 +259,10 @@ window.NeoShop=(()=>{
  function detail(){
   const p=data.products.find(p=>p.id===selected&&p.active&&p.shop_store_hidden!==true);
   if(!p)return empty('Produto indisponível','Volte ao catálogo para consultar os produtos disponíveis.');
-  return renderDetail(p,{photoIndex,paymentHint:productPaymentHint,paymentFooter:mp(),button});
+  return renderDetail(p,{photoIndex,paymentHint:productPaymentHint,paymentFooter:homeSupport(context)+mp(),button});
  }
  function renderCatalogue({products: inventory, search, category, sort, support, basket, paymentHint, button, informational=false}){let products=inventory.filter(p=>p.active&&p.shop_store_hidden!==true&&(p.name+' '+p.description).toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR'))&&(!category||p.category===category));if(sort==='low')products.sort((a,b)=>displayPrice(a)-displayPrice(b));if(sort==='high')products.sort((a,b)=>displayPrice(b)-displayPrice(a));const categories=[...new Set(inventory.filter(p=>p.active&&p.shop_store_hidden!==true).map(p=>p.category))];return `<section class="card shop-hero"><div><span class="eyebrow">LOJA NEOPEP</span><h2>Encontre o que você procura.</h2>${support}</div><span class="shop-hero-bag">${bag}</span></section><form data-shop-search class="shop-search"><label class="sr-only" for="shopQuery">Buscar produtos</label><input id="shopQuery" name="q" type="search" placeholder="O que você procura?" value="${e(search)}">${informational?'<button type="submit" class="secondary">Buscar</button>':`<select name="sort" aria-label="Ordenar produtos"><option value="recent">Novidades</option><option value="low" ${sort==='low'?'selected':''}>Menor preço</option><option value="high" ${sort==='high'?'selected':''}>Maior preço</option></select>`}</form><div class="shop-categories">${button('category','Todos',`data-category="" aria-pressed="${!category}"`)}${categories.map(c=>button('category',e(c),`data-category="${e(c)}" aria-pressed="${category===c}"`)).join('')}</div><div class="shop-market-layout"><div class="shop-products">${products.map(p=>`<article class="card shop-product"><button class="shop-product-visual" data-shop="detail" data-id="${e(p.id)}" aria-label="Ver ${e(p.name)}">${offerBadge(p)}${p.photo_url?`<img class="shop-product-image" src="${e(p.photo_url)}" alt="${e(p.name)}" width="400" height="400" loading="lazy">`:bag}</button><div class="shop-product-copy"><small>${e(p.category)}</small><h3>${e(p.name)}</h3>${informational?'':`${offerPrice(p)}${paymentHint(p)}<span class="sub">${p.stock>0?'Disponível em estoque':'Esgotado'}</span><div class="shop-product-actions">${button('buy','Comprar',`data-id="${e(p.id)}" ${p.stock<1?'disabled':''}`,'primary')}${button('add','＋ Carrinho',`data-id="${e(p.id)}" ${p.stock<1?'disabled':''}`)}</div>`}</div></article>`).join('')||empty('Seu catálogo está começando.','Os produtos publicados pela loja aparecerão aqui.')}</div>${basket}</div>`}
- function renderDetail(p, {photoIndex, paymentHint, paymentFooter, button, informational=false}){if(!p)return button('catalog','‹ Voltar aos produtos')+empty('Produto indisponível','Volte ao catálogo para consultar os produtos disponíveis.');const photos=p.photos?.length?p.photos:p.photo_url?[{url:p.photo_url}]:[],current=photos[photoIndex]||photos[0];return `${button('catalog','‹ Voltar aos produtos')}<section class="card shop-detail"><div><div class="shop-detail-photo">${offerBadge(p)}${current?.url?`<img src="${e(current.url)}" alt="${e(p.name)} — foto ${photoIndex+1}" width="600" height="600">`:bag}</div>${photos.length>1?`<div class="shop-gallery-thumbnails" aria-label="Fotos do produto">${photos.map((photo,index)=>button('gallery',photo.url?`<img src="${e(photo.url)}" alt="Foto ${index+1}" width="64" height="64">`:`${index+1}`,`data-index="${index}" aria-label="Ver foto ${index+1}" aria-pressed="${photoIndex===index}"`,'shop-gallery-thumb')).join('')}</div>`:''}</div><div><span class="tag">${e(p.category)}</span><h2>${e(p.name)}</h2><p class="shop-description">${e(p.description)}</p>${informational?'':`${offerPrice(p)}${paymentHint(p,true)}<p class="sub">${p.stock>0?'Produto disponível':'Produto esgotado'}</p><div class="space shop-product-actions">${button('buy','Comprar agora',`data-id="${e(p.id)}" ${p.stock<1?'disabled':''}`,'primary')}${button('add','Adicionar ao carrinho',`data-id="${e(p.id)}" ${p.stock<1?'disabled':''}`)}</div>${paymentFooter}`}</div></section>`}
+ function renderDetail(p, {photoIndex, paymentHint, paymentFooter, button, informational=false}){if(!p)return button('catalog','‹ Voltar aos produtos')+empty('Produto indisponível','Volte ao catálogo para consultar os produtos disponíveis.');const photos=p.photos?.length?p.photos:p.photo_url?[{url:p.photo_url}]:[],current=photos[photoIndex]||photos[0];return `${button('catalog','‹ Voltar aos produtos')}<section class="card shop-detail"><div><div class="shop-detail-photo">${offerBadge(p)}${current?.url?`<img src="${e(current.url)}" alt="${e(p.name)} — foto ${photoIndex+1}" width="600" height="600">`:bag}</div>${photos.length>1?`<div class="shop-gallery-thumbnails" aria-label="Fotos do produto">${photos.map((photo,index)=>button('gallery',photo.url?`<img src="${e(photo.url)}" alt="Foto ${index+1}" width="64" height="64">`:`${index+1}`,`data-index="${index}" aria-label="Ver foto ${index+1}" aria-pressed="${photoIndex===index}"`,'shop-gallery-thumb')).join('')}</div>`:''}</div><div class="shop-detail-copy"><span class="tag">${e(p.category)}</span><h2>${e(p.name)}</h2><p class="shop-description">${e(p.description)}</p>${informational?'':`${offerPrice(p)}${paymentHint(p,true)}<p class="sub">${p.stock>0?'Produto disponível':'Produto esgotado'}</p><div class="space shop-product-actions">${button('buy','Comprar agora',`data-id="${e(p.id)}" ${p.stock<1?'disabled':''}`,'primary')}${button('add','Adicionar ao carrinho',`data-id="${e(p.id)}" ${p.stock<1?'disabled':''}`)}</div>${paymentFooter}`}</div></section>`}
  function billingFields(){return `<h3 class="space">Dados de faturamento</h3><div class="shop-billing-fields"><label>Tipo de documento<select name="document_type" required><option value="CPF" ${address.document_type!=='CNPJ'?'selected':''}>CPF</option><option value="CNPJ" ${address.document_type==='CNPJ'?'selected':''}>CNPJ</option></select></label>${field('document_number',address.document_type==='CNPJ'?'CNPJ':'CPF','text',address.document_type==='CNPJ'?formatCNPJ(address.document_number||''):formatCPF(address.document_number||''),'required maxlength="18" inputmode="numeric" autocomplete="off"')}</div>`}
  const freshAddress=()=>({name:context.profileName||context.user?.user_metadata?.full_name||context.user?.user_metadata?.name||'',email:context.user?.email||'',document_type:'CPF',phone_country:'55',label:'Casa'});
  async function loadAddresses(){addressError='';try{savedAddresses=await window.NeoCloud.shopAddress('list');if(savedAddresses.length&&!address.id){address={...savedAddresses[0]};addressEditing=false}else if(!address.name){address={...freshAddress(),...address};addressEditing=true}}catch(err){savedAddresses=[];address={...freshAddress(),...address};addressEditing=true;if(!['PGRST202','42883'].includes(err.code))addressError='Os endereços salvos não puderam ser carregados. Você ainda pode preencher os dados abaixo.';}}
@@ -1319,7 +1340,18 @@ window.NeoShop=(()=>{
   }catch(err){if(current())status.textContent=err?.message||'Não foi possível validar o arquivo.';}
   finally{if(token===generation){busy=false;trigger.disabled=input.disabled=false;}}
  }
- function manager(){const fresh=newOrderCount();return `<div class="shop-admin-head"><h2>Gerenciar loja</h2><div class="shop-admin-actions">${button('new','＋ Adicionar produto','','primary')}${button('bulk','Gerenciamento em massa')}${data.can_manage_orders===false?'':button('manage_orders',`Pedidos${fresh?` (${fresh} novos)`:''}`)+button('settings','Entrega e condições')+button('promotions','Promoções',data.promotions_ready?'':'disabled')+button('coupons','Cupons e origem',data.promotions_ready?'':'disabled')}</div></div>${!data.shop_extensions?.gallery?'<p class="sub">Atualize a estrutura da loja no Supabase para ativar várias fotos e exclusão de produtos.</p>':''}${!data.promotions_ready?'<p class="sub">Promoções e cupons precisam da atualização de descontos no Supabase.</p>':''}${inventoryBackupControls()}${orderDashboard(false)}<div class="shop-manage-list">${data.products.map(p=>`<div class="card shop-manage-row">${p.photo_url?`<img class="shop-manage-photo" src="${e(p.photo_url)}" alt="" width="64" height="64">`:''}<div class="shop-manage-copy"><strong>${e(p.name)}</strong><p class="sub">${C.money(p.price_cents)} · ${p.stock} disponíveis · ${p.active?'Publicado':'Rascunho'}</p></div><div class="shop-manage-tools">${button('edit','Editar',`data-id="${e(p.id)}"`)}${productLinkButton(p)}${data.shop_extensions?.duplicate_product?button('duplicate_product',duplicateIcon,`data-id="${e(p.id)}" aria-label="Duplicar produto" title="Duplicar produto"`,'icon-btn'):''}${button('delete_product',trash,`data-id="${e(p.id)}" aria-label="Excluir ${e(p.name)}" title="Excluir produto" ${data.shop_extensions?.delete_product?'':'disabled'}`,'icon-btn shop-delete-product')}</div></div>`).join('')||empty('Cadastre seu primeiro produto','Adicione fotos, descrição, preço e estoque para publicar.')}</div>`}
+ function showShopPaymentSettings(){
+  if(!data?.can_manage||document.querySelector('dialog[open]'))return;
+  const dialog=document.createElement('dialog');
+  dialog.className='shop-payment-settings-dialog';
+  dialog.setAttribute('aria-label','Configurações da loja e do Mercado Pago');
+  dialog.innerHTML='<form method="dialog"><button type="submit" class="icon-btn" aria-label="Fechar configurações">×</button></form><iframe src="/admin/?admin=shop-payments" title="Configurações da loja e do Mercado Pago"></iframe>';
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  document.body.append(dialog);
+  dialog.showModal();
+ }
+ document.addEventListener('click',event=>{if(event.target.closest('[data-shop-payment-settings]'))showShopPaymentSettings();});
+ function manager(){const fresh=newOrderCount();return `<div class="shop-admin-head"><h2>Gerenciar loja <button class="icon-btn" type="button" data-shop-payment-settings aria-label="Configurações da loja e do Mercado Pago" title="Configurações da loja e do Mercado Pago">⚙</button></h2><div class="shop-admin-actions">${button('new','＋ Adicionar produto','','primary')}${button('bulk','Gerenciamento em massa')}${data.can_manage_orders===false?'':button('manage_orders',`Pedidos${fresh?` (${fresh} novos)`:''}`)+button('settings','Entrega e condições')+button('promotions','Promoções',data.promotions_ready?'':'disabled')+button('coupons','Cupons e origem',data.promotions_ready?'':'disabled')}</div></div>${!data.shop_extensions?.gallery?'<p class="sub">Atualize a estrutura da loja no Supabase para ativar várias fotos e exclusão de produtos.</p>':''}${!data.promotions_ready?'<p class="sub">Promoções e cupons precisam da atualização de descontos no Supabase.</p>':''}${inventoryBackupControls()}${orderDashboard(false)}<div class="shop-manage-list">${data.products.map(p=>`<div class="card shop-manage-row">${p.photo_url?`<img class="shop-manage-photo" src="${e(p.photo_url)}" alt="" width="64" height="64">`:''}<div class="shop-manage-copy"><strong>${e(p.name)}</strong><p class="sub">${C.money(p.price_cents)} · ${p.stock} disponíveis · ${p.active?'Publicado':'Rascunho'}</p></div><div class="shop-manage-tools">${button('edit','Editar',`data-id="${e(p.id)}"`)}${productLinkButton(p)}${data.shop_extensions?.duplicate_product?button('duplicate_product',duplicateIcon,`data-id="${e(p.id)}" aria-label="Duplicar produto" title="Duplicar produto"`,'icon-btn'):''}${button('delete_product',trash,`data-id="${e(p.id)}" aria-label="Excluir ${e(p.name)}" title="Excluir produto" ${data.shop_extensions?.delete_product?'':'disabled'}`,'icon-btn shop-delete-product')}</div></div>`).join('')||empty('Cadastre seu primeiro produto','Adicione fotos, descrição, preço e estoque para publicar.')}</div>`}
  function visibilityEditor(){
   if(!product.id||!data.shop_extensions?.member_visibility)return '';
   return `<details class="shop-product-visibility" data-shop-visibility="${e(product.id)}">
@@ -1589,26 +1621,15 @@ window.NeoShop=(()=>{
  function productInstallmentEditor(){if(!preparatoryInstallmentConfig||!data?.can_manage)return '';return product.id&&data?.can_manage?'<details class="shop-cost-editor" data-product-installment="'+e(product.id)+'"><summary>Parcelamento e lucro</summary><p class="sub" role="status" data-product-installment-status>Abra para consultar a condição do produto.</p><div data-product-installment-body></div></details>':'<p class="sub">Salve o produto para configurar seu parcelamento individual.</p>';}
  let productInstallmentPolicies=new Map(),cartInstallmentPolicy=null;
  async function readProductInstallments(){
-  if(!newFinancialFeatures)return;
+  if(typeof window.NeoCloud?.shopProductInstallments!=='function')return;
   const token=generation;
   try{const ids=(data?.products||[]).filter(p=>p.active&&p.stock>0&&p.shop_store_hidden!==true).map(p=>p.id).slice(0,100);
    const [r,c]=await Promise.all([window.NeoCloud.shopProductInstallments('read',{product_ids:ids}),window.NeoCloud.shopProductInstallments('cart',{})]);
    if(token!==generation)return;productInstallmentPolicies=new Map((r.products||[]).map(p=>[p.id,p.policy]));cartInstallmentPolicy=c;
   }catch{if(token===generation){productInstallmentPolicies.clear();cartInstallmentPolicy=null;}}
  }
- function productPaymentHint(p,expanded=false){
-  if(!newFinancialFeatures)return installmentDisplay(displayPrice(p),expanded);
-  const policy=productInstallmentPolicies.get(p.id);
-  if(policy?.enabled&&policy.mode==='seller')return '<small class="shop-installment-hint">Até '+e(policy.free)+'x sem juros · sujeito à disponibilidade do cartão no Mercado Pago.</small>';
-  return installmentDisplay(displayPrice(p),expanded);
- }
- function cartPaymentHint(amount){
-  if(!newFinancialFeatures)return installmentDisplay(amount,true);
-  const c=cartInstallmentPolicy;
-  if(c?.enabled&&c.mode==='seller')return '<p class="shop-installment-hint">Até '+e(c.free)+'x sem juros neste pedido · confirme no Mercado Pago.</p>';
-  const msg=c?.enabled&&c.mixed?'<p class="notice">O carrinho combina condições diferentes. Para aproveitar parcelas sem juros, compre os produtos elegíveis separadamente.</p>':'';
-  return msg+installmentDisplay(amount,true);
- }
+ function productPaymentHint(p,expanded=false){return installmentDisplay(displayPrice(p),expanded,p.id);}
+ function cartPaymentHint(amount){return installmentDisplay(amount,true,'cart');}
  function estimateInstallmentMargin(price,cost,base,financing){
   if(![price,cost,base,financing].every(Number.isFinite)||price<=0||cost<0||base<0||financing<0||base+financing>100)return null;
   const fees=Math.round(price*base/100)+Math.round(price*financing/100),net=price-fees;
@@ -1705,13 +1726,15 @@ window.NeoShop=(()=>{
   dialog.className='card shop-security-dialog';
   dialog.setAttribute('aria-labelledby','shop-security-title');
   dialog.innerHTML=`<form method="dialog"><button class="icon-btn shop-security-close" type="submit" aria-label="Fechar aviso">×</button>
-   <img src="assets/brands/mercadopago.svg" width="140" alt="Mercado Pago">
-   <h2 id="shop-security-title">🛡 Compre com segurança</h2>
-   <p>Seus pagamentos são processados no ambiente do Mercado Pago.</p>
-   <ul><li>O NeoPep não recebe os dados completos do cartão.</li>
-   <li>A proteção ao comprador depende da elegibilidade e das regras do Mercado Pago.</li>
-   <li>Usamos os dados necessários para processar seu pedido e realizar a entrega.</li></ul>
-   <button class="primary full" type="submit">Entendi, continuar comprando</button></form>`;
+   <img class="shop-security-logo" src="assets/brands/mercadopago.svg" width="112" alt="Mercado Pago">
+   <h2 id="shop-security-title">Compre com segurança</h2>
+   <p>Suas compras no NeoPep contam com a tecnologia de pagamento do Mercado Pago.</p>
+   <dl class="shop-security-points">
+    <div><dt><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg>Pagamento protegido</dt><dd>Seus dados financeiros são processados diretamente pelo Mercado Pago.</dd></div>
+    <div><dt><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Privacidade e segurança</dt><dd>O NeoPep não tem acesso aos dados completos do seu cartão.</dd></div>
+    <div><dt><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 22s7-3 7-10V6l-7-3-7 3v6c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg>Proteção ao comprador</dt><dd>Conforme as condições de elegibilidade e as regras do Mercado Pago.</dd></div>
+   </dl>
+   <button class="primary full" type="submit">Continuar comprando</button></form>`;
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   document.body.append(dialog);
   dialog.showModal();
@@ -1725,18 +1748,18 @@ window.NeoShop=(()=>{
  async function load(force=false,quiet=false){if(!owner||busy||(!force&&data&&Date.now()-lastLoad<30000))return;busy=true;const token=generation,epoch=visibilityEpoch;try{const result=await rpc('catalog');if(token!==generation||epoch!==visibilityEpoch)return;await Promise.all(result.products.map(p=>hydratePhotos(p)));if(token!==generation||epoch!==visibilityEpoch)return;data=result;cart=result.cart||[];if(result.promotions_ready&&cart.length){await getQuote();if(token!==generation||epoch!==visibilityEpoch)return;}const targetProduct=pendingProduct||(mode==='detail'?selected:null);
  if(targetProduct){
   let current=data.products.find(p=>p.id===targetProduct&&p.active&&p.shop_store_hidden!==true);
-  if(!current){
+  if(!current||pendingProduct){
    const detail=await rpc('product_detail',{id:targetProduct});
    if(token!==generation||epoch!==visibilityEpoch)return;
    if(detail.product?.id===targetProduct&&detail.product.active&&detail.product.shop_store_hidden!==true){
-    current=detail.product;data.products.push(current);
-   }
+    if(current){Object.assign(current,detail.product);}else{current=detail.product;data.products.push(current);}
+   }else if(current){data.products=data.products.filter(p=>p!==current);current=null;}
   }
   if(pendingProduct){selected=targetProduct;photoIndex=0;mode='detail';pendingProduct=null;if(current)window.NeoEngagement?.track('product_detail_view','loja');}
   if(current){await hydratePhotos(current,true);if(token!==generation||epoch!==visibilityEpoch)return;}
  }
  await Promise.all([readInstallments(),readProductInstallments()]);if(token!==generation||epoch!==visibilityEpoch)return;lastLoad=Date.now();error='';const orderShortcut=new URL(location.href);if(orderShortcut.searchParams.get('meus_pedidos')==='1'){mode='orders';orderShortcut.searchParams.delete('meus_pedidos');history.replaceState(null,'',orderShortcut.href);}const returned=new URL(location.href).searchParams.get('order');if(returned&&/^[a-f0-9-]{36}$/.test(returned)){paymentReturned=true;paymentReturnOrder=returned;orders=await rpc('orders');if(token!==generation||epoch!==visibilityEpoch)return;mode='orders';const current=new URL(location.href);for(const key of ['order','collection_id','collection_status','payment_id','status','external_reference','payment_type','merchant_order_id','preference_id','site_id','processing_mode','merchant_account_id'])current.searchParams.delete(key);history.replaceState(null,'',current.href)}if(mode==='detail'){const current=data.products.find(p=>p.id===selected);if(current){await hydratePhotos(current,true);if(token!==generation||epoch!==visibilityEpoch)return;photoIndex=Math.min(photoIndex,Math.max(0,(current.photos?.length||1)-1));}}if(mode==='orders'||mode==='manage_orders'){orders=await rpc(mode==='manage_orders'?'manage_orders':'orders');if(mode==='orders')await readShopNoticeList();if(token!==generation||epoch!==visibilityEpoch)return}}catch(err){if(token===generation&&epoch===visibilityEpoch)error=['PGRST202','42883'].includes(err.code)?'Falta executar a configuração da loja no Supabase.':err.message}finally{if(token===generation){busy=false;draw(quiet)}}}
- async function getQuote(){const token=generation,payload=address?.state?{state:address.state}:{};let result=await rpc('quote',payload);if(token!==generation)throw Error('A conta mudou.');if(data?.promotions_ready&&!showCheckoutPaymentMethods&&(result.payment_method||data.payment_method||'any')!=='any'){quote=null;await rpc('discount_options',{coupon_code:result.coupon_code??data.coupon_code??'',payment_method:'any'});if(token!==generation)throw Error('A conta mudou.');result=await rpc('quote',payload);if(token!==generation)throw Error('A conta mudou.');if(result.payment_method&&result.payment_method!=='any')throw Error('Não foi possível atualizar a forma de pagamento. Tente novamente.');data.payment_method='any';requestKey='';}quote=result;for(const item of quote.items||[]){const p=data?.products.find(p=>p.id===item.product_id);if(p)p.price_cents=item.unit_price_cents;}if(data?.settings)for(const key of ['shipping_ready','payments_ready','payment_environment','delivery_min','delivery_max','seller_name','seller_document','business_address','support_email','returns_policy'])if(Object.hasOwn(quote,key))data.settings[key]=quote[key];await readInstallments();if(token!==generation)throw Error('A conta mudou.');return quote}
+ async function getQuote(){const token=generation,payload=address?.state?{state:address.state}:{};let result=await rpc('quote',payload);if(token!==generation)throw Error('A conta mudou.');if(data?.promotions_ready&&!showCheckoutPaymentMethods&&(result.payment_method||data.payment_method||'any')!=='any'){quote=null;await rpc('discount_options',{coupon_code:result.coupon_code??data.coupon_code??'',payment_method:'any'});if(token!==generation)throw Error('A conta mudou.');result=await rpc('quote',payload);if(token!==generation)throw Error('A conta mudou.');if(result.payment_method&&result.payment_method!=='any')throw Error('Não foi possível atualizar a forma de pagamento. Tente novamente.');data.payment_method='any';requestKey='';}quote=result;for(const item of quote.items||[]){const p=data?.products.find(p=>p.id===item.product_id);if(p)p.price_cents=item.unit_price_cents;}if(data?.settings)for(const key of ['shipping_ready','payments_ready','payment_environment','delivery_min','delivery_max','seller_name','seller_document','business_address','support_email','returns_policy'])if(Object.hasOwn(quote,key))data.settings[key]=quote[key];await Promise.all([readInstallments(),readProductInstallments()]);if(token!==generation)throw Error('A conta mudou.');return quote}
  const report=message=>{const target=document.querySelector('[data-shop-error]');if(target)target.textContent=message};
  async function changeCart(id,delta,buy=false){const token=generation;const p=data.products.find(p=>p.id===id);if(!p)throw Error('Produto indisponível.');const next=cart.map(r=>({...r})),row=next.find(r=>r.product_id===id);if(row)row.quantity=buy?Math.max(row.quantity,1):row.quantity+delta;else if(delta>0)next.push({product_id:id,quantity:1});const clean=next.filter(r=>r.quantity>0);if(clean.some(r=>r.quantity>20))throw Error('Limite de 20 unidades por produto.');const result=await rpc('cart',{items:clean});if(token!==generation)throw Error('A conta mudou.');cart=result;if(delta>0)window.NeoEngagement?.track('cart_add','loja');requestKey='';orderID=null;quote=null;if(buy&&!address.state)await loadAddresses();if(data.promotions_ready||buy)await getQuote();if(buy){mode='cart';window.NeoEngagement?.track('checkout_started','loja')}draw()}
  function paymentRedirect(show=true){let overlay=document.querySelector('[data-payment-redirect]');if(!show){overlay?.remove();return}if(overlay)return;overlay=document.createElement('div');overlay.className='shop-payment-redirect';overlay.dataset.paymentRedirect='';overlay.setAttribute('role','alertdialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-labelledby','paymentRedirectTitle');overlay.innerHTML=`<div class="card shop-payment-redirect-card"><img src="assets/brands/mercadopago.svg" alt=""><p class="eyebrow">PAGAMENTO SEGURO</p><h2 id="paymentRedirectTitle">Redirecionando para o Mercado Pago</h2><p class="sub">Estamos preparando o ambiente seguro para você efetuar o pagamento.</p><div class="shop-payment-progress" role="progressbar" aria-label="Preparando pagamento"><span></span></div><small>Não feche esta tela.</small></div>`;document.body.append(overlay)}

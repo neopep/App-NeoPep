@@ -1378,3 +1378,48 @@ dialog.shop-security-dialog {
   padding: 0;
   line-height: 1;
 }
+
+.shop-detail > * { min-width: 0; }
+.shop-detail-copy { overflow-wrap: anywhere; }
+.shop-detail-photo img { max-width: 100%; }
+.shop-installment-interest-free {
+  display: block;
+  color: #a7d8b0;
+  font-size: .72rem;
+  font-weight: 600;
+}
+[data-theme=light] .shop-installment-interest-free { color: #226443; }
+.shop-installment-table tr[data-installment-choice] { cursor: pointer; }
+.shop-installment-choice {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  padding: .35rem;
+  width: 100%;
+}
+.shop-installment-choice[aria-pressed=true] { font-weight: 750; }
+.shop-installment-choice:focus-visible { outline: 2px solid var(--accent); }
+.shop-security-dialog h2, .shop-security-dialog form > p { text-align: center; }
+.shop-security-logo { display: block; margin: .35rem auto .9rem; }
+.shop-security-dialog .shop-security-close { width: 34px; height: 34px; font-size: 1.15rem; }
+.shop-security-points { display: grid; gap: .8rem; margin: 1rem 0; }
+.shop-security-points > div { padding-inline-start: .8rem; border-inline-start: 2px solid var(--border); }
+.shop-security-points dt { display: flex; align-items: center; gap: .45rem; font-weight: 700; }
+.shop-security-points dt svg { inline-size: 1rem; block-size: 1rem; color: var(--muted); }
+.shop-security-points dd { margin: .18rem 0 0; color: var(--muted); font-size: .85rem; }
+dialog.shop-payment-settings-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(56rem, calc(100% - 2rem));
+  height: min(48rem, calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  max-height: none;
+  border-radius: 20px;
+  padding: .5rem;
+}
+.shop-payment-settings-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.shop-payment-settings-dialog form { display: flex; justify-content: flex-end; }
+.shop-payment-settings-dialog iframe { width: 100%; height: 100%; border: 0; }
+.shop-payment-settings-page :is(.app-header, footer, #adminTabs, #adminSubtitle) { display: none; }
+.shop-payment-settings-page #app { padding-block-start: .5rem; }

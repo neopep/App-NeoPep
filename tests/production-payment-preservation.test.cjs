@@ -5,7 +5,8 @@ test('produção preserva byte a byte o cliente publicado, fora do adaptador fin
  const blob=crypto.createHash('sha1').update('blob '+Buffer.byteLength(preserved)+'\0').update(preserved).digest('hex');
  assert.equal(blob,'ee5814f0042b77a78d73e0ae2a13676ca27430d2');
  assert.match(shop,/const newFinancialFeatures=false;/);
- for(const name of ['readProductInstallments','readInstallmentAdmin','changeInstallmentAdmin','productPaymentHint','cartPaymentHint','installmentPanel','installmentSyncPanel']){
+ assert.match(shop,/policy\?\.enabled&&/);
+ for(const name of ['readInstallmentAdmin','changeInstallmentAdmin','installmentPanel','installmentSyncPanel']){
   const i=shop.indexOf('function '+name+'(');assert.ok(i>=0,name);assert.ok(shop.slice(i,i+220).includes('if(!newFinancialFeatures)return'),name);
  }
  assert.match(shop,/if\(renew&&!newFinancialFeatures\)throw Error/);

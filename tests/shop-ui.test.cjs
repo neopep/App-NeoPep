@@ -118,3 +118,17 @@ test('link autorizado mantém detalhe completo mesmo fora da primeira página do
  await s.ui.load(true,true);assert.ok(s.document.querySelector('.shop-detail [data-shop=buy]'));
  allowed=false;await s.ui.load(true,true);assert.match(s.document.querySelector('[data-shop-root]').textContent,/Produto indisponível/);assert.equal(s.document.querySelector('.shop-detail-photo img'),null);
 });
+
+test('link compartilhado recupera descrição e preço quando o catálogo contém somente a foto',async()=>{
+ const s=setup({ready:true,photoPaths:['fixture/photo.jpg']});const original=s.window.NeoCloud.shop;
+ s.window.NeoCloud.shop=async(a,p)=>{
+  if(a==='catalog'){const r=await original(a,p);return {...r,products:r.products.map(row=>({id:row.id,active:true,photo_path:'fixture/photo.jpg'}))};}
+  if(a==='product_detail')return {product:{id:P,active:true,name:'Produto autorizável',description:'Detalhe completo',category:'Acessórios',price_cents:1990,stock:4,photo_path:'fixture/photo.jpg'}};
+  return original(a,p);
+ };
+ s.ui.openCampaignProduct(P,s.context.user);await s.ui.load();
+ assert.match(s.document.querySelector('.shop-detail-copy').textContent,/Produto autorizável.*Detalhe completo/);
+ assert.match(s.document.querySelector('.shop-price').textContent,/19,90/);
+ assert.ok(s.document.querySelector('[data-shop=buy]'));
+ assert.ok(s.document.querySelector('[data-shop=add]'));
+});

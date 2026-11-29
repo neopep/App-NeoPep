@@ -15,7 +15,7 @@ test('operações financeiras exigem administrador efetivo e não moderador',()=
 test('vitrine destaca somente parcelas e ordena número de parcelas crescente sem divulgar taxas',()=>{
  const c={money:n=>(n/100).toFixed(2)},e=String;
  const opts=[{method:'visa',installments:2,installment_cents:5500,total_cents:11000,buyer_rate:10},{method:'master',installments:6,installment_cents:2000,total_cents:12000,buyer_rate:20},{method:'visa',installments:6,installment_cents:2100,total_cents:12600,buyer_rate:26},{method:'visa',installments:3,installment_cents:3800,total_cents:11400,buyer_rate:14}];
- const render=new Function('C','e','data','installmentState','installmentRows','demandView',s.slice(s.indexOf(' function installmentDisplay('),s.indexOf('\n }',s.indexOf(' function installmentContent('))+3)+';return installmentDisplay')(c,e,{}, {enabled:true,quotes:[]},()=>({rows:opts}));
+ const render=new Function('C','e','data','installmentState','installmentRows','demandView','productInstallmentPolicies','installmentPreferences','cart','cartInstallmentPolicy','cartInstallmentPreference',s.slice(s.indexOf(' function installmentDisplay('),s.indexOf('\n }',s.indexOf(' function installmentContent('))+3)+';return installmentDisplay')(c,e,{}, {enabled:true,quotes:[]},()=>({rows:opts}),null,new Map(),new Map(),[]);
  const card=render(10000),detail=render(10000,true);
  assert.match(card,/Até 6x a partir de 20.00/);
  const summary=card.slice(card.indexOf('<summary'),card.indexOf('</summary>'));
@@ -34,9 +34,21 @@ test('vitrine destaca somente parcelas e ordena número de parcelas crescente se
  assert.match(detail,/Confirme as condições no Mercado Pago/);
 });
 
-test('não anuncia subsídio global não homologado por produto, mantém as cotações com juros',()=>{
- const opts=[{method:'visa',installments:10,installment_cents:1000,total_cents:10000,buyer_rate:0},{method:'visa',installments:12,installment_cents:1000,total_cents:12000,buyer_rate:20}];
- const render=new Function('C','e','data','installmentState','installmentRows','demandView',s.slice(s.indexOf(' function installmentDisplay('),s.indexOf('\n }',s.indexOf(' function installmentContent('))+3)+';return installmentDisplay')({money:n=>(n/100).toFixed(2)},String,{}, {enabled:true,quotes:[]},()=>({rows:opts}));
- const markup=render(10000,true);assert.match(markup,/Até 12x de 10.00/);assert.doesNotMatch(markup,/10x<\/td>/);assert.match(markup,/benefício sem juros da conta ainda não é confirmado/);
- opts.pop();assert.match(render(10000,true),/Consulte o parcelamento no Mercado Pago/);assert.doesNotMatch(render(10000,true),/Até 10x/);
+test('mostra cotação oficial sem juros, mantém preferência e respeita a condição efetiva',()=>{
+ const opts=[
+  {method:'visa',installments:2,installment_cents:5000,total_cents:10000,buyer_rate:0},
+  {method:'master',installments:2,installment_cents:5500,total_cents:11000,buyer_rate:10},
+  {method:'visa',installments:12,installment_cents:1000,total_cents:12000,buyer_rate:20},
+  {method:'master',installments:3,installment_cents:3800,total_cents:11400,buyer_rate:0}
+ ];
+ const slice=s.slice(s.indexOf(' function installmentDisplay('),s.indexOf(' document.addEventListener(',s.indexOf(' function installmentContent(')));
+ const policies=new Map(), preferences=new Map([['alpha','2f']]),cart=[{product_id:'alpha'}];
+ const render=new Function('C','e','data','installmentState','installmentRows','demandView','productInstallmentPolicies','installmentPreferences','cart','cartInstallmentPolicy','cartInstallmentPreference',slice+';return installmentDisplay')({money:n=>(n/100).toFixed(2)},String,{}, {enabled:true},()=>({rows:opts}),null,policies,preferences,cart);
+ const markup=render(10000,true,'alpha');
+ assert.match(markup,/2x de 50.00<small class="shop-installment-interest-free">sem juros/);
+ assert.match(markup,/data-installment-choice="2i"/);
+ assert.doesNotMatch(markup,/data-installment-choice="3/);
+ assert.match(render(10000,true,'cart'),/2x de 50.00/);
+ policies.set('alpha',{enabled:true,mode:'buyer',max:6});
+ assert.doesNotMatch(render(10000,true,'alpha'),/sem juros|12x/);
 });

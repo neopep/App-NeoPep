@@ -13,4 +13,4 @@ test('último total permanece na fila enquanto a consulta anterior está ativa',
  assert.deepEqual(calls,[10000]);assert.equal(timers.size,0);
  pending.shift()();await first;const second=run();assert.deepEqual(calls,[10000,30000]);pending.shift()();await second;assert.equal(timers.size,0);
 });
-test('dados financeiros não persistem na troca de conta',()=>{assert.match(source,/demandAttempts\.clear\(\);feeSnapshot=null;feeSyncMessage='';generalInstallments=null;/);assert.match(source,/if\(!data\?\.can_manage\|\|!snapshot\)return '';/);});
+test('dados financeiros não persistem na troca de conta',()=>{assert.match(source,/demandAttempts\.clear\(\);installmentPreferences\.clear\(\);cartInstallmentPreference=null;[^\n]*?feeSnapshot=null;feeSyncMessage='';generalInstallments=null;/);assert.match(source,/if\(!data\?\.can_manage\|\|!snapshot\)return '';/);});

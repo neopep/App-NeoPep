@@ -1,0 +1,9 @@
+# Loja e jornada de compra
+
+Bases ativas verificadas na Vercel: Produção `fd72922`, Teste `5bc5925`. A correção reaproveita o catálogo e o detalhe autenticados, a cotação exata, o cache e o worker existentes, o diálogo nativo e as rotinas do painel autenticado de pagamentos. Não há migrações ou mudanças em Edge Functions.
+
+* A vitrine descartava todos os registros com juros zero. O selo sem juros exige taxa zero **e** total retornado igual ao principal. São cotações indicativas do provedor para o valor e os cartões consultados. A escolha permanece no NeoPep e só é exibida no carrinho quando há uma cotação válida para o total e uma preferência comum ou escolhida no próprio carrinho.
+* O produto de um link agora consulta o detalhe autorizado mesmo quando o catálogo já contém seu ID. O resultado usa a mesma página de produto e os mesmos controles. A situação de catálogo parcial foi reproduzida em fixture. Não se verificou sua ocorrência em uma conta real.
+* O editor administrativo salva condições individuais no contrato existente. As restrições só são exibidas quando a RPC retorna política efetiva. O contrato instalado devolve `enabled:false` enquanto a homologação por revisão estiver desativada. O checkout atual usa `POST /v1/orders` com URLs de retorno e não envia preferência de parcelas. A lista reflete a cotação da conta, sem garantir condições de um cartão específico ou impor seleção no checkout.
+* O checkout existente já usa `location.assign` e o convite é renderizado em Meus pedidos. Preservou-se a diferença entre convite para conhecer o app e confirmação do pagamento obtida no servidor. Não foi feita cobrança nem exercitado o redirecionamento real do provedor.
+* A engrenagem incorpora a tela administrativa existente em um diálogo de mesma origem. A consulta administrativa continua autorizada no servidor. Entrega, configuração de pagamento, tarifas e sincronização mantêm seus contratos.
