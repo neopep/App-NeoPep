@@ -1,0 +1,3 @@
+# Financeiro 02
+
+Base publicada Produção 5ccef2ee89c8f7fb09910ac0f37baca8b49ad71f; Teste 66ea882c633246d6b030a1440868d470a0d42032. Sem merge de branches antigas. Recuperados módulos de backend implantados após Financeiro 01. Configuração inicial de relatório autorizada: somente POST se GET retornar 404, titular e revisão conferidos, reserva única, 15 campos financeiros, sem e-mail/SFTP, frequência diária configurada, sem ativar schedule externo. Nenhuma mudança de checkout. Candidata de política exige confirmação explícita do custo seller e máximo <=18; não habilitada. SQL ensaiado com rollback e grants. Homologação real ainda pendente.

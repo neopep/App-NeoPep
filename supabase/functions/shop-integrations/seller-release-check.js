@@ -38,7 +38,7 @@ async function boundedText(res){
  const reader=res.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let size=0,s='';
  try{while(true){const r=await reader.read();if(r.done)break;size+=r.value.length;if(size>limit)throw Error('report_size');s+=decoder.decode(r.value,{stream:true});}return s+decoder.decode();}finally{await reader.cancel().catch(()=>{});}
 }
-export async function checkReleaseReports(config,evidence,fetcher=fetch){
+export async function checkReleaseReports(config,evidence,fetcher=fetch,reserveGeneration=null,reserveConfiguration=null){
  if(config?.mode!=='production'||!Array.isArray(evidence)||!evidence.length)return {status:'no_evidence',reports:0,matched:0};
  if(evidence.length>10||typeof config.collector!=='string'||!config.access)throw Error('report_contract');
  const get=path=>fetcher('https://api.mercadopago.com'+path,{method:'GET',headers:{Authorization:'Bearer '+config.access},redirect:'error',signal:AbortSignal.timeout(10000)});
@@ -46,7 +46,34 @@ export async function checkReleaseReports(config,evidence,fetcher=fetch){
  const list=await get('/v1/account/release_report/list');if(!list.ok)throw Error(list.status===429?'rate_limited':'report_list');
  const reports=JSON.parse(await boundedText(list));if(!Array.isArray(reports))throw Error('report_list');
  const eligible=reports.filter(r=>String(r.user_id)===config.collector&&r.currency_id==='BRL'&&r.is_test===false&&r.is_reserve===false&&r.status==='processed'&&r.sub_type==='release'&&r.format==='CSV'&&typeof r.file_name==='string'&&/^[a-zA-Z0-9_.-]{1,180}\.csv$/.test(r.file_name)&&!r.file_name.includes('..')&&Number.isFinite(Date.parse(r.end_date))&&Date.parse(r.end_date)>Date.now()-90*86400000).sort((a,b)=>Date.parse(b.end_date)-Date.parse(a.end_date));
- if(!eligible.length)return {status:'no_reports',reports:0,matched:0};
+ if(!eligible.length){
+  const empty=status=>({status,reports:0,matched:0});
+  const pending=reports.some(r=>String(r.user_id)===config.collector&&r.currency_id==='BRL'&&r.is_test===false&&r.is_reserve===false&&r.sub_type==='release'&&['pending','processing','created','in_process'].includes(r.status));
+  if(pending)return empty('report_pending');
+  if(!reserveGeneration)return empty('no_reports');
+  let cfg=await get('/v1/account/release_report/config');
+  if(cfg.status===404){
+   if(!reserveConfiguration||(await reserveConfiguration()).status!=='reserved')return empty('configuration_missing');
+   const body={file_name_prefix:'neopep-release-report',columns:["DATE","SOURCE_ID","EXTERNAL_REFERENCE","RECORD_TYPE","DESCRIPTION","GROSS_AMOUNT","NET_CREDIT_AMOUNT","NET_DEBIT_AMOUNT","MP_FEE_AMOUNT","FINANCING_FEE_AMOUNT","INSTALLMENTS","PAYMENT_METHOD","SHIPPING_FEE_AMOUNT","TAXES_AMOUNT","COUPON_AMOUNT"].map(key=>({key})),frequency:{type:'daily',hour:0,value:1},display_timezone:'GMT-03',include_withdrawal_at_end:false,execute_after_withdrawal:false,separator:','};
+   const created=await fetcher('https://api.mercadopago.com/v1/account/release_report/config',{method:'POST',headers:{Authorization:'Bearer '+config.access,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(10000)});
+   if(!created.ok)return empty(created.status===429?'rate_limited':'configuration_unavailable');
+   cfg=await get('/v1/account/release_report/config');
+   if(!cfg.ok)return empty('configuration_unavailable');
+  }
+  if(cfg.status===429)throw Error('rate_limited');
+  if(!cfg.ok)return empty('unavailable');
+  const settings=JSON.parse(await boundedText(cfg)),keys=new Set((Array.isArray(settings.columns)?settings.columns:[]).map(x=>x?.key));
+  const required=['SOURCE_ID','EXTERNAL_REFERENCE','RECORD_TYPE','DESCRIPTION','GROSS_AMOUNT','NET_CREDIT_AMOUNT','NET_DEBIT_AMOUNT','MP_FEE_AMOUNT','FINANCING_FEE_AMOUNT','INSTALLMENTS','PAYMENT_METHOD','SHIPPING_FEE_AMOUNT','TAXES_AMOUNT','COUPON_AMOUNT'];
+  if(!required.every(k=>keys.has(k)))return empty('report_columns');
+  const reservation=await reserveGeneration();
+  if(reservation.status!=='reserved')return empty(reservation.status==='already_requested'?'report_pending':'generation_unavailable');
+  const start=Date.parse(reservation.begin_date),end=Date.parse(reservation.end_date);
+  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||end-start>30*86400000)return empty('generation_unavailable');
+  // One request only, with existing report configuration. No payment, config, or schedule mutation.
+  const request=await fetcher('https://api.mercadopago.com/v1/account/release_report',{method:'POST',headers:{Authorization:'Bearer '+config.access,'Content-Type':'application/json'},body:JSON.stringify({begin_date:reservation.begin_date,end_date:reservation.end_date}),redirect:'error',signal:AbortSignal.timeout(10000)});
+  if(request.status===202||request.status===200||request.status===201)return empty('report_requested');
+  return empty(request.status===429?'rate_limited':'generation_unavailable');
+ }
  const res=await get('/v1/account/release_report/'+encodeURIComponent(eligible[0].file_name));if(!res.ok)throw Error(res.status===429?'rate_limited':'report_download');
  const matched=verifyReleaseCsv(await boundedText(res),evidence).length;
  return {status:matched===evidence.length?'matched':matched?'partial':'no_evidence',reports:1,matched};
@@ -54,6 +81,6 @@ export async function checkReleaseReports(config,evidence,fetcher=fetch){
 export async function syncReleaseChecks(admin,getConfig,fetcher=fetch){
  const call=async(action,payload={})=>{const r=await admin.rpc('neo_shop_release_check_v1',{p_action:action,p_payload:payload});if(r.error)throw Error('release_database');return r.data;};
  const claim=await call('claim');if(claim.status!=='claimed')return claim;
- let result;try{result=await checkReleaseReports(await getConfig(),claim.evidence,fetcher);}catch(e){result={status:['rate_limited','report_columns'].includes(e?.message)?e.message:'unavailable',reports:0,matched:0};}
+ let result;try{result=await checkReleaseReports(await getConfig(),claim.evidence,fetcher,()=>call('reserve_generation',{lease:claim.lease}),()=>call('reserve_configuration',{lease:claim.lease}));}catch(e){result={status:['rate_limited','report_columns'].includes(e?.message)?e.message:'unavailable',reports:0,matched:0};}
  return await call('finish',{lease:claim.lease,...result});
 }
