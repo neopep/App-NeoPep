@@ -116,9 +116,10 @@ Deno.serve(async (request: Request) => {
       "neo_support_push_claim",
     );
 
+    // Optional financial sweep: disabled by DB gate until device validation.
+    // Failure here must not interrupt existing queues.
+    const shopSweep=await client.rpc("neo_shop_notice_sweep_v1").catch(()=>({error:true}));
     // Biblioteca e atualizações de pedidos.
-    // Optional customer payment reminders share the existing one-minute dispatch.
-    await client.rpc('neo_shop_notice_sweep_v1').catch(()=>null);
     const events = await client.rpc(
       "neo_event_push_claim",
     );
@@ -152,6 +153,7 @@ Deno.serve(async (request: Request) => {
 
     let sent = 0;
     let failed = 0;
+    let shopSuppressed = 0;
 
     await Promise.all(
       jobs.map(
@@ -173,28 +175,13 @@ Deno.serve(async (request: Request) => {
               throw new Error("endpoint");
             }
 
-            let notice: string|undefined, ttl=300;
-            if(job.kind==='shop'){
-              const checked=await client.rpc('neo_shop_notice_push_check_v1',{p_id:job.id});
-              if(checked.error||typeof checked.data?.send!=='boolean')throw new Error('shop_notice_check');
-              if(checked.data.send===false){
-                const dismissed=await client.rpc('neo_event_push_finish',{p_id:job.id,p_outcome:'sent'});
-                if(dismissed.error)throw new Error('shop_notice_finish');
-                return;
-              }
-              const checkedTTL=checked.data.ttl;
-              if(!Number.isSafeInteger(checkedTTL)||checkedTTL<1||checkedTTL>300)throw new Error('shop_notice_ttl');
-              notice=checked.data.notice;ttl=checkedTTL;
-            }
             const payload: {
               tag: string;
-              notice?: string;
               kind?: string;
               title?: string;
               body?: string;
             } = {
               tag: job.id,
-              ...(notice?{notice}:{}),
             };
 
             if (
@@ -217,6 +204,20 @@ Deno.serve(async (request: Request) => {
               }
             }
 
+            let ttl=300;
+            if(job.kind==="shop"){
+              const checked=await client.rpc("neo_shop_notice_push_check_v1",{p_id:job.id});
+              if(checked.error||typeof checked.data?.send!=="boolean")throw new Error("shop_check");
+              if(!checked.data.send){
+                // Stop retrying stale jobs without pretending they were sent.
+                const suppressed=await client.rpc("neo_shop_notice_suppress_v1",{p_id:job.id});
+                if(suppressed.error)throw new Error("shop_suppress");
+                if(suppressed.data===true){shopSuppressed++;return;}
+                throw new Error("shop_check_changed");
+              }
+              if(!Number.isInteger(checked.data.ttl)||checked.data.ttl<1||checked.data.ttl>300)throw new Error("shop_ttl");
+              ttl=checked.data.ttl;
+            }
             await webpush.sendNotification(
               {
                 endpoint: job.endpoint,
@@ -288,6 +289,8 @@ Deno.serve(async (request: Request) => {
     return response(200, {
       sent,
       failed,
+      shop_suppressed:shopSuppressed,
+      ...(shopSweep.error?{shop_sweep_available:false}:{}),
 
       ...(community.error
         ? { community_available: false }
