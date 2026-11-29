@@ -966,6 +966,31 @@ window.NeoShop=(()=>{
     label.append(checkbox,' '+row.name+' · '+C.money(row.price_cents)+' · '+row.image_count+' imagens no arquivo privado');
     feedback.setAttribute('role','status');
     line.append(label,' ',feedback);form.append(line);
+    if(row.image_count>0&&typeof cloud.catalogImportImagePreview==='function'){
+     const preview=document.createElement('button');
+     preview.type='button';preview.className='secondary';preview.textContent='Ver imagens';
+     const gallery=document.createElement('div');
+     form.append(preview,gallery);
+     preview.addEventListener('click',async()=>{
+      if(!current()||!preview.isConnected||preview.disabled)return;
+      if(gallery.childNodes.length){gallery.replaceChildren();return;}
+      preview.disabled=true;
+      try{
+       const images=await cloud.catalogImportImagePreview(row.product_id);
+       if(!current()||!preview.isConnected)return;
+       if(!Array.isArray(images)||images.length>6)throw Error('Galeria inválida.');
+       for(const [index,value] of images.entries()){
+        if(typeof value!=='string'||value.length>262144||!/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(value))continue;
+        const image=document.createElement('img');
+        image.src='data:image/jpeg;base64,'+value;
+        image.alt='Imagem '+(index+1)+' de '+row.name;
+        image.width=120;image.loading='lazy';gallery.append(image);
+       }
+       if(!gallery.childNodes.length)feedback.textContent='Nenhuma imagem disponível.';
+      }catch(error){if(current()&&preview.isConnected)feedback.textContent=error.message||'Imagens indisponíveis.';}
+      finally{if(current()&&preview.isConnected)preview.disabled=false;}
+     });
+    }
     return {row,checkbox,feedback};
    });
    const submit=document.createElement('button');

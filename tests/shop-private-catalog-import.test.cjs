@@ -115,12 +115,17 @@ test('reviewed backup imports only independently authorized private drafts', asy
    end $$;`);
   await db.exec(readFileSync('release/private-human-review/catalog-promote-draft.candidate.sql','utf8'));
   await db.exec(readFileSync('release/private-human-review/catalog-import-selection.candidate.sql','utf8'));
+  await db.exec(readFileSync('release/private-human-review/catalog-import-image-preview.candidate.sql','utf8'));
+  await db.exec('grant execute on function public.neo_private_catalog_import_image_preview(uuid) to authenticated');
   await db.exec('grant execute on function public.neo_private_catalog_import_selection() to authenticated');
   await db.exec('grant execute on function public.neo_private_promote_catalog_draft(uuid) to authenticated; set role authenticated');
   const promote=async()=>(await db.query('select public.neo_private_promote_catalog_draft($1) as result',[first])).rows[0].result;
   const selectImports=async()=>(await db.query('select public.neo_private_catalog_import_selection() as items')).rows[0].items;
   assert.equal((await selectImports())[0].product_id,first);
   assert.equal((await selectImports())[0].price_cents,values.price_cents);
+  const previewImages=async id=>(await db.query('select public.neo_private_catalog_import_image_preview($1) images',[id])).rows[0].images;
+  assert.deepEqual(await previewImages(first),values.images);
+  await assert.rejects(previewImages(existing),/indisponível/);
   assert.equal((await promote()).status,'imported');
   assert.equal((await promote()).status,'skipped');
   assert.deepEqual(await selectImports(),[]);
