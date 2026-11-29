@@ -76,6 +76,8 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "fix/loja-modal-promocao-producao": false,
+      "fix/loja-modal-promocao-teste": false,
       "desenvolvimento/financeiro-01-teste": false,
       "desenvolvimento/financeiro-01-producao": false,
       "desenvolvimento/calculadora-ajustes-lote": false,
