@@ -141,14 +141,37 @@ test('local synthetic visitor can add and remove a product without a network cal
 });
 
 test('commercial catalogue requests approved prices and ignores malformed price rows',async()=>{
- const good={id,name:'Caderno fictício',description:'Pautado',category:'Papelaria',price_cents:1500,available:true};
+ const good={id,name:'Caderno fictício',description:'Pautado',category:'Papelaria',price_cents:1500,available:true,offer:{original_price_cents:1500,price_cents:1200}};
  const s=setup({commercial:true,rows:[good,{...good,id:'11111111-0000-4000-8000-000000000002',name:'Preço inválido',price_cents:-1}]});
  await tick();
  assert.match(s.calls[0].route,/neo_public_commercial_catalogue_v1$/);
  assert.match(s.root.textContent,/15,00/);
+ assert.match(s.root.textContent,/12,00/);
  assert.doesNotMatch(s.root.textContent,/Preço inválido|Vitrine informativa/);
  s.root.querySelector('[data-shop=detail]').click();
  await tick();
  assert.match(s.root.textContent,/15,00/);
+ assert.match(s.root.textContent,/12,00/);
  assert.equal(s.root.querySelector('[data-shop=buy]'),null);
+ assert.equal(s.root.querySelector('a[href^="https://app.neopep.com.br/?produto="]').getAttribute('href'),'https://app.neopep.com.br/?produto='+id+'#loja');
+});
+
+test('canonical product link opens public detail only for an approved visitor',async()=>{
+ const app=fs.readFileSync('src/app.js','utf8');
+ const fn=app.slice(app.indexOf('async function openPublicSharedProduct()'),app.indexOf('let startupRecovery=null;'));
+ const redirects=[],Cloud={user:null};
+ let approved=true;
+ const location={href:'https://app.neopep.com.br/?produto='+id+'#loja',replace:href=>redirects.push(href)};
+ const window={NEO_CONFIG:{publicCommercialCatalogueEnabled:true,publicEducationalDisplayEnabled:true,
+  supabaseUrl:'https://fixture.supabase.co',supabasePublishableKey:'sb_publishable_fixture'}};
+ const context=vm.createContext({window,Cloud,location,URL,AbortSignal,validSharedMaterial:input=>input===id,
+  fetch:async()=>({ok:true,json:async()=>({items:approved?[{id}]:[]})})});
+ vm.runInContext(fn,context);
+ assert.equal(await vm.runInContext('openPublicSharedProduct()',context),true);
+ assert.deepEqual(redirects,['/vitrine/?produto='+id]);
+ approved=false;
+ assert.equal(await vm.runInContext('openPublicSharedProduct()',context),false);
+ Cloud.user={id:'signed-in'};
+ approved=true;
+ assert.equal(await vm.runInContext('openPublicSharedProduct()',context),false);
 });

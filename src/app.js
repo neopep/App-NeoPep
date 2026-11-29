@@ -2559,6 +2559,27 @@ document.addEventListener('input',event=>{if(!event.target.matches('#onboardingF
 function updateResetCooldown(){if(page!=='bemvindo'||authMode!=='reset')return;const button=$('#authForm button.primary');if(!button)return;const remaining=Math.max(0,Math.ceil((resetNextAt-Date.now())/1000));if(remaining){button.disabled=true;button.dataset.resetCooldown='true';button.textContent='Reenviar em '+remaining+' s';}else if(button.dataset.resetCooldown){delete button.dataset.resetCooldown;button.textContent='Enviar código';const cfg=window.NEO_CONFIG;button.disabled=!(Cloud.configured&&cfg.providers?.email&&(!cfg.captchaRequired||cfg.captchaSiteKey));}}
 setInterval(updateResetCooldown,1000);
 const initial=location.hash.slice(1),paymentReturn=/^[a-f0-9-]{36}$/.test(new URL(location.href).searchParams.get('order')||'');let hasLocal=false;try{hasLocal=!!localStorage.getItem(KEY)}catch{}page=paymentReturn?'loja':(pendingShopProduct()||pendingShopOrders())?'bemvindo':routes[initial]?initial:hasLocal?'inicio':'bemvindo';workspaceEntered=hasLocal&&page!=='bemvindo';restoreRecovery();
+async function openPublicSharedProduct(){
+ const config=window.NEO_CONFIG;
+ if(config?.publicCommercialCatalogueEnabled!==true||config.publicEducationalDisplayEnabled!==true||Cloud.user)return false;
+ const link=new URL(location.href),id=link.searchParams.get('produto');
+ if(link.hash!=='#loja'||!validSharedMaterial(id)||[...link.searchParams.keys()].some(key=>key!=='produto'))return false;
+ if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(config.supabaseUrl||'')||
+  !/^sb_publishable_[A-Za-z0-9_-]+$/.test(config.supabasePublishableKey||''))return false;
+ try{
+  const response=await fetch(config.supabaseUrl+'/rest/v1/rpc/neo_public_commercial_catalogue_v1',{
+   method:'POST',cache:'no-store',signal:AbortSignal.timeout(4000),
+   headers:{apikey:config.supabasePublishableKey,'Content-Type':'application/json'},
+   body:JSON.stringify({p_id:id.toLowerCase()})
+  });
+  if(!response.ok)return false;
+  const payload=await response.json();
+  if(Cloud.user||!Array.isArray(payload?.items)||!payload.items.some(item=>item?.id===id.toLowerCase()))return false;
+  try{sessionStorage.removeItem('neo-shop-destination');}catch{}
+  location.replace('/vitrine/?produto='+encodeURIComponent(id));
+  return true;
+ }catch{return false;}
+}
 let startupRecovery=null;
 async function restoreSession(){
  const checking=!!Cloud.configured;
@@ -2583,6 +2604,7 @@ async function restoreSession(){
    authMessage='Sua sessão de recuperação expirou. Solicite um novo código.';
    render();
   }
+  if(!recoveryFlow&&await openPublicSharedProduct())return;
   if(pendingCommercialReturn()||pendingLibraryMaterial()||pendingShopProduct()||pendingShopOrders()){await go('bemvindo',false);return}
   const link=new URL(location.href);
   if(link.searchParams.has('code')){

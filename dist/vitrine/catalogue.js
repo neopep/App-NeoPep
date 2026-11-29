@@ -27,7 +27,7 @@
    `<option value="${value}" ${window.NeoAppearance.value===value?'selected':''}>${label}</option>`).join('');
   root.innerHTML=`<section class="shop-page"><header class="page-head"><div><span class="eyebrow">VITRINE</span><h1 class="brand"><img src="../assets/logo-neopep.png" width="36" height="36" alt="">Loja NeoPep</h1></div>
    <label>Tema<select data-public-theme>${options}</select></label></header>
-   ${demo?'<p role="status">DEMONSTRAÇÃO — somente itens fictícios, sem vendas e sem acesso ao catálogo real.</p>':''}${content}${!demo&&detail?`<a class="secondary" href="${esc(location.href)}">Link direto do produto</a><button class="secondary" type="button" data-public-share>Compartilhar produto</button><p role="status" data-public-share-status></p>`:''}</section>`;
+   ${demo?'<p role="status">DEMONSTRAÇÃO — somente itens fictícios, sem vendas e sem acesso ao catálogo real.</p>':''}${content}${!demo&&detail?`<a class="secondary" href="${esc(renderer.productShareURL(detail.id))}">Link direto do produto</a><button class="secondary" type="button" data-public-share>Compartilhar produto</button><p role="status" data-public-share-status></p>`:''}</section>`;
  }
 
  function visitorCart(){
@@ -89,8 +89,8 @@
    products=data.items.filter(row=>row&&uuid.test(row.id||'')&&typeof row.name==='string'&&
     typeof row.description==='string'&&typeof row.category==='string'&&(!target||row.id===target))
     .filter(row=>!commercialCatalogue||(Number.isSafeInteger(row.price_cents)&&row.price_cents>0&&typeof row.available==='boolean'))
-    .map(({id,name,description,category,price_cents,available})=>({id,name,description,category,active:true,
-     ...(commercialCatalogue?{price_cents,stock:available?1:0}:{})}));
+    .map(({id,name,description,category,price_cents,available,offer})=>({id,name,description,category,active:true,
+     ...(commercialCatalogue?{price_cents,stock:available?1:0,offer}:{})}));
    draw();
    if(config.publicEducationalGalleryEnabled===true&&target&&products.length)
     await loadGallery(products[0],token,signal).catch(()=>{});
@@ -120,7 +120,9 @@
   }
   if(button.hasAttribute('data-public-share')){
    const status=root.querySelector('[data-public-share-status]');
-   const url=location.href;
+   const detail=products.find(item=>item.id===target);
+   if(!detail)return;
+   const url=renderer.productShareURL(detail.id);
    Promise.resolve().then(()=>{
     if(window.navigator?.share)return window.navigator.share({url});
     return window.navigator?.clipboard?.writeText(url).then(()=>{status.textContent='Link copiado.';});

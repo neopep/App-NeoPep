@@ -21,3 +21,5 @@ O candidato `commercial-catalogue-price.candidate.sql` usa o preço do cadastro 
 O retorno confirmado consulta o pedido comercial do titular. Se a conta ainda estiver sem onboarding completo e o servidor retornar `paid`, a tela de preparação oferece completar o cadastro normal. O convite não concede privilégios adicionais.
 
 Promoções, cupons, parcelamento, transferência do carrinho a uma sessão e checkout público continuam dependendo da ligação à cotação autenticada e da homologação do provedor. A prévia local mantém o carrinho fictício. Não habilitar operações comerciais com este incremento.
+
+O link compartilhado reutiliza o gerador da loja interna. Com a flag comercial habilitada em ensaio, o link canônico consulta a autorização no servidor antes de encaminhar um visitante ao detalhe público. Sessões autenticadas continuam com o comportamento anterior. O catálogo candidato calcula ofertas automáticas públicas com o planejador de descontos da loja. Cupons, regras individuais e promoções com limites de uso continuam sujeitos à cotação autenticada. Os cards e os detalhes usam os mesmos preços formatados e selos de oferta da loja interna.

@@ -1646,6 +1646,7 @@ window.NeoShop=(()=>{
  function openManageOrders(){mode='manage_orders';orderEnvironment='production';orderFilter='all';lastLoad=0;orders=[]}
  function openOrders(){mode='orders';lastLoad=0;orders=[];load(true)}
  const storefront=Object.freeze({
+  productShareURL,
   catalogue({products,search='',category='',sort='recent',informational=false,priceOnly=false}){
    return renderCatalogue({products,search,category,sort,support:'',basket:'',paymentHint:unavailablePublicInstallments,button:shopButton,informational,priceOnly});
   },

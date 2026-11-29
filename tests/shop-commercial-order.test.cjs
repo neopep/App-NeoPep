@@ -40,6 +40,20 @@ test('commercial order validates final items transactionally and only returns th
    select p.id,neo_private.shop_public_snapshot(p),gen_random_uuid(),now()+interval '1 day' from neo_private.shop_products p`);
   await db.exec(`create function public.neo_public_educational_display_v1(uuid) returns jsonb
    language sql as $$select jsonb_build_object('items',jsonb_build_array(jsonb_build_object('id','${product}')))$$`);
+  await db.exec(`
+   create table neo_private.shop_settings(singleton boolean,discount_mode text);
+   create table neo_private.shop_promotions(id uuid,name text,kind text,value int,product_ids uuid[],max_discount_cents int,
+    stackable boolean,active boolean,code text,payment_method text,min_quantity int,min_subtotal_cents int,
+    starts_at timestamptz,ends_at timestamptz,restricted_to_user boolean,restricted_user_id uuid,max_uses int,
+    per_user_limit int,created_at timestamptz);
+   insert into neo_private.shop_settings values(true,'best');
+   insert into neo_private.shop_promotions values
+    (gen_random_uuid(),'Oferta fictícia','percent',2000,'{}',null,false,true,null,'any',1,0,null,null,false,null,null,null,now()),
+    (gen_random_uuid(),'Cupom privado','percent',9000,'{}',null,false,true,'PRIVATE','any',1,0,null,null,false,null,null,null,now());
+  `);
+  const discounts=fs.readFileSync('supabase/migrations/202611130023_shop_discounts.sql','utf8');
+  await db.exec(discounts.slice(discounts.indexOf('create or replace function neo_private.shop_discount_plan'),
+   discounts.indexOf('create or replace function neo_private.shop_promo_quote')));
   await db.exec(fs.readFileSync('release/public-store/commercial-catalogue-price.candidate.sql','utf8'));
   const catalogue=async()=>(await db.query('select public.neo_public_commercial_catalogue_v1() data')).rows[0].data.items;
   assert.deepEqual(await catalogue(),[]);
@@ -79,7 +93,7 @@ test('commercial order validates final items transactionally and only returns th
   await assert.rejects(route(actor),/permission denied/);
   await db.exec('reset role');
   assert.equal(await route(actor),'commercial');
-  assert.deepEqual(await catalogue(),[{id:product,price_cents:1000,available:true}]);
+  assert.deepEqual(await catalogue(),[{id:product,price_cents:1000,available:true,offer:{original_price_cents:1000,price_cents:800,valid_until:null}}]);
   assert.equal(await route(other),null);
   await db.exec('set role authenticated');
   await db.exec(`reset role; update neo_private.shop_public_sale_authorizations
