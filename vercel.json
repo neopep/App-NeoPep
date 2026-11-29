@@ -76,6 +76,8 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "fix/loja-jornada-parcelas": false,
+      "fix/loja-jornada-parcelas-teste": false,
       "release/financeiro-02-admin-teste": false,
       "fix/loja-modal-promocao-producao": false,
       "fix/loja-modal-promocao-teste": false,
