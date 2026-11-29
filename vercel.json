@@ -59,6 +59,8 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "desenvolvimento/financeiro-01-teste": false,
+      "desenvolvimento/financeiro-01-producao": false,
       "desenvolvimento/consolidacao-loja-privada": false,
       "release/preparacao-paridade-producao-20261122": true,
       "release/ciclo-aprovado-20261125": false,
