@@ -278,7 +278,16 @@ const api={configured,connectTestEnabled:connectEnabled,
    if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');
    if(typeof value!=='string'||value.length>262144||!/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(value))throw Error('Imagem inválida.');
    const bytes=Uint8Array.from(atob(value),char=>char.charCodeAt(0));
-   photos.push(await api.uploadShopPhoto(new Blob([bytes],{type:'image/jpeg'})));
+   const original=await crypto.subtle.digest('SHA-256',bytes);
+   if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');
+   const path=await api.uploadShopPhoto(new Blob([bytes],{type:'image/jpeg'}));
+   if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');
+   const stored=await api.shopBackupPhoto(path);
+   if(stored.size!==bytes.length)throw Error('O tamanho da imagem gravada não confere.');
+   const copied=await crypto.subtle.digest('SHA-256',await stored.arrayBuffer());
+   const expected=new Uint8Array(original);
+   if(!new Uint8Array(copied).every((byte,index)=>byte===expected[index]))throw Error('A imagem gravada não confere com o acervo.');
+   photos.push(path);
   }
   if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');
   const result=await need().rpc('neo_private_promote_catalog_draft',{p_product:id,p_photos:photos});

@@ -21,3 +21,5 @@ A seleção usa os complementos aprovados. O cliente copia JPEGs pelo upload exi
 A ordem de implantação do recurso é conferir os guards e as tabelas existentes, instalar ou revisar os candidatos de promoção, seleção e prévia de imagem e, após ensaio de Storage no destino isolado, conceder execução das três funções a authenticated. A promoção usa a assinatura `(uuid,text[])`. Se a assinatura anterior tiver sido habilitada no destino, revogar sua execução no mesmo ciclo coordenado antes de abrir a nova. Para reversão, revogar os grants novos e voltar à versão anterior do cliente. Preservar os produtos e as imagens já vinculadas.
 
 Promoções, custos, listas de visibilidade, parcelamento e configurações globais continuam fora da gravação. A cópia não deve ser apresentada como restauração integral do backup.
+
+O importador também baixa do Storage cada JPEG recém-enviado e compara tamanho e SHA-256 com o conteúdo aprovado antes de solicitar a gravação. Essa checagem é executada no cliente. A validação de propriedade, existência e quantidade permanece na RPC.
