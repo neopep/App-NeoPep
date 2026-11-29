@@ -15,6 +15,7 @@ Deno.serve(async(req:Request)=>{
  const auth=await admin.auth.getUser(token);if(auth.error||!auth.data.user)return out(401,{error:'Sessão inválida.'});
  let activeOrder='';try{
  const envAccess=Deno.env.get('MP_ACCESS_TOKEN'),envCollector=Deno.env.get('MP_COLLECTOR_ID'),envMode=(Deno.env.get('MP_MODE')||'test') as 'test'|'production';const {access,collector,mode}=envAccess&&envCollector?{access:envAccess,collector:envCollector,mode:envMode}:await shopPaymentConfig(admin);
+ if(mode!=='test'||Deno.env.get('SHOP_FINANCIAL_SANDBOX_ENABLED')!=='true')return out(503,{error:'Candidato disponível somente em sandbox.'});
  const body=await req.json();if(!/^[a-f0-9-]{36}$/.test(body.order_id))return out(400,{error:'Pedido inválido.'});activeOrder=body.order_id;
  const accountResponse=await fetch('https://api.mercadopago.com/users/me',{headers:{Authorization:'Bearer '+access},signal:AbortSignal.timeout(15000)});if(!accountResponse.ok)throw Error('account');const account=await accountResponse.json();if(String(account.id)!==collector)return out(503,{error:'Confira a conta vendedora configurada no Mercado Pago.'});
  const user=auth.data.user.id;
@@ -22,6 +23,9 @@ Deno.serve(async(req:Request)=>{
  const snap=await admin.rpc('neo_shop_payment_snapshot_v1',args);
  if(snap.error)return out(409,{error:'Não foi possível conferir este pedido.'});
  const previous=snap.data;
+ const commercialRoute=await admin.rpc('neo_shop_commercial_payment_route',args);
+ if(commercialRoute.error||commercialRoute.data!=='internal')return out(403,{error:'Somente pedidos internos são permitidos neste ensaio.'});
+
  if(previous.environment!==mode)return out(503,{error:'Ambiente de pagamento não corresponde à configuração da loja.'});
  if(body.renew===true){
   if(previous.status!=='expired')return out(409,{error:'Somente pedidos expirados podem ser retomados. Atualize Meus pedidos.'});

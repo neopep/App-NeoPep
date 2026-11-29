@@ -245,6 +245,19 @@ const api={configured,connectTestEnabled:connectEnabled,
  async campaignThumbnailUpload(kind,path,blob){need();const version=identityVersion;if(!['shop','library'].includes(kind)||!(/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.[a-z0-9]{1,12}$/.test(path||''))||blob?.type!=='image/jpeg'||!blob.size||blob.size>65536)throw Error('Miniatura inválida.');const r=await client.storage.from('neo-campaign-thumbnails').upload(kind+'/'+path+'.jpg',blob,{contentType:'image/jpeg',upsert:false,cacheControl:'60'});if(version!==identityVersion)throw Error('A conta mudou.');if(r.error){const existing=await api.campaignThumbnailURL(kind,path);if(existing)return existing;throw r.error;}return api.campaignThumbnailURL(kind,path);},
  async shopPhotoURL(path){need();return ok(await client.storage.from('neo-shop-products').createSignedUrl(path,600)).signedUrl},
  async uploadShopPhoto(blob){need();if(blob.type!=='image/jpeg'||blob.size>5242880)throw Error('Foto inválida.');const version=identityVersion;const reserved=await api.shop('reserve_photo');ok(await client.storage.from('neo-shop-products').upload(reserved.path,blob,{contentType:'image/jpeg',upsert:false}));if(version!==identityVersion)throw Error('A conta mudou.');return reserved.path},
+ // BEGIN isolated financial sandbox adapter
+ async shopCustomerNotices(action,payload={}){need();const version=identityVersion;const result=await client.rpc('neo_shop_customer_notices_v1',{p_action:action,p_payload:payload});if(version!==identityVersion)throw Error('A conta mudou.');return ok(result)},
+ async shopProductInstallments(action,payload={}){need();const version=identityVersion;const result=await client.rpc('neo_shop_product_installments_v1',{p_action:action,p_payload:payload});if(version!==identityVersion)throw Error('A conta mudou.');return ok(result)},
+ async shopInstallments(action,payload={}){need();const version=identityVersion;const result=await client.rpc('neo_shop_installments_v1',{p_action:action,p_payload:payload});if(version!==identityVersion)throw Error('A conta mudou.');return ok(result)},
+ async resumeFinancialOrder(orderId){
+  if(config.financialSandboxEnabled!==true)throw Error('Retomada indisponível.');
+  need();
+  const version=identityVersion;
+  const response=await client.functions.invoke('mercadopago-create',{body:{order_id:orderId,renew:true}});
+  if(version!==identityVersion)throw Error('A conta mudou.');
+  return ok(response);
+ },
+ // END isolated financial sandbox adapter
  async shopPayment(orderId){need();const version=identityVersion;const response=await client.functions.invoke('mercadopago-create',{body:{order_id:orderId}});if(response.error){let message='Pagamento ainda indisponível. Confira a configuração do Mercado Pago.';try{const detail=await response.error.context.json();if(typeof detail.error==='string')message=detail.error}catch{}throw Error(message)}const result=response.data;if(version!==identityVersion)throw Error('A conta mudou.');return result},
  // BEGIN isolated private review status adapter
  async privateReviewStatus(){need();const version=identityVersion,account=user?.id;if(!account)throw Error('Acesso administrativo obrigatório.');const permitted=ok(await client.rpc('neo_admin_access'));if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');if(permitted!==true)throw Error('Acesso administrativo obrigatório.');const result=await client.rpc('neo_private_review_status');if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');return ok(result);},
