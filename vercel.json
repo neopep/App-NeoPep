@@ -76,6 +76,7 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "release/financeiro-02-admin-teste": false,
       "fix/loja-modal-promocao-producao": false,
       "fix/loja-modal-promocao-teste": false,
       "desenvolvimento/financeiro-01-teste": false,
