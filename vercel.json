@@ -83,7 +83,8 @@
       "integracao/vitrine-informativa-digital-20261129": false,
       "integracao/retirada-vitrine-publicacao-20261129": false,
       "integracao/importacao-arquivo-direta-20261129": false,
-      "integracao/importacao-seletiva-educacional-20261129": false
+      "integracao/importacao-seletiva-educacional-20261129": false,
+      "integracao/importacao-validacao-individual-20261129": false
     }
   }
 }
