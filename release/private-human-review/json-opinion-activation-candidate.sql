@@ -1,6 +1,6 @@
 -- Candidate, not applied to Production.
--- Run only after the controller approves retention and a real backup restore drill
--- plus an external deletion ledger procedure have been verified and recorded.
+-- Essential JSON-only release: retention approved, deletion disabled and documented
+-- manual backup or verified recovery. PDF/purge remain locked.
 -- The UUID references are evidence pointers, not proof by themselves.
 -- Single atomic statement; can be included in a larger transaction.
 do $activate$
@@ -9,9 +9,9 @@ begin
  perform pg_advisory_xact_lock(642917127);
  perform pg_advisory_xact_lock(642917128);
  perform 1 from neo_review_private.retention_policy
-  where singleton and approval_reference is not null and backup_procedure_reference is not null
+  where singleton and approval_reference is not null and not enabled and (backup_procedure_reference is not null or manual_backup_reference is not null)
   for share;
- if not found then raise exception 'Retenção e restauração ainda não aprovadas' using errcode='42501';end if;
+ if not found then raise exception 'Retenção ou backup manual ainda não confirmados' using errcode='42501';end if;
  select user_id into reviewer from neo_review_private.responsible where singleton for share;
  if reviewer is null then raise exception 'Responsável não designado' using errcode='42501';end if;
  perform neo_review_private.assert_review_member(reviewer);
