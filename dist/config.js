@@ -17,8 +17,5 @@ window.NEO_CONFIG = Object.freeze({
   controllerCnpj: '69.782.060/0001-00', // Dígitos conferidos; situação cadastral não consultada.
   legalVersion: '2026-11-v1',
   publicRegistration: true, // Intenção confirmada: cadastro aberto ao público, sujeito ao gate de publicação.
-  publicStoreEnabled: false,
-  publicEducationalDisplayEnabled: false,
-  commercialCheckoutEnabled: false,
   previewRegistration: false
 });

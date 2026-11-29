@@ -37,22 +37,3 @@ test('commercial enrollment uses the same confirmed account and creates no app p
   assert.deepEqual(await run(),{id:actor,commercialComplete:false,onboardingComplete:true});
  }finally{await db.close();}
 });
-
-test('commercial context preserves the product link and offers the existing onboarding action',async()=>{
- const vm=require('node:vm');
- const app=fs.readFileSync('src/app.js','utf8');
- const helpers=app.slice(app.indexOf('async function enrollCommercial('),app.indexOf('function arrivalWelcome()'));
- const product='00000000-0000-0000-0000-000000000004';
- const user={id:'fixture'};
- const Cloud={user,onboardingComplete:false,enrollCommercialAccount:async()=>({id:user.id,commercialComplete:true})};
- const status={textContent:''},button={parentElement:{querySelector:()=>status},isConnected:true};
- const context=vm.createContext({Cloud,window:{NeoInstall:{commercialVisit:true}},page:'preparar',button,
-  icon:()=>'',pendingShopProduct:()=>product});
- const markup=vm.runInContext(helpers+'commercialWelcome()',context);
- assert.match(markup,new RegExp('/vitrine/\\?produto='+product));
- assert.match(markup,/data-start-profile/);
- await vm.runInContext('enrollCommercial(button)',context);
- assert.match(status.textContent,/Cadastro comercial confirmado/);
- context.Cloud.onboardingComplete=true;
- assert.equal(vm.runInContext('commercialWelcome()',context),'');
-});

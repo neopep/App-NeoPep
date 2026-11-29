@@ -5,8 +5,8 @@ test('release de Produção preserva o cliente financeiro ativo e bloqueia novas
  const blob=crypto.createHash('sha1').update('blob '+Buffer.byteLength(preserved)+'\0').update(preserved).digest('hex');
  assert.equal(blob,'d8c51590b6b801268e1ceb342130943efae0162b');
  assert.match(shop,/const newFinancialFeatures=false;/);
- assert.match(cloud,/config\.commercialCheckoutEnabled!==true/);
- assert.match(fs.readFileSync('dist/config.js','utf8'),/commercialCheckoutEnabled: false/);
+ assert.doesNotMatch(cloud,/neo_commercial_order|neo_enroll_commercial_account/);
+ assert.doesNotMatch(fs.readFileSync('dist/config.js','utf8'),/commercialCheckoutEnabled|publicStoreEnabled/);
  assert.doesNotMatch(preserved,/neo_shop_customer_notices_v1|neo_shop_installments_v1|neo_shop_product_installments_v1|renew:true/);
  for(const name of ['readProductInstallments','readShopNoticeSettings','readShopNoticeList','readInstallmentAdmin','changeInstallmentAdmin','mountProductInstallment','productPaymentHint','cartPaymentHint','productInstallmentEditor','shopNoticePanel','shopCustomerNoticePanel','installmentPanel','installmentSyncPanel']){
   const i=shop.indexOf('function '+name+'(');assert.ok(i>=0,name);assert.ok(shop.slice(i,i+180).includes('if(!newFinancialFeatures)return'),name);

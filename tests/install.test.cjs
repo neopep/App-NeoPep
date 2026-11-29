@@ -1,6 +1,6 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const vm=require('node:vm');const fs=require('node:fs');
 const source=fs.readFileSync('dist/install.js','utf8');
-function boot({ua='Mozilla/5.0 (iPhone) Safari/605',seen=false,standalone=false,search='',recovery=false,storageFails=false,hash='',enabled=false}={}){const events={},clicks={},saved=new Map(seen?[['neo-install-guide-v1','done']]:[]);let continued=0;const location={protocol:'https:',search,hash};const window={NEO_CONFIG:{publicStoreEnabled:enabled},matchMedia:()=>({matches:false}),addEventListener:(n,f)=>events[n]=f,dispatchEvent:()=>continued++};const document={addEventListener:(n,f)=>clicks[n]=f,querySelectorAll:()=>[]};vm.runInNewContext(source,{window,document,navigator:{userAgent:ua,standalone},location,localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>{if(storageFails)throw Error();saved.set(k,v)}},sessionStorage:{getItem:()=>recovery?'yes':null},Event:class{}});return {api:window.NeoInstall,location,events,saved,continued:()=>continued,click:target=>clicks.click({target:{closest:s=>s===target?{}:null}})};}
+function boot({ua='Mozilla/5.0 (iPhone) Safari/605',seen=false,standalone=false,search='',recovery=false,storageFails=false,hash=''}={}){const events={},clicks={},saved=new Map(seen?[['neo-install-guide-v1','done']]:[]);let continued=0;const location={protocol:'https:',search,hash};const window={matchMedia:()=>({matches:false}),addEventListener:(n,f)=>events[n]=f,dispatchEvent:()=>continued++};const document={addEventListener:(n,f)=>clicks[n]=f,querySelectorAll:()=>[]};vm.runInNewContext(source,{window,document,navigator:{userAgent:ua,standalone},location,localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>{if(storageFails)throw Error();saved.set(k,v)}},sessionStorage:{getItem:()=>recovery?'yes':null},Event:class{}});return {api:window.NeoInstall,location,events,saved,continued:()=>continued,click:target=>clicks.click({target:{closest:s=>s===target?{}:null}})};}
 test('first visit is guided; skipping persists once per browser',async()=>{const b=boot();assert.equal(b.api.blocking,true);assert.match(b.api.guide(),/Compartilhar/);await b.click('[data-install-continue]');assert.equal(b.api.blocking,false);assert.equal(b.saved.get('neo-install-guide-v1'),'done');assert.equal(boot({seen:true}).api.blocking,false)});
 test('installed applications and recovery bypass the guide',()=>{for(const options of [{standalone:true},{search:'?code=abc'},{recovery:true}])assert.equal(boot(options).api.blocking,false)});
 test('Android uses menu instructions and only offers a real install event',async()=>{const b=boot({ua:'Android Chrome/130'});assert.match(b.api.guide(),/menu do Chrome/);assert.match(b.api.guide(),/data-install-native hidden/);let prompts=0,prevented=false;b.events.beforeinstallprompt({preventDefault:()=>prevented=true,prompt:async()=>prompts++,userChoice:Promise.resolve({outcome:'dismissed'})});assert.equal(prevented,true);assert.doesNotMatch(b.api.guide(),/data-install-native hidden/);await b.click('[data-install-native]');await b.click('[data-install-native]');assert.equal(prompts,1);assert.equal(b.api.blocking,true);assert.equal(b.saved.size,0)});
@@ -11,14 +11,9 @@ test('manual browser installation also shows handoff while standalone launch byp
 
 test('login offers installation again after previous visit and hides notice inside installed app',()=>{const b=boot({seen:true,ua:'Android Chrome/130'});assert.equal(b.api.blocking,false);assert.match(b.api.loginNotice(),/Ainda não tem o aplicativo/);assert.match(b.api.loginNotice(),/Instalar aplicativo/);assert.match(b.api.loginNotice(),/menu de aplicativos/);assert.equal(boot({standalone:true}).api.loginNotice(),'')});
 
-test('installation guidance is suspended only on the enabled public journey',()=>{
- const regular=boot({search:'?vitrine=1',hash:'#loja'});
- assert.equal(regular.api.blocking,true);
- const visit=boot({enabled:true,search:'?vitrine=1',hash:'#loja'});
+test('canonical private product link skips installation guidance',()=>{
+ const visit=boot({search:'?produto=11111111-0000-4000-8000-000000000001',hash:'#loja'});
  assert.equal(visit.api.blocking,false);
  assert.equal(visit.api.loginNotice(),'');
- visit.location.hash='#inicio';
- assert.equal(visit.api.blocking,true);
- visit.location.hash='#loja';
- assert.equal(visit.api.blocking,true);
+ assert.equal(boot({search:'?produto=wrong',hash:'#loja'}).api.blocking,true);
 });

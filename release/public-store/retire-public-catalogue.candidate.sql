@@ -10,7 +10,13 @@ begin
   'public.neo_public_shop_gallery(uuid)',
   'public.neo_public_educational_gallery_v1(uuid)',
   'public.neo_public_commercial_catalogue_v1(uuid)',
-  'public.neo_commercial_start_cart(uuid)'
+  'public.neo_commercial_start_cart(uuid)',
+  'public.neo_enroll_commercial_account(uuid)',
+  'public.neo_commercial_account()',
+  'public.neo_manage_commercial_account(uuid,boolean)',
+  'public.neo_commercial_order(uuid,jsonb)',
+  'public.neo_commercial_order_status(uuid)',
+  'public.neo_commercial_digital_delivery(uuid,uuid)'
  ] loop
   if to_regprocedure(signature) is not null then
    execute 'revoke execute on function ' || signature || ' from public, anon, authenticated';
