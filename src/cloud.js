@@ -347,6 +347,13 @@ const api={configured,connectTestEnabled:connectEnabled,
  // BEGIN isolated seller tariff adapter
  async sellerTariffs(action,payload={}){need();const version=identityVersion;if(!['status','save'].includes(action))throw Error('Operação inválida.');const r=await client.rpc('neo_shop_seller_tariffs_v1',{p_action:action,p_payload:payload});if(version!==identityVersion)throw Error('A conta mudou.');return ok(r)},
  // END isolated seller tariff adapter
+ // BEGIN isolated installment demand adapter
+ async shopInstallmentDemand(payload){need();const version=identityVersion;
+  const result=await client.functions.invoke('shop-integrations',{body:{...payload,action:'installment_demand'},signal:AbortSignal.timeout(35000)});
+  if(version!==identityVersion)throw Error('A conta mudou.');
+  return ok(result);
+ },
+ // END isolated installment demand adapter
  async shopPaymentIntegration(action='status',payload={}){need();const version=identityVersion,result=await client.functions.invoke('shop-integrations',{body:{...payload,action}});if(version!==identityVersion)throw Error('A conta mudou.');if(result.error){let code='failed';try{code=(await result.error.context?.json())?.error||code}catch{}const messages={access_token:'Informe um Access Token válido.',webhook_secret:'Informe a assinatura secreta do webhook.',provider_key_invalid:'O Mercado Pago recusou o Access Token.',environment_mismatch:'O Access Token não corresponde ao ambiente escolhido.',configuration_pending:'Salve o Access Token e a assinatura do webhook antes de testar.',forbidden:'Apenas o administrador pode configurar pagamentos.'};throw Error(messages[code]||'Não foi possível configurar o Mercado Pago.')}return result.data},
  async shopVisibilityRevision(){
   need();const version=identityVersion;

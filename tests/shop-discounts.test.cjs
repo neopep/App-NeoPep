@@ -43,3 +43,21 @@ test('limite do cupom é reservado por pedido, libera na expiração e origem se
  // Deleting the intended beneficiary must never turn an exclusive coupon into a public one.
  await db.exec('reset role');await db.query("update neo_private.shop_orders set status='cancelled' where id=$1",[tracked.id]);await db.query('delete from auth.users where id=$1',[A]);await as(db,B);q=await shop('quote',{state:'SP'});assert.equal(q.coupon_valid,false);
 }finally{await db.close()}});
+
+test('desconto por unidade contabiliza apenas itens elegíveis e preserva o fixo legado',async()=>{
+ const db=await setup();
+ try{
+  await db.exec(fs.readFileSync('release/financeiro-01/20261129190000_shop_promotion_per_unit.sql','utf8'));
+  const plan=async(quantity,kind,max=null)=>(await db.query(
+   'select neo_private.shop_discount_plan($1::jsonb,$2::jsonb) result',
+   [JSON.stringify([{product_id:A,unit_price_cents:30000,quantity},{product_id:B,unit_price_cents:30000,quantity:5}]),
+    JSON.stringify([{id:'fixture',kind,value:10000,product_ids:[A],max_discount_cents:max}])]
+  )).rows[0].result.discount_cents;
+  for(const quantity of [1,2,3]){
+   assert.equal(Number(await plan(quantity,'fixed_unit')),10000*quantity);
+   assert.equal(Number(await plan(quantity,'fixed')),10000);
+  }
+  assert.equal(Number(await plan(3,'fixed_unit',15000)),15000);
+  assert.equal((await db.query("select has_function_privilege('authenticated','neo_private.shop_discount_plan(jsonb,jsonb)','execute') allowed")).rows[0].allowed,false);
+ }finally{await db.close();}
+});
