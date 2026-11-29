@@ -34,3 +34,18 @@ test('diagnóstico sanitizado diferencia falha de criação e limitação na lei
   assert.deepEqual(warn.mock.calls.at(-1).arguments,['mercadopago_release_configuration',stage,httpStatus]);
  }
 });
+
+test('consulta isolada usa somente GET e retorna status sem corpo do provedor',async()=>{
+ const source=fs.readFileSync('supabase/functions/shop-integrations/seller-release-check.js','utf8');
+ const read=new Function(source.replace(/export /g,'')+'return readReleaseConfiguration')();
+ const calls=[];
+ const diagnostic=await read({mode:'production',collector:'12',access:'fixture'},async(url,options)=>{
+  calls.push([url,options.method]);
+  return url.endsWith('/users/me')?Response.json({id:12}):new Response('fixture private',{status:404});
+ });
+ assert.deepEqual(diagnostic,{status:'configuration_unavailable',http_status:404});
+ assert.deepEqual(calls,[
+  ['https://api.mercadopago.com/users/me','GET'],
+  ['https://api.mercadopago.com/v1/account/release_report/config','GET']
+ ]);
+});

@@ -43,6 +43,18 @@ function reportConfigurationFailure(stage,response){
  console.warn('mercadopago_release_configuration',stage,response.status);
  return {status:response.status===429?'rate_limited':'configuration_unavailable',reports:0,matched:0};
 }
+export async function readReleaseConfiguration(config,fetcher=fetch){
+ if(config?.mode!=='production'||!config.access||typeof config.collector!=='string')return {status:'account_unavailable'};
+ const get=path=>fetcher('https://api.mercadopago.com'+path,{method:'GET',
+  headers:{Authorization:'Bearer '+config.access},redirect:'error',signal:AbortSignal.timeout(10000)});
+ try{
+  const account=await get('/users/me');
+  if(!account.ok||String(JSON.parse(await boundedText(account)).id)!==config.collector)
+   return {status:'account_unverified',http_status:account.status};
+  const response=await get('/v1/account/release_report/config');
+  return {status:response.ok?'configured':'configuration_unavailable',http_status:response.status};
+ }catch{return {status:'provider_unreachable'};}
+}
 export async function checkReleaseReports(config,evidence,fetcher=fetch,reserveGeneration=null,reserveConfiguration=null){
  if(config?.mode!=='production'||!Array.isArray(evidence)||!evidence.length)return {status:'no_evidence',reports:0,matched:0};
  if(evidence.length>10||typeof config.collector!=='string'||!config.access)throw Error('report_contract');
