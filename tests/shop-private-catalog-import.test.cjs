@@ -66,6 +66,10 @@ test('reviewed backup imports only independently authorized private drafts', asy
   await assert.rejects(run({source:'b'.repeat(64)}),/não correspondem/);
   await assert.rejects(run({projection:[...rows,rows[0]]}),/duplicada/);
   await assert.rejects(run({projection:rows.map(row=>({...row,name:'Modificado'}))}),/não correspondem/);
+  await db.exec(`reset role; delete from neo_private.admin_members where user_id='${actor}';
+   insert into neo_private.community_moderators values ('${actor}'); set role authenticated`);
+  await assert.rejects(run(),/Acesso administrativo/);
+  await db.exec(`reset role; insert into neo_private.admin_members values ('${actor}'); set role authenticated`);
   const preview=await run();
   assert.deepEqual(preview.rows.map(row=>row.state),['new','changed','blocked']);
   await assert.rejects(run({selection:[first],opinion:preview.opinion,session:existing}),/Seleção inválida/);

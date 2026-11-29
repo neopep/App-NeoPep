@@ -26,7 +26,7 @@ declare
  approval neo_review_private.catalog_complement_authorizations%rowtype;
  digest text;
 begin
- perform neo_review_private.assert_review_session();
+ perform neo_review_private.assert_catalog_admin_session();
  if p_actor is null or p_actor is distinct from auth.uid() or public.neo_admin_access() is distinct from true then
   raise exception 'Acesso administrativo obrigatório' using errcode='42501';
  end if;
@@ -109,7 +109,7 @@ declare
  draft neo_review_private.catalog_import_drafts%rowtype;
  evidence neo_review_private.catalog_verified_evidence%rowtype;
 begin
- perform neo_review_private.assert_review_session();
+ perform neo_review_private.assert_catalog_admin_session();
  if p_actor is null or p_actor is distinct from auth.uid() or public.neo_admin_access() is distinct from true
   or not exists(select 1 from neo_review_private.responsible where singleton and user_id=p_actor) then
   raise exception 'Somente o responsável designado pode alterar a autorização' using errcode='42501';

@@ -1,5 +1,17 @@
 -- Candidate paired with the installed JSON review and session guard.
 begin;
+-- Reproduce the catalog-specific administrator guard in disposable installs.
+create or replace function neo_review_private.assert_catalog_admin_session()
+returns void language plpgsql security definer set search_path=pg_catalog as $$
+begin
+ perform neo_review_private.assert_review_session();
+ perform 1 from neo_private.admin_members where user_id=auth.uid() for share;
+ if not found then
+  raise exception 'Acesso administrativo obrigatório' using errcode='42501';
+ end if;
+end $$;
+revoke all on function neo_review_private.assert_catalog_admin_session() from public,anon,authenticated,service_role;
+
 create table neo_review_private.catalog_import_authorizations (
  document_id uuid not null references neo_review_private.documents(id) on delete cascade,
  opinion_id bigint not null references neo_review_private.history(id),
@@ -41,7 +53,7 @@ declare
  result jsonb:='[]';
  matched boolean:=false;
 begin
- perform neo_review_private.assert_review_session();
+ perform neo_review_private.assert_catalog_admin_session();
  if p_actor is null or auth.uid() is distinct from p_actor or public.neo_admin_access() is distinct from true then
   raise exception 'Acesso administrativo obrigatório' using errcode='42501';
  end if;
@@ -127,7 +139,7 @@ revoke all on function public.neo_private_catalog_import(uuid,text,jsonb,uuid[],
 create function public.neo_private_catalog_drafts(p_actor uuid)
 returns jsonb language plpgsql security definer set search_path=pg_catalog as $$
 begin
- perform neo_review_private.assert_review_session();
+ perform neo_review_private.assert_catalog_admin_session();
  if p_actor is null or auth.uid() is distinct from p_actor or public.neo_admin_access() is distinct from true then
   raise exception 'Acesso administrativo obrigatório' using errcode='42501';
  end if;
