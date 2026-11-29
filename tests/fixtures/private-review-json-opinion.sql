@@ -8,6 +8,7 @@ do $$begin raise exception 'Disposable QA database required';end$$;
 \ir private-review-postgres.sql
 \ir ../../release/private-human-review/retention-candidate.sql
 \ir ../../release/private-human-review/json-opinion-capabilities-candidate.sql
+\ir ../../release/private-human-review/essential-json-mode-candidate.sql
 -- Match the read guards verified in Production (without changing Production).
 CREATE OR REPLACE FUNCTION neo_review_private.audit_history(p_id uuid, p_before bigint DEFAULT NULL::bigint)
  RETURNS jsonb
@@ -99,11 +100,11 @@ do $$begin raise exception 'Activation should reject missing approval';end$$;
 -- Synthetic evidence references only in disposable CI, never copied to Production.
 update neo_review_private.retention_policy
  set approval_reference='30000000-0000-4000-8000-000000000010',
- backup_procedure_reference='30000000-0000-4000-8000-000000000011'
+ manual_backup_reference='30000000-0000-4000-8000-000000000011'
  where singleton;
 \ir ../../release/private-human-review/json-opinion-activation-candidate.sql
 do $$begin
- if (select enabled from neo_review_private.retention_policy) then raise exception 'Deletion unexpectedly activated';end if;
+ if (select enabled or backup_procedure_reference is not null from neo_review_private.retention_policy) then raise exception 'Deletion or restore evidence unexpectedly activated';end if;
  if not has_function_privilege('authenticated','public.neo_private_review_submit_json(text,jsonb)','execute') then raise exception 'JSON activation failed';end if;
  if has_function_privilege('authenticated','public.neo_private_review_archive_pdf(uuid,bigint,text,text)','execute') then raise exception 'PDF unexpectedly enabled';end if;
 end$$;
