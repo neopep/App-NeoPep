@@ -38,6 +38,11 @@ test('commercial order validates final items transactionally and only returns th
    await db.exec(fs.readFileSync('release/public-store/'+file,'utf8'));
   await db.exec(`insert into neo_private.shop_public_verified_items(product_id,approved_snapshot,evidence_reference,expires_at)
    select p.id,neo_private.shop_public_snapshot(p),gen_random_uuid(),now()+interval '1 day' from neo_private.shop_products p`);
+  await db.exec(`create function public.neo_public_educational_display_v1(uuid) returns jsonb
+   language sql as $$select jsonb_build_object('items',jsonb_build_array(jsonb_build_object('id','${product}')))$$`);
+  await db.exec(fs.readFileSync('release/public-store/commercial-catalogue-price.candidate.sql','utf8'));
+  const catalogue=async()=>(await db.query('select public.neo_public_commercial_catalogue_v1() data')).rows[0].data.items;
+  assert.deepEqual(await catalogue(),[]);
   const run=async()=>(await db.query('select public.neo_commercial_order($1,$2::jsonb) as r',
    [actor,JSON.stringify({request_key:request,status:'paid'})])).rows[0].r;
   await db.exec('set role authenticated');
@@ -74,6 +79,7 @@ test('commercial order validates final items transactionally and only returns th
   await assert.rejects(route(actor),/permission denied/);
   await db.exec('reset role');
   assert.equal(await route(actor),'commercial');
+  assert.deepEqual(await catalogue(),[{id:product,price_cents:1000,available:true}]);
   assert.equal(await route(other),null);
   await db.exec('set role authenticated');
   await db.exec(`reset role; update neo_private.shop_public_sale_authorizations
@@ -85,5 +91,6 @@ test('commercial order validates final items transactionally and only returns th
   await assert.rejects(run(),/Cadastro comercial/);
   await db.exec('reset role');
   assert.equal(await route(actor),'blocked');
+  assert.deepEqual(await catalogue(),[]);
  }finally{await db.close();}
 });

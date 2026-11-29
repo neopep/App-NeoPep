@@ -6,14 +6,14 @@ const vm=require('node:vm');
 const {parseHTML}=require('linkedom');
 const id='11111111-0000-4000-8000-000000000001';
 
-function setup({enabled=true,url='https://example.test/vitrine/',rows,images=[]}={}){
+function setup({enabled=true,commercial=false,url='https://example.test/vitrine/',rows,images=[]}={}){
  const {window}=parseHTML('<html><body><main id="content"></main></body></html>');
  const location=new URL(url);
  const calls=[];
  window.NeoCore=require('../dist/core.js');
  window.NeoShopCore=require('../dist/shop-core.js');
  window.NeoAppearance={value:'system',save(){}};
- window.NEO_CONFIG={publicEducationalGalleryEnabled:true,publicEducationalDisplayEnabled:enabled,supabaseUrl:'https://fixture.supabase.co',supabasePublishableKey:'sb_publishable_fixture'};
+ window.NEO_CONFIG={publicCommercialCatalogueEnabled:commercial,publicEducationalGalleryEnabled:true,publicEducationalDisplayEnabled:enabled,supabaseUrl:'https://fixture.supabase.co',supabasePublishableKey:'sb_publishable_fixture'};
  window.NeoCloud={shop(){assert.fail('Internal shop called');}};
  const context=vm.createContext({window,document:window.document,location,URL,AbortController,setTimeout,clearTimeout,setInterval:()=>0,
   history:{pushState(_a,_b,dest){location.href=String(dest);}},
@@ -138,4 +138,17 @@ test('local synthetic visitor can add and remove a product without a network cal
  s.root.querySelector('[data-demo-remove]').click();
  assert.doesNotMatch(s.root.textContent,/Carrinho de demonstração/);
  assert.equal(s.calls.length,0);
+});
+
+test('commercial catalogue requests approved prices and ignores malformed price rows',async()=>{
+ const good={id,name:'Caderno fictício',description:'Pautado',category:'Papelaria',price_cents:1500,available:true};
+ const s=setup({commercial:true,rows:[good,{...good,id:'11111111-0000-4000-8000-000000000002',name:'Preço inválido',price_cents:-1}]});
+ await tick();
+ assert.match(s.calls[0].route,/neo_public_commercial_catalogue_v1$/);
+ assert.match(s.root.textContent,/15,00/);
+ assert.doesNotMatch(s.root.textContent,/Preço inválido|Vitrine informativa/);
+ s.root.querySelector('[data-shop=detail]').click();
+ await tick();
+ assert.match(s.root.textContent,/15,00/);
+ assert.equal(s.root.querySelector('[data-shop=buy]'),null);
 });

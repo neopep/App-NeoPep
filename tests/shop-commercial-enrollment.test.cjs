@@ -56,3 +56,21 @@ test('commercial context preserves the product link and offers the existing onbo
  context.Cloud.onboardingComplete=true;
  assert.equal(vm.runInContext('commercialWelcome()',context),'');
 });
+
+test('onboarding invitation requires a persisted paid commercial order for the same account',async()=>{
+ const vm=require('node:vm');
+ const app=fs.readFileSync('src/app.js','utf8');
+ const helpers=app.slice(app.indexOf('let paidCommercialWelcomeAccount='),app.indexOf('function arrivalWelcome()'));
+ const user={id:'buyer'};
+ let status='awaiting_payment';
+ const Cloud={user,onboardingComplete:false,commercialOrderStatus:async()=>({id:'order',status})};
+ const context=vm.createContext({Cloud,user,window:{},pendingCommercialReturn:()=> 'order'});
+ vm.runInContext(helpers,context);
+ await vm.runInContext('confirmCommercialWelcome(user)',context);
+ assert.equal(vm.runInContext('commercialWelcome()',context),'');
+ status='paid';
+ await vm.runInContext('confirmCommercialWelcome(user)',context);
+ assert.match(vm.runInContext('commercialWelcome()',context),/ganhou acesso.*data-start-profile/);
+ Cloud.user={id:'another'};
+ assert.equal(vm.runInContext('commercialWelcome()',context),'');
+});

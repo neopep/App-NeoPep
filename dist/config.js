@@ -20,6 +20,7 @@ window.NEO_CONFIG = Object.freeze({
   publicStoreEnabled: false,
   publicEducationalGalleryEnabled: false,
   publicEducationalDisplayEnabled: true,
+  publicCommercialCatalogueEnabled: false,
   commercialCheckoutEnabled: false,
   previewRegistration: false
 });

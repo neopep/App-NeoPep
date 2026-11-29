@@ -7,6 +7,7 @@
  const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
  const demo=new URL(location.href).searchParams.get('demo')==='1'&&['localhost','127.0.0.1','app.neopep.com.br'].includes(location.hostname);
  const localCheckout=demo&&['localhost','127.0.0.1'].includes(location.hostname);
+ const commercialCatalogue=!demo&&config?.publicCommercialCatalogueEnabled===true;
  const cart=new Set();
  const fixtures=[
   {id:'90200000-0000-4000-8000-000000000001',name:'Caderno fictício',category:'Papelaria',description:'Caderno pautado de demonstração.',price_cents:1600,stock:1,active:true},
@@ -26,7 +27,7 @@
    `<option value="${value}" ${window.NeoAppearance.value===value?'selected':''}>${label}</option>`).join('');
   root.innerHTML=`<section class="shop-page"><header class="page-head"><div><span class="eyebrow">VITRINE</span><h1 class="brand"><img src="../assets/logo-neopep.png" width="36" height="36" alt="">Loja NeoPep</h1></div>
    <label>Tema<select data-public-theme>${options}</select></label></header>
-   ${demo?'<p role="status">DEMONSTRAÇÃO — somente itens fictícios, sem vendas e sem acesso ao catálogo real.</p>':'<p role="status">Vitrine informativa de materiais educativos digitais. Sem compra nesta página.</p>'}${content}${!demo&&detail?`<a class="secondary" href="${esc(location.href)}">Link direto do produto</a><button class="secondary" type="button" data-public-share>Compartilhar produto</button><p role="status" data-public-share-status></p>`:''}</section>`;
+   ${demo?'<p role="status">DEMONSTRAÇÃO — somente itens fictícios, sem vendas e sem acesso ao catálogo real.</p>':''}${content}${!demo&&detail?`<a class="secondary" href="${esc(location.href)}">Link direto do produto</a><button class="secondary" type="button" data-public-share>Compartilhar produto</button><p role="status" data-public-share-status></p>`:''}</section>`;
  }
 
  function visitorCart(){
@@ -41,8 +42,8 @@
 
  function draw(){
   const detail=target?products.find(item=>item.id===target):undefined;
-  const content=target===null?renderer.catalogue({products,search,category,informational:!localCheckout}):
-   renderer.detail(detail,photoIndex,!localCheckout);
+  const content=target===null?renderer.catalogue({products,search,category,informational:!localCheckout,priceOnly:commercialCatalogue}):
+   renderer.detail(detail,photoIndex,!localCheckout,commercialCatalogue);
   shell(content+visitorCart(),detail);
  }
 
@@ -79,14 +80,17 @@
   const timer=setTimeout(()=>activeRequest.abort(),8000);
   shell('<p role="status">Consultando a vitrine…</p>');
   try{
-   const response=await readProjection('neo_public_educational_display_v1',target,signal);
+   const endpoint=commercialCatalogue?'neo_public_commercial_catalogue_v1':'neo_public_educational_display_v1';
+   const response=await readProjection(endpoint,target,signal);
    if(!response.ok)throw Error();
    const data=await response.json();
    if(!Array.isArray(data.items)||data.items.length>100)throw Error();
    if(token!==generation)return;
    products=data.items.filter(row=>row&&uuid.test(row.id||'')&&typeof row.name==='string'&&
     typeof row.description==='string'&&typeof row.category==='string'&&(!target||row.id===target))
-    .map(({id,name,description,category})=>({id,name,description,category,active:true}));
+    .filter(row=>!commercialCatalogue||(Number.isSafeInteger(row.price_cents)&&row.price_cents>0&&typeof row.available==='boolean'))
+    .map(({id,name,description,category,price_cents,available})=>({id,name,description,category,active:true,
+     ...(commercialCatalogue?{price_cents,stock:available?1:0}:{})}));
    draw();
    if(config.publicEducationalGalleryEnabled===true&&target&&products.length)
     await loadGallery(products[0],token,signal).catch(()=>{});

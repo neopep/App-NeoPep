@@ -15,3 +15,9 @@ Em loopback, `/vitrine/?demo=1` usa o renderer existente com preços fictícios,
 O candidato `commercial-digital-delivery.candidate.sql` vem depois do candidato de pedido comercial e da projeção verificada. Ele serve conteúdo textual explicitamente provisionado para o snapshot de venda aprovado. A RPC exige pedido comercial do titular, item no pedido e estado persistido `test_paid` em Teste ou `paid` em Produção. A autorização vigente é reavaliada a cada leitura. A RPC nasce sem grant. Para ensaio isolado, conceder execução somente a `authenticated` e provisionar apenas conteúdo fictício. Para reverter, revogar a execução e preservar registros. Nenhum bucket tem sua política alterada.
 
 A entrega ainda precisa ser ligada à tela de acompanhamento. A cotação pública, desconto, identificação, carrinho persistente e a passagem ao pagamento hospedado não fazem parte do ensaio local. O webhook e os mecanismos de notificação ativos permanecem no contrato existente.
+
+O candidato `commercial-catalogue-price.candidate.sql` usa o preço do cadastro interno e uma indicação de disponibilidade, sem revelar quantidade em estoque. Aplique depois da projeção educacional, da projeção verificada e do candidato de pedido comercial. A execução externa começa revogada e `publicCommercialCatalogueEnabled` vem desligado. A exibição usa os cards e detalhes compartilhados. Revogue o grant e desligue a flag para reverter.
+
+O retorno confirmado consulta o pedido comercial do titular. Se a conta ainda estiver sem onboarding completo e o servidor retornar `paid`, a tela de preparação oferece completar o cadastro normal. O convite não concede privilégios adicionais.
+
+Promoções, cupons, parcelamento, transferência do carrinho a uma sessão e checkout público continuam dependendo da ligação à cotação autenticada e da homologação do provedor. A prévia local mantém o carrinho fictício. Não habilitar operações comerciais com este incremento.
