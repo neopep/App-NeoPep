@@ -67,6 +67,7 @@ Deno.serve(async (req) => {
    return out(200,{status:sync?.status||'unavailable'});
   }
     if(['seller_fees_status','seller_fees_sync','installment_sync','installments'].includes(action)){
+      if(body.environment!=='production')return out(403,{error:'environment'});
       const financialAdmin=await admin.rpc('neo_shop_financial_admin_v1',{p_actor:auth.data.user.id});if(financialAdmin.error||financialAdmin.data!==true)throw Error('forbidden');
   if(action==='seller_fees_status'||action==='seller_fees_sync'){
    const host=new URL(Deno.env.get('SUPABASE_URL')!).hostname;
