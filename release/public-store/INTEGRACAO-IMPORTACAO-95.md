@@ -26,3 +26,15 @@ O candidato de galeria serve até seis cópias JPEG revistas por produto, com at
 ## Reversão
 
 Revogue os grants acima e mantenha `publicStoreEnabled: false`. Preserve rascunhos e registros de auditoria para a decisão de retenção. Uma reversão de código pode retornar ao commit anterior sem apagar tabelas. Nenhum preço, estoque, promoção, ordem, pagamento, política de Storage ou produto comercial sofre alterações pelos candidatos novos.
+
+## Complementos do backup privado
+
+O painel de conferência exibe preço, estoque, visibilidade, destaque, nome de pagamento, parcelamento presente e prévias compatíveis das imagens verificadas no backup. As prévias são locais. A recuperação disponível nesta etapa grava preço e estoque em uma tabela privada vinculada ao rascunho. Imagens e configurações podem ser conferidas no arquivo e continuam fora da recuperação efetiva.
+
+Aplique `catalog-complements-candidate.sql` depois de `catalog-import-candidate.sql`. O operador registra em `catalog_complement_authorizations` a autorização individual com evidência independente, validade, parecer e SHA-256 do JSONB canônico com os campos `price_cents` e `stock`. A função confere o comprovante, o último parecer e o hash dos valores. Valores divergentes e campos extras são recusados. Uma recuperação idêntica pode ser repetida sem nova escrita. A mesma função não sobrescreve os valores gravados anteriormente.
+
+Para o ensaio isolado, conceda execução de `public.neo_private_recover_catalog_complement(uuid,uuid,text,jsonb)` a `authenticated`. Para reverter, revogue a execução e mantenha as evidências e os valores já preservados até decisão de retenção.
+
+A ordem consolidada é pré-requisitos da revisão privada, importação, complementos, conta comercial, projeção verificada, wrapper informativo, galeria e candidato de pedido. Os grants continuam fechados por padrão. A integração do pagamento comercial ainda depende do contrato efetivo de geração e retomada da frente financeira.
+
+Por último, aplique `commercial-payment-guard-candidate.sql`. Ele fornece ao servidor a classificação pelo proprietário, pela origem persistida e pela elegibilidade vigente. A função não cria links. A frente financeira deve integrar a checagem na operação efetiva de claim, respeitando os locks existentes, antes de gerar ou devolver qualquer URL já gravada. Somente o papel de serviço deve receber execução após a revisão. Para o retorno comercial, consulte `neo_commercial_order_status` na sessão do proprietário. O fluxo interno conserva o contrato atual.

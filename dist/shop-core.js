@@ -155,7 +155,7 @@
   });
   const blocked=rows.some(row=>['duplicate','invalid'].includes(row.state));
   const counts={new:0,existing:0,duplicate:0,invalid:0,pending:0};
-  let checked=null,supplemental=null;
+  let checked=null,supplemental=null,complements=null;
   if(!blocked){
    checked=await inspectCatalogArchive(text);ensure();
    const live=checkArchiveMetadata(await readLive());ensure();
@@ -166,6 +166,12 @@
     row.visibility=visibility.get(row.id);
 
    }
+   const images=new Map(input.images.map(image=>[image.path,image]));
+   complements=new Map(meta.records.map(row=>[row.id.toLowerCase(),{
+    active:row.active,featured:row.featured,paymentName:row.payment_name,
+    installments:row.installments??row.installment_policy,
+    images:[...new Set([row.photo_path,...row.photo_paths].filter(Boolean))].map(path=>images.get(path))
+   }]));
    supplemental={promotions:meta.promotions.length,visibilityRules:meta.visibility_rules.length,
     installmentData:meta.installments!=null||meta.records.some(row=>row.installments!=null||row.installment_policy!=null)};
   }
@@ -173,7 +179,7 @@
    counts[row.state]++;
    if(row.state==='existing'||row.state==='new')counts.pending++;
   }
-  return {rows,counts,checked,supplemental};
+  return {rows,counts,checked,supplemental,complements};
  }
 
  // Eligibility triage is local and non-authorizing: a category is not proof of content.

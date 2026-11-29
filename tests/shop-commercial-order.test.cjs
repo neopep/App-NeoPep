@@ -34,7 +34,7 @@ test('commercial order validates final items transactionally and only returns th
    insert into neo_private.shop_product_visibility values ('${product}','public');
    select set_config('fixture.actor','${actor}',false);
   `);
-  for(const file of ['verified-information-candidate.sql','commercial-order-candidate.sql'])
+  for(const file of ['verified-information-candidate.sql','commercial-order-candidate.sql','commercial-payment-guard-candidate.sql'])
    await db.exec(fs.readFileSync('release/public-store/'+file,'utf8'));
   await db.exec(`insert into neo_private.shop_public_verified_items(product_id,approved_snapshot,evidence_reference,expires_at)
    select p.id,neo_private.shop_public_snapshot(p),gen_random_uuid(),now()+interval '1 day' from neo_private.shop_products p`);
@@ -55,6 +55,13 @@ test('commercial order validates final items transactionally and only returns th
   assert.deepEqual(await run(),order);
   const read=async()=>(await db.query('select public.neo_commercial_order_status($1) as r',[order.id])).rows[0].r;
   assert.deepEqual(await read(),order);
+  const route=async user=>(await db.query(
+   'select public.neo_shop_commercial_payment_route($1,$2) result',[order.id,user])).rows[0].result;
+  await assert.rejects(route(actor),/permission denied/);
+  await db.exec('reset role');
+  assert.equal(await route(actor),'commercial');
+  assert.equal(await route(other),null);
+  await db.exec('set role authenticated');
   await db.exec(`reset role; update neo_private.shop_public_sale_authorizations
    set expires_at=now()-interval '1 second'; set role authenticated`);
   await assert.rejects(run(),/sem autorização/);
@@ -62,5 +69,7 @@ test('commercial order validates final items transactionally and only returns th
   await db.query("select set_config('fixture.actor',$1,false)",[other]);
   assert.equal(await read(),null);
   await assert.rejects(run(),/Cadastro comercial/);
+  await db.exec('reset role');
+  assert.equal(await route(actor),'blocked');
  }finally{await db.close();}
 });

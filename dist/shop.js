@@ -921,7 +921,7 @@ window.NeoShop=(()=>{
    if(current())output.textContent='Rascunhos privados indisponíveis.';
   }finally{if(current())button.disabled=false;}
  }
- function reviewedImportControls(parent,cloud,fingerprint,rows,current){
+ function reviewedImportControls(parent,cloud,fingerprint,rows,current,backupRows){
   const panel=document.createElement('section');
   const check=document.createElement('button');
   const status=document.createElement('p');
@@ -946,6 +946,28 @@ window.NeoShop=(()=>{
     }
     line.append(names.get(row.id)+' · '+labels[row.state]);
     const entry=document.createElement('p');entry.append(line);choices.append(entry);
+    if(['draft','imported'].includes(row.state)&&typeof cloud.recoverCatalogComplement==='function'){
+     const original=backupRows.find(item=>item.id===row.id);
+     if(!original)continue;
+     const restore=document.createElement('button');
+     restore.type='button';restore.className='secondary';
+     restore.textContent='Recuperar preço e estoque no rascunho';
+     entry.append(' ',restore);
+     restore.addEventListener('click',async()=>{
+      if(!current()||!restore.isConnected||restore.disabled)return;
+      restore.disabled=true;
+      try{
+       const source=await fingerprint();
+       if(!current()||!restore.isConnected)return;
+       const saved=await cloud.recoverCatalogComplement(row.id,source,{
+        price_cents:original.price_cents,stock:original.stock
+       });
+       if(current()&&restore.isConnected)status.textContent=saved?'Valores gravados no rascunho privado.':'Esses valores já estão no rascunho privado.';
+      }catch{
+       if(current()&&restore.isConnected)status.textContent='Recuperação indisponível. Confira o parecer e a autorização dos valores.';
+      }finally{if(current()&&restore.isConnected)restore.disabled=false;}
+     });
+    }
    }
    if(!selections.length)return;
    const all=document.createElement('button'),save=document.createElement('button');
@@ -1022,12 +1044,35 @@ window.NeoShop=(()=>{
     if(row.id){
      append(detail,'p',row.id+' · '+row.category+' · '+C.money(row.price_cents)+' · Estoque '+row.stock+' · '+row.photos+' imagens'+(row.visibility?' · Visibilidade '+row.visibility:''));
      append(detail,'p',row.description||'Sem descrição');
+     const extra=result.complements?.get(row.id);
+     if(extra){
+      append(detail,'p',(extra.active?'Ativo no backup':'Inativo no backup')+' · '+(extra.featured?'Em destaque':'Sem destaque'));
+      append(detail,'p','Nome no pagamento no backup: '+extra.paymentName);
+      if(extra.installments!=null)append(detail,'pre',JSON.stringify(extra.installments,null,2).slice(0,4000));
+      if(extra.images.length){
+       const show=append(detail,'button','Ver imagens do backup');
+       show.type='button';show.className='secondary';
+       show.addEventListener('click',()=>{
+        if(!current()||!show.isConnected)return;
+        show.remove();
+        for(const [index,image] of extra.images.entries()){
+         const types={'image/jpeg':'/9j/','image/png':'iVBORw0KGgo','image/webp':'UklGR'};
+         if(!image||!Object.hasOwn(types,image.mime)||!image.base64.startsWith(types[image.mime])){
+          append(detail,'p','Imagem '+(index+1)+' sem prévia compatível.');continue;
+         }
+         const photo=append(detail,'img','');
+         photo.alt='Imagem '+(index+1)+' do backup';photo.width=160;photo.loading='lazy';
+         photo.src='data:'+image.mime+';base64,'+image.base64;
+        }
+       });
+      }
+     }
     }
    }
    if(result.rows.length>100)append(output,'p','Exibidos os primeiros 100 registros.');
    if(result.checked?.complete&&result.rows.length>0&&result.rows.length<=100&&typeof cloud.privateCatalogImport==='function'){
     const rows=result.rows.map(({id,name,category,description})=>({id,name,category,description}));
-    reviewedImportControls(output,cloud,fingerprint,rows,current);
+    reviewedImportControls(output,cloud,fingerprint,rows,current,result.rows);
    }
    if(result.checked&&typeof cloud.privateReviewStatus==='function'){
     const review=await cloud.privateReviewStatus().catch(()=>null);

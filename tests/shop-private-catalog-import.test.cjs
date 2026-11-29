@@ -72,9 +72,30 @@ test('reviewed backup imports only independently authorized private drafts', asy
   const selection={selection:[first,existing,blocked],opinion:preview.opinion,session:preview.session};
   assert.deepEqual((await run(selection)).rows.map(row=>row.state),['imported','changed','blocked']);
   assert.deepEqual((await run(selection)).rows.map(row=>row.state),['draft','changed','blocked']);
+  await db.exec('reset role');
+  await db.exec(readFileSync('release/private-human-review/catalog-complements-candidate.sql','utf8'));
+  const recover=async (payload,source=hash)=>(await db.query(
+   'select public.neo_private_recover_catalog_complement($1,$2,$3,$4::jsonb) saved',
+   [actor,first,source,JSON.stringify(payload)])).rows[0].saved;
+  const values={price_cents:1200,stock:3};
+  await db.exec('set role authenticated');
+  await assert.rejects(recover(values),/permission denied/);
+  await db.exec('reset role; grant execute on function public.neo_private_recover_catalog_complement(uuid,uuid,text,jsonb) to authenticated; set role authenticated');
+  await assert.rejects(recover(values),/sem autorização/);
+  await db.exec('reset role');
+  await db.query(`insert into neo_review_private.catalog_complement_authorizations
+   values($1,1,encode(sha256(convert_to($2::jsonb::text,'UTF8')),'hex'),$3,now()+interval '1 day')`,
+   [first,JSON.stringify(values),document]);
+  await db.exec('set role authenticated');
+  await assert.rejects(recover(values,'c'.repeat(64)),/Backup ou rascunho/);
+  await assert.rejects(recover({...values,stock:99}),/sem autorização/);
+  await assert.rejects(recover({...values,active:true}),/inválidos/);
+  assert.equal(await recover(values),true);
+  assert.equal(await recover(values),false);
   await db.exec(`reset role; insert into neo_review_private.history(document_id,document_version,content_sha256,reviewer,finding,opinion)
    select id,version,content_sha256,'${actor}','withdrawn','Revogado' from neo_review_private.documents; set role authenticated`);
   await assert.rejects(run(selection),/não correspondem/);
+  await assert.rejects(recover(values),/Parecer vigente/);
   const drafts=(await db.query('select public.neo_private_catalog_drafts($1) as drafts',[actor])).rows[0].drafts;
   assert.equal(drafts[0].product_id,first);
   assert.deepEqual(Object.keys(drafts[0]).sort(),['category','imported_at','name','product_id']);

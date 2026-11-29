@@ -254,6 +254,15 @@ const api={configured,connectTestEnabled:connectEnabled,
   if(result?.id!==account)throw Error('Não foi possível confirmar sua conta.');
   return result;
  },
+ async recoverCatalogComplement(id,source,payload){
+  const account=user?.id,version=identityVersion;
+  if(!account||!isAdmin)throw Error('Acesso administrativo obrigatório.');
+  const response=await need().rpc('neo_private_recover_catalog_complement',{
+   p_actor:account,p_product:id,p_source:source,p_payload:payload
+  });
+  if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');
+  return ok(response);
+ },
  async privateCatalogDrafts(){
   const version=identityVersion,account=user?.id;
   if(!account||!isAdmin)throw Error('Acesso administrativo obrigatório.');
