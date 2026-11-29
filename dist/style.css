@@ -1349,3 +1349,32 @@ dialog.neo-structured-editor::backdrop{background:#192720}
 
 /* Compact installment balloon on catalog cards; no navigation or checkout action. */
 .shop-installment-popover{position:relative;min-width:0;margin:0}.shop-installment-popover>summary{display:flex;align-items:center;gap:5px;justify-content:space-between;cursor:pointer;list-style:none;min-height:36px;padding:3px 0;color:var(--accent);touch-action:manipulation}.shop-installment-popover>summary::-webkit-details-marker{display:none}.shop-installment-popover>summary::marker{content:''}.shop-installment-popover>summary>.shop-installment-highlight{flex:1;min-width:0}.shop-installment-chevron{width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin:0 3px 4px 3px;flex:none}.shop-installment-popover[open] .shop-installment-chevron{transform:rotate(225deg);margin-top:5px}.shop-products>.shop-product:has(.shop-installment-popover[open]){overflow:visible;position:relative;z-index:12}.shop-product:has(.shop-installment-popover[open])>.shop-product-visual{border-radius:23px 23px 0 0}.shop-installment-bubble{position:absolute;z-index:2;inset-inline:0;top:calc(100% + 6px);padding:8px;background:var(--solid);border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 24px #10162333;max-height:min(300px,45vh);overflow:auto;overscroll-behavior:contain}.shop-installment-popover:not([open])>.shop-installment-bubble{display:none}.shop-installment-bubble .shop-installment-table{margin:0;overflow:visible}.shop-installment-bubble .shop-installment-table table{font-size:.75rem}.shop-installment-bubble .shop-installment-table th,.shop-installment-bubble .shop-installment-table td{padding:5px 2px;overflow-wrap:anywhere}.shop-installment-bubble .shop-installment-table th:first-child,.shop-installment-bubble .shop-installment-table td:first-child{white-space:nowrap}.shop-installment-bubble .shop-installment-note{font-size:.68rem;margin-top:6px}
+
+/* The secure shopping notice uses a centered dialog on mobile as well as desktop. */
+dialog.shop-security-dialog {
+  position: fixed;
+  inset: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+         max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  margin: auto;
+  box-sizing: border-box;
+  width: min(32rem, calc(100vw - max(1rem, env(safe-area-inset-left)) - max(1rem, env(safe-area-inset-right))));
+  max-width: none;
+  max-height: calc(100% - max(1rem, env(safe-area-inset-top)) - max(1rem, env(safe-area-inset-bottom)));
+  max-height: calc(100dvh - max(1rem, env(safe-area-inset-top)) - max(1rem, env(safe-area-inset-bottom)));
+  border-radius: 24px;
+  padding: 1.25rem;
+  overflow: auto;
+}
+.shop-security-dialog form { position: relative; }
+.shop-security-dialog img { max-width: calc(100% - 3.25rem); }
+.shop-security-dialog .shop-security-close {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  line-height: 1;
+}

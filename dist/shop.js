@@ -89,7 +89,8 @@ window.NeoShop=(()=>{
  const cartCount=()=>cart.reduce((n,r)=>n+r.quantity,0);
  const empty=(title,text)=>`<div class="empty">${bag}<strong>${e(title)}</strong><p>${e(text)}</p></div>`;
  function cartLines(compact=false){return lines().map(({row,p})=>`<div class="shop-cart-row"><div><strong>${e(p.name)}</strong><small>${C.money(p.price_cents)} · ${row.quantity} un.</small>${!compact?button('remove','Remover',`data-id="${e(p.id)}"`,'text-btn'):''}</div><div class="shop-quantity">${!compact?button('minus','−',`data-id="${e(p.id)}" aria-label="Diminuir quantidade de ${e(p.name)}"`):''}<b>${C.money(p.price_cents*row.quantity)}</b>${!compact?button('add','+',`data-id="${e(p.id)}" aria-label="Aumentar quantidade de ${e(p.name)}"`):''}</div></div>`).join('')}
- function discountDetails(q){return (q?.discounts||[]).map(d=>`<div class="shop-total shop-saving"><span>${e(d.name)}${d.code?' · '+e(d.code):''}</span><b>− ${C.money(d.amount_cents)}</b></div>`).join('');}
+ const unitDiscountLabel=discount=>Number.isSafeInteger(discount?.unit_discount_cents)&&discount.unit_discount_cents>0?' · '+C.money(discount.unit_discount_cents)+' por unidade':'';
+ function discountDetails(q){return (q?.discounts||[]).map(d=>`<div class="shop-total shop-saving"><span>${e(d.name)}${d.code?' · '+e(d.code):''}${unitDiscountLabel(d)}</span><b>− ${C.money(d.amount_cents)}</b></div>`).join('');}
  // Temporary checkout UI gate: keep method-specific support for future reactivation.
  const showCheckoutPaymentMethods=false;
  function checkoutPaymentMethod(value){return showCheckoutPaymentMethods?(value||'any'):'any';}
@@ -100,7 +101,7 @@ window.NeoShop=(()=>{
   const offer=p?.offer,base=Number(p?.price_cents),sale=Number(offer?.price_cents);
   if(!p||p.active===false||p.shop_store_hidden===true||p.stock<=0||!offer||!Number.isSafeInteger(base)||!Number.isSafeInteger(sale)||sale<1||sale>=base||Number(offer.original_price_cents)!==base||offer.valid_until&&Date.parse(offer.valid_until)<=Date.now())return null;
   const percent=Math.floor((base-sale)*10000/base)/100;
-  return {base,sale,percent:percent.toLocaleString('pt-BR',{maximumFractionDigits:2})};
+  return {base,sale,unitLabel:unitDiscountLabel(offer),percent:percent.toLocaleString('pt-BR',{maximumFractionDigits:2})};
  }
  const displayPrice=p=>activeOffer(p)?.sale??p.price_cents;
  // Provider quotes are authoritative only at the exact amount. No estimates or inferred rates are shown.
@@ -212,7 +213,7 @@ window.NeoShop=(()=>{
  });
 
  const offerBadge=p=>{const o=activeOffer(p);return o?`<span class="shop-offer-badge" aria-label="Oferta de ${e(o.percent)} por cento"><span>OFERTA</span><b>-${e(o.percent)}%</b></span>`:''};
- function offerPrice(p){const o=activeOffer(p);return o?`<div class="shop-offer-prices"><div class="shop-offer-original"><del>${C.money(o.base)}</del><span>-${e(o.percent)}%</span></div><strong class="shop-price">${C.money(o.sale)}</strong><small class="shop-offer-note">Oferta para 1 un. · confira no carrinho</small></div>`:`<strong class="shop-price">${C.money(p.price_cents)}</strong>`;}
+ function offerPrice(p){const o=activeOffer(p);return o?`<div class="shop-offer-prices"><div class="shop-offer-original"><del>${C.money(o.base)}</del><span>-${e(o.percent)}%</span></div><strong class="shop-price">${C.money(o.sale)}</strong><small class="shop-offer-note">${o.unitLabel?'Desconto'+o.unitLabel+' · confira no carrinho':'Oferta para 1 un. · confira no carrinho'}</small></div>`:`<strong class="shop-price">${C.money(p.price_cents)}</strong>`;}
  function catalogue(){
   const basket=cart.length?`<div class="shop-mini-basket">${summary()}${button('cart','Ver carrinho completo','','primary full')}</div>`:'';
   return renderCatalogue({products:data.products,search,category,sort,support:homeSupport(context),basket,paymentHint:productPaymentHint,button});
@@ -1667,10 +1668,9 @@ window.NeoShop=(()=>{
   if(shopSecuritySeen.has(key))return;
   try{if(localStorage.getItem(key)==='1')return;}catch{}
   const dialog=document.createElement('dialog');
-  dialog.className='card';
-  dialog.style.maxWidth='min(32rem,calc(100% - 2rem))';
+  dialog.className='card shop-security-dialog';
   dialog.setAttribute('aria-labelledby','shop-security-title');
-  dialog.innerHTML=`<form method="dialog"><button class="icon-btn" type="submit" aria-label="Fechar aviso">×</button>
+  dialog.innerHTML=`<form method="dialog"><button class="icon-btn shop-security-close" type="submit" aria-label="Fechar aviso">×</button>
    <img src="assets/brands/mercadopago.svg" width="140" alt="Mercado Pago">
    <h2 id="shop-security-title">🛡 Compre com segurança</h2>
    <p>Seus pagamentos são processados no ambiente do Mercado Pago.</p>
