@@ -1,0 +1,14 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {initial,transition}=require('../dist/homologacao/cadastro-compra/fixture-core.js');
+const path=(...events)=>events.reduce(transition,initial());
+test('cadastro antes do onboarding',()=>{const s=path('confirm_fixture_account');assert.equal(s.step,'product');assert.equal(s.authenticated,true);assert.equal(s.onboarded,false)});
+test('checkout sem perfil de saúde, exclusivamente simulado',()=>{const s=path('confirm_fixture_account','add','continue','continue','simulate_payment');assert.equal(s.step,'pending');assert.equal(s.onboarded,false);assert.equal(s.paid,false)});
+test('não permite pular confirmação',()=>{assert.equal(path('fixture_paid').step,'signup');assert.equal(path('confirm_fixture_account','fixture_paid').step,'product')});
+const pending=()=>path('confirm_fixture_account','add','continue','continue','simulate_payment');
+test('pendente não abre convite',()=>{assert.equal(transition(pending(),'start_profile').step,'pending')});
+test('confirmação fictícia abre convite',()=>{const s=transition(pending(),'fixture_paid');assert.equal(s.step,'invite');assert.equal(s.paid,true)});
+test('agora não mantém pedidos',()=>{const s=transition(transition(pending(),'fixture_paid'),'later');assert.equal(s.step,'orders');assert.equal(s.onboarded,false)});
+test('começar evolução completa perfil',()=>{const s=transition(transition(transition(pending(),'fixture_paid'),'start_profile'),'complete_fixture_profile');assert.equal(s.step,'done');assert.equal(s.onboarded,true)});
+test('pagamento falho não oferece convite',()=>{const s=transition(pending(),'fixture_failed');assert.equal(s.step,'orders');assert.equal(s.paid,false)});
+test('reiniciar não conserva dados',()=>assert.deepEqual(transition(transition(pending(),'fixture_paid'),'reset'),initial()));
