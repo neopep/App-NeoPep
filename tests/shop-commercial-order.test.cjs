@@ -17,7 +17,7 @@ test('commercial order validates final items transactionally and only returns th
    create table neo_private.shop_products(id uuid primary key,name text,description text,category text,payment_name text,
     price_cents integer,photo_path text,photo_paths text[],active boolean,deleted_at timestamptz,stock integer);
    create table neo_private.shop_orders(id uuid primary key default gen_random_uuid(),user_id uuid,request_key uuid,
-    items jsonb,status text,unique(user_id,request_key));
+    items jsonb,status text,environment text not null default 'test',unique(user_id,request_key));
    create table neo_private.shop_product_visibility(product_id uuid primary key,mode text);
    create table neo_private.shop_product_visibility_members(product_id uuid,user_id uuid);
    create function public.neo_shop(p_action text,p_payload jsonb) returns jsonb
@@ -34,7 +34,7 @@ test('commercial order validates final items transactionally and only returns th
    insert into neo_private.shop_product_visibility values ('${product}','public');
    select set_config('fixture.actor','${actor}',false);
   `);
-  for(const file of ['verified-information-candidate.sql','commercial-order-candidate.sql','commercial-payment-guard-candidate.sql'])
+  for(const file of ['verified-information-candidate.sql','commercial-order-candidate.sql','commercial-payment-guard-candidate.sql','commercial-digital-delivery.candidate.sql'])
    await db.exec(fs.readFileSync('release/public-store/'+file,'utf8'));
   await db.exec(`insert into neo_private.shop_public_verified_items(product_id,approved_snapshot,evidence_reference,expires_at)
    select p.id,neo_private.shop_public_snapshot(p),gen_random_uuid(),now()+interval '1 day' from neo_private.shop_products p`);
@@ -55,6 +55,20 @@ test('commercial order validates final items transactionally and only returns th
   assert.deepEqual(await run(),order);
   const read=async()=>(await db.query('select public.neo_commercial_order_status($1) as r',[order.id])).rows[0].r;
   assert.deepEqual(await read(),order);
+  const delivery=async()=>(await db.query('select public.neo_commercial_digital_delivery($1,$2) as r',[order.id,product])).rows[0].r;
+  await assert.rejects(delivery(),/permission denied/);
+  await db.exec(`reset role;
+   insert into neo_private.shop_commercial_digital_materials
+   select id,neo_private.shop_public_snapshot(p),'Aula fictícia',true from neo_private.shop_products p;
+   grant execute on function public.neo_commercial_digital_delivery(uuid,uuid) to authenticated;
+   set role authenticated`);
+  assert.equal(await delivery(),null);
+  await db.exec("reset role; update neo_private.shop_orders set status='test_paid'; set role authenticated");
+  assert.equal(await delivery(),'Aula fictícia');
+  await db.query("select set_config('fixture.actor',$1,false)",[other]);
+  assert.equal(await delivery(),null);
+  await db.query("select set_config('fixture.actor',$1,false)",[actor]);
+  await db.exec("reset role; update neo_private.shop_orders set status='awaiting_payment'; set role authenticated");
   const route=async user=>(await db.query(
    'select public.neo_shop_commercial_payment_route($1,$2) result',[order.id,user])).rows[0].result;
   await assert.rejects(route(actor),/permission denied/);

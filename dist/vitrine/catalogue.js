@@ -6,9 +6,11 @@
  const renderer=window.NeoShop.storefront;
  const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
  const demo=new URL(location.href).searchParams.get('demo')==='1'&&['localhost','127.0.0.1','app.neopep.com.br'].includes(location.hostname);
+ const localCheckout=demo&&['localhost','127.0.0.1'].includes(location.hostname);
+ const cart=new Set();
  const fixtures=[
-  {id:'90200000-0000-4000-8000-000000000001',name:'Caderno fictício',category:'Papelaria',description:'Caderno pautado de demonstração.',active:true},
-  {id:'90200000-0000-4000-8000-000000000002',name:'Curso fictício de desenho',category:'Cursos',description:'Material educacional de demonstração.',active:true}
+  {id:'90200000-0000-4000-8000-000000000001',name:'Caderno fictício',category:'Papelaria',description:'Caderno pautado de demonstração.',price_cents:1600,stock:1,active:true},
+  {id:'90200000-0000-4000-8000-000000000002',name:'Curso fictício de desenho',category:'Cursos',description:'Material educacional de demonstração.',price_cents:2800,stock:1,active:true}
  ];
  const esc=window.NeoCore.escape;
  let generation=0,request,products=[],search='',category='',target=null,photoIndex=0;
@@ -27,11 +29,21 @@
    ${demo?'<p role="status">DEMONSTRAÇÃO — somente itens fictícios, sem vendas e sem acesso ao catálogo real.</p>':'<p role="status">Vitrine informativa de materiais educativos digitais. Sem compra nesta página.</p>'}${content}${!demo&&detail?`<a class="secondary" href="${esc(location.href)}">Link direto do produto</a><button class="secondary" type="button" data-public-share>Compartilhar produto</button><p role="status" data-public-share-status></p>`:''}</section>`;
  }
 
+ function visitorCart(){
+  if(!localCheckout||!cart.size)return '';
+  const selected=fixtures.filter(item=>cart.has(item.id));
+  const total=selected.reduce((amount,item)=>amount+item.price_cents,0);
+  return `<aside class="card shop-summary"><h2>Carrinho de demonstração</h2>
+   <ul>${selected.map(item=>`<li>${esc(item.name)} · ${window.NeoShopCore.money(item.price_cents)}
+    <button class="secondary" type="button" data-demo-remove="${item.id}">Remover</button></li>`).join('')}</ul>
+   <strong>Total fictício: ${window.NeoShopCore.money(total)}</strong></aside>`;
+ }
+
  function draw(){
   const detail=target?products.find(item=>item.id===target):undefined;
-  const content=target===null?renderer.catalogue({products,search,category,informational:true}):
-   renderer.detail(detail,photoIndex,true);
-  shell(content,detail);
+  const content=target===null?renderer.catalogue({products,search,category,informational:!localCheckout}):
+   renderer.detail(detail,photoIndex,!localCheckout);
+  shell(content+visitorCart(),detail);
  }
 
  function readProjection(name,id,signal){
@@ -97,6 +109,11 @@
   const button=event.target.closest('button');
   if(!button)return;
   const action=button.dataset.shop;
+  if(localCheckout&&button.dataset.demoRemove){cart.delete(button.dataset.demoRemove);draw();return;}
+  if(localCheckout&&['add','buy'].includes(action)&&fixtures.some(item=>item.id===button.dataset.id)){
+   event.stopPropagation();cart.add(button.dataset.id);draw();
+   root.querySelector('.shop-summary')?.scrollIntoView?.({block:'nearest'});return;
+  }
   if(button.hasAttribute('data-public-share')){
    const status=root.querySelector('[data-public-share-status]');
    const url=location.href;

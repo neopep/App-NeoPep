@@ -129,3 +129,13 @@ test('educational gallery requires an approved projection and closed grants',asy
   await assert.rejects(db.query('select public.neo_public_shop_gallery($1)',[id]),/permission denied/);
  }finally{await db.close();}
 });
+
+test('local synthetic visitor can add and remove a product without a network call',async()=>{
+ const s=setup({url:'http://localhost/vitrine/?demo=1'});
+ await tick();
+ s.root.querySelector('[data-shop=add]').click();
+ assert.match(s.root.textContent,/Carrinho de demonstração/);
+ s.root.querySelector('[data-demo-remove]').click();
+ assert.doesNotMatch(s.root.textContent,/Carrinho de demonstração/);
+ assert.equal(s.calls.length,0);
+});
