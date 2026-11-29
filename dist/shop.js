@@ -830,7 +830,7 @@ window.NeoShop=(()=>{
   void run('Consultando produtos…',()=>list(1));
  }
  function inventoryBackupAllowed(){return Boolean(owner&&data?.can_manage&&window.NeoCloud?.admin===true&&window.NeoCloud?.user?.id===owner);}
- function inventoryBackupControls(){return inventoryBackupAllowed()?'<section class="card space"><h3>Backup privado de produtos</h3><p class="sub">Exporte o backup completo ou selecione os materiais educativos do backup validado para importar na loja. Os cadastros importados permanecem inativos, como no arquivo original.</p><div class="shop-admin-actions">'+button('inventory_backup','Exportar backup completo','type="button"','secondary')+'<button class="secondary" type="button" data-inventory-preview-open>Importar produtos (JSON)</button><button class="secondary" type="button" data-documentary-archive-open>Consultar arquivos importados</button><input type="file" accept=".json,application/json" data-inventory-backup-file hidden></div><p role="status" data-inventory-backup-status></p><div data-inventory-review-results></div><div data-documentary-archive-results aria-live="polite"></div></section>':'';}
+ function inventoryBackupControls(){return inventoryBackupAllowed()?'<section class="card space"><h3>Backup privado de produtos</h3><p class="sub">Carregue um backup V2 válido e selecione os materiais elegíveis. Não há vinculação a um arquivo específico. Cadastros importados permanecem inativos.</p><div class="shop-admin-actions">'+button('inventory_backup','Exportar backup completo','type="button"','secondary')+'<button class="secondary" type="button" data-inventory-preview-open>Importar produtos (JSON)</button><button class="secondary" type="button" data-documentary-archive-open>Consultar arquivos importados</button><input type="file" accept=".json,application/json" data-inventory-backup-file hidden></div><p role="status" data-inventory-backup-status></p><div data-inventory-review-results></div><div data-documentary-archive-results aria-live="polite"></div></section>':'';}
  async function exportInventoryBackup(){
   if(!inventoryBackupAllowed()||mode!=='manage')throw Error('Autorização administrativa obrigatória.');
   const token=generation,cloud=window.NeoCloud;
@@ -1080,6 +1080,17 @@ window.NeoShop=(()=>{
    }finally{if(current()&&check.isConnected)check.disabled=false;}
   });
  }
+ const educationalImportManifest=Object.freeze({"aaecf7d0-ba9a-45bd-bfe9-b1e661508dd3":{"digest":"820d0a96749f7e829df5a90aa331f3fbc172e7286a97a6a7ddd894826a92d0e1","cover":"ee574f1a6158b2a0098918167a0523a114e0dc6ce97244839ef51a4ce5f4b2cb"},"37f2ea8a-770b-4214-804f-b4a4dcad5396":{"digest":"9154a556901fa261973ee0bd4357259d687ec419ad1febe150b46295029e45ea","cover":"3a3007bc854b51fae3ed7ac144c4ddc0c5c7e9159735d0e02c1f6e373a3b7def"},"442ee04c-7263-4338-970e-163c33a12885":{"digest":"1eaa6e51cc039ae72c9ed2af0d86be57ea978fbd60fc3bc7fa19e0baf1e6b6e7","cover":"d32403890e68679911ca99d93d03264b41015d7ff7f098f9624423ca734a5aac"},"3039a05d-1f9d-4b0b-9618-c455b1a8808a":{"digest":"432c76844f05715f8eb2f0b7c2df4231159999c55cf5e01640898a5cddf41412","cover":"8513a631419584b351e4e71a00c56a4b44691501d391d559f2f83cf45739a839"},"f6fc7c29-7a5b-4939-9866-36c0a3064366":{"digest":"96f7a6e8ad926524a18cdc8eb77200e9ca7b5454d4f000ca0abbb78c53cb8f57","cover":"3f92977ee0950951e1c770d13b6640f1acd1e00ba16fc47b55b27eca49eed744"},"923680ac-c9af-4f7b-9999-495996faf188":{"digest":"677bec6a510fda7f370417d9ef6d12045b2b0afef864cf30f597fe419ad2ce2f","cover":"ae58bbb0b60438d4d5e1fb22947c4576436349ad4024cee368d95f0da67dde97"},"ccb0b1eb-7a57-4d32-95d6-24af50a055d4":{"digest":"375e602a3ce5e6098585ee2ab4e8812e1575590afbbda3caab62575c56422d89","cover":"301699c306d9f6bc660ec94775c7783a7889b6a887d8bf98b33235152da8dd76"},"6d242267-d793-4014-bc6c-547d545b8a06":{"digest":"05c241ade99a9c732d2276d6203e1f904ac915145d279b19a53dea8c7c14236f","cover":"060bd474d54e5dfef4ff2b33b1f83c286ba920a32c90a437b60ed432697dcfa8"},"8545a270-7ad8-4485-bbb4-5cc984952ba2":{"digest":"f7069f7a05a04e7961eb8531c33bc8d1d2032c815d985c04e410de234d8abb5c","cover":"c0bb5ab046f9b67e0f03fffb2bab2bd6d6dbfd700012be4c182a465b11a8f5d5"}});
+ async function educationalImportEligible(row,image){
+  if(!row||!Object.hasOwn(educationalImportManifest,row.id))return false;
+  const approved=educationalImportManifest[row.id];
+  if(row.active!==false||row.stock!==0||typeof row.featured!=='boolean'||!image||image.mime!=='image/png'||image.sha256!==approved.cover)return false;
+  const fields=[row.id,row.name,row.category,row.description,row.payment_name,row.featured];
+  if(fields.slice(0,5).some(v=>typeof v!=='string'))return false;
+  const canonical='['+fields.map(v=>JSON.stringify(v)).join(', ')+']';
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical))),b=>b.toString(16).padStart(2,'0')).join('');
+  return digest===approved.digest;
+ }
  async function previewInventoryImport(event){
   const input=event.target;if(!input.matches('[data-inventory-backup-file]'))return;
   const file=input.files?.[0];input.value='';
@@ -1099,26 +1110,24 @@ window.NeoShop=(()=>{
    const checked=await C.inspectCatalogArchive(text);if(!current())return;
    if(!checked.complete)throw Error('Selecione um backup completo V2.');
    const value=JSON.parse(text);
-   if(source!=='03f7da57e6f0bb589aa99af6265ab3a18db17f31478e8b87bae3e2e739ea2716'){
-    status.textContent='Este arquivo não está habilitado para importação de produtos. Nenhum cadastro foi alterado.';
-    return;
-   }
+   if(value.metadata.records.length>100)throw Error('Selecione um backup com até 100 registros para importação individual.');
    if(typeof cloud.importEducationalBackup!=='function')throw Error('Importação indisponível.');
    const images=new Map(value.images.map(i=>[i.path,i])),existing=new Set(data.products.map(p=>p.id));
    const form=append(output,'div');form.className='space';
-   append(form,'p','Selecione os materiais que deseja importar. Todos estão inativos e sem preço no backup. Informe um preço positivo para cada seleção; estoque permanece zero.');
+   append(form,'p','Selecione os materiais habilitados para importação. Informe o preço de cada seleção. Os novos cadastros permanecem inativos e com estoque zero.');
    const all=append(form,'button','Selecionar todos disponíveis');all.type='button';all.className='secondary';
    const items=[];
    for(const row of value.metadata.records){
     const section=append(form,'section');section.className='card space';
-    const label=append(section,'label'),check=document.createElement('input');check.type='checkbox';check.disabled=existing.has(row.id);label.append(check,document.createTextNode(' '+row.name));
-    append(section,'p',row.description);
     const image=images.get(row.photo_path||row.photo_paths[0]);
+    const eligible=await educationalImportEligible(row,image);if(!current())return;
+    const label=append(section,'label'),check=document.createElement('input');check.type='checkbox';check.disabled=existing.has(row.id)||!eligible;label.append(check,document.createTextNode(' '+row.name));
+    append(section,'p',row.description);
     if(image&&image.mime==='image/png'&&image.base64.startsWith('iVBORw0KGgo')){
      const preview=append(section,'img');preview.alt='Capa do material';preview.width=110;preview.loading='lazy';preview.src='data:image/png;base64,'+image.base64;
     }
     const priceLabel=append(section,'label','Preço (R$)'),price=document.createElement('input');price.type='text';price.inputMode='decimal';price.placeholder='0,00';price.disabled=check.disabled;priceLabel.append(price);
-    const result=append(section,'p',check.disabled?'Já cadastrado — não será sobrescrito.':'Inativo no backup · estoque 0');
+    const result=append(section,'p',existing.has(row.id)?'Já cadastrado — não será sobrescrito.':!eligible?'Não habilitado para importação comercial.':'Elegível · cadastro inativo · estoque 0');
     items.push({row,image,check,price,result});
    }
    all.addEventListener('click',()=>{if(!current()||busy)return;for(const i of items)if(!i.check.disabled)i.check.checked=true;});
@@ -1136,7 +1145,7 @@ window.NeoShop=(()=>{
      for(const [index,i] of selected.entries()){
       if(!current())return;
       try{
-       if(!i.image||i.image.mime!=='image/png')throw Error('Capa indisponível.');
+       if(!await educationalImportEligible(i.row,i.image))throw Error('Registro ou capa não habilitado.');if(!current())return;
        const imgBytes=Uint8Array.from(atob(i.image.base64),c=>c.charCodeAt(0));
        const blob=await context.sanitizePhoto(new File([imgBytes],'capa.png',{type:'image/png'}));if(!current())return;
        const path=await cloud.uploadShopPhoto(blob);if(!current())return;
@@ -1153,7 +1162,7 @@ window.NeoShop=(()=>{
      refresh.addEventListener('click',()=>{if(current()&&!busy){homeLast=0;void load(true);}});
     }finally{if(token===generation){busy=false;trigger.disabled=false;}}
    });
-   status.textContent=items.length+' materiais encontrados. Escolha os que deseja importar.';
+   status.textContent=items.length+' registros encontrados · '+items.filter(i=>!i.check.disabled).length+' disponíveis para importar. Escolha os desejados.';
   }catch(err){if(current())status.textContent=err?.message||'Não foi possível validar o arquivo.';}
   finally{if(token===generation){busy=false;trigger.disabled=input.disabled=false;}}
  }
