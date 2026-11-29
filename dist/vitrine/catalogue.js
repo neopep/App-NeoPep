@@ -25,8 +25,7 @@
    `<option value="${value}" ${window.NeoAppearance.value===value?'selected':''}>${label}</option>`).join('');
   root.innerHTML=`<section class="shop-page"><header class="page-head"><div><span class="eyebrow">VITRINE</span><h1 class="brand"><img src="../assets/logo-neopep.png" width="36" height="36" alt="">Loja NeoPep</h1></div>
    <label>Tema<select data-public-theme>${options}</select></label></header>
-   ${demo?'<p role="status">DEMONSTRAÇÃO — somente itens fictícios, sem vendas e sem acesso ao catálogo real.</p>':'<div class="shop-header-actions">'+`<a class="secondary" href="${esc(signIn)}">Entrar na conta</a>
-   <a class="secondary" href="/?meus_pedidos=1&amp;vitrine=1#loja">Acompanhar pedidos</a></div>`}${content}${!demo&&detail?`<a class="secondary" href="${esc(location.href)}">Link direto do produto</a><button class="secondary" type="button" data-public-share>Compartilhar produto</button><p role="status" data-public-share-status></p>`:''}</section>`;
+   ${demo?'<p role="status">DEMONSTRAÇÃO — somente itens fictícios, sem vendas e sem acesso ao catálogo real.</p>':'<p role="status">Vitrine informativa de materiais educativos digitais. Sem compra nesta página.</p>'}${content}${!demo&&detail?`<a class="secondary" href="${esc(location.href)}">Link direto do produto</a><button class="secondary" type="button" data-public-share>Compartilhar produto</button><p role="status" data-public-share-status></p>`:''}</section>`;
  }
 
  function draw(){
@@ -58,7 +57,7 @@
   photoIndex=0;
   products=[];
   if(demo){products=fixtures;draw();return;}
-  if(config?.publicStoreEnabled!==true||!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(config.supabaseUrl||'')||
+  if(config?.publicEducationalDisplayEnabled!==true||!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(config.supabaseUrl||'')||
      !/^sb_publishable_[A-Za-z0-9_-]+$/.test(config.supabasePublishableKey||'')){
    return shell('<p role="status">Vitrine indisponível.</p>');
   }
@@ -69,7 +68,7 @@
   const timer=setTimeout(()=>activeRequest.abort(),8000);
   shell('<p role="status">Consultando a vitrine…</p>');
   try{
-   const response=await readProjection('neo_public_shop_information',target,signal);
+   const response=await readProjection('neo_public_educational_display_v1',target,signal);
    if(!response.ok)throw Error();
    const data=await response.json();
    if(!Array.isArray(data.items)||data.items.length>100)throw Error();
@@ -78,7 +77,7 @@
     typeof row.description==='string'&&typeof row.category==='string'&&(!target||row.id===target))
     .map(({id,name,description,category})=>({id,name,description,category,active:true}));
    draw();
-   if(target&&products.length)await loadGallery(products[0],token,signal).catch(()=>{});
+   // No gallery from the private shop is exposed by this informational route.
   }catch{
    if(token===generation)shell('<p role="status">Não foi possível consultar a vitrine.</p><button type="button" class="secondary" data-public-retry>Tentar novamente</button>');
   }finally{clearTimeout(timer);}
