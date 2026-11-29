@@ -948,6 +948,25 @@ window.NeoShop=(()=>{
    for(const row of rows){
     const item=document.createElement('li');
     item.textContent=row.name+' · '+row.category+' · '+row.product_id;
+    if(typeof cloud.promoteCatalogDraft==='function'){
+     const importButton=document.createElement('button');
+     const feedback=document.createElement('span');
+     importButton.type='button';importButton.className='secondary';
+     importButton.textContent='Importar como inativo';
+     feedback.setAttribute('role','status');
+     item.append(' ',importButton,' ',feedback);
+     importButton.addEventListener('click',async()=>{
+      if(!current()||!importButton.isConnected||importButton.disabled)return;
+      importButton.disabled=true;
+      try{
+       const saved=await cloud.promoteCatalogDraft(row.product_id);
+       if(!current()||!importButton.isConnected)return;
+       if(!['imported','skipped'].includes(saved?.status))throw Error('Importação não confirmada.');
+       feedback.textContent=saved.status==='imported'?'Importado com estoque zero.':'O cadastro existente foi preservado.';
+      }catch(error){if(current()&&importButton.isConnected)feedback.textContent=error.message||'Importação indisponível.';}
+      finally{if(current()&&importButton.isConnected)importButton.disabled=false;}
+     });
+    }
     list.append(item);
    }
    output.append(list);

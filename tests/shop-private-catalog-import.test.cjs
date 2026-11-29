@@ -105,15 +105,29 @@ test('reviewed backup imports only independently authorized private drafts', asy
   await assert.rejects(recover({...values,active:true}),/inválidos/);
   assert.equal(await recover(values),true);
   assert.equal(await recover(values),false);
+  await db.exec(`reset role;
+   alter table neo_private.shop_products add column active boolean, add column stock integer, add column deleted_at timestamptz;
+   create function public.neo_shop(text,jsonb) returns jsonb language plpgsql as $$
+   begin
+    insert into neo_private.shop_products(id,name,category,description,active,stock)
+    values(($2->>'id')::uuid,$2->>'name',$2->>'category',$2->>'description',($2->>'active')::boolean,($2->>'stock')::int);
+    return jsonb_build_object('id',$2->>'id');
+   end $$;`);
+  await db.exec(readFileSync('release/private-human-review/catalog-promote-draft.candidate.sql','utf8'));
+  await db.exec('grant execute on function public.neo_private_promote_catalog_draft(uuid) to authenticated; set role authenticated');
+  const promote=async()=>(await db.query('select public.neo_private_promote_catalog_draft($1) as result',[first])).rows[0].result;
+  assert.equal((await promote()).status,'imported');
+  assert.equal((await promote()).status,'skipped');
   await db.exec(`reset role; insert into neo_review_private.history(document_id,document_version,content_sha256,reviewer,finding,opinion)
    select id,version,content_sha256,'${actor}','withdrawn','Revogado' from neo_review_private.documents; set role authenticated`);
   await assert.rejects(run(selection),/não correspondem/);
   await assert.rejects(recover(values),/Parecer vigente/);
+  await assert.rejects(promote(),/Parecer vigente/);
   const drafts=(await db.query('select public.neo_private_catalog_drafts($1) as drafts',[actor])).rows[0].drafts;
   assert.equal(drafts[0].product_id,first);
   assert.deepEqual(Object.keys(drafts[0]).sort(),['category','imported_at','name','product_id']);
   await db.exec('reset role');
-  assert.equal((await db.query('select name from neo_private.shop_products')).rows[0].name,'Preservado');
+  assert.equal((await db.query('select name from neo_private.shop_products where id=$1',[existing])).rows[0].name,'Preservado');
   assert.equal((await db.query('select count(*)::int from neo_review_private.catalog_import_drafts')).rows[0].count,1);
  } finally {
   await db.close();

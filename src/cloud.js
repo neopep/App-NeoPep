@@ -254,6 +254,13 @@ const api={configured,connectTestEnabled:connectEnabled,
   if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');
   return ok(response);
  },
+ async promoteCatalogDraft(id){
+  const account=user?.id,version=identityVersion;
+  if(!account||!isAdmin)throw Error('Acesso administrativo obrigatório.');
+  const result=await need().rpc('neo_private_promote_catalog_draft',{p_product:id});
+  if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');
+  return ok(result);
+ },
  async recoverCatalogComplement(id,source,payload){
   const account=user?.id,version=identityVersion;
   if(!account||!isAdmin)throw Error('Acesso administrativo obrigatório.');
