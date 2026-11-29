@@ -47,3 +47,7 @@ A RPC real da Loja recalculou preço, quantidade 1–3, desconto por unidade e p
 O painel administrativo ganhou a edição da regra geral. Em Teste, a configuração 12/6 foi herdada pelo produto e a configuração individual 10/4 prevaleceu no ensaio transacional. Essas regras de configuração não habilitaram o checkout sem juros. O gate permaneceu desligado.
 
 Tarifas e relatórios do vendedor, entrega das notificações em dispositivo e renovação com confirmação de encerramento no provedor continuam pendentes de um ensaio ponta a ponta. O catálogo consultado em Teste estava sem observações de tarifas. As quatro falhas já reproduzidas na base de Produção continuam fora das alterações financeiras. Nenhum deploy, migração ou alteração de pedidos em Produção foi executado.
+
+## Produção — retomada prioritária
+
+Instaladas no Supabase de Produção, após ensaio conjunto com rollback: `shop_promotion_per_unit_financeiro01`, `shop_installment_demand_financeiro01` e `shop_seller_fee_sync_financeiro01`. Regras antigas preservadas, nenhuma regra fixed_unit ativada, sincronização de tarifas desativada. Nenhuma alteração de pedido, preço, estoque, checkout ou webhook. Preparado patch aditivo de shop-integrations sobre o corpo efetivamente implantado da versão 9, preservando autenticação, status, save, test e activate; novos endpoints autenticados de cotação e administração financeira. A implantação e a verificação devem ser registradas separadamente.
