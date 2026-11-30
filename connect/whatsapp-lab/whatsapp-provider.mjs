@@ -22,9 +22,9 @@ export function groupDiagnostics(row,ownIds){
 }
 export async function createBaileysProvider(
  {onQr,onState,onCredentials=()=>{},onReceipt=()=>{},serialized=null},
- {load=loadModules,schedule=setTimeout,cancel=clearTimeout,random=Math.random}={}
+ {load=loadModules,schedule=setTimeout,cancel=clearTimeout,random=Math.random,monitor=setInterval,stopMonitor=clearInterval}={}
 ){
- let socket=null,connected=false,closed=false,retries=0,reconnectTimer,reconnectPending=false,suspended=false;
+ let socket=null,connected=false,closed=false,retries=0,reconnectTimer,reconnectPending=false,suspended=false,healthTimer;
  const [baileys,{default:pino}]=await load();
  const {BufferJSON,DisconnectReason,proto}=baileys;
  const stored=serialized?JSON.parse(serialized,BufferJSON.reviver):null;
@@ -49,7 +49,32 @@ export async function createBaileysProvider(
    save();
   }
  }};
+ function monitorConnection(current){
+  if(typeof current.query!=='function'||healthTimer)return;
+  let checking=false,failures=0;
+  healthTimer=monitor(async()=>{
+   if(checking||closed||!connected||socket!==current)return;
+   checking=true;
+   let deadline;
+   try{
+    await Promise.race([
+     current.query({tag:'iq',attrs:{to:'s.whatsapp.net',type:'get',xmlns:'w:p'},content:[{tag:'ping',attrs:{}}]},8000),
+     new Promise((_,reject)=>{deadline=schedule(()=>reject(Error('health_timeout')),8000);})
+    ]);
+    failures=0;
+   }catch{
+    if(++failures>=2&&!closed&&socket===current){
+     connected=false;socket=null;detach(current);retry();
+    }
+   }finally{
+    if(deadline!==undefined)cancel(deadline);
+    checking=false;
+   }
+  },15000);
+  healthTimer?.unref?.();
+ }
  function detach(current){
+  if(healthTimer!==undefined){stopMonitor(healthTimer);healthTimer=undefined;}
   if(!current)return;
   current.ev.removeAllListeners('connection.update');
   current.ev.removeAllListeners('creds.update');
@@ -105,7 +130,7 @@ export async function createBaileysProvider(
    if(closed||current!==socket)return;
    if(update.qr&&creds.registered){suspended=true;connected=false;socket=null;detach(current);onState('sessao_expirada');return;}
    if(update.qr)void Promise.resolve(onQr(update.qr)).catch(()=>{onState('erro');});
-   if(update.connection==='open'){connected=true;retries=0;onState('conectado');}
+   if(update.connection==='open'){connected=true;retries=0;monitorConnection(current);onState('conectado');}
    if(update.connection!=='close')return;
    connected=false;socket=null;detach(current);
    const code=update.lastDisconnect?.error?.output?.statusCode;

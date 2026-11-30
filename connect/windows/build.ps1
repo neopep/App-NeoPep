@@ -2,7 +2,7 @@ param(
     [string]$Output = "$PSScriptRoot\output",
     [ValidateSet('Teste')][string]$Perfil = 'Teste',
     [string]$PublisherPublicKey = '',
-    [ValidatePattern('^(0|[1-9][0-9]{0,4})(\.(0|[1-9][0-9]{0,4})){2}$')][string]$Version = '0.2.8'
+    [ValidatePattern('^(0|[1-9][0-9]{0,4})(\.(0|[1-9][0-9]{0,4})){2}$')][string]$Version = '0.2.10'
 )
 $ErrorActionPreference = 'Stop'
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'

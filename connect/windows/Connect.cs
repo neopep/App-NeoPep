@@ -248,12 +248,16 @@ sealed partial class Connect : Form {
         return WhatsAppFolder()==ConnectProfile.InstallFolder?null:
             Encoding.UTF8.GetBytes("NeoPepConnect/"+profile.EnvironmentCode+"/"+sessionOwner.ToString("D"));
     }
-    void OpenWhatsApp(bool groups,bool composer=false){
+    void ResumeWhatsApp(){
+        if(whatsapp==null&&sessionOwner!=Guid.Empty&&SessionReady()&&File.Exists(Path.Combine(WhatsAppFolder(),"whatsapp-session.dat")))
+            OpenWhatsApp(false,false,true);
+    }
+    void OpenWhatsApp(bool groups,bool composer=false,bool hidden=false){
         if(sessionOwner==Guid.Empty||!SessionReady()){
             MessageBox.Show("Entre na conta deste ambiente primeiro.",profile.AppName);
             return;
         }
-        if(whatsapp!=null){whatsapp.Activate();return;}
+        if(whatsapp!=null){whatsapp.Show();whatsapp.Activate();return;}
         var folder=WhatsAppFolder();
         Directory.CreateDirectory(folder);
         whatsapp=new WhatsApp(folder,groups,SyncWhatsAppGroups,SetWhatsAppStatus,
@@ -261,7 +265,8 @@ sealed partial class Connect : Form {
             profile,WhatsAppEntropy());
         whatsappOpen=true;
         whatsapp.FormClosed+=delegate{whatsappOpen=false;whatsapp=null;};
-        whatsapp.Show(this);
+        if(hidden){var handle=whatsapp.Handle;whatsapp.ResumeSavedSession();}
+        else whatsapp.Show(this);
     }
 
     async Task Logout(){
@@ -634,6 +639,7 @@ sealed partial class Connect : Form {
             RenderAccounts(heartbeat);
             deviceApproved=Value(heartbeat,"state")=="approved";
             if(!deviceApproved){state.Text="Aprovação pendente.";return;}
+            ResumeWhatsApp();
             state.Text=ApprovedStatus();
             var reminders=await RPC("reminders",new { });
             var entries=reminders["items"] as System.Collections.ICollection;

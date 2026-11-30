@@ -79,8 +79,13 @@ sealed partial class WhatsApp : Form {
     internal WhatsApp(string profile,bool showGroups,Func<Guid,long,object[],Task<long>> saveSelection,Func<Guid,string,Task> reportStatus,Func<bool> canPublish,Func<string,string,Task<Dictionary<string,object>[]>> loadSources,bool showComposer,Func<string,string,Task<byte[]>> loadImage,ConnectProfile environment,byte[] entropy) {
         this.environment=environment;this.entropy=entropy;
         this.saveSelection=saveSelection;this.reportStatus=reportStatus;this.canPublish=canPublish;this.loadSources=loadSources;this.loadImage=loadImage;
-        var waHeartbeat=new Timer{Interval=60000};
-        waHeartbeat.Tick+=async delegate{if(ready)await ReportStatus("connected");};
+        var waHeartbeat=new Timer{Interval=15000};
+        bool waHeartbeatBusy=false;
+        waHeartbeat.Tick+=async delegate{
+            if(!ready||waHeartbeatBusy)return;
+            waHeartbeatBusy=true;
+            try{await ReportStatus("connected");}finally{waHeartbeatBusy=false;}
+        };
         waHeartbeat.Start();
         FormClosed+=delegate{waHeartbeat.Dispose();};
         vault=Path.Combine(profile,"whatsapp-session.dat");
@@ -124,7 +129,7 @@ sealed partial class WhatsApp : Form {
         var compose=BuildCampaignPage();
         var diagnostics=Page("Diagnóstico");Format(diagnostic);
         diagnostic.Text="A conexão e o QR Code ficam neste computador. Os diagnósticos mostram apenas estados e erros genéricos.";diagnostics.Controls.Add(diagnostic);
-        var back=Action("Voltar",Close);back.Dock=DockStyle.Bottom;
+        var back=Action("Voltar",Hide);back.Dock=DockStyle.Bottom;
         Controls.Add(back);
         ConnectTheme.Apply(this,tabs);
         ConnectTheme.ApplyContent(tabs);
@@ -133,8 +138,15 @@ sealed partial class WhatsApp : Form {
         ConnectTheme.Restyle(this);
         if(environment.IsProduction)sendStatus.Text="Produção: envio manual bloqueado; campanhas exigem opt-in e aprovação no servidor oficial.";
         if(showComposer)tabs.SelectedTab=compose;else if(showGroups)tabs.SelectedTab=listing;
-        Shown+=delegate{LoadDraft();if(File.Exists(vault))ConnectSession();};
+        Shown+=delegate{ResumeSavedSession();};
         FormClosing+=delegate{if(ready)ObserveStatus(ReportStatus("disconnected"));closing=true;StopBridge();ClearQr();};
+    }
+    bool sessionInitialized;
+    internal void ResumeSavedSession(){
+        if(sessionInitialized)return;
+        sessionInitialized=true;
+        LoadDraft();
+        if(File.Exists(vault))ConnectSession();
     }
     FlowLayoutPanel Page(string name) {
         var page=new TabPage(name){BackColor=ConnectTheme.Background,ForeColor=ConnectTheme.Text};tabs.TabPages.Add(page);

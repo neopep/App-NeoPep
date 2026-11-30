@@ -205,3 +205,34 @@ test('diagnostico PN/LID não exporta participantes e não confunde domínios',a
  assert.deepEqual(groupDiagnostics({addressingMode:'pn',announce:true,restrict:false,participants:[{id:'999@lid',admin:'admin'},{id:'12345@lid',phoneNumber:'5511999999999@s.whatsapp.net',admin:'superadmin'}]},own),{addressing_mode:'pn',role:'superadmin',posting:'admins',settings:'all'});
  assert.deepEqual(groupDiagnostics({addressingMode:'lid',announce:false,participants:[{id:'12345@s.whatsapp.net',admin:'admin'}]},own),{addressing_mode:'lid',role:'unknown',posting:'all',settings:'unknown'});
 });
+
+test('watchdog recovers a silent socket and stops after intentional close',async()=>{
+ const {EventEmitter}=await import('node:events');
+ const {createBaileysProvider}=await import('../whatsapp-provider.mjs');
+ const timers=[],states=[],sockets=[];
+ let tick,stopped=0,queries=0;
+ const provider=await createBaileysProvider({onQr:()=>{},onState:state=>states.push(state)},{
+  load:async()=>[{BufferJSON:{},DisconnectReason:{},initAuthCreds:()=>({registered:true}),
+   default:()=>{const socket={ev:new EventEmitter(),query:()=>{queries++;return new Promise(()=>{});},end(){}};sockets.push(socket);return socket;}},{default:()=>({})}],
+  schedule:(fn,delay)=>{const timer={fn,delay};timers.push(timer);return timer;},
+  cancel:()=>{},random:()=>0.5,
+  monitor:(fn,delay)=>{assert.equal(delay,15000);tick=fn;return {};},stopMonitor:()=>{stopped++;}
+ });
+ provider.start();
+ sockets[0].ev.emit('connection.update',{connection:'open'});
+ for(let i=0;i<2;i++){
+  const attempt=tick();
+  await tick();
+  assert.equal(queries,i+1);
+  assert.equal(timers.at(-1).delay,8000);
+  timers.at(-1).fn();
+  await attempt;
+ }
+ assert.equal(stopped,1);
+ assert.equal(states.at(-1),'reconectando');
+ const retry=timers.at(-1);
+ assert.equal(retry.delay,5000);
+ provider.close();
+ retry.fn();
+ assert.equal(sockets.length,1);
+});
