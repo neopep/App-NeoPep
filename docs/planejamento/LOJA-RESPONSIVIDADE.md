@@ -43,3 +43,7 @@ Removidos o título visual e seu foco automático; o aviso mantém identificaç�
 ## Ocultar lembrete de registros hoje
 
 O diálogo de registros pendentes ganha o link discreto Ocultar hoje. A escolha usa a data civil de C.today() e armazenamento local separado por conta, com fallback em memória, sem alterar os horários de lembretes, notificações push ou registros. A dispensa cobre todos os registros do diálogo até a mudança de data. O aviso de configuração inicial continua independente. Fonte e distribuição de app.js atualizadas; cache `loja-responsiva-8`. Teste acrescentado, execução pendente.
+
+## Profundidade do tema claro
+
+Substituída a regra de fundo sólido por camadas estáticas de luz azul-acinzentada, degradê neutro e um SVG local decorativo com traços moleculares, seguindo a linguagem gráfica do fundo escuro. A camada existente não captura cliques, não possui animação e não muda dimensões de componentes. Mantidos os tokens de cor, a translucidez dos cards e o tema escuro. O novo SVG integra o cache offline `loja-responsiva-9`. Teste de integridade acrescentado; inspeção visual em navegador pendente.

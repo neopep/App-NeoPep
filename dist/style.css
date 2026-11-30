@@ -681,7 +681,14 @@ html.library-video-open,html.library-video-open body{overflow:hidden;overscroll-
  --chart:#385c86;--danger:#922c45;--good:#2b674f;--blur:blur(16px);
  --calc-fluid-pigment:#6684aa;
 }
-[data-theme=light] .ambient{background:var(--bg)}
+[data-theme=light] .ambient{
+ background-color:var(--bg);
+ background-image:url('assets/background-light.svg'),radial-gradient(ellipse at 93% 8%,#cbd8e9 0%,transparent 54%),radial-gradient(ellipse at 4% 74%,#d6e0eb 0%,transparent 58%),linear-gradient(155deg,#fafbfc 0%,var(--bg) 54%,#e9eef4 100%);
+ background-repeat:no-repeat;
+ background-position:center;
+ background-size:cover;
+ pointer-events:none;
+}
 [data-theme=light] :is(.primary,.home-quick-add.primary){background:var(--accent);color:var(--solid);box-shadow:0 3px 10px #14274322}
 [data-theme=light] :is(.card,dialog,.app-header,nav){accent-color:var(--accent)}
 [data-theme=light] :is(input,select,textarea){color:var(--ink);border-color:var(--border)}
