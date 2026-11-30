@@ -55,3 +55,7 @@ O botão + da tela Aplicações foi movido do cabeçalho geral para o cabeçalho
 ## Configurações do Admin recolhidas
 
 As cinco seções existentes da aba Configurações passam a usar details/summary independentes, fechadas ao entrar e com os títulos sempre visíveis. As expansões são preservadas em atualizações da mesma aba, mas não ao retornar de outra aba. Os formulários, seus IDs, hierarquias internas, autorização e integrações permanecem. A tela exclusiva de pagamento e Connect AI não são alterados. Cache `loja-responsiva-11`. Teste acrescentado; execução pendente.
+
+## Retomada do Admin sem reinicializar a tela
+
+SIGNED_IN/INITIAL_SESSION para a mesma conta não descartam o DOM: a autorização é consultada em segundo plano; recusa de autorização encerra o painel. Troca de conta e logout continuam limpando conteúdo e invalidando respostas anteriores. A rota da aba passa a constar na URL, usando a navegação existente das campanhas. Ao recarregar realmente a página, recupera-se a seção, não dados de formulários sensíveis ou edições não salvas. Cache `loja-responsiva-12`. Testes acrescentados, execução e validação física pendentes.

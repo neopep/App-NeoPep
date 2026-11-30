@@ -1,5 +1,49 @@
 'use strict';
-const $=s=>document.querySelector(s),esc=window.NeoCore.escape;let generation=0,loading=false,authorized=false,tab=(typeof location==='undefined'?null:new URL(location.href).searchParams.get('admin'))==='campaigns'?'campaigns':'overview',platform=null,dirty=false,authConfirmation=null;
+const $=s=>document.querySelector(s),esc=window.NeoCore.escape;let generation=0,loading=false,authorized=false,tab=adminTabFromLocation(),platform=null,dirty=false,authConfirmation=null;
+function adminTabFromLocation(){
+ const value=typeof location==='undefined'?null:new URL(location.href).searchParams.get('admin');
+ return ['overview','signups','audience','engagement','operations','health','campaigns','settings'].includes(value)?value:'overview';
+}
+let adminSessionOwner=null,adminRecheck=null;
+function adminPermissionDenied(err){return ['42501','PGRST301','PGRST302'].includes(err?.code)||[401,403].includes(Number(err?.status))||/administrator required|admin(?:istrator)?_required|permission denied|not authorized|unauthorized|forbidden|administrador (?:obrigat[oó]rio|necess[aá]rio)/i.test(err?.message||'');}
+function clearAdminSession(){
+ window.NeoCampaignEditor?.closeForSession();clearSignupToast();signupVisit=null;
+ generation++;loading=false;authorized=false;dirty=false;authConfirmation=null;platform=null;adminRecheck=null;
+ window.NeoAgent?.reset();campaignRouteGuard=null;
+ $('#adminTabs').hidden=true;$('#adminContent').innerHTML='';$('#adminRefresh').disabled=false;
+}
+function recheckAdminSession(account){
+ if(loading||adminRecheck||!authorized||!account)return;
+ const gen=generation,request={};adminRecheck=request;
+ void (async()=>{
+  try{await window.NeoCloud.adminSummary();}
+  catch(err){
+   if(adminRecheck!==request||gen!==generation||window.NeoCloud.user?.id!==account)return;
+   if(adminPermissionDenied(err)){clearAdminSession();$('#adminStatus').textContent='Acesso administrativo não autorizado. Entre novamente ou confira suas permissões.';}
+   else $('#adminStatus').textContent='Não foi possível reconferir a sessão agora. Os dados da tela foram preservados; as operações continuam sujeitas à autorização do servidor.';
+  }finally{if(adminRecheck===request)adminRecheck=null;}
+ })();
+}
+function handleAdminAuth(event,user){
+ const account=user?.id||null;
+ if(account&&account===adminSessionOwner){
+  if(event==='TOKEN_REFRESHED')return;
+  if(event==='SIGNED_IN'||event==='INITIAL_SESSION'){
+   if(authorized)recheckAdminSession(account);
+   else if(!loading)void refresh();
+   return;
+  }
+ }
+ if(!account||account!==adminSessionOwner||event==='SIGNED_OUT'||event==='USER_UPDATED'||event==='PASSWORD_RECOVERY'){
+  const changed=adminSessionOwner&&account!==adminSessionOwner;
+  clearAdminSession();adminSessionOwner=account;
+  if(changed&&!shopPaymentSettingsOnly){
+   tab='overview';
+   if(globalThis.history){const url=new URL(location.href);for(const p of ['admin','channel','campaignView','campaign','campaignTab'])url.searchParams.delete(p);history.replaceState(null,'',url);}
+  }
+  if(account)void refresh();else $('#adminStatus').textContent='Sessão ausente. Entre no aplicativo.';
+ }
+}
 const shopPaymentSettingsOnly=typeof location!=='undefined'&&new URL(location.href).searchParams.get('admin')==='shop-payments';
 if(shopPaymentSettingsOnly){tab='settings';document.documentElement.classList.add('shop-payment-settings-page');}
 const adminTabs={overview:'Visão Geral',signups:'Cadastros',audience:'Estatísticas de público',
@@ -254,7 +298,7 @@ document.addEventListener('click',event=>{
 
 const adminSettingsFold=(key,title,content)=>`<details class="card admin-settings-fold" data-admin-settings-fold="${key}"><summary>${title}</summary><div class="admin-settings-fold-body">${content}</div></details>`;
 function settingsView(p){const c=p.config,s=p.shop||{},publicCfg=window.NEO_CONFIG||{};return `${adminSettingsFold("review","Revisão documental privada",privateReviewStatusCard())}${adminSettingsFold("auth","Cadastro e confirmação de e-mail",`<section class="card space"><h2>Cadastro e confirmação de e-mail</h2><p class="sub">Controle exclusivo do administrador principal. Desativar permite criar conta e entrar sem confirmar a propriedade do e-mail. Recuperação de senha ainda depende de envio de e-mail. Reativar vale para novos cadastros.</p><p id="authSettingsStatus" role="status">Estado ainda não consultado no Supabase.</p><button class="secondary" type="button" id="authSettingsRead">Consultar estado atual</button><form id="authSettingsForm" class="space"><label class="check"><input type="checkbox" id="requireEmailConfirmation" disabled> Exigir confirmação de e-mail nos novos cadastros</label><button class="primary" type="submit" disabled>Aplicar no Supabase</button></form></section>`)}${adminSettingsFold("general","Configurações gerais",`<form id="platformForm"><section class="card space"><h2>Configurações gerais</h2><p class="sub">Referências operacionais do suporte. Alterar a URL aqui não conecta um domínio nem muda as permissões do CAPTCHA.</p>${input('support_email','E-mail operacional de atendimento',c.support_email||publicCfg.privacyContact||'','type="email" maxlength="254"')}${input('site_url','Endereço público de referência',c.site_url||'','type="url" maxlength="2000" placeholder="https://…"')}<label class="check"><input type="checkbox" name="require_approval" ${p.require_approval?'checked':''}> Exigir aprovação das novas mensagens do Grupo</label></section><button class="primary full space" type="submit">Salvar configurações</button></form>`)}${adminSettingsFold("agent","Seu agente de atendimento",`<div data-agent-admin></div>`)}${adminSettingsFold("delivery","Entrega e condições da loja",`<section class="card space"><h2>Pagamentos e entrega</h2><p class="sub">Mercado Pago: ${s.payments_ready?'habilitado no ambiente '+esc(s.payment_environment):'configuração e homologação pendentes'}. Retorno do navegador não confirma pagamento.</p><details class="admin-secret-help"><summary>Integração com Mercado Pago</summary><p class="sub">As credenciais MP_ACCESS_TOKEN, MP_COLLECTOR_ID, MP_WEBHOOK_SECRET, MP_MODE e SHOP_APP_URL ficam nos Secrets do Supabase. Teste completo e webhook são necessários antes de ativar pagamentos. Não coloque essas chaves no formulário.</p><p class="sub">Webhook: <code>${esc(publicCfg.supabaseUrl||'')}/functions/v1/mercadopago-webhook</code></p></details><form id="adminShopForm" class="space">${input('seller_name','Responsável pela loja',s.seller_name||'','required maxlength="120"')}${input('seller_document','CPF ou CNPJ',s.seller_document||'','required maxlength="14" inputmode="numeric"')}${input('business_address','Endereço comercial',s.business_address||'','required maxlength="250"')}${input('support_email','E-mail de atendimento da loja',s.support_email||'','required type="email" maxlength="254"')}<label>Condições de troca<textarea name="returns_policy" rows="4" required maxlength="4000">${esc(s.returns_policy||'')}</textarea></label><div class="form-grid">${input('shipping','Frete fixo (R$)',String((s.shipping_cents??0)/100).replace('.',','),'required inputmode="decimal"')}${input('delivery_min','Prazo mínimo em dias úteis',s.delivery_min??3,'required type="number" min="1" max="90"')}${input('delivery_max','Prazo máximo em dias úteis',s.delivery_max??10,'required type="number" min="1" max="120"')}</div><label class="check"><input type="checkbox" name="shipping_ready" ${s.shipping_ready?'checked':''}> Entrega e prazo conferidos</label><button class="secondary full" type="submit">Salvar entrega e condições</button></form></section>`)}`;}
-async function refresh(){if(loading)return;if(!campaignExitAllowed())return;if(tab!=='overview'&&tab!=='signups')clearSignupToast();window.NeoAgent?.reset();authConfirmation=null;const openSettings=tab==='settings'&&!shopPaymentSettingsOnly?[...document.querySelectorAll('#adminContent [data-admin-settings-fold][open]')].map(el=>el.dataset.adminSettingsFold):[];const gen=++generation;loading=true;$('#adminContent').innerHTML='';$('#adminStatus').textContent='Verificando autorização no servidor…';$('#adminRefresh').disabled=true;try{if(!window.NeoCloud.configured)throw Error('Supabase não configurado. O painel não apresenta métricas fictícias.');if(!window.NeoCloud.user)throw Error('Entre na sua conta pelo aplicativo e abra novamente o painel.');const d=await window.NeoCloud.adminSummary();if(gen!==generation)return;authorized=true;if(shopPaymentSettingsOnly){$('#adminTitle').textContent='Configurações de pagamento';$('#adminContent').innerHTML=shopPaymentSettingsView();$('#adminStatus').textContent='Consulta autorizada.';return;}void acknowledgeSignups(window.NeoCloud,window.NeoCloud.user.id);$('#adminTabs').hidden=false;$('#adminTitle').textContent=adminTabs[tab]||adminTabs.overview;$('#adminSubtitle').textContent='Autorização verificada no servidor.';for(const button of document.querySelectorAll('[data-admin-tab]')){const active=button.dataset.adminTab===tab;button.className=active?'primary':'secondary';button.setAttribute('aria-pressed',String(active));}if(tab==='settings'){try{platform=await window.NeoCloud.platform();if(gen!==generation)return;$('#adminContent').innerHTML=settingsView(platform);for(const fold of document.querySelectorAll('#adminContent [data-admin-settings-fold]'))if(openSettings.includes(fold.dataset.adminSettingsFold))fold.setAttribute('open','');const designation=$('[data-private-designation-read]');if(designation)void privateDesignationRequest(designation,'status');window.NeoAgent?.mount($('#adminContent [data-agent-admin]'));}catch(err){$('#adminContent').innerHTML='<section class="card"><h2>Ativação das configurações</h2><p class="sub">Execute a atualização de Biblioteca e integrações no Supabase. As configurações são autorizadas pelo servidor e não são simuladas neste painel.</p></section>';throw err;}}else if(tab==='overview'){
+async function refresh(){if(loading)return;if(!campaignExitAllowed())return;if(tab!=='overview'&&tab!=='signups')clearSignupToast();window.NeoAgent?.reset();authConfirmation=null;const openSettings=tab==='settings'&&!shopPaymentSettingsOnly?[...document.querySelectorAll('#adminContent [data-admin-settings-fold][open]')].map(el=>el.dataset.adminSettingsFold):[];const account=window.NeoCloud.user?.id||null;adminSessionOwner=account;const gen=++generation;loading=true;$('#adminContent').innerHTML='';$('#adminStatus').textContent='Verificando autorização no servidor…';$('#adminRefresh').disabled=true;try{if(!window.NeoCloud.configured)throw Error('Supabase não configurado. O painel não apresenta métricas fictícias.');if(!window.NeoCloud.user)throw Error('Entre na sua conta pelo aplicativo e abra novamente o painel.');const d=await window.NeoCloud.adminSummary();if(gen!==generation||window.NeoCloud.user?.id!==account)return;authorized=true;if(shopPaymentSettingsOnly){$('#adminTitle').textContent='Configurações de pagamento';$('#adminContent').innerHTML=shopPaymentSettingsView();$('#adminStatus').textContent='Consulta autorizada.';return;}void acknowledgeSignups(window.NeoCloud,window.NeoCloud.user.id);$('#adminTabs').hidden=false;$('#adminTitle').textContent=adminTabs[tab]||adminTabs.overview;$('#adminSubtitle').textContent='Autorização verificada no servidor.';for(const button of document.querySelectorAll('[data-admin-tab]')){const active=button.dataset.adminTab===tab;button.className=active?'primary':'secondary';button.setAttribute('aria-pressed',String(active));}if(tab==='settings'){try{platform=await window.NeoCloud.platform();if(gen!==generation)return;$('#adminContent').innerHTML=settingsView(platform);for(const fold of document.querySelectorAll('#adminContent [data-admin-settings-fold]'))if(openSettings.includes(fold.dataset.adminSettingsFold))fold.setAttribute('open','');const designation=$('[data-private-designation-read]');if(designation)void privateDesignationRequest(designation,'status');window.NeoAgent?.mount($('#adminContent [data-agent-admin]'));}catch(err){$('#adminContent').innerHTML='<section class="card"><h2>Ativação das configurações</h2><p class="sub">Execute a atualização de Biblioteca e integrações no Supabase. As configurações são autorizadas pelo servidor e não são simuladas neste painel.</p></section>';throw err;}}else if(tab==='overview'){
  $('#adminContent').innerHTML=overview(d);
  void mountAdminSignups($('[data-admin-signups]'),true);
  }else if(tab==='signups'){
@@ -263,7 +307,7 @@ async function refresh(){if(loading)return;if(!campaignExitAllowed())return;if(t
  }else if(tab==='audience'||tab==='engagement'){
  $('#adminContent').innerHTML='<div data-admin-audience></div>';
  mountAdminAudience($('[data-admin-audience]'),tab==='engagement');
- }else if(tab==='health')mountSystemHealth($('#adminContent'),d);else if(tab==='operations')mountOperations($('#adminContent'),d);else if(tab==='campaigns'){const root=document.createElement('div');$('#adminContent').append(root);void mountCampaigns(root);}$('#adminStatus').textContent='Consulta autorizada. Atualizado agora.';dirty=false;}catch(err){if(gen!==generation)return;$('#adminStatus').textContent='Acesso não disponível: '+err.message;if(!authorized){$('#adminTabs').hidden=true;$('#adminContent').innerHTML='<div class="notice">Somente uma permissão concedida pelo responsável no banco habilita este painel. Editar perfil ou dados do navegador não concede acesso.</div>';}}finally{loading=false;$('#adminRefresh').disabled=false;}}
+ }else if(tab==='health')mountSystemHealth($('#adminContent'),d);else if(tab==='operations')mountOperations($('#adminContent'),d);else if(tab==='campaigns'){const root=document.createElement('div');$('#adminContent').append(root);void mountCampaigns(root);}$('#adminStatus').textContent='Consulta autorizada. Atualizado agora.';dirty=false;}catch(err){if(gen!==generation)return;$('#adminStatus').textContent='Acesso não disponível: '+err.message;if(!authorized||adminPermissionDenied(err)){authorized=false;$('#adminTabs').hidden=true;$('#adminContent').innerHTML='<div class="notice">Somente uma permissão concedida pelo responsável no banco habilita este painel. Editar perfil ou dados do navegador não concede acesso.</div>';}}finally{if(gen===generation){loading=false;$('#adminRefresh').disabled=false;}}}
 async function integration(action){if(loading||!authorized)return;if(action==='test_ai'&&dirty){$('#adminStatus').textContent='Salve as configurações antes de testar a conexão.';return;}const gen=generation;loading=true;try{const r=await window.NeoCloud.integrations(action);if(gen!==generation)return;if(action==='test_ai'){loading=false;await refresh();$('#adminStatus').textContent='Conexão com IA validada. Você já pode ativar as respostas automáticas.';}else $('#integrationStatus').textContent=`Chave OpenAI: ${r.openai_key_present?'presente':'pendente'} · Mercado Pago: ${r.mercadopago_keys_present?'chaves presentes, homologação deve ser conferida':'chaves pendentes'} · Rotina da IA: ${r.ai_worker_secret_present?'segredo presente; agendamento deve ser conferido':'pendente'}`;}catch{if(gen===generation)$('#adminStatus').textContent='Não foi possível conferir a integração. Verifique a função publicada, as chaves e o modelo no Supabase.';}finally{loading=false;}}
 async function authSettings(save=false){if(loading||!authorized)return;const status=$('#authSettingsStatus'),box=$('#requireEmailConfirmation'),button=$('#authSettingsForm [type=submit]'),gen=generation;if(!status||!box||!button)return;const desired=box.checked;if(save&&authConfirmation===null)return;if(save&&!confirm(desired?'Exigir confirmação de e-mail nos novos cadastros? Confira o SMTP antes de ativar.':'Permitir novos cadastros sem confirmar a propriedade do e-mail?'))return;loading=true;box.disabled=true;button.disabled=true;$('#authSettingsRead').disabled=true;status.textContent=save?'Aplicando e conferindo no Supabase…':'Consultando o Supabase…';try{const r=await window.NeoCloud.authSettings(save?'set':'status',save?{require_email_confirmation:desired,expected_confirmation:authConfirmation}:{});if(gen!==generation)return;if(typeof r.require_email_confirmation!=='boolean')throw Error('invalid_state');authConfirmation=r.require_email_confirmation;box.checked=authConfirmation;box.disabled=false;button.disabled=false;status.textContent=(save?'Alteração confirmada no Supabase. ':'Estado conferido no Supabase. ')+(authConfirmation?'Confirmação de e-mail ativada.':'Confirmação de e-mail desativada.');}catch{if(gen===generation){authConfirmation=null;box.checked=false;status.textContent='Não foi possível confirmar o estado. Consulte novamente. A função auth-settings e os Secrets precisam estar configurados, e sua conta deve ser administrador principal.';}}finally{loading=false;if(gen===generation)$('#authSettingsRead').disabled=false;}}
 document.addEventListener('submit',event=>{if(event.target.id==='authSettingsForm'){event.preventDefault();authSettings(true);}});
@@ -272,7 +316,8 @@ document.addEventListener('click',event=>{if(event.target.closest('#authSettings
   if(globalThis.history){const url=new URL(location.href);
    for(const p of ['admin','channel','campaignView','campaign','campaignTab'])url.searchParams.delete(p);
    if(tab==='campaigns')url.searchParams.set('admin','campaigns');
-   history.pushState(history.state,'',url);}
+   else if(tab!=='overview')url.searchParams.set('admin',tab);
+   history.pushState(null,'',url);}
   refresh();
  }if(event.target.closest('#testAI'))integration('test_ai');if(event.target.closest('#integrationRefresh'))integration('status');});
 document.addEventListener('input',event=>{if(event.target.closest('#platformForm'))dirty=true;});
@@ -1283,7 +1328,7 @@ function mountOperations(root,summary){
 }
 $('#adminRefresh').onclick=refresh;
 window.NeoGestures?.configure({refresh,back:()=>history.length>1?history.back():location.assign('../')});
-window.NeoCloud.init((event,user)=>{if(event==='TOKEN_REFRESHED')return;window.NeoCampaignEditor?.closeForSession();if(signupVisit?.account!==user?.id){clearSignupToast();signupVisit=null}generation++;window.NeoAgent?.reset();authorized=false;$('#adminTabs').hidden=true;$('#adminContent').innerHTML='';if(user)refresh();else $('#adminStatus').textContent='Sessão ausente. Entre no aplicativo.';}).then(user=>{if(user)refresh();else if(!window.NeoCloud.configured)refresh();else $('#adminStatus').textContent='Entre na sua conta pelo aplicativo.';}).catch(()=>{$('#adminStatus').textContent='Não foi possível verificar a sessão.';});
+window.NeoCloud.init(handleAdminAuth).then(user=>{if(user){if(adminSessionOwner!==user.id||!authorized&&!loading)handleAdminAuth('INITIAL_SESSION',user);}else if(!window.NeoCloud.configured)refresh();else if(!authorized&&!loading)$('#adminStatus').textContent='Entre na sua conta pelo aplicativo.';}).catch(()=>{$('#adminStatus').textContent='Não foi possível verificar a sessão.';});
 
 const campaignHelp={
  title:["Título", "Escreva o título que aparece no topo do pop-up."],
@@ -1378,9 +1423,9 @@ let campaignRouteGuard=null;
 function campaignExitAllowed(){return !campaignRouteGuard||!campaignRouteGuard.root.isConnected||campaignRouteGuard.canLeave();}
 window.addEventListener?.('beforeunload',event=>{if(campaignRouteGuard?.root.isConnected&&campaignRouteGuard.dirty()){event.preventDefault();event.returnValue='';}});
 window.addEventListener?.('popstate',()=>{
- const campaign=new URLSearchParams(location.search).get('admin')==='campaigns';
- if(campaign&&tab!=='campaigns'){tab='campaigns';void refresh();}
- else if(!campaign&&tab==='campaigns'&&campaignExitAllowed()){tab='overview';campaignRouteGuard=null;void refresh();}
+ if(shopPaymentSettingsOnly)return;
+ const next=adminTabFromLocation();
+ if(next!==tab&&campaignExitAllowed()){tab=next;campaignRouteGuard=null;void refresh();}
 });
 async function mountCampaigns(root){
  const cloud=window.NeoCloud;

@@ -394,3 +394,22 @@ test('Configurações inicia com cinco seções recolhidas, expansão independen
  await a.refresh();assert.equal(a.document.querySelectorAll('[data-admin-settings-fold][open]').length,2);
  await a.select('overview');await a.select('settings');assert.equal(a.document.querySelectorAll('[data-admin-settings-fold][open]').length,0);
 });
+
+
+test('reconfirmação da mesma conta preserva tela, formulário e seção expandida; revogação limpa o painel',async()=>{
+ const a=app({users_total:0,signups_daily:[],app_errors_7d:[]});a.cloud.platform=async()=>({config:{support_email:'a@example.invalid'},shop:{}});
+ await a.select('settings');const form=a.document.querySelector('#platformForm'),fold=form.closest('[data-admin-settings-fold]');fold.setAttribute('open','');const field=form.querySelector('[name=support_email]');field.value='rascunho@example.invalid';
+ a.run("handleAdminAuth('SIGNED_IN',window.NeoCloud.user)");await new Promise(setImmediate);
+ assert.equal(a.document.querySelector('#platformForm'),form);assert.equal(field.value,'rascunho@example.invalid');assert.ok(fold.hasAttribute('open'));
+ a.run("handleAdminAuth('TOKEN_REFRESHED',window.NeoCloud.user)");assert.equal(a.document.querySelector('#platformForm'),form);
+ a.cloud.adminSummary=async()=>{const error=Error('administrator required');error.code='42501';throw error;};
+ a.run("handleAdminAuth('SIGNED_IN',window.NeoCloud.user)");await new Promise(setImmediate);
+ assert.equal(a.document.querySelector('#platformForm'),null);assert.ok(a.document.querySelector('#adminTabs').hidden);
+});
+test('rota administrativa recupera a seção pelo endereço e não preserva painel em troca de conta',async()=>{
+ const a=app({users_total:0,signups_daily:[],app_errors_7d:[]});a.cloud.platform=async()=>({config:{},shop:{}});
+ assert.equal(a.run("location.search='?admin=settings';adminTabFromLocation()"),'settings');
+ await a.select('settings');const form=a.document.querySelector('#platformForm');assert.ok(form);
+ a.cloud.user=null;a.run("handleAdminAuth('SIGNED_OUT',null)");assert.equal(a.document.querySelector('#platformForm'),null);
+ assert.ok(a.document.querySelector('#adminTabs').hidden);assert.equal(a.run('authorized'),false);
+});
