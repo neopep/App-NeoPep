@@ -291,14 +291,21 @@ function shopPaymentSettingsView(){
 }
 
 // Admin installment panel is scoped to the actual project, not the credential form's selected tab.
+function installmentProgress(c){
+ const total=c?.cycle_total,updated=c?.cycle_updated;
+ if(!Number.isSafeInteger(total)||total<1||!Number.isSafeInteger(updated)||updated<0||updated>total)return '';
+ const next=Math.max(Date.parse(c.retry_after)||0,Date.parse(c.cycle_due)||0);
+ const wait=c.cycle_pending>0&&next>Date.now()?' · Retomada automática após '+new Date(next).toLocaleString('pt-BR'):'';
+ return updated+'/'+total+' valores atualizados'+wait;
+}
 function adminInstallmentPanel(c,production,busy,message){
  const label=production?'Produção':'Teste',money=n=>Number.isSafeInteger(n)?(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'—';
  const disabled=busy?'disabled':'',labels={not_synced:'Aguardando primeira atualização',success:'Atualizado',partial:'Atualização parcial',rate_limited:'Limite da API · aguarde',unsupported:'Consulta indisponível',provider_error:'Falha no provedor',configuration_pending:'Credencial pendente',running:'Sincronizando',no_options:'Sem opções',no_products:'Sem produtos',cooldown:'Aguarde o intervalo de segurança de 30 minutos.',busy:'Já existe uma consulta em execução.',disabled:'Consulta desativada'};
  const last=c?.last_success&&Number.isFinite(Date.parse(c.last_success))?new Date(c.last_success).toLocaleString('pt-BR'):'Ainda não sincronizado';
  const quotes=(Array.isArray(c?.quotes)?c.quotes:[]).filter(q=>Number.isSafeInteger(q.amount_cents)&&Date.parse(q.expires_at)>Date.now()&&Array.isArray(q.rows));
  const rows=quotes.map(q=>'<details class="space"><summary>'+esc(money(q.amount_cents))+' · '+q.rows.length+' condições</summary><div class="shop-installment-table" style="overflow-x:auto"><table><thead><tr><th>Bandeira</th><th>Parcelas</th><th>Taxa</th><th>Total</th></tr></thead><tbody>'+q.rows.slice(0,240).map(r=>'<tr><td>'+esc(r.method==='visa'?'Visa':r.method==='master'?'Mastercard':'Outro')+'</td><td>'+esc(Number.isInteger(r.installments)?r.installments+'x '+money(r.installment_cents):'—')+'</td><td>'+esc(Number.isFinite(r.buyer_rate)?r.buyer_rate.toLocaleString('pt-BR')+'%':'—')+'</td><td>'+esc(money(r.total_cents))+'</td></tr>').join('')+'</tbody></table></div></details>').join('');
- return '<section class="card space"><div class="between"><h2>Taxas de parcelamento · Mercado Pago</h2><span class="tag">'+label+'</span></div><p class="sub">Cotações reais por valor · Visa/Mastercard. Não representam as tarifas de recebimento do vendedor. As condições finais dependem do cartão e do checkout.</p><p role="status" class="notice">'+esc(message||(c?labels[c.last_result]||'Status consultado':'Consultando configuração…'))+'</p><p>Última atualização: '+esc(last)+'</p>'+
- (c?'<form data-admin-installment-form class="space"><label><input type="checkbox" name="show" '+(c.show_enabled?'checked ':'')+disabled+'> Exibir parcelamento nos produtos</label><label><input type="checkbox" name="auto" '+(c.auto_enabled?'checked ':'')+disabled+'> Sincronização automática</label><p class="sub">Atualização automática conforme a frequência. Cotações indicativas; condições finais no checkout.'+'</p><label>Frequência<select name="hours" '+disabled+'>'+[6,12,24].map(h=>'<option value="'+h+'" '+(c.frequency_hours===h?'selected':'')+'>'+h+' horas</option>').join('')+'</select></label><button type="submit" class="secondary" '+disabled+'>Salvar</button></form><div class="shop-admin-actions"><button type="button" class="primary" data-admin-installment-sync '+(busy||!c.configured||c.syncing?'disabled':'')+'>Sincronizar agora</button><button type="button" class="secondary" data-admin-installment-reload '+disabled+'>Atualizar status</button>'+(!production?'<button type="button" class="secondary" data-admin-installment-verify '+(busy||(!c.checkout_verified&&!quotes.length)?'disabled':'')+'>'+(c.checkout_verified?'Suspender exibição':'Confirmar conferência no checkout')+'</button>':'')+'</div><p class="sub">'+(c.show_enabled&&(production||c.checkout_verified)?'Cotações indicativas habilitadas.':'Valores ainda não liberados na vitrine.')+'</p>'+(rows||'<p class="sub">As cotações por valor serão preenchidas após sincronizar.</p>'):'<button type="button" class="secondary" data-admin-installment-reload '+disabled+'>Atualizar status</button>')+'</section>';
+ return '<section class="card space"><div class="between"><h2>Taxas de parcelamento · Mercado Pago</h2><span class="tag">'+label+'</span></div><p class="sub">Cotações reais por valor · Visa/Mastercard. Não representam as tarifas de recebimento do vendedor. As condições finais dependem do cartão e do checkout.</p><p role="status" class="notice">'+esc(message||(c?labels[c.last_result]||'Status consultado':'Consultando configuração…'))+'</p><p class="sub" role="status" data-admin-installment-progress>'+esc(installmentProgress(c))+'</p><p data-admin-installment-last>Última atualização: '+esc(last)+'</p>'+
+ (c?'<form data-admin-installment-form class="space"><label><input type="checkbox" name="show" '+(c.show_enabled?'checked ':'')+disabled+'> Exibir parcelamento nos produtos</label><label><input type="checkbox" name="auto" '+(c.auto_enabled?'checked ':'')+disabled+'> Sincronização automática</label><p class="sub">Atualização automática conforme a frequência. Cotações indicativas; condições finais no checkout.'+'</p><label>Frequência<select name="hours" '+disabled+'>'+[6,12,24].map(h=>'<option value="'+h+'" '+(c.frequency_hours===h?'selected':'')+'>'+h+' horas</option>').join('')+'</select></label><button type="submit" class="secondary" '+disabled+'>Salvar</button></form><div class="shop-admin-actions"><button type="button" class="primary" data-admin-installment-sync '+(busy||!c.configured||(c.cycle_pending??Number(c.syncing))>0?'disabled':'')+'>Sincronizar agora</button><button type="button" class="secondary" data-admin-installment-reload '+disabled+'>Atualizar status</button>'+(!production?'<button type="button" class="secondary" data-admin-installment-verify '+(busy||(!c.checkout_verified&&!quotes.length)?'disabled':'')+'>'+(c.checkout_verified?'Suspender exibição':'Confirmar conferência no checkout')+'</button>':'')+'</div><p class="sub">'+(c.show_enabled&&(production||c.checkout_verified)?'Cotações indicativas habilitadas.':'Valores ainda não liberados na vitrine.')+'</p>'+(rows||'<p class="sub">As cotações por valor serão preenchidas após sincronizar.</p>'):'<button type="button" class="secondary" data-admin-installment-reload '+disabled+'>Atualizar status</button>')+'</section>';
 }
 
 function sellerMargin(price,cost,bps,fixed=0){
@@ -381,14 +388,39 @@ function mountAdminInstallments(){
  const current=()=>host.isConnected&&generation===gen&&authorized&&tab==='settings'&&window.NeoCloud.user?.id===account;
  const render=()=>{if(current())host.innerHTML=adminInstallmentPanel(c,production,busy,message);};
  const request=async(action,payload={})=>production?window.NeoCloud.adminInstallmentRequest(action,{...payload,environment}):action==='sync'?window.NeoCloud.shopPaymentIntegration('installment_sync',{environment}):window.NeoCloud.shopInstallments(action,{...payload,environment});
+ let poll,dirty=false;
+ const refreshProgress=async()=>{
+  if(!current())return;
+  if(!busy){
+   try{
+    const status=await request('status');
+    if(!current()||busy)return;
+    if(status?.environment!==environment)throw Error('Ambiente incompatível');
+    c=status;
+    if(!(c.cycle_pending>0)&&!dirty){
+     message=c.last_result==='success'?'Sincronização concluída.':'';
+     render();return;
+    }
+    host.querySelector('[data-admin-installment-progress]').textContent=installmentProgress(c);
+    host.querySelector('[data-admin-installment-sync]').disabled=!c.configured||c.cycle_pending>0;
+    if(!(c.cycle_pending>0)){
+     if(c.last_result==='success')host.querySelector('[data-admin-installment-last]').textContent='Última atualização: '+new Date(c.last_success).toLocaleString('pt-BR');
+     return;
+    }
+   }catch{/* Keep the last confirmed count and retry while this panel is mounted. */}
+  }
+  if(current())scheduleProgress();
+ };
+ const scheduleProgress=()=>{clearTimeout(poll);poll=setTimeout(refreshProgress,10000);};
+ host.addEventListener('input',event=>{if(event.target.closest('[data-admin-installment-form]'))dirty=true;});
  const load=async(action='status',payload={})=>{
   if(busy||!current())return;
-  busy=true;message=action==='sync'?'Consultando Mercado Pago…':'';render();
+  clearTimeout(poll);busy=true;message=action==='sync'?'Consultando Mercado Pago…':'';render();
   try{
    if(action==='sync'){
     const r=await request('sync');
     if(!current())return;
-    const labels={success:'Consulta concluída.',partial:'Consulta parcialmente concluída.',cooldown:'Aguarde o intervalo de segurança de 30 minutos.',busy:'Já existe uma consulta em execução.',rate_limited:'Limite da API atingido. Aguarde.',unsupported:'Consulta indisponível para esta conta.',configuration_pending:'Credenciais ainda pendentes.',provider_error:'Falha na consulta ao Mercado Pago.',no_options:'Nenhuma condição retornada.',no_products:'Nenhum produto em estoque.',disabled:'Consulta desativada.'};
+    const labels={success:'Sincronização concluída.',running:'Lote atualizado. A sincronização continua automaticamente.',partial:'Atualização parcial. Os valores pendentes serão retomados.',cooldown:'Sincronização em espera. A retomada é automática.',busy:'Já existe uma consulta em execução.',rate_limited:'Limite da API atingido. Aguarde.',unsupported:'Consulta indisponível para esta conta.',configuration_pending:'Credenciais ainda pendentes.',provider_error:'Falha na consulta ao Mercado Pago.',no_options:'Nenhuma condição retornada.',no_products:'Nenhum produto em estoque.',disabled:'Consulta desativada.'};
     message=labels[r?.status]||'Consulta finalizada. Confira o status.';
    }else if(action!=='status')await request(action,payload);
    if(!current())return;
@@ -396,10 +428,10 @@ function mountAdminInstallments(){
    if(!current())return;
    if(status?.environment!==environment)throw Error('Ambiente da cotação incompatível.');
    c=status;
-   if(action==='save')message='Configuração salva.';
+   if(action==='save'){message='Configuração salva.';dirty=false;}
    if(action==='verify')message='Conferência atualizada.';
   }catch(err){if(current())message=err?.message||'Não foi possível consultar o parcelamento.';}
-  finally{busy=false;render();}
+  finally{busy=false;render();if(c?.cycle_pending>0)scheduleProgress();}
  };
  host.addEventListener('submit',event=>{
   if(!event.target.matches('[data-admin-installment-form]'))return;
@@ -410,7 +442,7 @@ function mountAdminInstallments(){
  });
  host.addEventListener('click',event=>{
   if(!current()||busy)return;
-  if(event.target.closest('[data-admin-installment-sync]')&&c?.configured&&!c.syncing)void load('sync');
+  if(event.target.closest('[data-admin-installment-sync]')&&c?.configured&&!(c.cycle_pending??Number(c.syncing)))void load('sync');
   else if(event.target.closest('[data-admin-installment-reload]'))void load();
   else if(!production&&c&&event.target.closest('[data-admin-installment-verify]')&&(c.checkout_verified||window.confirm('Você conferiu os valores no checkout do Mercado Pago Teste? Só confirme após a homologação real.')))void load('verify',{confirmed:!c.checkout_verified});
  });

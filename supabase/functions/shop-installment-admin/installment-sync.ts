@@ -18,11 +18,17 @@ export function retrySeconds(value:string|null,now=Date.now()){
  return Number.isFinite(n)?Math.min(604800,Math.max(1800,n)):1800;
 }
 export async function syncInstallments(admin:any,environment:'production',manual=true,fetcher=fetch){
- const call=async(action:string,payload:any)=>{const r=await admin.rpc('neo_shop_installment_worker_v1',{p_action:action,p_payload:{environment,...payload}});if(r.error)throw Error('sync_database');return r.data;};
  if(!manual||environment!=='production')throw Error('configuration_pending');
- const claim=await call('claim',{manual:true});
+ return syncInstallmentBatch(admin,true,fetcher);
+}
+
+export async function syncInstallmentBatch(admin:any,manual:boolean,fetcher=fetch){
+ const environment='production';
+ const call=async(action:string,payload:any)=>{const r=await admin.rpc('neo_shop_installment_batch_v2',{p_action:action,p_payload:{environment,...payload}});if(r.error)throw Error('sync_database');return r.data;};
+ const claim=await call('claim',{manual});
  if(claim.status!=='claimed')return claim;
  const quotes:any[]=[];let result='success',retry=1800;
+ const deadline=Date.now()+75000;
  try{
   // Use the exact credentials the hosted checkout uses. Never cross environments.
   if(environment!=='production')throw Error('configuration_pending');
@@ -32,7 +38,8 @@ export async function syncInstallments(admin:any,environment:'production',manual
   const seller=await fetcher('https://api.mercadopago.com/users/me',{headers,signal:AbortSignal.timeout(10000)});
   if(seller.status===429){retry=retrySeconds(seller.headers.get('Retry-After'));result='rate_limited';}
   else if(!seller.ok||String((await seller.json()).id)!==config.collector)result='configuration_pending';
-  else for(const amount of claim.amounts.slice(0,6)){
+  else for(const amount of claim.amounts.slice(0,20)){
+   if(deadline-Date.now()<16000){result='partial';break;}
    const rows:any[]=[];
    for(const method of ['visa','master']){
     const url=new URL('https://api.mercadopago.com/v1/payment_methods/installments');
@@ -56,5 +63,5 @@ export async function syncInstallments(admin:any,environment:'production',manual
   }
   if(result==='success'&&quotes.length!==claim.amounts.length)result=quotes.length?'partial':'no_options';
  }catch(e){result=e instanceof Error&&e.message==='configuration_pending'?'configuration_pending':'provider_error';}
- return await call('finish',{lease:claim.lease,result,quotes:result==='unsupported'?[]:quotes,retry_seconds:retry});
+ return await call('finish',{lease:claim.lease,result,quotes,retry_seconds:retry});
 }
