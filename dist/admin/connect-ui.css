@@ -200,3 +200,23 @@ dialog[data-campaign-edit] .neo-campaign-editor-head{position:sticky;top:0;z-ind
 }
 .neo-connect-ai-dialog dt { font-weight: 650; }
 .neo-connect-ai-dialog dd { margin: 0 0 .5rem; color: var(--muted); }
+
+.structured-product-photo{position:relative}
+.structured-product-photo > [data-editor=product_photo_remove]{
+ position:absolute;inset:.25rem .25rem auto auto;z-index:1;
+ min-width:44px;min-height:44px;border-radius:50%;background:var(--solid);color:var(--ink);
+}
+.structured-catalog-option{min-width:0;display:grid;align-content:start}
+.structured-photo-set{
+ width:min(100%,38rem);max-width:100%;margin-inline-start:auto;
+ padding:.5rem;border:1px solid var(--border);border-radius:1rem;
+
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.5rem;align-items:start;
+}
+.structured-photo-set > p{grid-column:1/-1;margin:.25rem}
+.structured-photo-set > .neo-structured-bubble{min-width:0;width:100%;max-width:100%;margin:0;position:relative}
+.structured-photo-set [data-editor-image]{width:100%;aspect-ratio:4/3;object-fit:contain}
+.structured-photo-remove{
+ position:absolute;inset:.25rem .25rem auto auto;z-index:1;
+ min-width:44px;min-height:44px;border-radius:50%;background:var(--solid);color:var(--ink);
+}
