@@ -836,6 +836,12 @@
   const richMode=()=>testWA&&(Boolean(publication)||draft.blocks.length!==1||draft.blocks.some(block=>block.type!=='text'||/(https?:\/\/|www\.)/i.test(block.text||''))||
    draft.blocks.map(block=>block.text||'').join('\n\n').trim().length>160);
   let checkDispatch=false,checkScheduled=false,productAppConfirmation=null;
+  const officialProductContext=()=>channel==='app'&&!testApp&&Boolean(publication)&&!state.productRemote;
+  const officialProductGallery=()=>officialProductContext()&&gates.app_product_gallery===true&&
+   draft.blocks.filter(productDraft).every(b=>Array.isArray(b.product_media)&&b.product_media.length<=12&&
+    b.product_media.every(p=>p?.source==='gallery'&&typeof p.path==='string'&&p.path.length>0));
+  const officialProductReady=()=>officialProductGallery()&&draft.app_settings?.popup_enabled!==false&&
+   draft.app_settings?.push_requested!==true&&field('push')?.checked!==true;
   function dispatchIssues(scheduled){
    const issues=[],add=(key,label,pane,severity='warning')=>issues.push({key,label,pane,severity});
    if(publication?.paused)add('paused','Campanha desligada: reative na Central','settings','blocked');
@@ -844,7 +850,7 @@
    if(scheduled&&!draft.planned_local)add('time','Defina data e horário','schedule');
    if(editing||message.value.trim())add('text','Confirme o texto ou legenda','compose');
    if(!draft.blocks.length)add('content','Adicione conteúdo','menu');
-   if((state.productRemote||hasProductDraft(draft.blocks))&&!testApp)add('product_draft',productHold,'menu','blocked');
+   if((state.productRemote||hasProductDraft(draft.blocks))&&!testApp&&!officialProductReady())add('product_draft',officialProductGallery()?'Para este formato, ative o pop-up e desative o push.':productHold,'menu','blocked');
    if(testApp&&(state.productRemote||hasProductDraft(draft.blocks))&&(!state.productRemote||!sameDraft(state.productSavedDraft,draft)))add('product_save','Salve a revisão privada antes de publicar','menu');
    if(hasNativeAlbum(draft.blocks))add('album','Álbum nativo ainda não homologado; envio e agendamento bloqueados','photo','blocked');
    if(channel==='whatsapp'&&draft.blocks.length>6)add('limit','Limite de 6 blocos por grupo','menu');
@@ -886,13 +892,13 @@
      draft.groups.length===1&&draft.groups[0]===authorizedDestination());
    const short=!testWA||draft.blocks.map(block=>block.text||'').join('\n\n').trim().length<=160;
    const appRich=channel==='app'&&(testApp?testGate.rich_popup===true:gates.app_rich_popup===true);
-   const appBlocks=draft.blocks.length>0&&draft.blocks.length<=12&&draft.blocks.every(b=>['text','image','file','link','product','document','community',...(testApp?['product_draft']:[])].includes(b.type)
+   const appBlocks=draft.blocks.length>0&&draft.blocks.length<=12&&draft.blocks.every(b=>['text','image','file','link','product','document','community',...((testApp||officialProductReady())?['product_draft']:[])].includes(b.type)
     &&(b.text||'').length<=2000&&!/(https?:\/\/|www\.)/i.test(b.text||'')
     &&(!['image','file'].includes(b.type)||Boolean(b.media_path))
     &&(b.type!=='file'||/\.(pdf|mp4|mov)$/.test(b.media_path||''))
     &&(b.type!=='link'||Boolean(validLink(b.url)))
     &&(!['product','document','community'].includes(b.type)||Boolean(b.ref)));
-   const allow=Boolean(!hasNativeAlbum(draft.blocks)&&!state.productRemote&&!hasProductDraft(draft.blocks)&&!(publication&&state.dispatchConfirmed)&&!publication?.paused&&(!publication||channel==='app'||rich)&&enabled&&clean&&eligible&&pinned&&(appRich?appBlocks:rich?richBlocks:textOnly&&short));
+   const allow=Boolean(!hasNativeAlbum(draft.blocks)&&!state.productRemote&&(!hasProductDraft(draft.blocks)||officialProductReady())&&!(publication&&state.dispatchConfirmed)&&!publication?.paused&&(!publication||channel==='app'||rich)&&enabled&&clean&&eligible&&pinned&&(appRich?appBlocks:rich?richBlocks:textOnly&&short));
    dispatchReady.publish=Boolean(allow&&!(channel==='whatsapp'&&!testWA&&!gates.devices?.some(d=>d.ready)));
    dispatchReady.schedule=Boolean(allow&&draft.planned_local&&Date.parse(draft.planned_local+'-03:00')>Date.now()&&!(testWA&&!(rich?gates.whatsapp_rich?.ready:gates.whatsapp_test?.schedule_ready)));
    $('[data-editor=publish]').disabled=dispatching||saving;
@@ -999,7 +1005,10 @@
    if(channel==='whatsapp'&&!draft.groups.length){explain('Selecione pelo menos um grupo sincronizado.');return;}
    if(editing||message.value.trim()){explain('Confirme o texto ou a legenda com a seta antes de continuar.');return;}
    if(!draft.blocks.length){explain('Adicione conteúdo antes de continuar.');return;}
-   if(state.productRemote||hasProductDraft(draft.blocks)){
+   if(hasProductDraft(draft.blocks)&&officialProductContext()&&!officialProductReady()){
+    explain('Publicação oficial deste bloco exige galeria autorizada, pop-up ativo, push desativado e servidor compatível.');return;
+   }
+   if(state.productRemote||(hasProductDraft(draft.blocks)&&!officialProductContext())){
     if(!state.productRemote||!sameDraft(state.productSavedDraft,draft)){
      explain('Salve a revisão atual antes de verificar a publicação.');return;
     }
@@ -1049,7 +1058,10 @@
   }
   async function dispatch(scheduled){
    if(dispatching||saving||!current()||state.dispatchConfirmed&&publication)return;
-   if(state.productRemote||hasProductDraft(draft.blocks)){
+   if(hasProductDraft(draft.blocks)&&officialProductContext()&&!officialProductReady()){
+    tell('Autorização do bloco de produto não confirmada.');return;
+   }
+   if(state.productRemote||(hasProductDraft(draft.blocks)&&!officialProductContext())){
     const confirmation=productAppConfirmation;productAppConfirmation=null;
     const intent=productAppIntent(scheduled,confirmation?.intent?.replaces_batch||null);
     if(!confirmation||!intent||confirmation.fingerprint!==stableDraft(draft)||JSON.stringify(confirmation.intent)!==JSON.stringify(intent)){
@@ -1170,7 +1182,11 @@
    }
    if(editing||message.value.trim()){tell('Conclua o bloco de texto em edição antes de registrar a versão.');return;}
    if(!draft.title.trim()){tell('Informe o título do rascunho.');return;}
-   if(hasProductDraft(draft.blocks)||state.productRemote){
+   if(hasProductDraft(draft.blocks)&&officialProductContext()&&!officialProductGallery()){
+    if(saveLocal())tell('Rascunho local preservado. A publicação oficial exige galeria autorizada e servidor compatível.');
+    return;
+   }
+   if(state.productRemote||(hasProductDraft(draft.blocks)&&!officialProductContext())){
     if(typeof cloud.campaignProductRevision!=='function'){if(saveLocal())tell(productHold);return;}
     if(draft.blocks.some(block=>['image','file'].includes(block.type)&&!block.media_path)){
      if(saveLocal())tell('Este rascunho inclui anexos locais. Conserve a cópia neste dispositivo até registrar os anexos no servidor.');
