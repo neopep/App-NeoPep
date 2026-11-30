@@ -944,6 +944,7 @@
    if(channel==='whatsapp'&&(!gates.whatsapp_rich?.ready&&richMode()))add('connect','Confira conexão e autorização','groups','blocked');
    if(testApp&&draft.app_settings?.popup_enabled===false)add('popup','Ative a exibição no App','audience');
    if(channel==='app'){
+    if(!testApp&&(draft.app_settings?.push_requested===true||field('push')?.checked===true||draft.app_settings?.popup_enabled===false))add('app_popup_only','Neste canal oficial, ative o pop-up e desative o push da publicação. Os avisos operacionais do Connect são independentes.','audience','blocked');
     if(testApp?!(testGate.enabled&&testGate.destinations>0&&testGate.destinations<=30&&testGate.audience_key):gates.app_enabled!==true)add('app_gate',testApp?'Homologação App não liberada ou sem contas autorizadas':'Publicação App desativada no servidor','schedule','blocked');
     const richApp=testApp?testGate.rich_popup===true:gates.app_rich_popup===true;
     if(!richApp&&draft.blocks.some(b=>b.type!=='text'))add('app_media','O canal ainda não aceita este conteúdo','menu','blocked');
