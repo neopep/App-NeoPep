@@ -25,3 +25,38 @@ O workflow de candidata para Windows usa o script existente `connect/windows/bui
 - Nos quatro contratos de compatibilidade de Produção, as listas com 0.2.29 aparecem 1 vez no dispatcher de dispositivo, 7 no administrador rico, 14 no dispositivo rico e 1 no rebind. Em Teste, o dispatcher de dispositivo não usa a lista 0.2.29. A candidata conservadora rejeita esse ambiente até revisão seletiva desse contrato.
 - Build web e check aprovados. Os testes locais cobriram bridge, reconexão simulada, atualização correlacionada, ordem de imagens, limites MP4/MOV/PDF e SQL isolado, incluindo fence inválido, versão antiga, retry e revisão concorrente.
 - A execução Windows `46460627382` no commit `0535f920b16a653ffd0679597d7d1c0a4d94282c` compilou a candidata 0.2.30 e validou a existência do setup e do manifesto. A execução pública reteve zero artefatos. Para fornecer o EXE assinado, executar no pipeline privado com o assinador do proprietário. O ensaio em Windows físico de upgrade, bandeja e interrupção de rede continua pendente.
+
+## Entrega pelo pipeline privado
+
+A execução privada `46461427180` usou o SHA `1d222e954fb39c1d77fa606663e1a57e7659053f` e gerou o artefato restrito `connect-teste-0.2.30-46461427180-1`. A CI confirmou hash e tamanho contra o manifesto, instalação limpa, abertura com `--background` e remoção. O EXE suporta os dois perfis. Este manifesto de build corresponde ao canal de Teste. O workflow de release exige um SHA já presente na `main` para o canal de Produção.
+
+### Assinar e preparar rascunho no computador do proprietário
+
+Use a mesma conta Windows em que o agente oficial e o certificado CNG RSA estão instalados. O GitHub CLI precisa ter acesso de leitura ao repositório e aos artefatos privados, com credencial no cofre Windows. Para processar a execução já concluída, acione a tarefa existente e confira o recibo do run:
+
+```powershell
+Start-ScheduledTask -TaskName 'NeoPep Connect Release Agent Teste'
+$agentDir = Join-Path $env:LOCALAPPDATA 'NeoPep Connect Release Agent'
+Get-Content (Join-Path $agentDir 'receipts\46461427180-1.json')
+```
+
+O resultado esperado é `RASCUNHO_PRONTO`. O assinador confere o pino público, recalcula SHA-256, assina e verifica o manifesto com a chave não exportável, envia o EXE ao bucket privado e registra o rascunho em Teste. A liberação fica no painel.
+
+Se o agente ainda não existir, execute a instalação oficial pela primeira vez no checkout revisado, usando o thumbprint do certificado já autorizado em `Cert:\CurrentUser\My` e o blob revisado do workflow privado desta execução. Informe a credencial do agente somente na entrada segura do script e configure apenas seu digest no segredo da Edge de Teste conforme o procedimento oficial. Inclua os parâmetros de bootstrap para aceitar o build já concluído:
+
+```powershell
+.\release\connect\install-release-agent.ps1 `
+  -SigningThumbprint '<thumbprint do certificado autorizado>' `
+  -WorkflowBlob '3def75a277a54e9eda489e9068ea9ced42e5c723' `
+  -BootstrapRunId '46461427180' `
+  -BootstrapSourceSha '1d222e954fb39c1d77fa606663e1a57e7659053f' `
+  -BootstrapVersion '0.2.30'
+```
+
+Em agente existente, `ERROR_PROVENIENCIA` pede verificar se o blob fixado corresponde ao workflow revisado e se a conta consegue ler o artefato. `ERROR_ASSINATURA` pede conferir validade e correspondência do certificado CNG RSA não exportável com a chave pública do build. `ERROR_STORAGE` ou `ERROR_RASCUNHO` pede conferir a credencial e a Edge de Teste. Preserve a chave e a configuração existentes ao diagnosticar.
+
+### Homologar o upgrade
+
+Em Windows com uma conta autorizada de Teste, use a atualização do painel quando o rascunho estiver assinado e aprovado pelo proprietário. Confirme que a instalação conserva preferências, cofre, vínculo e grupos autorizados em relação a 0.2.29. Com o app minimizado e sem campanha ativa, interrompa e restabeleça a rede. Confira o heartbeat e a retomada sem novo QR. Reinicie o Windows com inicialização automática habilitada e repita a verificação de sessão. Esses ensaios físicos complementam o smoke de CI e o teste simulado de reconexão.
+
+A suíte completa registrou 724 aprovações em 729 testes após ajustar as asserções de limite de mídia e do payload administrativo. As cinco falhas também foram reproduzidas no ponto de corte `02153c11`: projeções do rascunho de produto, módulo de localização oficial, snapshot financeiro de Produção, domínio canônico de produto e instalação PWA de Teste. Os arquivos de execução da candidata permanecem no SHA do build. As revisões seguintes documentam a entrega e atualizam apenas os testes.

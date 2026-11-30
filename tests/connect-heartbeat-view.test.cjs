@@ -26,7 +26,7 @@ test('overview uses the real health action and never the simulation snapshot as 
 
 test('remote reconnect shows queued state and confines requests to approved owned devices',()=>{
  assert.match(source,/d\.id===id&&d\.owner_id===owner&&d\.state==='approved'/);
- assert.match(source,/rpc\('wa_reconnect_request',\{id,request_id:request\.id\}\)/);
+ assert.match(source,/rpc\('wa_reconnect_request',\{id,request_id:request\.id,\.\.\.\(command==='sync_groups'\?\{command\}:\{\}\)\}\)/);
  assert.match(source,/\['queued','claimed'\]\.includes\(command\.state\)/);
  assert.match(source,/Solicitação expirada/);
  assert.match(source,/Aguarde a confirmação do Connect/);
