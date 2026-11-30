@@ -49,6 +49,8 @@ sealed partial class WhatsApp : Form {
     bool sendingText;
     TaskCompletionSource<Tuple<string,string>> automatedSend;
     Guid automatedRequest;
+    Dictionary<string,object> automatedAlbumReceipt;
+    int automatedAlbumCount;
     readonly HashSet<string> sentRequests=new HashSet<string>(StringComparer.Ordinal);
     // Aggregate delivery evidence only; never store recipient identities.
     readonly Dictionary<string,Dictionary<string,object>> deliveryReceipts=new Dictionary<string,Dictionary<string,object>>(StringComparer.Ordinal);
@@ -402,6 +404,50 @@ sealed partial class WhatsApp : Form {
         }catch{return Tuple.Create("uncertain",(string)null);}
         finally{automatedSend=null;automatedRequest=Guid.Empty;sendingText=false;UpdateComposer();}
     }
+    // Staging-only album candidate. Existing single-media transport remains untouched.
+    internal async Task<Tuple<string,string,Dictionary<string,object>>> DispatchCampaignAlbumAsync(Guid request,string group,List<Dictionary<string,object>> items) {
+        var refused=Tuple.Create("refused",(string)null,(Dictionary<string,object>)null);
+        if(environment.IsProduction||!CampaignSessionReady||HasActiveSend||!selected.Contains(group)||request==Guid.Empty
+            ||canPublish==null||!canPublish()||items==null||items.Count<2||items.Count>4)return refused;
+        foreach(var item in items){
+            object raw;var caption=TextValue(item,"text");
+            if(caption.Length>1000||!item.TryGetValue("image",out raw)||!(raw is string))return refused;
+            try{
+                var bytes=Convert.FromBase64String((string)raw);
+                if(bytes.Length<4||bytes.Length>1048576||bytes[0]!=255||bytes[1]!=216||bytes[bytes.Length-2]!=255||bytes[bytes.Length-1]!=217)return refused;
+            }catch(FormatException){return refused;}
+        }
+        var completion=new TaskCompletionSource<Tuple<string,string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        automatedSend=completion;automatedRequest=request;automatedAlbumCount=items.Count;automatedAlbumReceipt=null;sendingText=true;UpdateComposer();
+        try {
+            pipe.WriteLine(json.Serialize(new {action="send_album",request_id=request.ToString(),group_jid=group,track_delivery=true,items=items}));
+            var result=await Task.WhenAny(completion.Task,Task.Delay(TimeSpan.FromSeconds(150)))==completion.Task
+                ?await completion.Task:Tuple.Create("uncertain",(string)null);
+            return Tuple.Create(result.Item1,result.Item2,automatedAlbumReceipt);
+        }catch{return Tuple.Create("uncertain",(string)null,automatedAlbumReceipt);}
+        finally{automatedAlbumReceipt=null;automatedAlbumCount=0;automatedSend=null;automatedRequest=Guid.Empty;sendingText=false;UpdateComposer();}
+    }
+    // Validate the returned prefix; accepted requires exactly one unique ID per photo.
+    static Dictionary<string,object> SafeAlbumReceipt(Dictionary<string,object> result,int expected){
+        object raw;
+        if(!result.TryGetValue("album_receipt",out raw))return null;
+        var album=raw as Dictionary<string,object>;
+        if(album==null)return null;
+        var parent=TextValue(album,"message_id");
+        if(parent.Length==0||parent.Length>160)return null;
+        if(!album.TryGetValue("media",out raw))return null;
+        var rows=raw as IEnumerable;
+        if(rows==null||raw is string)return null;
+        var media=new List<object>();var seen=new HashSet<string>(StringComparer.Ordinal);seen.Add(parent);
+        foreach(var child in rows){
+            var row=child as Dictionary<string,object>;int index;
+            if(row==null||!Int32.TryParse(TextValue(row,"index"),out index)||index!=media.Count||media.Count>=expected)break;
+            var id=TextValue(row,"messageId");
+            if(id.Length==0||id.Length>160||!seen.Add(id))break;
+            media.Add(new {index=index,messageId=id});
+        }
+        return new Dictionary<string,object>{{"message_id",parent},{"media",media.ToArray()}};
+    }
     // Candidate transport; no production or unapproved destination can reach this method.
     public async Task<Tuple<string,string>> DispatchCampaignFileAsync(Guid request,string group,string caption,byte[] bytes,string mime,string name) {
         if(!CampaignSessionReady||pendingSend!=Guid.Empty||automatedSend!=null||!selected.Contains(group)
@@ -672,6 +718,13 @@ sealed partial class WhatsApp : Form {
                     var outcome=TextValue(result,"status");
                     var receipt=TextValue(result,"message_id");
                     var accepted=outcome=="accepted"&&!String.IsNullOrWhiteSpace(receipt);
+                    if(automatedAlbumCount>0){
+                        automatedAlbumReceipt=SafeAlbumReceipt(result,automatedAlbumCount);
+                        var media=automatedAlbumReceipt==null?null:automatedAlbumReceipt["media"] as object[];
+                        accepted=accepted&&media!=null&&media.Length==automatedAlbumCount&&TextValue(automatedAlbumReceipt,"message_id")==receipt;
+                        // A known partial album is uncertain, even if the bridge reports rejection.
+                        if(automatedAlbumReceipt!=null&&!accepted)outcome="uncertain";
+                    }
                     automatedSend.TrySetResult(Tuple.Create(accepted?"accepted":outcome=="rejected"?"refused":"uncertain",
                         accepted?receipt:null));
                 }

@@ -470,13 +470,15 @@ sealed partial class Connect : Form {
     async Task TickRichCampaign(WhatsApp window,Guid connection) {
         // Em ambos os perfis, a fila rica exige opt-in local, JWT do ambiente e gate/allowlist do servidor.
         if(Value(local,"campaign_worker_enabled")!="1"||!deviceApproved||!SessionReady()||!window.CampaignSessionReady)return;
-        var lease=await RichCampaign("claim",new {originals_v1=true,originals_25mb=true,originals_mov=true});
+        // Do not advertise album support in production before end-to-end homologation.
+        var lease=await RichCampaign("claim",new {originals_v1=true,originals_25mb=true,originals_mov=true,album_v1=!profile.IsProduction});
         if(lease==null)return;
         var id=Value(lease,"id");var fence=Value(lease,"fence");
         var started=false;
         var outcome=Tuple.Create("uncertain",(string)null);
+        Dictionary<string,object> albumReceipt=null;
         try {
-            var job=await RichCampaign("start",new {id=id,fence=fence,originals_v1=true,originals_25mb=true,originals_mov=true});
+            var job=await RichCampaign("start",new {id=id,fence=fence,originals_v1=true,originals_25mb=true,originals_mov=true,album_v1=!profile.IsProduction});
             if(job==null)return;
             started=true;
             Guid request;
@@ -487,6 +489,22 @@ sealed partial class Connect : Form {
                     var bytes=await LoadRichCampaignJpeg(Value(job,"media_bucket"),Value(job,"media_path"));
                     if(whatsapp==window&&window.CampaignSessionReady)
                         outcome=await window.DispatchCampaignImageAsync(request,Value(job,"group_jid"),Value(job,"text"),bytes);
+                }else if(kind=="album"&&!profile.IsProduction){
+                    object raw;
+                    var rows=job.TryGetValue("album_items",out raw)?raw as System.Collections.IEnumerable:null;
+                    var items=new List<Dictionary<string,object>>();
+                    if(rows==null||raw is string)throw new InvalidOperationException();
+                    foreach(var item in rows){
+                        var row=item as Dictionary<string,object>;
+                        if(row==null||items.Count>=4||Value(row,"text").Length>1000)throw new InvalidOperationException();
+                        var bytes=await LoadRichCampaignJpeg("neo-campaign-images",Value(row,"media_path"));
+                        items.Add(new Dictionary<string,object>{{"image",Convert.ToBase64String(bytes)},{"text",Value(row,"text")}});
+                    }
+                    if(items.Count<2||items.Count>4)throw new InvalidOperationException();
+                    if(whatsapp==window&&window.CampaignConnection==connection&&window.CampaignSessionReady&&deviceApproved&&SessionReady()&&Value(local,"campaign_worker_enabled")=="1"){
+                        var result=await window.DispatchCampaignAlbumAsync(request,Value(job,"group_jid"),items);
+                        outcome=Tuple.Create(result.Item1,result.Item2);albumReceipt=result.Item3;
+                    }
                 }else if(kind=="file"){
                     var mime=Value(job,"original_mime");var name=Value(job,"original_name");
                     var bytes=await LoadRichCampaignOriginal(Value(job,"media_bucket"),Value(job,"media_path"),mime);
@@ -498,8 +516,10 @@ sealed partial class Connect : Form {
             }
         }catch(Exception){Record("rich_campaign_uncertain");}
         // C# 5 / .NET Framework: nao usar await no bloco finally.
-        if(started)try{await RichCampaign("finish",new {id=id,fence=fence,
-            outcome=outcome.Item1,receipt_id=outcome.Item2});}
+        if(started)try{
+            if(albumReceipt==null)await RichCampaign("finish",new {id=id,fence=fence,outcome=outcome.Item1,receipt_id=outcome.Item2});
+            else await RichCampaign("finish",new {id=id,fence=fence,outcome=outcome.Item1,receipt_id=outcome.Item2,album_receipt=albumReceipt});
+        }
         catch(Exception){Record("rich_campaign_finalization_uncertain");}
     }
     Dictionary<string,object> remoteReconnect;
