@@ -29,6 +29,7 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42
     const asset=(bucket,file)=>'https://fixture-storage.test/storage/v1/object/sign/'+bucket+'/'+file;
     const cloud={user:{id:owner},
      campaignProductDraft:async(action,args)=>{catalogCalls.push(action);return action==='list'?rows.filter(row=>row.label.toLowerCase().includes((args.search||'').toLowerCase())):rows.find(row=>row.id===args.id);},
+     campaignAppReport:async action=>action==='product_photo_captions'?true:[],
      campaignThumbnailReady:async()=>theme==='light',
      campaignThumbnailURL:async(kind,file)=>{if(file==='fixture3.png')throw Error('fixture thumbnail');return asset('neo-campaign-thumbnails',file);},
      shopPhotoURL:async(file)=>asset('neo-shop-products',file),
@@ -68,12 +69,18 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42
    await media.first().waitFor();
    assert.equal(await media.count(),2);
    await media.first().locator('img').waitFor();
+   await media.first().getByRole('button',{name:'Editar legenda da foto 1'}).click();
+   assert.equal(await typingFocused(),false);
+   await dialog.locator('[name=message]').fill('Legenda individual do produto');
+   await dialog.locator('[data-editor=text]').click();
+   assert.match(await media.first().innerText(),/Legenda individual do produto/);
    const productCaption=dialog.locator('[data-general-caption]');
    await productCaption.fill('Legenda geral do produto');
    await dialog.getByRole('button',{name:'Salvar legenda geral'}).click();
    assert.equal(await dialog.locator('[data-block-text]').filter({hasText:'Legenda geral do produto'}).count(),1);
    await media.first().locator('[data-product-replace]').setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:png});
    await page.waitForFunction(()=>[...document.querySelectorAll('.structured-product-photo img')].some(img=>img.src.startsWith('blob:')));
+   assert.match(await media.first().innerText(),/Legenda individual do produto/);
    await media.first().getByRole('button',{name:'Remover imagem 1'}).click();
    assert.equal(await media.count(),1);
    assert.equal(await typingFocused(),false);

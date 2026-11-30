@@ -31,10 +31,10 @@ test('upload always stays on the authenticated actor in the TESTE JPEG bucket',(
 });
 
 test('iPhone PWA and admin load the current cache-busted SDK',()=>{
- assert.match(app,/cloud\.js\?v=campanhas-finalizacao-014-2/);
- assert.match(admin,/cloud\.js\?v=campanhas-finalizacao-014-2/);
+ assert.match(app,/cloud\.js\?v=campanhas-finalizacao-014-3/);
+ assert.match(admin,/cloud\.js\?v=campanhas-finalizacao-014-3/);
  assert.match(built,/async adminInstallmentRequest\(/);
- assert.match(admin,/campaign-editor\.js\?v=campanhas-finalizacao-014-2/);
+ assert.match(admin,/campaign-editor\.js\?v=campanhas-finalizacao-014-3/);
 });
 
 test('product catalog uses the authenticated RPC without requiring a profile load',async()=>{

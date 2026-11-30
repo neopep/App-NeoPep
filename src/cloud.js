@@ -160,6 +160,9 @@ const api={configured,connectTestEnabled:connectEnabled,
   return result;
  },
  async campaignProductDraft(action,data={}){const connection=need(),account=user?.id,version=identityVersion;if(!account)throw Error('Sessão administrativa obrigatória.');const result=await connection.rpc('neo_campaign_product_draft_v1',{p_action:action,p_data:data});if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');return ok(result);},
+ async campaignAppReport(action,data={}){const connection=need(),version=identityVersion;const result=await connection.rpc('neo_campaign_app_report_014',{p_action:action,p_data:data});if(version!==identityVersion)throw Error('A conta mudou.');return ok(result);},
+ async campaignNoticePreferences(data={}){const connection=need(),version=identityVersion;const result=await connection.rpc('neo_campaign_admin_notice_preferences_014',{p_data:data});if(version!==identityVersion)throw Error('A conta mudou.');return ok(result);},
+ async campaignPushOpen(id){const connection=need(),version=identityVersion;const result=await connection.rpc('neo_campaign_official_push_open_014',{p_campaign:id});if(version!==identityVersion)throw Error('A conta mudou.');return ok(result);},
  async campaignRich(action,data={}){
   const version=identityVersion;
   const result=ok(await need().rpc('neo_campaign_rich_admin_v1',{p_action:action,p_data:data}));

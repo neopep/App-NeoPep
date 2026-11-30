@@ -343,17 +343,36 @@
   const settingsApp=()=>({...defaultsApp(),...(draft.app_settings||{})});
   function appSettingsPane(){
    const a=settingsApp(),week=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
-   return `<p class="sub">${testApp?'Em Teste, somente contas autorizadas recebem o pop-up; público e push ficam registrados para revisão, sem envio push.':'Configure a exibição e os destinos desta publicação.'}</p>
-   <label>Público<select name="app_audience">${[['all','Todos'],['plan','Planos'],['segment','Segmentos']].map(([v,n])=>`<option value="${v}" ${a.audience===v?'selected':''}>${n}</option>`).join('')}</select></label>
-   <label data-app-plans ${a.audience!=='plan'?'hidden':''}>Planos (códigos separados por vírgula)<input name="app_targets" maxlength="500" value="${e(a.audience==='plan'?a.targets.join(', '):'')}" placeholder="free, premium"></label>
-   <fieldset data-app-segments ${a.audience!=='segment'?'hidden':''}><legend>Segmentos</legend>${[['recent','Cadastros recentes'],['established','Cadastros antigos'],['community','Membros da comunidade']].map(([v,n])=>`<label class="check"><input type="checkbox" name="app_segment" value="${v}" ${a.targets.includes(v)?'checked':''}> ${n}</label>`).join('')}</fieldset>
-   <fieldset><legend>Exibição</legend><label class="check"><input type="checkbox" name="app_popup" ${a.popup_enabled?'checked':''}> Mostrar ao abrir o aplicativo</label>
-   <label class="check"><input type="checkbox" name="app_push" ${a.push_requested?'checked':''}> Notificação push (quando autorizada)</label>
-   <div class="form-grid"><label>Intervalo mínimo (horas)<input type="number" name="app_frequency" min="1" max="8760" value="${a.frequency_hours}"></label><label>Limite por conta<input type="number" name="app_views" min="1" max="100" value="${a.max_views}"></label></div>
-   <label>Prioridade<input type="number" name="app_priority" min="0" max="100" value="${a.priority}"></label>
-   <label>Encerramento (opcional)<input type="datetime-local" name="app_end" value="${e(a.ends_local)}"></label>
-   <div class="form-grid"><label>A partir das<input type="time" name="app_open" value="${e(a.opens_at)}"></label><label>Até (vazio = meia-noite)<input type="time" name="app_close" value="${e(a.closes_at==='24:00'?'':a.closes_at)}"></label></div>
-   <div class="inline-actions">${week.map((n,i)=>`<label class="check"><input type="checkbox" name="app_day" value="${i}" ${a.weekdays.includes(i)?'checked':''}> ${n}</label>`).join('')}</div></fieldset>`;
+   const info=(label,text)=>`<details class="campaign-field-help"><summary aria-label="${label}">i</summary><p>${text}</p></details>`;
+   const intervals=[[1,'1 hora'],[6,'6 horas'],[12,'12 horas'],[24,'24 horas'],[48,'48 horas'],[168,'7 dias']];
+   const custom=!intervals.some(([value])=>value===a.frequency_hours);
+   const priorities=[[0,'Baixa'],[50,'Normal'],[100,'Alta']];
+   if(!priorities.some(([value])=>value===a.priority))priorities.push([a.priority,'Valor atual ('+a.priority+')']);
+   return `${testApp?'<p class="sub">Somente contas autorizadas em Teste recebem o pop-up. O push fica registrado para revisão.</p>':''}
+    <fieldset><legend>Quem vai receber?</legend>
+    <label>Público<select name="app_audience">${[['all','Todos'],['plan','Planos'],['segment','Segmentos']].map(([v,n])=>`<option value="${v}" ${a.audience===v?'selected':''}>${n}</option>`).join('')}</select></label>
+    <fieldset data-app-users hidden><legend>Usuários selecionados</legend>
+     <label>Nome ou e-mail<input type="search" name="app_user_search" maxlength="100"></label>
+     <button type="button" class="secondary" data-editor="app_user_search">Buscar usuários</button>
+     <p data-app-user-count role="status"></p><div data-app-user-selected></div><div data-app-user-results></div>
+     <button type="button" class="secondary" data-editor="app_user_more" hidden>Próxima página</button>
+    </fieldset>
+    <fieldset data-app-plans hidden><legend>Planos cadastrados</legend><div data-app-plan-options></div><p role="status" data-app-plan-status></p></fieldset>
+    <fieldset data-app-segments hidden><legend>Segmentos</legend>${[['recent','Cadastros recentes','Contas que entraram recentemente.'],['established','Cadastros antigos','Contas com cadastro mais antigo.'],['community','Membros da comunidade','Contas que participam da Comunidade.']].map(([v,n,description])=>`<label class="check"><input type="checkbox" name="app_segment" value="${v}" ${a.targets.includes(v)?'checked':''}> ${n}</label>${info('Sobre '+n,description)}`).join('')}</fieldset></fieldset>
+    <fieldset><legend>Como deseja publicar?</legend>
+    <label class="check"><input type="checkbox" name="app_popup" ${a.popup_enabled?'checked':''}> Mostrar dentro do aplicativo</label>
+    <label class="check"><input type="checkbox" name="app_push" ${a.push_requested?'checked':''}> Enviar notificação push</label>
+    ${info('Sobre notificação push','Usa somente dispositivos autorizados e depende da disponibilidade do processamento no ambiente.')}</fieldset>
+    <fieldset><legend>Regras de exibição</legend>
+    <div data-app-popup-rules hidden>
+    <label>Mostrar quantas vezes por usuário<input type="number" name="app_views" min="1" max="100" value="${a.max_views}"></label>${info('Sobre limite por conta','Quantidade máxima de exibições por usuário.')}
+    <div data-app-frequency hidden><label>Repetir após<select name="app_frequency_choice">${intervals.map(([v,n])=>`<option value="${v}" ${v===a.frequency_hours?'selected':''}>${n}</option>`).join('')}<option value="custom" ${custom?'selected':''}>Personalizado</option></select></label>
+    <label data-app-frequency-custom hidden>Horas<input type="number" name="app_frequency" min="1" max="8760" value="${a.frequency_hours}"></label>${info('Sobre intervalo','Tempo mínimo antes de mostrar novamente para a mesma conta.')}</div>
+    <label>Prioridade<select name="app_priority">${priorities.map(([v,n])=>`<option value="${v}" ${v===a.priority?'selected':''}>${n}</option>`).join('')}</select></label>${info('Sobre prioridade','Define qual publicação aparece primeiro quando há várias disponíveis.')}
+    <details><summary>Configurações avançadas</summary>
+    <div class="form-grid"><label>A partir das<input type="time" name="app_open" value="${e(a.opens_at)}"></label><label>Até (vazio = meia-noite)<input type="time" name="app_close" value="${e(a.closes_at==='24:00'?'':a.closes_at)}"></label></div>
+    <div class="inline-actions">${week.map((n,i)=>`<label class="check"><input type="checkbox" name="app_day" value="${i}" ${a.weekdays.includes(i)?'checked':''}> ${n}</label>`).join('')}</div></details></div>
+    <label>Disponível até<input type="datetime-local" name="app_end" value="${e(a.ends_local)}"></label>${info('Sobre encerramento','Após esta data, a publicação deixa de ficar disponível.')}</fieldset>`;
   }
   const dialog=document.createElement('dialog');
   dialog.className='neo-structured-editor';dialog.dataset.channel=channel;
@@ -450,6 +469,7 @@
    for(const k of new Set([key,alias]))if(lastLocalWrite&&localStorage.getItem(k)===lastLocalWrite)localStorage.removeItem(k);
   }
   let noticeTimer,composing=false,provisional=Number.isInteger(state.provisional)?state.provisional:null;
+  let productPhotoEditing=null,productPhotoCaptionsReady=false;
   const captionTypes=['image','product','product_draft','document','community','file','link'];
   const tell=text=>{
    if(!current()||!status)return;
@@ -496,8 +516,8 @@
    caption.setAttribute('aria-pressed',String(Boolean(target&&editing===target.id)));
    caption.setAttribute('aria-label',target?'Editar legenda do bloco':'Selecionar um bloco para editar a legenda');
    for(const bubble of preview.querySelectorAll('[data-block-id]'))bubble.classList.toggle('structured-caption-target',bubble.dataset.blockId===captionTarget);
-   message.placeholder=editing?(channel==='app'?'Escreva o texto deste conteúdo…':'Escreva a legenda deste bloco…'):(channel==='app'?'Escreva o texto da notificação…':'Escreva sua mensagem…');
-   action.setAttribute('aria-label',editing?'Salvar legenda do bloco':'Adicionar texto');
+   message.placeholder=productPhotoEditing?'Escreva a legenda desta foto…':editing?(channel==='app'?'Escreva o texto deste conteúdo…':'Escreva a legenda deste bloco…'):(channel==='app'?'Escreva o texto da notificação…':'Escreva sua mensagem…');
+   action.setAttribute('aria-label',editing||productPhotoEditing?'Salvar legenda do bloco':'Adicionar texto');
    action.title=editing?'Salvar legenda no mesmo bloco':'Adicionar texto à simulação';
   }
   composeAction();
@@ -519,6 +539,7 @@
    const pane=$('[data-editor-pane="'+name+'"]');
    if(!pane)return;
    if(name!=='format')dismissKeyboard();
+   if(name==='audience'&&advancedApp)void loadAppPlans();
    if(name!=='catalog')cancelCatalog();
    if(name!=='community_share')communityShare=null;
    if(name!=='library_share'){libraryShare=null;$('[data-library-share-video]')?.replaceChildren();}
@@ -532,6 +553,7 @@
   }
   function paintLive(){
    const value=message.value;
+   if(productPhotoEditing){live.hidden=true;return;}
    const selected=editing&&preview.querySelector('[data-block-id="'+CSS.escape(editing)+'"] [data-block-text]');
    if(selected)selected.innerHTML=formatted(value);
    const index=Math.max(0,Math.min(provisional??draft.blocks.length,draft.blocks.length));
@@ -628,9 +650,10 @@
    return `<section class="structured-product">
     <strong>${e(row?.label||'Produto em revisão')}</strong>${row?`<small>${e(productFlags(row))}</small>`:''}${pricing}
     ${offer?.validUntil?`<small>Validade: ${e(new Date(offer.validUntil).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}))}</small>`:''}
-    <div class="structured-catalog-grid">${media.map((photo,slot)=>`<div class="structured-catalog-card structured-product-photo">
+    <div class="structured-catalog-grid">${media.map((photo,slot)=>`<div class="structured-catalog-card structured-product-photo${productPhotoEditing?.photo===photo?' structured-caption-target':''}">
       ${controls('product_photo_remove','×',slot)}<button type="button" class="structured-catalog-thumb" data-editor="product_photo_view" data-index="${index}" data-slot="${slot}" aria-label="Ampliar imagem ${slot+1}"><img data-product-photo="${slot}" data-product-block="${e(block.id)}" hidden alt="" referrerpolicy="no-referrer"><small data-product-photo-error>Carregando…</small></button>
-      <div class="inline-actions">${readOnly?'':`<label class="secondary">Substituir<input hidden type="file" data-product-upload="${e(block.id)}" data-product-replace="${slot}" accept="image/*,.heic,.heif"></label>`}${controls('product_photo_up','↑',slot,slot===0)}${controls('product_photo_down','↓',slot,slot===media.length-1)}${photo.offer_snapshot?controls('product_photo_original','Usar foto principal sem selo',slot):offer?controls('product_photo_badge','Aplicar selo',slot):''}</div>
+      ${photo.caption?`<p class="sub">${e(photo.caption)}</p>`:''}
+      <div class="inline-actions">${productPhotoCaptionsReady?controls('product_photo_caption','Editar legenda da foto '+(slot+1),slot):''}${readOnly?'':`<label class="secondary">Substituir<input hidden type="file" data-product-upload="${e(block.id)}" data-product-replace="${slot}" accept="image/*,.heic,.heif"></label>`}${controls('product_photo_up','↑',slot,slot===0)}${controls('product_photo_down','↓',slot,slot===media.length-1)}${photo.offer_snapshot?controls('product_photo_original','Usar foto principal sem selo',slot):offer?controls('product_photo_badge','Aplicar selo',slot):''}</div>
      </div>`).join('')}</div>
     ${(media.length>1||isGeneralCaption(draft.blocks[index+1]))?generalCaptionControl(index):''}
     ${readOnly?'':`<div class="inline-actions"><label class="secondary">+ Imagem<input hidden type="file" data-product-upload="${e(block.id)}" multiple accept="image/*,.heic,.heif" ${media.length>=productMediaLimit?'disabled':''}></label>
@@ -949,8 +972,8 @@
   const officialProductGallery=()=>officialProductContext()&&gates.app_product_gallery===true&&
    draft.blocks.filter(productDraft).every(b=>Array.isArray(b.product_media)&&b.product_media.length<=12&&
     b.product_media.every(p=>p?.source==='gallery'&&typeof p.path==='string'&&p.path.length>0));
-  const officialProductReady=()=>officialProductGallery()&&draft.app_settings?.popup_enabled!==false&&
-   draft.app_settings?.push_requested!==true&&field('push')?.checked!==true;
+  const officialProductReady=()=>officialProductGallery()&&(gates.app_official_push===true || (draft.app_settings?.popup_enabled!==false&&
+   draft.app_settings?.push_requested!==true&&field('push')?.checked!==true));
   function dispatchIssues(scheduled){
    const issues=[],add=(key,label,pane,severity='warning')=>issues.push({key,label,pane,severity});
    if(publication?.paused)add('paused','Campanha desligada: reative na Central','settings','blocked');
@@ -968,7 +991,7 @@
    if(channel==='whatsapp'&&(!gates.whatsapp_rich?.ready&&richMode()))add('connect','Confira conexão e autorização','groups','blocked');
    if(testApp&&draft.app_settings?.popup_enabled===false)add('popup','Ative a exibição no App','audience');
    if(channel==='app'){
-    if(!testApp&&(draft.app_settings?.push_requested===true||field('push')?.checked===true||draft.app_settings?.popup_enabled===false))add('app_popup_only','Neste canal oficial, ative o pop-up e desative o push da publicação. Os avisos operacionais do Connect são independentes.','audience','blocked');
+    if(!testApp&&gates.app_official_push!==true&&(draft.app_settings?.push_requested===true||field('push')?.checked===true||draft.app_settings?.popup_enabled===false))add('app_popup_only','Neste canal oficial, ative o pop-up e desative o push da publicação. Os avisos operacionais do Connect são independentes.','audience','blocked');
     if(testApp?!(testGate.enabled&&testGate.destinations>0&&testGate.destinations<=30&&testGate.audience_key):gates.app_enabled!==true)add('app_gate',testApp?'Homologação App não liberada ou sem contas autorizadas':'Publicação App desativada no servidor','schedule','blocked');
     const richApp=testApp?testGate.rich_popup===true:gates.app_rich_popup===true;
     if(!richApp&&draft.blocks.some(b=>b.type!=='text'))add('app_media','O canal ainda não aceita este conteúdo','menu','blocked');
@@ -1026,7 +1049,14 @@
   }
   async function refreshGate(){
    if(testApp){
-    try{const result=await cloud.campaignTest?.('diagnostics');if(current())testGate=result||{};}
+    try{
+     const selected=draft.app_settings?.audience==='users'?draft.app_settings.targets:null;
+     const key=selected?.join(',')||'';
+     const result=await cloud.campaignTest?.('diagnostics',selected?{users:selected}:{});
+     const nowSelected=draft.app_settings?.audience==='users'?draft.app_settings.targets:null;
+     if(!current()||key!==(nowSelected?.join(',')||''))return;
+     testGate=selected&&result?.destinations!==selected.length?{}:result||{};
+    }
     catch{if(current())testGate={};}
     if(current())showGate();
     return;
@@ -1092,12 +1122,20 @@
   }
   function dispatchSummary(scheduled){
    const names=draft.groups.map(id=>groups.find(group=>group.id===id)?.name||'Grupo indisponível');
-   const destinations=testApp?'Somente '+(testGate.destinations||0)+' conta(s) de homologação · sem push':channel==='app'?('Público: '+(draft.app_settings?(draft.app_settings.audience==='all'?'Todos':draft.app_settings.targets.join(', '))+' · '+(draft.app_settings.popup_enabled?'Pop-up':'Sem pop-up')+(draft.app_settings.push_requested?' · Push':''):({all:'Todos',free:'Free',premium:'Premium'}[draft.audience]||'Todos'))):`${names.length} grupo(s)${names.length?' · '+names.join(', '):''}`;
+   const destinations=testApp?'Somente '+(testGate.destinations||0)+' conta(s) de homologação · sem push':channel==='app'?('Público: '+(draft.app_settings?(draft.app_settings.audience==='all'?'Todos':(draft.app_settings.audience==='users'?draft.app_settings.targets.length+' usuário(s) selecionado(s)':draft.app_settings.targets.join(', ')))+' · '+(draft.app_settings.popup_enabled?'Pop-up':'Sem pop-up')+(draft.app_settings.push_requested?' · Push':''):({all:'Todos',free:'Free',premium:'Premium'}[draft.audience]||'Todos'))):`${names.length} grupo(s)${names.length?' · '+names.join(', '):''}`;
    const when=scheduled&&draft.planned_local?draft.planned_local.replace('T',' ')+' (São Paulo)':'Agora';
    const description=draft.blocks.map(block=>labels[block.type]||block.type).join(', ')||'Sem conteúdo';
    const photos=draft.blocks.filter(block=>block.type==='image').length;
    const sequential=channel==='whatsapp'&&photos>1&&!hasNativeAlbum(draft.blocks)?`${photos} fotos em mensagens separadas, na ordem da conversa`:'';
-   return [destinations,when,`${draft.blocks.length} bloco(s): ${description}`,sequential].filter(Boolean).join(' · ');
+   const settings=draft.app_settings;
+   let rules='';
+   if(channel==='app'&&settings){
+    const popup=settings.popup_enabled?`Até ${settings.max_views} exibição(ões) por conta${settings.max_views>1?', com intervalo mínimo de '+settings.frequency_hours+' h':''}.`:'Sem pop-up.';
+    const expiry=settings.ends_local?' Disponível até '+settings.ends_local.replace('T',' ')+' (São Paulo).':'';
+    const push=settings.push_requested?(testApp?' Push em revisão, sem envio em Teste.':' Push solicitado para dispositivos autorizados, sujeito à capacidade do ambiente.'):'';
+    rules=popup+expiry+push;
+   }
+   return [destinations,when,`${draft.blocks.length} bloco(s): ${description}`,sequential,rules].filter(Boolean).join(' · ');
   }
   function productAppIntent(scheduled,replacesBatch=null){
    if(!testApp||!current()||publication?.paused||!state.productRemote||!sameDraft(state.productSavedDraft,draft)
@@ -1110,7 +1148,7 @@
   }
   const replacesOfficialApp=()=>channel==='app'&&Boolean(publication?.replaceBatch)&&!state.productRemote;
   async function requestDispatch(scheduled,trigger,replacesBatch=null){
-   if(pendingGeneralCaptions.size){tell('Salve a legenda geral antes de continuar.');return;}
+   if(pendingGeneralCaptions.size||productPhotoEditing){tell('Salve a legenda em edição antes de continuar.');return;}
    if(saving||dispatching||!current())return;
    if(publication&&state.dispatchConfirmed){tell('Esta publicação já foi registrada. Volte à Central para editar e republicar.');return;}
    productAppConfirmation=null;productWAConfirmation=null;checkDispatch=true;checkScheduled=scheduled;paintIssues();
@@ -1499,7 +1537,7 @@
   }
   function close(){
    dismissKeyboard();
-   if(pendingGeneralCaptions.size&&!window.confirm('Sair sem salvar a edição da legenda geral?'))return false;
+   if((pendingGeneralCaptions.size||productPhotoEditing)&&!window.confirm('Sair sem salvar a legenda em edição?'))return false;
    if(saving||dispatching||mediaSelectionBusy){tell('Aguarde a confirmação do registro ou a preparação das fotos.');return false;}
    if(!saveLocal()&&!window.confirm('O rascunho não foi salvo. Sair mesmo assim?'))return false;
    dialog.close();return true;
@@ -1509,15 +1547,73 @@
   dialog.addEventListener('close',finish,{once:true});
   dialog.addEventListener('cancel',event=>{event.preventDefault();if(dialog.classList.contains('structured-visual-review-mode'))visualReview(false);else if(sheet&&!sheet.hidden)closeSheet();else close();});
   window.addEventListener('pagehide',saveLocal);
+  const appUsers=new Map((settingsApp().audience==='users'?settingsApp().targets:[]).map(id=>[id,null]));
+  let appUsersOffset=0,appUsersQuery='',appUsersSequence=0,appUsersResults=[],appUsersReady=false;
+  function renderAppUsers(){
+   const label=row=>row?.name||'Conta selecionada';
+   $('[data-app-user-count]').textContent=appUsers.size+' de 20 contas selecionadas';
+   $('[data-app-user-selected]').innerHTML=[...appUsers].map(([id,row])=>`<span>${e(label(row))} <button type="button" class="text-btn" data-editor="app_user_remove" data-id="${e(id)}">Remover</button></span>`).join('');
+   $('[data-app-user-results]').innerHTML=appUsersResults.slice(0,25).map(row=>`<button type="button" class="secondary" data-editor="app_user_add" data-id="${e(row.id)}" ${appUsers.has(row.id)||appUsers.size>=20?'disabled':''}>${e(label(row))}${row.email?' · '+e(row.email):''}</button>`).join('');
+   $('[data-editor=app_user_more]').hidden=appUsersResults.length<26;
+  }
+  async function searchAppUsers(more=false,hydrate=false){
+   if(!appUsersReady)return;
+   const term=field('app_user_search').value.trim();
+   if(!hydrate&&term.length<2){tell('Digite pelo menos dois caracteres.');return;}
+   const offset=more&&term===appUsersQuery?appUsersOffset+25:0;
+   const seq=++appUsersSequence;
+   try{
+    const rows=await cloud.campaignAppReport('users',hydrate?{selected:[...appUsers.keys()]}:{search:term,offset});
+    if(!current()||seq!==appUsersSequence||!Array.isArray(rows))return;
+    if(hydrate){for(const row of rows)if(appUsers.has(row.id))appUsers.set(row.id,row);}
+    else{appUsersResults=rows;appUsersOffset=offset;appUsersQuery=term;if(!rows.length)tell('Nenhuma conta encontrada.');}
+    renderAppUsers();
+   }catch{if(current()&&seq===appUsersSequence)tell('Busca de usuários indisponível.');}
+  }
+  async function loadAppUserCapability(){
+   if(!advancedApp||typeof cloud.campaignAppReport!=='function')return;
+   try{const enabled=await cloud.campaignAppReport('selected_users_ready');if(!current()||enabled!==true||appUsersReady)return;
+    appUsersReady=true;
+    const option=document.createElement('option');option.value='users';option.textContent='Usuários selecionados';field('app_audience').append(option);
+    if(settingsApp().audience==='users')field('app_audience').value='users';
+    syncAppSettingsFields();renderAppUsers();
+    if(appUsers.size)void searchAppUsers(false,true);
+   }catch{}
+  }
+  function syncAppSettingsFields(){
+   const audience=field('app_audience').value;
+   $('[data-app-plans]').hidden=audience!=='plan';
+   $('[data-app-segments]').hidden=audience!=='segment';
+   $('[data-app-users]').hidden=audience!=='users';
+   $('[data-app-popup-rules]').hidden=!field('app_popup').checked;
+   $('[data-app-frequency]').hidden=Number(field('app_views').value)<=1;
+   $('[data-app-frequency-custom]').hidden=field('app_frequency_choice').value!=='custom';
+  }
+  let appPlansLoading=false;
+  async function loadAppPlans(){
+   if(!advancedApp||appPlansLoading)return;
+   appPlansLoading=true;
+   const list=$('[data-app-plan-options]'),status=$('[data-app-plan-status]');
+   let plans=[];
+   try{plans=await cloud.campaignAppReport('plans');}
+   catch{if(current())status.textContent='Não foi possível consultar os planos cadastrados.';appPlansLoading=false;}
+   if(!current())return;
+   if(!Array.isArray(plans))plans=[];
+   const a=settingsApp(),selected=a.audience==='plan'?a.targets:[];
+   const rows=[...new Set([...plans,...selected])].filter(code=>typeof code==='string'&&/^[a-z0-9_-]{1,40}$/.test(code));
+   list.innerHTML=rows.map(code=>`<label class="check"><input type="checkbox" name="app_plan" value="${e(code)}" ${selected.includes(code)?'checked':''}> ${e(code)}</label>`).join('');
+   if(!rows.length&&!status.textContent)status.textContent='Nenhum plano atribuído foi encontrado.';
+  }
+  if(advancedApp){syncAppSettingsFields();void loadAppUserCapability();}
   dialog.addEventListener('input',event=>{
    const name=event.target.name;
    if(name==='group_search'){renderGroups();return;}
-   if(advancedApp&&name.startsWith('app_')){
+   if(advancedApp&&name.startsWith('app_')&&name!=='app_user_search'){
     const audience=field('app_audience').value;
     const checked=key=>[...dialog.querySelectorAll('[name="'+key+'"]:checked')].map(x=>x.value);
-    dialog.querySelector('[data-app-plans]').hidden=audience!=='plan';dialog.querySelector('[data-app-segments]').hidden=audience!=='segment';
-    draft.app_settings={audience,targets:audience==='plan'?[...new Set(field('app_targets').value.split(',').map(x=>x.trim()).filter(Boolean))]:audience==='segment'?checked('app_segment'):[],popup_enabled:field('app_popup').checked,push_requested:field('app_push').checked,frequency_hours:Number(field('app_frequency').value),max_views:Number(field('app_views').value),priority:Number(field('app_priority').value),weekdays:checked('app_day').map(Number),opens_at:field('app_open').value,closes_at:field('app_close').value||'24:00',ends_local:field('app_end').value};
-    changed();return;
+    syncAppSettingsFields();
+    draft.app_settings={audience,targets:audience==='plan'?($('[data-app-plan-options]').children.length?checked('app_plan'):(settingsApp().audience==='plan'?settingsApp().targets:[])):audience==='segment'?checked('app_segment'):audience==='users'?[...appUsers.keys()]:[],popup_enabled:field('app_popup').checked,push_requested:field('app_push').checked,frequency_hours:Number(field('app_frequency_choice').value==='custom'?field('app_frequency').value:field('app_frequency_choice').value),max_views:Number(field('app_views').value),priority:Number(field('app_priority').value),weekdays:checked('app_day').map(Number),opens_at:field('app_open').value,closes_at:field('app_close').value||'24:00',ends_local:field('app_end').value};
+    changed();if(testApp&&name==='app_audience')void refreshGate();return;
    }
    if(['title','planned_local','audience'].includes(name)){draft[name]=event.target.value;if(name==='title')$('[data-campaign-name]').textContent=draft.title;changed();}
    if(name==='message')changed();
@@ -1577,7 +1673,7 @@
       await storeMedia('readwrite',store=>{for(const image of prepared)store.delete(mediaKey(image.id));}).catch(()=>{});
       return;
      }
-     const photos=prepared.map(({id})=>({source:'custom',id}));
+     const photos=prepared.map(({id})=>({source:'custom',id,...(original?.caption?{caption:original.caption}:{})}));
      if(slot===null)block.product_media.push(...photos);else block.product_media.splice(slot,1,...photos);
      render();changed();saveLocal();
     }catch{if(current())tell('Falha ao guardar as imagens. O bloco anterior foi preservado.');}
@@ -1790,7 +1886,7 @@
      if(!valid()||!productOffer(item)){
       await storeMedia('readwrite',store=>store.delete(mediaKey(id))).catch(()=>{});return;
      }
-     block.product_media[slot]={source:'custom',id,offer_snapshot:{price_cents:offer.sale,original_price_cents:Number(item.price_cents),valid_until:offer.validUntil}};render();changed();saveLocal();
+     block.product_media[slot]={source:'custom',id,...(photo.caption?{caption:photo.caption}:{}),offer_snapshot:{price_cents:offer.sale,original_price_cents:Number(item.price_cents),valid_until:offer.validUntil}};render();changed();saveLocal();
     }catch(error){if(current())tell(error.message||'Não foi possível preparar o selo.');}
     finally{mediaSelectionBusy=false;}
   }
@@ -2072,6 +2168,17 @@
    if(format){toggleFormat(format);return;}
    const action=control.dataset.editor,index=Number(control.dataset.index),block=draft.blocks[index];
    if(action)dismissKeyboard();
+   if(action==='app_user_search'||action==='app_user_more'){void searchAppUsers(action==='app_user_more');return;}
+   if(action==='app_user_add'||action==='app_user_remove'){
+    if(!appUsersReady||field('app_audience')?.value!=='users')return;
+    const id=control.dataset.id;
+    if(action==='app_user_remove')appUsers.delete(id);
+    else if(appUsers.size<20){
+     const row=appUsersResults.find(item=>item.id===id);if(row)appUsers.set(id,row);
+    }
+    draft.app_settings={...settingsApp(),audience:'users',targets:[...appUsers.keys()]};renderAppUsers();changed();if(testApp)void refreshGate();
+    return;
+   }
    if(action==='close')close();
    if(action==='sheet_close')closeSheet();
    if(action==='open_reference'){
@@ -2100,6 +2207,7 @@
     quality.value=modes[(modes.indexOf(quality.value)+1)%modes.length];changed();return;
    }
    if(action==='caption'){
+    if(productPhotoEditing){tell('A legenda da foto selecionada já está no compositor.');return;}
     const selected=draft.blocks.find(row=>row.id===captionTarget);
     if(!selected)return;
     if(editing===selected.id){
@@ -2117,7 +2225,7 @@
     message.setSelectionRange(...selection);return;
    }
    if(action==='connect'&&close())onConnect?.();
-   if(action==='save'&&!dialog.classList.contains('structured-visual-review-mode')){if(pendingGeneralCaptions.size){tell('Salve a legenda geral antes de registrar a publicação.');return;}void saveRemote();}
+   if(action==='save'&&!dialog.classList.contains('structured-visual-review-mode')){if(pendingGeneralCaptions.size||productPhotoEditing){tell('Salve a legenda geral antes de registrar a publicação.');return;}void saveRemote();}
    if(action==='fresh'){
     if(!state.remoteId&&!window.confirm('Iniciar outro rascunho e substituir a cópia local ao editar?'))return;
     if(close())open({cloud,channel,trigger,onSaved,onConnect,fresh:true});
@@ -2185,16 +2293,24 @@
     }catch(error){if(current())tell(error.message||'Não foi possível abrir a imagem.');}
     return;
    }
-   if(action==='product_photo_badge'&&productDraft(block)){await applyProductBadge(block,Number(control.dataset.slot));return;}
+   if(action==='product_photo_badge'&&productDraft(block)){if(productPhotoEditing){tell('Salve a legenda da foto primeiro.');return;}await applyProductBadge(block,Number(control.dataset.slot));return;}
+   if(action==='product_photo_caption'&&productDraft(block)){
+    if(!productPhotoCaptionsReady||editing||message.value.trim()&&!productPhotoEditing){tell('Conclua a edição atual.');return;}
+    const photo=block.product_media[Number(control.dataset.slot)];
+    if(!photo)return;
+    if(productPhotoEditing&&message.value!==(productPhotoEditing.photo.caption||'')){tell('Salve a legenda da foto atual antes de trocar.');return;}
+    productPhotoEditing={block,photo};captionTarget=block.id;message.value=photo.caption||'';render();return;
+   }
    if(action?.startsWith('product_')&&productDraft(block)){
     if(readOnly||mediaSelectionBusy)return;
+    if(productPhotoEditing){tell('Salve a legenda da foto antes de alterar a galeria.');return;}
     const slot=Number(control.dataset.slot),media=block.product_media;
     if(action==='product_photo_remove'&&media[slot])media.splice(slot,1);
     if(action==='product_clear')block.product_media=[];
     if(action==='product_photo_original'&&media[slot]?.offer_snapshot){
      const path=draftProducts.get(block.ref)?.gallery?.[0];
      if(!path){tell('A foto principal está indisponível. Atualize o produto ou substitua a imagem.');return;}
-     media[slot]={source:'gallery',path};
+     media[slot]={source:'gallery',path,...(media[slot].caption?{caption:media[slot].caption}:{})};
     }
     if(action==='product_photo_up'||action==='product_photo_down'){
      const to=slot+(action==='product_photo_up'?-1:1);
@@ -2207,7 +2323,7 @@
       if(!current()||!draft.blocks.includes(block))return;
       if(!item||!Array.isArray(item.gallery)){draftProducts.delete(block.ref);render();throw Error('Produto indisponível.');}
       draftProducts.set(block.ref,item);
-      if(action==='product_restore')block.product_media=item.gallery.map(path=>({source:'gallery',path}));
+      if(action==='product_restore')block.product_media=item.gallery.map(path=>{const previous=media.find(photo=>photo.path===path);return {source:'gallery',path,...(previous?.caption?{caption:previous.caption}:{})};});
      }catch(error){if(current())tell(error.message||'Não foi possível atualizar o produto.');return;}
      finally{mediaSelectionBusy=false;}
     }
@@ -2222,6 +2338,13 @@
     if(action==='library_permission_apply'){await applyLibrarySharePermission();return;}
    if(action?.startsWith('library_share_')){await addLibraryFile(action.slice('library_share_'.length));return;}
    if(action==='text'){
+    if(productPhotoEditing){
+     const {block,photo}=productPhotoEditing,text=message.value.trim();
+     if(text.length>1000||/(https?:\/\/|www\.|\/storage\/v1\/|[?&](token|signature|apikey)=)/i.test(text)){tell('Use até 1.000 caracteres e mantenha o link comercial gerado pelo NeoPep.');return;}
+     if(!draft.blocks.includes(block)||!block.product_media.includes(photo)){tell('A foto foi substituída. Selecione uma foto para editar a legenda.');productPhotoEditing=null;message.value='';render();return;}
+     if(text)photo.caption=text;else delete photo.caption;
+     productPhotoEditing=null;message.value='';render();changed();saveLocal();return;
+    }
     const text=message.value.trim();
     if(editing){
      const activeBlock=draft.blocks.find(row=>row.id===editing);
@@ -2300,6 +2423,7 @@
   if(remote&&!state.savedDraft&&state.revision===remote.revision)state.savedDraft=JSON.stringify(remote.draft);
   render();if(!readOnly)renderGroups();document.documentElement.classList.add('neo-campaign-editor-open');dialog.showModal();resize();
   if(!readOnly&&!draft.title.trim())openPane('settings',$('[data-pane-open=settings]'));
+  if(!readOnly&&typeof cloud.campaignAppReport==='function')void cloud.campaignAppReport('product_photo_captions').then(ready=>{if(current()&&ready===true){productPhotoCaptionsReady=true;render();}}).catch(()=>{});
   if(!readOnly){if(channel==='whatsapp'){campaignConnectMonitor=mountCampaignConnectStatus({root:$('[data-editor-connect-status]'),cloud,active:current});void refreshGroups().then(refreshGate);}else void refreshGate();}
   return stop;
  }

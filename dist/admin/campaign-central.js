@@ -112,7 +112,7 @@
   const states=(pub.batches||[]).flatMap(batch=>batch.states||[]);
   return !pub.deleted_at&&!pub.legacy_dispatch&&states.includes('accepted')&&states.every(s=>s==='accepted'||s==='cancelled');
  }
- function mount({root,cloud,legacy,openLegacy,recoverLegacy,onConnect,channel='whatsapp',onCross}){
+ function mount({root,cloud,legacy,openLegacy,recoverLegacy,onConnect,channel='whatsapp',onCross,onNoticeOpen}){
   const isApp=channel==='app',channelLabel=isApp?'App':'WhatsApp';
   const testEnvironment=window.NEO_CONFIG?.campaignTestEnabled===true;
   let current=null, detail=null, weekly=[], rows=[], filter='', search='', view='agenda', dateFilter='', dateCampaign=null, screen='', busy=false, formKey='', page=0, more=false, noticeCount=0;
@@ -268,7 +268,7 @@
    const legacyApp=isApp&&filter==='legacy';
    const feed=[...(legacyApp?[]:rows),...legacy().filter(row=>(legacyApp?(row.popup_enabled!==false||row.push_requested):!isApp&&row.whatsapp_enabled)&&!row.structured_review_only&&!seen.has(row.id)&&!legacyStates.get(row.id)?.deleted).map(row=>({...row,campaign_id:row.id,legacy:true,status:legacyStates.get(row.id)?.status||row.status}))];
    const visible=feed.filter(row=>(legacyApp||!filter||campaignState(row)===filter)&&(row.title||'').toLocaleLowerCase('pt-BR').includes(search));
-   redraw(`<div class="between"><h2>Campanhas ${channelLabel}</h2>${button('new','+ Nova campanha','','primary')}</div>${!isApp?'<div class="inline-actions">'+button('notices','Avisos do Connect'+(noticeCount?' ('+noticeCount+')':''))+'</div>':''}
+   redraw(`<div class="between"><h2>Campanhas ${channelLabel}</h2>${button('new','+ Nova campanha','','primary')}</div>${!isApp?'<div class="inline-actions">'+button('notices','Avisos administrativos'+(noticeCount?' ('+noticeCount+')':''))+'</div>':''}
     <div class="central-filters"><label class="central-search">${icon('search')}<input type="search" aria-label="Buscar campanha" placeholder="Buscar campanha" data-central-search value="${escape(search)}"></label><label>Estado<select data-central-filter>
     ${[['','Todas'],['draft','Rascunhos'],['active','Ativas'],['paused','Pausadas'],['scheduled','Agendadas'],['completed','Concluídas'],['archived','Arquivadas'],['legacy','Legadas']].map(([value,label])=>`<option value="${value}" ${filter===value?'selected':''}>${label}</option>`).join('')}</select></label>
     ${!isApp&&getLocal(legacyKey)?button('recover','Continuar rascunho anterior'):''}</div>${legacyApp?'<p class="sub">Histórico anterior da área App. Consulte os registros sem reativá-los ou abrir o editor antigo.</p>':''}<div data-central-feed>
@@ -296,9 +296,13 @@
   }
   async function noticePanel(){
    stopStatusPoll();const epoch=++loadEpoch;screen='notices';current=null;detail=null;
-   const r=await rpc('admin_notices');if(!active()||epoch!==loadEpoch)return;
+   const [r,preferences]=await Promise.all([rpc('admin_notices'),cloud.campaignNoticePreferences?.().catch(()=>null)]);if(!active()||epoch!==loadEpoch)return;
    noticeCount=Number(r?.unread||0);const items=Array.isArray(r?.items)?r.items:[];
-   redraw(button('back','‹ Campanhas')+'<div class="between"><h2>Avisos administrativos</h2>'+button('notices','Atualizar')+'</div><p class="sub">'+escape(noticeCount)+' não lido(s) · Conexão, reconexão e resultados das campanhas.</p>'+items.map(n=>'<article class="monitor-block"><div class="between"><strong>'+escape(n.title)+'</strong><small class="sub">'+escape(date(n.created_at)||'')+'</small></div><p>'+escape(n.body)+'</p>'+(n.read_at?'<small class="sub">Lido</small>':button('notice_read','Marcar como lido',n.id))+'</article>').join('')+(items.length?'':'<p>Nenhum aviso novo.</p>'));
+   const fields=[['app','Publicações App'],['whatsapp','Publicações WhatsApp'],['completed','Envios concluídos'],['failed','Falhas de campanha'],['connection','Reconexão e desconexão do WhatsApp']];
+   const settings=preferences?`<details><summary>Preferências de push administrativo</summary><form data-admin-notice-preferences>${fields.map(([key,label])=>`<label class="check"><input type="checkbox" name="${key}" ${preferences[key]?'checked':''}> ${label}</label>`).join('')}<button type="submit" class="secondary">Salvar preferências</button></form></details>`:'';
+   redraw(button('back','‹ Campanhas')+'<div class="between"><h2>Avisos administrativos</h2>'+button('notices','Atualizar')+'</div>'+settings+'<p class="sub">'+escape(noticeCount)+' não lido(s)</p>'+items.map(n=>'<article class="monitor-block"><div class="between"><strong>'+escape(n.title)+'</strong><small class="sub">'+escape(date(n.created_at)||'')+'</small></div><p>'+escape(n.body)+'</p>'+
+    (n.campaign_id&&onNoticeOpen?button('notice_open','Abrir campanha',n.channel+':'+n.campaign_id):'')+(n.read_at?'<small class="sub">Lido</small>':button('notice_read','Marcar como lido',n.id))+'</article>').join('')+(items.length?'':'<p>Nenhum aviso novo.</p>'));
+
   }
   async function creation(){
    screen='create';formKey=crypto.randomUUID();
@@ -316,6 +320,45 @@
    }catch{}
 
   }
+  async function appResults(publicationId,offset=0,search='',filter='all'){
+   const campaignId=current;
+   const result=await cloud.campaignAppReport('results',{campaign_id:campaignId,publication_id:publicationId||null,offset,search,filter});
+   if(!active()||current!==campaignId)return;
+   stopStatusPoll();screen='report';
+   const rate=(n,d)=>Number(d)>0?new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1}).format(Number(n)/Number(d)):'—';
+   const publication=detail.publications.find(row=>row.id===publicationId);
+   redraw(`${button('agenda','‹ Agenda')}<h2>Resultados · ${escape(publication?.title||detail.title)}</h2>
+    <p>${testEnvironment?'Público registrado':'Público elegível agora'}: ${escape(result.eligible)} · Sem exibição nesse público: ${escape(result.not_viewed)} · Alcance: ${escape(rate(result.eligible_viewers,result.eligible))}</p>
+    <p>Usuários com exibição: ${escape(result.viewers)} · Exibições: ${escape(result.views)}${testEnvironment?'':' · Usuários que clicaram: '+escape(result.clickers)+' · Taxa de cliques: '+escape(rate(result.clickers,result.viewers))}</p>
+    ${testEnvironment?'':`<p>Processamentos push por dispositivo · aceitos pelo provedor: ${escape(result.push_accepted)} · pendentes: ${escape(result.push_pending)} · falhas: ${escape(result.push_failed)} · indisponíveis: ${escape(result.push_unavailable)} · Contas sem autorização ou dispositivo no público atual: ${escape(result.push_unauthorized)}</p>`}
+    <form data-app-report-search><label>Pesquisar nome<input name="search" type="search" maxlength="100" value="${escape(search)}"></label>
+    <label>Filtro<select name="filter"><option value="all">Todos os resultados</option><option value="viewed" ${filter==='viewed'?'selected':''}>Visualizaram</option><option value="not_viewed" ${filter==='not_viewed'?'selected':''}>Ainda não visualizaram</option>${testEnvironment?'':[['clicked','Clicaram'],['push_processed','Push aceito pelo provedor'],['push_failed','Falha no push'],['push_pending','Push pendente'],['push_unavailable','Dispositivo indisponível'],['push_unauthorized','Sem autorização ou dispositivo']].map(([value,label])=>`<option value="${value}" ${filter===value?'selected':''}>${label}</option>`).join('')}</select></label>
+    <button type="submit" class="secondary">Buscar</button></form>
+    <div>${result.rows.map(row=>`<article class="monitor-block"><strong>${escape(row.name)}</strong><p>${escape(row.plan||'Plano não informado')} · ${escape(row.views)} exibição(ões)${testEnvironment?'':' · '+escape(row.clicks)+' clique(s) · push aceitos: '+escape(row.push_accepted)+', falhas: '+escape(row.push_failed)+', pendentes: '+escape(row.push_pending)+', indisponíveis: '+escape(row.push_unavailable)}</p>
+      <small>Primeira exibição: ${escape(date(row.first_view))} · Última exibição: ${escape(date(row.last_view))}</small><div>${row.views?button('app_results_history','Exibições e cliques',row.user_id):''}<div data-app-history></div></div></article>`).join('')||'<p>Nenhuma exibição com esses filtros.</p>'}</div>
+    <div class="inline-actions">${offset?button('app_results_previous','Anterior'):''}${result.has_more?button('app_results_next','Próxima'):''}</div>`);
+   reportQuery={publicationId,offset,search,filter};
+  }
+  let reportQuery=null;
+  root.addEventListener('submit',async event=>{
+   if(event.target.matches('[data-admin-notice-preferences]')){
+    event.preventDefault();
+    if(busy||!active())return;
+    busy=true;
+    try{const preferences=Object.fromEntries([...event.target.querySelectorAll('input[type=checkbox]')].map(field=>[field.name,field.checked]));await cloud.campaignNoticePreferences({preferences});await noticePanel();}
+    catch{show('Não foi possível salvar as preferências.');}
+    finally{busy=false;}
+    return;
+   }
+   if(!event.target.matches('[data-app-report-search]')||!reportQuery)return;
+   event.preventDefault();
+   if(busy||!active())return;
+   busy=true;
+   const form=new FormData(event.target);
+   try{await appResults(reportQuery.publicationId,0,String(form.get('search')||''),String(form.get('filter')||'all'));}
+   catch{show('Resultados indisponíveis. Confira a autorização e a versão do servidor.');}
+   finally{busy=false;}
+  });
   function details(){
    screen='detail';
    const editable=!detail.archived_at,paused=Boolean(detail.paused_at);
@@ -349,6 +392,7 @@
      ${editable&&!pub.deleted_at&&(isApp||!pub.private_format)?button('duplicate_form','Duplicar / distribuir',pub.id)+((isApp?appRepeatReady:!paused&&typeof cloud.campaignWeekly==='function')?button('weekly_form',isApp?'Preparar repetição':'Programar repetição',pub.id):''):''}
      ${batch?.states?.includes('waiting')&&editable&&!pub.deleted_at?button('cancel','Cancelar pendências',pub.id):''}
      ${editable&&!pub.deleted_at?button('delete_publication','Excluir publicação',pub.id):''}</div></details>
+     ${isApp?button('app_results','Resultados da publicação',pub.id):''}
      ${view==='history'||historyCard||(!isApp&&batch&&waNeedsAttention(batch)&&!waActive(batch))?`<div data-central-history="${escape(pub.id)}">${button('attempts','Ver tentativas e recibos',pub.id)}</div>`:''}</div></article>`;
    }).join('');
    const seriesCards=()=>weekly.filter(item=>Array.isArray(item.occurrences)&&item.occurrences.length).map(item=>{
@@ -369,7 +413,7 @@
    redraw(`${button('back','‹ Campanhas')}<section class="central-campaign-heading"><h2>${escape(detail.title)}</h2><div class="central-campaign-icons">${switchCampaign(detail)}${editable?iconAction('rename','Renomear')+iconAction('archive','Arquivar'):''}${iconAction('delete','Excluir campanha')}${editable&&onCross?button('copy_channel',isApp?'Copiar para WhatsApp':'Copiar para App'):''}</div></section>
     ${paused?'<p class="central-pause-notice" role="status">Campanha desligada. As publicações pendentes não serão despachadas. Conteúdo e histórico preservados.</p>':''}<p class="sub">${channelLabel} ·  ${all.filter(pub=>!pub.deleted_at).length} publicação(ões)${editable?'':' · Arquivada'}${detail.origin_channel?' · Criada no '+(detail.origin_channel==='app'?'App':'WhatsApp'):''}</p>
     ${detail.copied_rules?.length?`<details class="space"><summary>Recorrências da campanha de origem · ${detail.copied_rules.length}</summary><p class="sub">Datas copiadas como rascunhos. As regras originais são referência e não estão ativas neste canal.</p>${detail.copied_rules.map(r=>`<p class="sub">${escape((r.dates||[]).map(local).join(' · '))}</p>`).join('')}</details>`:''}
-    <div class="inline-actions">${button('agenda','Agenda','',view==='agenda'?'primary':'secondary')}${button('history','Histórico','',view==='history'?'primary':'secondary')}${button('refresh_status','Atualizar estados')}</div>
+    <div class="inline-actions">${button('agenda','Agenda','',view==='agenda'?'primary':'secondary')}${button('history','Histórico','',view==='history'?'primary':'secondary')}${button('refresh_status','Atualizar estados')}${isApp?button('app_results','Resultados da campanha'):''}</div>
     ${view==='agenda'? `<div class="central-publication-head"><h3>Publicações</h3><div class="central-publication-tools">${editable&&!getLocal(pointer())?button('add','+ Adicionar publicação','','primary'):''}<details class="central-filter-menu"><summary class="secondary central-icon" aria-label="Filtrar por data" title="Filtrar por data">${icon('filter')}${dateFilter?'<span class="central-filter-dot" aria-hidden="true"></span>':''}</summary><div class="central-action-popover"><label>A partir de<input type="date" data-central-date value="${escape(dateFilter)}"></label>${button('clear_date','Limpar filtro')}</div></details></div></div><h3>Rascunhos sem data</h3>${cards(undated)||'<p class="sub">Sem rascunhos sem data.</p>'}${editable&&localRows.some(r=>!all.some(p=>p.id===r.id))?'<h3>Rascunhos neste dispositivo</h3>'+localDraftCards(localRows.filter(r=>!all.some(p=>p.id===r.id))):''}
      ${datedDrafts.length?'<h3>Rascunhos com data</h3>'+cards(datedDrafts):''}
      <h3>Publicações e resultados</h3><div data-central-date-list>${cards(dated)+(!isApp?seriesCards():'')||'<p>Sem publicações com data.</p>'}</div>
@@ -440,14 +484,18 @@
    if(!selected.length){show('Selecione uma ou mais publicações.');return;}
    if(!isApp&&selected.some(pub=>pub?.private_format)){show('Confirme cada galeria individualmente no editor.');return;}
    if(isApp){
-    const diag=testEnvironment?await cloud.campaignTest('diagnostics'):await cloud.campaignDispatch('diagnostics',{});
-    if(testEnvironment?(!diag.enabled||!diag.audience_key||diag.destinations<1||diag.destinations>30):!diag.app_enabled){show('Agendamento App indisponível. Confira as autorizações.');return;}
     const hydrated=await Promise.all(selected.map(async pub=>({pub,revision:await rpc('load',{publication_id:pub.id})})));
     if(!active()||hydrated.some(({pub,revision})=>!revision||revision.revision!==pub.revision)){show('Uma publicação mudou. Atualize a agenda.');return;}
-    const audience=({revision})=>{const a=revision.draft.app_settings;return a?(a.audience==='all'?'Todos':a.targets.join(', '))+' · '+(a.popup_enabled?'Pop-up':'Sem pop-up')+(a.push_requested?' · Push':''):revision.draft.audience||'Todos';};
-    if(!confirm((testEnvironment?'Agendar somente para as '+diag.destinations+' contas autorizadas de Teste?':'Confirmar agendamento para os públicos abaixo?')+'\n\n'+hydrated.map(row=>row.pub.title+' · '+local(row.pub.planned_local)+' · '+audience(row)).join('\n')))return;
+    const official=testEnvironment?null:await cloud.campaignDispatch('diagnostics',{});
+    if(!testEnvironment&&!official?.app_enabled){show('Agendamento App indisponível. Confira as autorizações.');return;}
+    if(testEnvironment){
+     await Promise.all(hydrated.map(async row=>{const a=row.revision.draft.app_settings;row.diag=await cloud.campaignTest('diagnostics',a?.audience==='users'?{users:a.targets}:{});}));
+     if(!active()||hydrated.some(({diag,revision})=>!diag.enabled||!diag.audience_key||diag.destinations<1||diag.destinations>30||revision.draft.app_settings?.audience==='users'&&diag.destinations!==revision.draft.app_settings.targets.length)){show('Confira as contas autorizadas de Teste em cada publicação.');return;}
+    }
+    const audience=({revision,diag})=>{const a=revision.draft.app_settings;if(diag)return diag.destinations+' conta(s) autorizada(s) de Teste';return a?(a.audience==='all'?'Todos':a.audience==='users'?a.targets.length+' usuário(s)':a.targets.join(', '))+' · '+(a.popup_enabled?'Pop-up':'Sem pop-up')+(a.push_requested?' · Push':''):revision.draft.audience||'Todos';};
+    if(!confirm('Confirmar agendamento para os públicos abaixo?\n\n'+hydrated.map(row=>row.pub.title+' · '+local(row.pub.planned_local)+' · '+audience(row)).join('\n')))return;
     const outcomes=[];
-    for(const pub of selected){if(!active())return;try{const v=hydrated.find(row=>row.pub.id===pub.id)?.revision;if(!v||v.revision!==pub.revision)throw Error('revision');const key='neo-campaign-app-intent:'+account+':'+pub.id+':'+pub.revision+':'+pub.planned_local;const request=getLocal(key)||crypto.randomUUID();setLocal(key,request);await rpc('schedule',{publication_id:pub.id,revision:pub.revision,local_time:pub.planned_local,request_id:request,confirmed:true,...(testEnvironment?{destination_count:diag.destinations,audience_key:diag.audience_key}:{})});outcomes.push(pub.title+': agendada');}catch{outcomes.push(pub.title+': não confirmada');}}
+    for(const {pub,revision:v,diag} of hydrated){if(!active())return;try{const key='neo-campaign-app-intent:'+account+':'+pub.id+':'+pub.revision+':'+pub.planned_local;const request=getLocal(key)||crypto.randomUUID();setLocal(key,request);await rpc('schedule',{publication_id:pub.id,revision:v.revision,local_time:pub.planned_local,request_id:request,confirmed:true,...(testEnvironment?{destination_count:diag.destinations,audience_key:diag.audience_key}:{})});outcomes.push(pub.title+': agendada');}catch{outcomes.push(pub.title+': não confirmada');}}
     await load(current);show(outcomes.join(' · '));return;
    }
    const diagnostics=await cloud.campaignRich('diagnostics',{});
@@ -559,6 +607,17 @@
    control.closest('details.central-action-menu')?.removeAttribute('open');
    busy=true;
    try{
+    if(action==='app_results_history'&&isApp&&reportQuery){
+     const currentCampaign=current;
+     const result=await cloud.campaignAppReport('results',{campaign_id:currentCampaign,publication_id:reportQuery.publicationId,history_user_id:id});
+     if(active()&&current===currentCampaign&&control.isConnected)control.parentElement.querySelector('[data-app-history]').innerHTML=
+      '<ul>'+result.timeline.map(item=>'<li>Exibição: '+escape(date(item.displayed_at))+(item.clicked_at?' · Clique: '+escape(date(item.clicked_at)):'')+'</li>').join('')+'</ul>';
+     return;
+    }
+    if(action==='app_results'&&isApp){await appResults(id||null);return;}
+    if(['app_results_previous','app_results_next'].includes(action)&&isApp&&reportQuery){
+     await appResults(reportQuery.publicationId,Math.max(0,reportQuery.offset+(action==='app_results_next'?25:-25)),reportQuery.search,reportQuery.filter);return;
+    }
     if(action==='toggle_enabled'){
      const structured=screen==='detail'?detail:rows.find(r=>r.campaign_id===id),old=legacyStates.get(id),legacyRow=!structured&&old?.can_toggle;
      const row=structured||(legacyRow?{legacy:true,status:old.status,campaign_id:id}:null);if(!row||row.archived_at||!row.legacy&&!Object.prototype.hasOwnProperty.call(row,'paused_at'))return;
@@ -567,6 +626,9 @@
      await rpc(row.legacy?'legacy_set_enabled':'set_enabled',{campaign_id:id,expected_enabled:expected,enabled,confirmed:true});if(screen==='detail')await load(id);else await refresh();show(enabled?'Campanha reativada.':'Campanha pausada.');return;
     }
     if(action==='new')void creation();
+    if(action==='notice_open'&&!isApp&&/^(app|wa):[a-f0-9-]{36}$/.test(id)){
+     const [channel,campaignId]=id.split(':');onNoticeOpen?.(channel==='wa'?'whatsapp':'app',campaignId);return;
+    }
     if(action==='notices'&&!isApp){await noticePanel();return;}
     if(action==='notice_read'&&!isApp){await rpc('admin_notice_read',{notice_id:id});await noticePanel();return;}
     if(action==='back')await refresh();
@@ -762,7 +824,7 @@
    if(event.target.matches('[data-central-search]')){search=event.target.value.trim().toLocaleLowerCase('pt-BR');list();root.querySelector('[data-central-search]').focus();}
    if(event.target.matches('[data-central-date]')){dateFilter=event.target.value;details();}
   });
-  return {async open(id){view='agenda';try{await load(id);}catch{screen='failed';redraw('<p>Não foi possível abrir a campanha copiada. Atualize a central.</p>');}},async reload(){try{await refresh();}catch{screen='failed';show('Central indisponível. Atualize o painel.');}},async load(){if(!screen){screen='loading';redraw('<p>Consultando campanhas…</p>');try{await refresh();}catch{screen='failed';show('Central indisponível. Atualize o painel para tentar novamente.');}}},syncLegacy(){if(screen==='list'&&!busy){list();void refreshLegacy().then(()=>{if(screen==='list'&&!busy)list();});}}};
+  return {async notices(){try{await noticePanel();}catch{show('Avisos indisponíveis.');}},async open(id){view='agenda';try{await load(id);}catch{screen='failed';redraw('<p>Não foi possível abrir a campanha copiada. Atualize a central.</p>');}},async reload(){try{await refresh();}catch{screen='failed';show('Central indisponível. Atualize o painel.');}},async load(){if(!screen){screen='loading';redraw('<p>Consultando campanhas…</p>');try{await refresh();}catch{screen='failed';show('Central indisponível. Atualize o painel para tentar novamente.');}}},syncLegacy(){if(screen==='list'&&!busy){list();void refreshLegacy().then(()=>{if(screen==='list'&&!busy)list();});}}};
  }
  window.NeoCampaignCentral={mount};
 })();

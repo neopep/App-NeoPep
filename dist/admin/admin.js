@@ -1517,6 +1517,7 @@ async function mountCampaigns(root){
  function writeRoute(replace=false){
   if(!globalThis.history)return;
   const url=query();url.searchParams.set('admin','campaigns');url.searchParams.set('channel',area);
+  url.searchParams.delete('campaignNoticeId');url.searchParams.delete('campaignNotices');
   url.searchParams.set('campaignView',view);
   if(screen){url.searchParams.set('campaign',screen);url.searchParams.set('campaignTab',editorTab);}
   else{url.searchParams.delete('campaign');url.searchParams.delete('campaignTab');}
@@ -1535,6 +1536,7 @@ async function mountCampaigns(root){
    openLegacy:(id,trigger)=>{const row=rows.find(item=>item.id===id);if(row&&draftOkay()){openedBy=trigger;edit(row);}},
    recoverLegacy:(trigger,onSaved)=>openStructured(trigger,undefined,null,'whatsapp',onSaved),
    onCross:channelCopyAvailable?(channel,id)=>{showArea(channel);void (channel==='app'?appCentral:central)?.open(id);}:null,
+   onNoticeOpen:(channel,id)=>{showArea(channel);void (channel==='app'?appCentral:central)?.open(id);},
    onConnect:()=>{showArea('whatsapp');view='connect';updateScreen();writeRoute();}}):null;
  const appCloud=Object.create(cloud);Object.defineProperty(appCloud,'campaignCentral',{value:(action,data)=>cloud.campaignCentral(action==='copy_channel'?action:'app_'+action,data)});
  const appCentral=appCentralAvailable&&window.NeoCampaignCentral?window.NeoCampaignCentral.mount({root:appCentralHost,cloud:appCloud,channel:'app',legacy:()=>rows,openLegacy:(id,trigger)=>{const row=rows.find(item=>item.id===id);if(row&&draftOkay()){openedBy=trigger;edit(row);}},onCross:central&&channelCopyAvailable?(channel,id)=>{showArea(channel);void (channel==='app'?appCentral:central)?.open(id);}:null}):null;
@@ -1639,11 +1641,15 @@ async function mountCampaigns(root){
   if(!draftOkay()||whatsapp?.canLeave?.()===false){writeRoute();return;}
   const wasEditing=Boolean(screen);closeEditor();
   const route=readRoute();
+  const fromNotice=query().searchParams.get('campaignNotices')==='1';
+  const noticeCampaign=query().searchParams.get('campaignNoticeId')||'';
   if(route.area!==area){
    filterValues[area]=[...filters.querySelectorAll('input,select')].map(control=>control.value);
    area=route.area;filters.querySelectorAll('input,select').forEach((control,i)=>{control.value=filterValues[area][i]||'';});
   }
   view=route.view;updateChannel();updateScreen();
+  if(/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(noticeCampaign)){await (area==='app'?appCentral:central)?.open(noticeCampaign);return;}
+  if(fromNotice&&central&&area==='whatsapp'){await central.notices();return;}
   if(route.screen==='new'){if(!(central&&area==='whatsapp'))edit({},false);return;}
   if(!/^[a-f0-9-]{36}$/i.test(route.screen)){if(wasEditing)globalThis.scrollTo?.(0,lastScroll);return;}
   while(root.isConnected&&!rows.some(row=>row.id===route.screen)&&!done&&!loadingPage){await load();}

@@ -1725,4 +1725,5 @@ dialog.shop-payment-settings-dialog { border: 0; background: var(--bg); color: v
 .neo-campaign-recipient p{margin:.5rem .25rem;color:var(--muted);font-size:.875rem}
 .neo-campaign-recipient video{max-width:100%;max-height:64vh}
 .neo-campaign-image-gallery{display:flex;overflow-x:auto;gap:.75rem;scroll-snap-type:x mandatory}
+.neo-campaign-image-gallery>figure{margin:0}.neo-campaign-image-gallery>figure img{width:100%;display:block}.neo-campaign-image-gallery>figure figcaption{padding:.35rem .15rem}
 .neo-campaign-image-gallery>*{flex:0 0 100%;min-width:0;scroll-snap-align:start}
