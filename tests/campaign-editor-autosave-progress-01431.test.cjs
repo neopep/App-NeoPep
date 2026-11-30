@@ -2,7 +2,7 @@ const test=require('node:test');const assert=require('node:assert/strict');const
 const src=fs.readFileSync('dist/admin/campaign-editor.js','utf8');
 const part=src.slice(src.indexOf('  function applyGeneralCaption('),src.indexOf('  function queueCaptionRepaint('));
 function fixture(blocks,photo=null,text=''){
- let notices=[];const map=new Map();const api=new Function('draft','pendingGeneralCaptions','productPhotoEditing','message','tell','isGeneralCaption','generalCaptionPrefix','uuid','editing',part+';return {applyGeneralCaption,commitPhotoCaption,getPhoto:()=>productPhotoEditing};')({blocks},map,photo,{value:text},m=>notices.push(m),b=>b?.type==='text'&&b.id.startsWith('01421000-'),'01421000-',()=> '11111111-1111-4111-8111-111111111111',null);return {...api,blocks,map,notices};
+ let notices=[];const map=new Map();const api=new Function('draft','pendingGeneralCaptions','productPhotoEditing','message','tell','isGeneralCaption','generalCaptionPrefix','uuid','editing','captionPosition','generalCaptionPrefixes',part+';return {applyGeneralCaption,commitPhotoCaption,getPhoto:()=>productPhotoEditing};')({blocks},map,photo,{value:text},m=>notices.push(m),b=>b?.type==='text'&&b.id.startsWith('01421000-'),'01421000-',()=> '11111111-1111-4111-8111-111111111111',null,()=> 'separate',{separate:'01421000-'});return {...api,blocks,map,notices};
 }
 test('legenda geral cria, atualiza e remove somente o texto associado',()=>{
  const f=fixture([{id:'photo',type:'image'},{id:'other',type:'text',text:'intacto'}]);
