@@ -333,6 +333,21 @@ sealed partial class WhatsApp : Form {
             sendStatus.Text="Conexão interrompida. Resultado incerto: confira o grupo antes de reenviar.";
         }
     }
+    // Remote control is intentionally limited to an already saved, bound session.
+    // Never discard credentials, create a QR pairing or interrupt a send.
+    internal bool RemoteReconnectReady(Guid expected){
+        return expected!=Guid.Empty&&connectionId==expected&&!closing&&!shutdownRequested&&!forgetting
+            &&ready&&pipe!=null&&process!=null&&DateTime.UtcNow-lastBridgeResponse<TimeSpan.FromSeconds(30);
+    }
+    internal string RequestRemoteReconnect(Guid expected){
+        if(expected==Guid.Empty||connectionId!=expected)return "connection_changed";
+        if(closing||shutdownRequested||forgetting||!File.Exists(vault))return "no_saved_session";
+        if(sendingText||pendingSend!=Guid.Empty||automatedSend!=null||syncing)return "busy";
+        if(RemoteReconnectReady(expected)||restartPending)return "attempting";
+        if(process==null)ConnectSession();
+        else RecoverBridge();
+        return "attempting";
+    }
     public Guid CampaignConnection { get { return connectionId; } }
     public bool CampaignSessionReady {
         get { return !closing&&!forgetting&&ready&&pipe!=null&&process!=null
