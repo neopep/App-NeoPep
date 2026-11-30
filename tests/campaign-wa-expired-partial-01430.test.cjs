@@ -17,7 +17,7 @@ for(const env of ['production','teste'])test('014.30 integrated partial recovery
   for(const anchor of [a,b,c])assert.equal(original.split(anchor).length,2);
   const patched=original.replace(a,a+' expired_tail boolean:=false;').replace(b,replacement).replace(c,c.replace('or (m.sequence>failed.sequence','or (not expired_tail and m.sequence>failed.sequence'));
   const local=x=>x.replaceAll('neo_private.','neo_01430_fixture.').replaceAll('public.','neo_01430_fixture.').replaceAll('auth.uid()','neo_01430_fixture.auth_uid()').replaceAll('auth.jwt()','neo_01430_fixture.auth_jwt()').replaceAll('neo-campaign-group-pause-v1','fixture-01430-pause').replaceAll('campaign-rich-owner:','fixture-01430-owner:');
-  const sql=fixture.replace('__ISSUER__',base.issuer).replace('-- __FUNCTIONS__',[patched,base.definitions.campaign_wa_group_retry_action,base.definitions.campaign_product_wa_recheck_v1].map(local).join(';\n')+';');
+  const sql=fixture.replace('__ISSUER__',base.issuer).replace('-- __FUNCTIONS__',()=>[patched,base.definitions.campaign_wa_group_retry_action,base.definitions.campaign_product_wa_recheck_v1].map(local).join(';\n')+';');
   await db.exec(sql);
  }finally{await db.close();}
 });
