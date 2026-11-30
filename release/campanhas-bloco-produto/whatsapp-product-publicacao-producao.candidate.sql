@@ -1,3 +1,6 @@
+-- Installation preflight: no in-flight legacy messages; gate remains false.
+lock table neo_private.campaign_wa_rich_messages in share row exclusive mode;
+do $install$ begin if exists(select 1 from neo_private.campaign_wa_rich_messages where state in ('waiting','leased','started')) then raise exception 'wa_queue_active';end if;end $install$;
 -- P1: read-only preview for the official WhatsApp gallery. Production contract only.
 -- This is NOT a publication authorization, and never inserts a dispatch job.
 do $guard$
