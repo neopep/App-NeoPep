@@ -12,7 +12,7 @@ begin
  update neo_private.connect_config set paused=false;
  update neo_private.connect_wa_connections set status='connected',last_seen_at=now() where id=conn;
  update neo_private.connect_devices set last_seen=now(),state='approved' where id=dev;
- update neo_private.campaign_dispatch_presence set session_ready=true,seen_at=now() where connection_id=conn and device_id=dev;
+ insert into neo_private.campaign_dispatch_presence(device_id,connection_id,bridge_version,session_ready,seen_at) values(dev,conn,'wa-text-v1',true,now()) on conflict(device_id) do update set connection_id=excluded.connection_id,bridge_version=excluded.bridge_version,session_ready=true,seen_at=now();
  perform neo_private.campaign_admin_notice_sweep(actor);
  if exists(select 1 from neo_private.campaign_admin_notices where owner_id=actor) then raise exception 'historical_replay';end if;
  update neo_private.campaign_dispatch_presence set session_ready=false where connection_id=conn and device_id=dev;
@@ -42,5 +42,5 @@ begin
  if public.neo_campaign_admin_push_claim_v1() is distinct from '[]'::jsonb then raise exception 'disabled_push_claimed';end if;
  perform set_config('request.jwt.claims',claims::text,true);
 end $test$;
+select md5(pg_get_functiondef('public.neo_campaign_central_v1(text,jsonb)'::regprocedure)) as central_hash,true as admin_notices_fixture_passed;
 rollback;
-select true as admin_notices_fixture_passed;
