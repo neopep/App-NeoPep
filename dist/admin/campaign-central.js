@@ -115,7 +115,7 @@
  function mount({root,cloud,legacy,openLegacy,recoverLegacy,onConnect,channel='whatsapp',onCross}){
   const isApp=channel==='app',channelLabel=isApp?'App':'WhatsApp';
   const testEnvironment=window.NEO_CONFIG?.campaignTestEnabled===true;
-  let current=null, detail=null, weekly=[], rows=[], filter='', search='', view='agenda', dateFilter='', dateCampaign=null, screen='', busy=false, formKey='', page=0, more=false;
+  let current=null, detail=null, weekly=[], rows=[], filter='', search='', view='agenda', dateFilter='', dateCampaign=null, screen='', busy=false, formKey='', page=0, more=false, noticeCount=0;
   const account=cloud.user.id;
   const active=()=>root.isConnected&&cloud.user?.id===account;
   const rpc=(action,values={})=>cloud.campaignCentral(action,{campaign_id:current,...values});
@@ -267,7 +267,7 @@
    const seen=new Set(rows.map(row=>row.campaign_id));
    const feed=[...rows,...legacy().filter(row=>(isApp?(row.popup_enabled!==false||row.push_requested):row.whatsapp_enabled)&&!row.structured_review_only&&!seen.has(row.id)&&!legacyStates.get(row.id)?.deleted).map(row=>({...row,campaign_id:row.id,legacy:true,status:legacyStates.get(row.id)?.status||row.status}))];
    const visible=feed.filter(row=>(!filter||campaignState(row)===filter)&&(row.title||'').toLocaleLowerCase('pt-BR').includes(search));
-   redraw(`<div class="between"><h2>Campanhas ${channelLabel}</h2>${button('new','+ Nova campanha','','primary')}</div>
+   redraw(`<div class="between"><h2>Campanhas ${channelLabel}</h2>${button('new','+ Nova campanha','','primary')}</div>${!isApp?'<div class="inline-actions">'+button('notices','Avisos do Connect'+(noticeCount?' ('+noticeCount+')':''))+'</div>':''}
     <div class="central-filters"><label class="central-search">${icon('search')}<input type="search" aria-label="Buscar campanha" placeholder="Buscar campanha" data-central-search value="${escape(search)}"></label><label>Estado<select data-central-filter>
     ${[['','Todas'],['draft','Rascunhos'],['active','Ativas'],['paused','Pausadas'],['scheduled','Agendadas'],['completed','Concluídas'],['archived','Arquivadas'],['legacy','Legadas']].map(([value,label])=>`<option value="${value}" ${filter===value?'selected':''}>${label}</option>`).join('')}</select></label>
     ${!isApp&&getLocal(legacyKey)?button('recover','Continuar rascunho anterior'):''}</div><div data-central-feed>
@@ -289,10 +289,16 @@
   }
   async function refresh(append=false){
    const epoch=++loadEpoch;
-   const [batch]=await Promise.all([rpc('list',{offset:append?page:0}),refreshLegacy()]);
+   const [batch,,notices]=await Promise.all([rpc('list',{offset:append?page:0}),refreshLegacy(),!isApp?rpc('admin_notices').catch(()=>null):null]);
    if(!active()||epoch!==loadEpoch)return;
-   rows=append?[...rows,...batch]:batch;page=rows.length;more=batch.length===50;
+   noticeCount=Number(notices?.unread||0);rows=append?[...rows,...batch]:batch;page=rows.length;more=batch.length===50;
    list();
+  }
+  async function noticePanel(){
+   stopStatusPoll();const epoch=++loadEpoch;screen='notices';current=null;detail=null;
+   const r=await rpc('admin_notices');if(!active()||epoch!==loadEpoch)return;
+   noticeCount=Number(r?.unread||0);const items=Array.isArray(r?.items)?r.items:[];
+   redraw(button('back','‹ Campanhas')+'<div class="between"><h2>Avisos administrativos</h2>'+button('notices','Atualizar')+'</div><p class="sub">'+escape(noticeCount)+' não lido(s) · Conexão, reconexão e resultados das campanhas.</p>'+items.map(n=>'<article class="monitor-block"><div class="between"><strong>'+escape(n.title)+'</strong><small class="sub">'+escape(date(n.created_at)||'')+'</small></div><p>'+escape(n.body)+'</p>'+(n.read_at?'<small class="sub">Lido</small>':button('notice_read','Marcar como lido',n.id))+'</article>').join('')+(items.length?'':'<p>Nenhum aviso novo.</p>'));
   }
   async function creation(){
    screen='create';formKey=crypto.randomUUID();
@@ -560,6 +566,8 @@
      await rpc(row.legacy?'legacy_set_enabled':'set_enabled',{campaign_id:id,expected_enabled:expected,enabled,confirmed:true});if(screen==='detail')await load(id);else await refresh();show(enabled?'Campanha reativada.':'Campanha pausada.');return;
     }
     if(action==='new')void creation();
+    if(action==='notices'&&!isApp){await noticePanel();return;}
+    if(action==='notice_read'&&!isApp){await rpc('admin_notice_read',{notice_id:id});await noticePanel();return;}
     if(action==='back')await refresh();
     if(action==='more')await refresh(true);
     if(action==='open'){view='agenda';await load(id);}
