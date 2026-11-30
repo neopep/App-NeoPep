@@ -129,7 +129,7 @@
  const productMediaLimit=12;
  const productDraft=block=>block?.type==='product_draft'&&block.product_version===1;
  const hasProductDraft=blocks=>blocks.some(block=>block?.type==='product_draft');
- const productHold='Bloco de produto salvo neste dispositivo. Publicação e agendamento aguardam a validação de divulgação e do servidor.';
+ const productHold='Galeria privada: envio e agendamento deste formato aguardam autorização. Para o envio atual, use a opção Produto · envio atual em uma campanha sem galeria.';
  const productFlags=row=>[row.hidden?'Oculto':row.visibility&&row.visibility!=='public'?'Restrito':'Público',
   row.active===false?'Inativo':'',row.stock===0?'Sem estoque':''].filter(Boolean).join(' · ');
  function productOffer(row,now=Date.now()){
@@ -365,7 +365,7 @@
     <div class="structured-sheet-top"><button type="button" class="text-btn" data-pane-open="menu">Ferramentas</button><button type="button" class="text-btn" data-editor="sheet_close">Fechar painel</button></div>
     ${pane('menu','Adicionar ou configurar',`<div class="structured-tiles">
       ${tile('text','Texto','compose')}${tile('photo','Foto','photo')}${tile('video','Vídeo','video')}${tile('file','Documento','file')}${tile('link','Link','link')}
-      ${tile('product','Produto','product')}${tile('book','Biblioteca','document')}${channel==='whatsapp'?tile('group','Grupos','groups'):tile('audience','Público','audience')}${tile('clock','Agendar','schedule')}
+      ${tile('product','Produto · envio atual','product')}${tile('product','Galeria de produtos','product_gallery')}${tile('book','Biblioteca','document')}${channel==='whatsapp'?tile('group','Grupos','groups'):tile('audience','Público','audience')}${tile('clock','Agendar','schedule')}
       ${channel==='whatsapp'&&!testWA?tile('repeat','Recorrência','recurrence'):''}${tile('gear','Ajustes','settings')}${tile('audio','Áudio indisponível','audio',true)}
       ${tile('group','Comunidade','community')}${tile('more','Destinos','destinations')}
     </div>`)}
@@ -407,7 +407,7 @@
      ${iconButton('up','Adicionar texto ou salvar legenda','data-editor="text"')}
     </div>
     ${tools}
-    ${channel==='whatsapp'?'<div data-editor-connect-status role="status" aria-live="polite"><p class="sub">Verificando conexão…</p></div>':''}
+    ${!readOnly&&channel==='whatsapp'?'<div data-editor-connect-status role="status" aria-live="polite"><p class="sub">Verificando conexão…</p></div>':''}
     <div class="structured-toolbar">
      ${iconButton('plus','Adicionar conteúdo','data-pane-open="menu"')}
      ${iconButton('photo','Anexos','data-pane-open="photo"')}
@@ -423,7 +423,7 @@
   const live=$('[data-editor-live]');
   const preview=$('[data-editor-preview]'),connection=$('[data-structured-connection]');
   const objectUrls=new Set(),localMedia=new Map(),sheet=$('[data-editor-sheet]');let pickingVideo=false,pickingAlbum=false,mediaSelectionBusy=false;
-  let sheetTrigger=null,catalogKind='document',captionTarget=state.captionTarget||null,pendingDispatch=null;
+  let sheetTrigger=null,catalogKind='document',catalogGallery=false,captionTarget=state.captionTarget||null,pendingDispatch=null;
   const products=new Map(),draftProducts=new Map(),contentPreviews=new Map(),previewAbort=new AbortController();let shopCatalog,communityFeed,openedReference=false;
   let testGate={};
   let gates={},dispatchReady={schedule:false,publish:false},dispatching=false,groups=[],pending,active=true,editing=null,removed=null,saving=false,revision=0,loadToken=0,catalogToken=0,selection=[0,0],catalogRows=[];
@@ -1268,11 +1268,7 @@
    }
    if(editing||message.value.trim()){tell('Conclua o bloco de texto em edição antes de registrar a versão.');return;}
    if(!draft.title.trim()){tell('Informe o título do rascunho.');return;}
-   if(hasProductDraft(draft.blocks)&&officialProductContext()&&!officialProductGallery()){
-    if(saveLocal())tell('Rascunho local preservado. A publicação oficial exige galeria autorizada e servidor compatível.');
-    return;
-   }
-   if(state.productRemote||(hasProductDraft(draft.blocks)&&!officialProductContext())){
+   if(state.productRemote||(hasProductDraft(draft.blocks)&&!officialProductGallery())){
     if(typeof cloud.campaignProductRevision!=='function'){if(saveLocal())tell(productHold);return;}
     if(draft.blocks.some(block=>['image','file'].includes(block.type)&&!block.media_path)){
      if(saveLocal())tell('Este rascunho inclui anexos locais. Conserve a cópia neste dispositivo até registrar os anexos no servidor.');
@@ -1772,7 +1768,8 @@
    try{
     const search=field('catalog_search').value.trim();
     const normalize=value=>String(value||'').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-BR');
-    const adminRows=action==='product'&&typeof cloud.campaignProductDraft==='function'
+    if(action==='product'&&catalogGallery&&typeof cloud.campaignProductDraft!=='function')throw Error('Galeria indisponível. Atualize o NeoPep.');
+    const adminRows=action==='product'&&catalogGallery&&typeof cloud.campaignProductDraft==='function'
      ?await cloud.campaignProductDraft('list',{search}).catch(error=>{
        if(error?.code==='PGRST202'||error?.code==='42883')return null;
        throw error;
@@ -1783,6 +1780,7 @@
      .slice(0,30).map(row=>({id:row.id,label:[row.alias,row.created_at&&new Date(row.created_at).toLocaleDateString('pt-BR'),row.body?.slice(0,120)].filter(Boolean).join(' · ')||'Publicação',photoPath:row.photo_path})):
      await endpoint(cloud,'catalog',{kind:action,search});
     if(!valid())return;
+    if(action==='product'&&catalogGallery&&!Array.isArray(adminRows))throw Error('Galeria indisponível no servidor. Use Produto · envio atual para o formato existente.');
     catalogRows=results.map(row=>({...row,kind:action}));
     box.classList.add('structured-catalog-grid');
     box.innerHTML=catalogRows.map((row,i)=>`<button type="button" class="structured-catalog-card" data-editor="reference" data-index="${i}"><span class="structured-catalog-thumb" data-catalog-thumb="${i}">${icon(action==='product'?'product':action==='community'?'group':'file')}</span><strong>${e(row.label)}</strong>${action==='product'?'<strong class="structured-catalog-price">'+e(catalogPrice(row))+'</strong>':''}<small data-catalog-kind="${i}">${action==='product'?(row.adminDraft?e(productFlags(row)):'Produto'):action==='community'?'Comunidade':'Material da Biblioteca'}</small></button>`).join('')||'Nenhuma referência disponível.';
@@ -1862,8 +1860,8 @@
    const target=control.dataset.paneOpen;
    if(target){
     if(target==='compose'){closeSheet(false);message.focus({preventScroll:true});return;}
-    if(['product','document','community'].includes(target)){
-     catalogKind=target;field('catalog_search').value='';openPane('catalog',control);void searchCatalog();return;
+    if(['product','product_gallery','document','community'].includes(target)){
+     catalogGallery=target==='product_gallery';catalogKind=catalogGallery?'product':target;field('catalog_search').value='';openPane('catalog',control);void searchCatalog();return;
     }
     if(sheet&&!sheet.hidden&&target==='menu'&&control===sheetTrigger){closeSheet();return;}
     openPane(target,control);if(control.classList.contains('structured-issue')){if(target==='settings')field('title')?.focus();if(target==='schedule')field('planned_local')?.focus();}return;
