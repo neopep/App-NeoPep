@@ -1,3 +1,5 @@
+lock table neo_private.campaign_wa_rich_messages in share row exclusive mode;
+do $install$ begin if exists(select 1 from neo_private.campaign_wa_rich_messages where state in ('waiting','leased','started')) or exists(select 1 from neo_private.campaign_product_wa_approvals) or exists(select 1 from neo_private.campaign_product_wa_control where enabled) then raise exception 'gallery_central_install_not_safe';end if;end $install$;
 
 -- Central integration; only private WhatsApp galleries take the new actions.
 do $patch$
