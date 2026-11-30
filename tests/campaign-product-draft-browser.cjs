@@ -42,8 +42,7 @@ async function visit(browser, settings, theme, channel, remoteMode=false) {
         campaignEditor:async action=>{window.remoteCalls.push(action);throw Error('Não deve persistir o bloco no contrato antigo.');}
       };
       if(remoteMode)Object.assign(cloud,{
-       campaignMediaUpload:async path=>path,
-       campaignImageURL:async path=>signed('neo-campaign-images',path),
+       campaignDraftArt:async (path,jpeg)=>jpeg?path:signed('neo-campaign-draft-art',path),
        campaignProductRevision:async (action,data)=>{
         if(action!=='save')throw Error('Ação inesperada');
         window.savedRevision={...data,revision:data.revision+1,productRemote:true};

@@ -127,6 +127,16 @@ const api={configured,connectTestEnabled:connectEnabled,
   return result;
  },
  async campaignEditor(action,data){const version=identityVersion;const result=ok(await need().rpc('neo_campaign_editor_v1',{p_action:action,p_data:data}));if(version!==identityVersion)throw Error('A conta mudou.');return result;},
+ async campaignDraftArt(path,jpeg){
+  const sdk=need(),version=identityVersion,owner=user?.id;
+  if(!owner||!path.startsWith(owner+'/'))throw Error('Arte privada indisponível.');
+  const bucket=sdk.storage.from('neo-campaign-draft-art');
+  const value=jpeg
+   ?ok(await bucket.upload(path,jpeg,{contentType:'image/jpeg',upsert:false})).path
+   :ok(await bucket.createSignedUrl(path,120)).signedUrl;
+  if(version!==identityVersion||user?.id!==owner)throw Error('A conta mudou.');
+  return value;
+ },
  async campaignProductRevision(action,data={}){
   const version=identityVersion;
   const result=ok(await need().rpc('neo_campaign_product_revision_v1',{p_action:action,p_data:data}));

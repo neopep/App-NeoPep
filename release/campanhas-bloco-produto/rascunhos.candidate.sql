@@ -1,12 +1,13 @@
 begin;
 set local lock_timeout = '5s';
-do $$
-begin
- if not exists(select 1 from storage.buckets where id='neo-campaign-images' and public is false) then
-  raise exception 'campaign_editor_private_bucket_required';
- end if;
-end;
-$$;
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values('neo-campaign-draft-art','neo-campaign-draft-art',false,1048576,array['image/jpeg']);
+create policy campaign_draft_art_read on storage.objects for select to authenticated
+ using(bucket_id='neo-campaign-draft-art' and split_part(name,'/',1)=auth.uid()::text
+  and (select public.neo_campaign_image_allowed(name,true)));
+create policy campaign_draft_art_upload on storage.objects for insert to authenticated
+ with check(bucket_id='neo-campaign-draft-art' and split_part(name,'/',1)=auth.uid()::text
+  and name ~ '^[a-f0-9-]{36}/[a-f0-9-]{36}\.jpg$' and (select public.neo_campaign_image_allowed(name,true)));
 
 -- Private revisions are deliberately absent from the legacy dispatch tables.
 create table neo_private.campaign_product_revisions (
@@ -108,7 +109,7 @@ begin
     if photo->>'source'='gallery' and allowed_gallery ? coalesce(photo->>'path','') then continue; end if;
     if photo->>'source'='custom' and coalesce(photo->>'id','') ~ '^[a-f0-9-]{36}$'
       and photo->>'path'=actor::text||'/'||(photo->>'id')||'.jpg'
-      and exists(select 1 from storage.objects o where o.bucket_id='neo-campaign-images' and o.name=photo->>'path') then continue; end if;
+      and exists(select 1 from storage.objects o where o.bucket_id='neo-campaign-draft-art' and o.name=photo->>'path') then continue; end if;
     raise exception 'campaign_editor_invalid_media' using errcode='22023';
    end loop;
   end if;

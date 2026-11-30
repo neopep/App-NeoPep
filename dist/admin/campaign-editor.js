@@ -547,7 +547,7 @@
   async function productDraftAsset(block,photo,thumbnail=false){
    if(photo?.source==='custom'){
     const local=await readDraftMedia(photo.id);
-    return local|| (photo.path?.startsWith(account+'/')&&current()?cloud.campaignImageURL(photo.path):null);
+    return local|| (photo.path?.startsWith(account+'/')&&current()?cloud.campaignDraftArt(photo.path):null);
    }
    const row=draftProducts.get(block.ref);
    if(photo?.source!=='gallery'||!row?.gallery?.includes(photo.path))return null;
@@ -1129,7 +1129,7 @@
        const blob=await readDraftMedia(photo.id);
        if(!blob||!current())throw Error('Arte local indisponível.');
        const path=account+'/'+photo.id+'.jpg';
-       const stored=await cloud.campaignMediaUpload(path,blob);
+       const stored=await cloud.campaignDraftArt(path,blob);
        if(!current()||stored!==path)throw Error('Caminho privado não confirmado.');
        photo.path=stored;saveLocal();
       }
