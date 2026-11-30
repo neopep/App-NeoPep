@@ -319,7 +319,7 @@ const api={configured,
   if(['signup','newpassword'].includes(mode)&&(typeof password!=='string'||password.length<8||password.length>128))throw Error('Use uma senha de 8 a 128 caracteres.');
   if(config.captchaRequired===true&&!['newpassword','verifycode'].includes(mode)&&!options.captchaToken)throw Error('Conclua a verificação de segurança.');
   if(mode!=='newpassword')chooseRemember(options.remember);const redirect=authRedirect();const captchaToken=options.captchaToken;
-  if(mode==='signup')return ok(await client.auth.signUp({email,password,options:{emailRedirectTo:redirect.href,data:{full_name:String(name||'').slice(0,100)},captchaToken}}));
+  if(mode==='signup')return ok(await client.auth.signUp({email,password,options:{emailRedirectTo:redirect.href,data:{full_name:String(name||'').slice(0,100),...(options.shopTerms===true&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(options.shopProduct||'')?{shop_terms_version:'2026-11-v1',shop_product:options.shopProduct}:{})},captchaToken}}));
   if(mode==='reset')return ok(await client.auth.resetPasswordForEmail(email,{redirectTo:redirect.href,captchaToken}));
   if(mode==='verifycode'){
    const token=String(options.code||'').replace(/\s/g,'');if(!/^\d{6,10}$/.test(token))throw Error('Digite o código numérico recebido por e-mail.');

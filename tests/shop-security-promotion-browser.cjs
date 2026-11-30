@@ -36,6 +36,7 @@ const fs=require('node:fs');
        const quantity=items[0]?.quantity||0;
        return {items:items.map(item=>({...item,unit_price_cents:50000})),subtotal_cents:50000*quantity,shipping_ready:true,shipping_cents:1000,total_cents:40000*quantity+1000,discount_cents:10000*quantity,discounts:[{name:'Black Friday',unit_discount_cents:10000,amount_cents:10000*quantity}]};
       }
+      if(action==='product_detail')return {product:{...p}};
       return {};
      },
      shopAddress:async()=>[{id:'fixture',state:'SP'}],
@@ -61,6 +62,13 @@ const fs=require('node:fs');
    await page.getByText(/100,00 por unidade/).first().waitFor();
    await page.locator('[data-shop="detail"]').first().click();
    await page.getByText(/100,00 por unidade/).first().waitFor();
+   const detail=page.locator('.shop-detail');
+   const traditional=await detail.innerHTML();
+   await page.evaluate(async()=>{
+    NeoShop.openCampaignProduct('11111111-2222-4333-8444-555555555555',ctx.user);
+    await NeoShop.load(true);
+   });
+   assert.equal(await detail.innerHTML(),traditional,'same authorized product renders the same details from either entry');
    const productInstallments=page.locator('.shop-detail [data-installment-amount="40000"]');
    await productInstallments.locator('summary').click();
    await productInstallments.getByRole('button',{name:/2x.*sem juros/}).click();
