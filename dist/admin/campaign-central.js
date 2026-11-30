@@ -85,7 +85,7 @@
   if(count&&delivered===count)return '<p class="sub">Entrega confirmada a pelo menos um destinatário por mensagem.</p>';
   return '<p class="sub">'+escape(delivered?delivered+' de '+count+' mensagens com entrega confirmada (ao menos um destinatário).':server?'Recebimento pelo servidor WhatsApp confirmado; entrega ao grupo não confirmada.':'Envio solicitado; entrega ao grupo não confirmada.')+'</p>';
  }
- function groupResults(batch){
+ function groupResults(batch,pub=null,allowRetry=false){
   if(!Array.isArray(batch?.group_results)||!batch.group_results.length)return '';
   const rows=batch.group_results;
   const count=rows.filter(r=>waBatchState({...r,due_at:batch.due_at})==='delivered').length;
@@ -95,11 +95,18 @@
    const state=waBatchState({...r,due_at:batch.due_at});
    const color=state==='delivered'?'accepted':['send_error','refused','uncertain','partial','paused_previous_421','video_conversion_failed'].includes(state)?'refused':state==='cancelled'?'cancelled':'waiting';
    const info=[r.video_conversion_count?'Confira o conversor no NeoPep Connect':'',r.blocked_count?'Pausa local: rejeição anterior':'',r.delivery_count?Number(r.delivery_count)+' de '+Number(r.message_count)+' mensagem(ns) com entrega confirmada':'',r.send_error_codes?.length?'Código '+r.send_error_codes.join(', '):'',r.delivered_at?'Entrega: '+date(r.delivered_at):'',r.failed_at?'Falha: '+date(r.failed_at):''].filter(Boolean).join(' · ');
-   return '<div class="central-group-result"><strong>'+escape(r.name||'Grupo sem nome registrado')+'</strong><span class="campaign-state central-status-'+color+'">'+escape(waLabels[state]||waLabels.unknown)+'</span>'+(info?'<small class="sub">'+escape(info)+'</small>':'')+'</div>';
+   const alreadyRetried=pub?.batches?.some(b=>b.retry_of===batch.id&&b.group_results?.some(g=>g.destination===r.destination));
+   const retry=allowRetry&&pub?.id&&!batch.retry_of&&!batch.cancelled_at&&!alreadyRetried&&r.destination&&Number(r.blocked_count||0)+Number(r.video_conversion_count||0)>0
+    ?'<button type="button" class="secondary" data-central="retry_group" data-id="'+escape(pub.id)+'" data-batch="'+escape(batch.id)+'" data-destination="'+escape(r.destination)+'">Revisar reenvio deste grupo</button>':'';
+   return '<div class="central-group-result"><strong>'+escape(r.name||'Grupo sem nome registrado')+'</strong><span class="campaign-state central-status-'+color+'">'+escape(waLabels[state]||waLabels.unknown)+'</span>'+(info?'<small class="sub">'+escape(info)+'</small>':'')+retry+'</div>';
   }).join('')+'</div>';
  }
- function batchHistory(batches){
-  return (batches||[]).map(b=>'<section class="central-group-history"><p class="sub"><strong>'+escape(date(b.due_at)||'Horário não registrado')+'</strong> · '+escape(waLabels[waBatchState(b)])+'</p>'+(groupResults(b)||groupLine({},b)+deliveryLine(b))+'</section>').join('');
+ function batchHistory(batches,pub=null,allowRetry=false){
+  return (batches||[]).map(b=>'<section class="central-group-history"><p class="sub"><strong>'+escape(date(b.due_at)||'Horário não registrado')+'</strong> · '+escape(waLabels[waBatchState(b)])+(b.retry_of?' · Reenvio individual':'')+'</p>'+(groupResults(b,pub,allowRetry)||groupLine({},b)+deliveryLine(b))+'</section>').join('');
+ }
+ function retryConfirmation(preview,groupName){
+  if(preview?.eligible!==true||preview.dispatch_allowed!==true||typeof preview.fingerprint!=='string'||!/^[0-9a-f]{64}$/.test(preview.fingerprint)||!Number.isInteger(preview.retry_count)||preview.retry_count<1||!Array.isArray(preview.messages)||preview.messages.length!==preview.retry_count)return null;
+  return 'Confirmar novo envio somente para '+groupName+'?\n\n'+preview.retry_count+' mensagem(ns) comprovadamente não transmitida(s). '+Number(preview.preserved_delivered_count||0)+' entrega(s) anterior(es) serão preservadas.\n\n'+preview.messages.map((m,i)=>String(i+1)+'. '+(kindLabels[m.kind]||m.kind)+(m.original_name?' · '+m.original_name:'')+(m.body?'\n'+m.body:'')).join('\n\n')+'\n\nEsta tentativa será registrada separadamente e não poderá ser repetida automaticamente.';
  }
  function canRepublish(pub){
   const states=(pub.batches||[]).flatMap(batch=>batch.states||[]);
@@ -325,9 +332,9 @@
     const cardState=pub.deleted_at?'cancelled':paused&&(isApp?['waiting','scheduled','draft'].includes(state(pub)):waActive(batch))?'paused':isApp?state(pub):waState;
     const tone=['delivered','accepted','completed'].includes(cardState)&&(!isApp?cardState==='delivered':true)?'success':['send_error','refused','uncertain','partial','paused_previous_421','video_conversion_failed'].includes(cardState)?'failure':['accepted','server_ack','unknown'].includes(cardState)?'unconfirmed':['scheduled','waiting','in_progress','paused','active'].includes(cardState)?'pending':'neutral';
     return `<article class="monitor-block central-publication" data-card-tone="${tone}" data-central-publication="${escape(pub.id)}" data-day="${escape(batch?.due_at?saoPauloDay(new Date(batch.due_at)):(pub.planned_local||'').slice(0,10))}"><div class="central-date-badge">${dateBadge(batch?pub:{...pub,batches:[]})}</div><div class="central-publication-body"><div class="central-publication-title"><strong>${escape(pub.title)}</strong><span class="campaign-state central-status-tone-${tone}">${pub.deleted_at?'Excluída':paused&&['waiting','scheduled','draft'].includes(state(pub))?'Pausada':status(pub)}</span></div>
-     ${!isApp&&batch?'<div class="central-origin"><span class="campaign-state">'+escape(originLabels[batch.origin]||'Origem não registrada')+'</span></div><p class="sub central-timestamps">Configurado: '+escape(date(batch.configured_at)||'Não registrado')+'<br>Previsto: '+escape(date(batch.due_at)||'Não registrado')+(batch.sent_at?'<br>Solicitação de envio: '+escape(date(batch.sent_at)):'')+'</p>':''}
+     ${!isApp&&batch?'<div class="central-origin"><span class="campaign-state">'+escape(batch.retry_of?'Reenvio individual':originLabels[batch.origin]||'Origem não registrada')+'</span></div><p class="sub central-timestamps">Configurado: '+escape(date(batch.configured_at)||'Não registrado')+'<br>Previsto: '+escape(date(batch.due_at)||'Não registrado')+(batch.sent_at?'<br>Solicitação de envio: '+escape(date(batch.sent_at)):'')+'</p>':''}
      <p class="sub">${pub.kinds?.length||0} ${isApp?'bloco(s)':'mensagem(ns)'}${pub.kinds?.length?' · '+escape(pub.kinds.map(k=>kindLabels[k]||k).join(', ')):''}</p>
-     ${!isApp?(groupResults(batch)||groupLine(pub,batch)+deliveryLine(batch)):''}
+     ${!isApp?(groupResults(batch,pub,editable&&!paused&&!pub.deleted_at)||groupLine(pub,batch)+deliveryLine(batch)):''}
      ${localRows.some(r=>r.id===pub.id)?'<p class="sub">Alterações locais não salvas</p><div class="inline-actions">'+button('resume','Recuperar alterações',pub.id)+button('discard','Descartar alterações locais',pub.id)+'</div>':''}
      ${view==='agenda'&&!historyCard&&editable&&!paused&&pub.planned_local&&!locked&&(isApp||!pub.private_format)?`<label class="check"><input type="checkbox" name="selected-publication" value="${escape(pub.id)}" aria-label="Selecionar para agendamento em lote"> Selecionar para agendamento</label><div class="inline-actions">${button('edit','Abrir para agendar ou publicar',pub.id)}</div>`:''}
      <details class="central-action-menu"><summary aria-label="Opções da publicação">⋯</summary><div class="central-action-popover">${!isApp&&editable&&canEditScheduled(pub)?button('edit_scheduled','Editar agendamento',pub.id):button('edit',locked||!editable?'Ver publicação':'Editar publicação',pub.id)}
@@ -350,7 +357,7 @@
      <p class="sub">${frequency} · Configurado: ${escape(date(item.configured_at)||'Não registrado')}${p.next?' · Próxima: '+escape(local(p.next.local_time)):''}</p>
      ${groupLine({draft_group_names:[...new Set(p.rows.flatMap(r=>r.batch?.group_names||[]))],draft_group_count:Math.max(0,...p.rows.map(r=>r.batch?.group_count||0))},null)}
      <div class="central-series-progress"><span>Entregas confirmadas: ${p.sent} de ${p.total}</span><progress max="${p.total}" value="${p.sent}" aria-label="Progresso de envios"></progress><span>${p.pending} pendente(s) · ${p.failed} com falha ou incerta(s) · ${p.cancelled} cancelada(s)</span></div>
-     <details data-series-calendar="${escape(item.id)}"><summary>Ver calendário de envios</summary><div class="central-series-dates">${p.rows.map(r=>`<div class="central-series-occurrence"><div class="between"><strong>${escape(local(r.local_time))}</strong><span class="campaign-state central-status-${r.state}">${paused&&r.pending?'Pausada':waLabels[r.state]}</span></div>${r.batch?.sent_at?'<p class="sub">Solicitação de envio: '+escape(date(r.batch.sent_at))+'</p>':''}${groupResults(r.batch)||deliveryLine(r.batch)}${r.pub?button('edit','Ver publicação',r.pub.id)+((view==='history'||r.history)?'<div data-central-history="'+escape(r.pub.id)+'">'+button('attempts','Ver tentativas e recibos',r.pub.id)+'</div>':''):''}</div>`).join('')}</div></details>
+     <details data-series-calendar="${escape(item.id)}"><summary>Ver calendário de envios</summary><div class="central-series-dates">${p.rows.map(r=>`<div class="central-series-occurrence"><div class="between"><strong>${escape(local(r.local_time))}</strong><span class="campaign-state central-status-${r.state}">${paused&&r.pending?'Pausada':waLabels[r.state]}</span></div>${r.batch?.sent_at?'<p class="sub">Solicitação de envio: '+escape(date(r.batch.sent_at))+'</p>':''}${groupResults(r.batch,r.pub,editable&&!paused&&!r.pub?.deleted_at)||deliveryLine(r.batch)}${r.pub?button('edit','Ver publicação',r.pub.id)+((view==='history'||r.history)?'<div data-central-history="'+escape(r.pub.id)+'">'+button('attempts','Ver tentativas e recibos',r.pub.id)+'</div>':''):''}</div>`).join('')}</div></details>
      <div class="inline-actions">${view==='agenda'&&editable&&item.state!=='cancelled'?(!paused?button('weekly_edit','Editar datas',item.id):'')+(item.state==='scheduled'?button('weekly_pause','Pausar',item.id):'')+button('weekly_cancel','Cancelar repetição',item.id):''}</div></article>`;
    }).join('');
    redraw(`${button('back','‹ Campanhas')}<section class="central-campaign-heading"><h2>${escape(detail.title)}</h2><div class="central-campaign-icons">${switchCampaign(detail)}${editable?iconAction('rename','Renomear')+iconAction('archive','Arquivar'):''}${iconAction('delete','Excluir campanha')}${editable&&onCross?button('copy_channel',isApp?'Copiar para WhatsApp':'Copiar para App'):''}</div></section>
@@ -703,6 +710,21 @@
     if(action==='cancel'&&pub&&confirm('Cancelar somente as mensagens ainda pendentes desta publicação?')){
      await rpc(!isApp&&pub.private_format?'product_cancel':'cancel',{publication_id:id,batch_id:pub.batches[0].id,...(!isApp&&pub.private_format?{confirmed:true}:{})});await load(current);
     }
+    if(action==='retry_group'&&pub&&!isApp){
+     if(detail?.paused_at||detail?.archived_at||pub.deleted_at){show('Reative a campanha antes de revisar um reenvio.');return;}
+     const campaignId=current,batch=pub.batches?.find(b=>b.id===control.dataset.batch),dest=control.dataset.destination;
+     const group=batch?.group_results?.find(g=>g.destination===dest);
+     if(!group||batch.retry_of||batch.cancelled_at){show('Atualize o histórico deste grupo.');return;}
+     const args={campaign_id:campaignId,publication_id:pub.id,batch_id:batch.id,destination:dest};
+     const preview=await rpc('retry_preview',args);
+     if(!active()||current!==campaignId)return;
+     const prompt=retryConfirmation(preview,group.name||'grupo selecionado');
+     if(!prompt){show(({retry_already_attempted:'Este grupo já possui uma tentativa de reenvio.',campaign_paused_or_cancelled:'Campanha pausada ou lote cancelado.',no_proven_unsent_failure:'Não há falha comprovadamente anterior à transmissão.',ambiguous_or_incomplete_group:'Há mensagens com estado incerto. O reenvio foi bloqueado.',media_or_limit_invalid:'Confira os arquivos e limites antes de reenviar.',gallery_approval_changed:'Os dados da galeria mudaram. Revise uma nova publicação.'})[preview?.reason]||'Este grupo ainda não está apto para reenvio seguro.');return;}
+     if(!confirm(prompt)||!active()||current!==campaignId)return;
+     const result=await rpc('retry_commit',{...args,request_id:crypto.randomUUID(),fingerprint:preview.fingerprint,confirmed:true});
+     if(!result?.batch_id){show('O reenvio não foi registrado. Atualize o histórico.');return;}
+     await load(campaignId);show(result.reused?'Tentativa já registrada; nenhum reenvio duplicado.':'Reenvio registrado para este grupo. Confira o resultado no histórico.');return;
+    }
     if(action==='schedule_selected')await scheduleSelected();
     if(action==='attempts'&&pub&&isApp){
      const batches=testEnvironment?await cloud.campaignTest('status',{editor_id:pub.editor_id}):await cloud.campaignDispatch('app_status',{editor_id:pub.editor_id});
@@ -711,7 +733,7 @@
     if(action==='attempts'&&pub&&!isApp){
      const latest=await rpc('get');
      const updated=latest?.publications?.find(p=>p.id===id)||pub;
-     const detailed=batchHistory(updated.batches);
+     const detailed=batchHistory(updated.batches,updated,!latest?.paused_at&&!latest?.archived_at&&!updated.deleted_at);
      const legacy=pub.legacy_dispatch?await cloud.campaignDispatch('status',{editor_id:pub.editor_id}):[];
      const holder=control.parentElement;
      const legacyText=legacy.map((row,index)=>'<p class="sub">Registro legado '+(index+1)+' · '+escape(labels[row.dispatch_state]||row.dispatch_state)+' · '+escape(date(row.scheduled_at))+'</p>').join('');
