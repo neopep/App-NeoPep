@@ -2114,16 +2114,13 @@ function syncCampaign(){
   campaignChecked=true;
   if(!item||campaignBlocked()||typeof HTMLDialogElement==='undefined')return;
   const dialog=document.createElement('dialog');
-  dialog.className='neo-campaign-dialog';dialog.setAttribute('aria-labelledby','neoCampaignTitle');
   const rich=Array.isArray(item.blocks)&&item.blocks.length>0;
-  dialog.innerHTML=`<h2 id="neoCampaignTitle">${esc(item.title)}</h2>${!rich&&item.image_url&&!item.image_path?`<img src="${esc(item.image_url)}" alt="">`:''}<div data-campaign-blocks>${rich?'':`<p>${esc(item.body)}</p>`}</div>
-   <div class="neo-campaign-actions">${!rich&&item.link_url?`<a class="primary" target="_blank" rel="noopener noreferrer" href="${esc(item.link_url)}">${esc(item.link_label)}</a>`:''}
-   <form method="dialog"><button class="secondary" autofocus>Fechar</button></form></div>`;
+  campaignRecipientShell(dialog,item,rich);
   if(!rich&&item.image_path&&Cloud.campaignImageURL){
    Cloud.campaignImageURL(item.image_path).then(url=>{
     if(campaignDialog!==dialog||owner!==Cloud.user?.id)return;
     const image=document.createElement('img');image.src=url;image.alt='';
-    dialog.querySelector('h2').after(image);
+    dialog.querySelector('[data-campaign-cover]').append(image);
    }).catch(()=>{});
   }
   dialog.addEventListener('close',()=>{dialog.remove();if(campaignDialog===dialog)campaignDialog=null;},{once:true});
@@ -2160,15 +2157,36 @@ function campaignRecipientProduct(catalog,block){
   typeof photo.path==='string'&&allowed.has(photo.path)).map(photo=>photo.path))];
  return {id:product.id,name:product.name,price:product.price_cents,sale,paths};
 }
+function campaignRecipientShell(dialog,item,rich){
+  dialog.className='neo-campaign-dialog neo-campaign-recipient';
+  dialog.setAttribute('aria-label','Campanha NeoPep');
+  dialog.innerHTML=`<form class="neo-campaign-dismiss" method="dialog"><button type="submit" class="icon-btn" aria-label="Fechar campanha" autofocus>×</button></form>
+   <div data-campaign-cover>${!rich&&item.image_url&&!item.image_path?`<img src="${esc(item.image_url)}" alt="">`:''}</div>
+   <div data-campaign-blocks>${rich||!item.body?'':`<p>${esc(item.body)}</p>`}</div>
+   ${!rich&&item.link_url?`<div class="neo-campaign-actions"><a class="primary" target="_blank" rel="noopener noreferrer" href="${esc(item.link_url)}">${esc(item.link_label)}</a></div>`:''}`;
+}
+function campaignImageGallery(){
+ const gallery=document.createElement('div');
+ gallery.className='neo-campaign-image-gallery';
+ gallery.tabIndex=0;
+ gallery.setAttribute('role','region');
+ gallery.setAttribute('aria-label','Imagens da campanha. Deslize para ver as demais.');
+ return gallery;
+}
 function renderCampaignBlocks(dialog,blocks,owner,onClicked){
  const holder=dialog.querySelector('[data-campaign-blocks]');
  if(!holder||!Array.isArray(blocks)||!blocks.length)return;
  const alive=()=>dialog.isConnected&&dialog.open&&owner===Cloud.user?.id;
  const text=(node,value)=>{if(typeof value==='string'&&value.trim()){const p=document.createElement('p');p.textContent=value;node.append(p);}};
- let catalog;
- for(const block of blocks.slice(0,12)){
+ let catalog,gallery;
+ const supported=blocks.slice(0,12);
+ for(const [index,block] of supported.entries()){
   if(!block||!['text','image','file','link','document','product','product_draft','community'].includes(block.type))continue;
-  const section=document.createElement('section');section.className='neo-campaign-content-block';holder.append(section);
+  const grouped=dialog.classList.contains('neo-campaign-recipient')&&block.type==='image'&&(gallery||supported[index+1]?.type==='image');
+  if(grouped&&!gallery){gallery=campaignImageGallery();holder.append(gallery);}
+  if(!grouped)gallery=null;
+  const section=document.createElement('section');section.className='neo-campaign-content-block';
+  (gallery||holder).append(section);
   if(block.type==='product_draft'){
    text(section,'Consultando disponibilidade…');
    catalog??=Promise.resolve().then(()=>Cloud.shop('catalog'));
@@ -2182,10 +2200,12 @@ function renderCampaignBlocks(dialog,blocks,owner,onClicked){
     text(section,product.sale===null?money.format(product.price/100):
      'De '+money.format(product.price/100)+' por '+money.format(product.sale/100));
     text(section,block.text);
+    const images=dialog.classList.contains('neo-campaign-recipient')&&product.paths.length>1?campaignImageGallery():section;
+    if(images!==section)section.append(images);
     for(const path of product.paths){
      const img=document.createElement('img');
      img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';
-     section.append(img);
+     images.append(img);
      void Cloud.shopPhotoURL(path).then(url=>{if(alive())img.src=url;}).catch(()=>img.remove());
     }
     const button=document.createElement('button');
@@ -2233,9 +2253,8 @@ if(window.NEO_CONFIG?.campaignTestEnabled===true&&Cloud.campaignTestVisit){
    if(!item||owner!==Cloud.user?.id||!campaignReady()||campaignBlocked())return;
    const dialog=document.createElement('dialog');
    if(typeof dialog.showModal!=='function')return;
-   dialog.className='neo-campaign-dialog';
-   dialog.setAttribute('aria-labelledby','neoTestCampaignTitle');
-   dialog.innerHTML=`<p class="sub">Campanha de homologação</p><h2 id="neoTestCampaignTitle">${esc(item.title)}</h2><div data-campaign-blocks>${Array.isArray(item.blocks)&&item.blocks.length?'':`<p>${esc(item.body)}</p>`}</div><form method="dialog"><button type="submit" class="secondary" autofocus>Fechar</button></form>`;
+   const normalized={body:item.body};
+   campaignRecipientShell(dialog,normalized,Array.isArray(item.blocks)&&item.blocks.length>0);
    dialog.addEventListener('close',()=>{dialog.remove();if(campaignDialog===dialog)campaignDialog=null;},{once:true});
    document.body.append(dialog);dialog.showModal();campaignDialog=dialog;
    renderCampaignBlocks(dialog,item.blocks,owner);

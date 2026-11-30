@@ -1,0 +1,105 @@
+-- Produção, candidato para revisão. Não execute durante o build.
+begin;
+set local lock_timeout='5s';
+
+-- Receipts and revisions stay intact. The parent is locked by the existing Central RPC.
+create function neo_private.campaign_app_stop_deliveries_014(p_campaign uuid,p_publication uuid,p_owner uuid)
+returns void language plpgsql set search_path='' as $fn$
+declare publication_key uuid;
+begin
+ for publication_key in
+  select p.id from neo_private.campaign_app_publications p
+   where p.campaign_id=p_campaign and (p_publication is null or p.id=p_publication)
+   order by p.id
+ loop
+  perform pg_advisory_xact_lock(hashtextextended('campaign-editor:'||publication_key,0));
+  with stopped as (
+   update neo_private.campaigns c set status='paused',updated_at=statement_timestamp()
+   from neo_private.campaign_app_official_batches b
+   where b.editor_id=publication_key and b.owner_id=p_owner and b.publication_campaign_id=c.id
+     and b.cancelled_at is null and coalesce(b.ends_at,'infinity'::timestamptz)>statement_timestamp()
+     and c.status='active'
+   returning b.id
+  ) update neo_private.campaign_dispatch_batch b
+    set cancelled_at=statement_timestamp() from stopped s where b.id=s.id;
+ end loop;
+end
+$fn$;
+revoke all on function neo_private.campaign_app_stop_deliveries_014(uuid,uuid,uuid) from public,anon,authenticated,service_role;
+
+do $patch$
+declare central text:=pg_get_functiondef('neo_private.campaign_app_central(text,jsonb)'::regprocedure);
+ editor text:=pg_get_functiondef('public.neo_campaign_editor_v1(text,jsonb)'::regprocedure);
+begin
+ if md5(central)<>'9f98333f2e20d9e8bce6a2a0a76ba369'
+ or md5(editor)<>'89ec580bc73862526a1c38cf1f3841e0' then raise exception 'campaign_app_contract_changed';end if;
+ central:=replace(central,$old$title_text text; result jsonb; draft_data jsonb;$old$,$new$title_text text; result jsonb; draft_data jsonb; old_batch uuid; old_campaign uuid; replaced_revision integer;$new$);
+ central:=replace(central,$old$ if p_action='pause_capabilities' then$old$,$new$ if p_action='schedule_edit_capabilities' then return jsonb_build_object('enabled',true);end if;
+ if p_action='pause_capabilities' then$new$);
+ central:=replace(central,$old$ if not found or parent.deleted_at is not null then$old$,$new$ if found and parent.deleted_at is not null and p_action='delete' and p_data->'confirmed'='true'::jsonb then return '{}'::jsonb;end if;
+ if not found or parent.deleted_at is not null then$new$);
+ central:=replace(central,$old$  if exists(select 1 from neo_private.campaign_app_publications p join neo_private.campaign_app_official_batches b on b.editor_id=p.id where p.campaign_id=campaign_key and b.cancelled_at is null and coalesce(b.ends_at,'infinity'::timestamptz)>now())$old$,$new$  if p_action='delete' then perform neo_private.campaign_app_stop_deliveries_014(campaign_key,null,actor);end if;
+  if p_action='archive' and exists(select 1 from neo_private.campaign_app_publications p join neo_private.campaign_app_official_batches b on b.editor_id=p.id where p.campaign_id=campaign_key and b.cancelled_at is null and coalesce(b.ends_at,'infinity'::timestamptz)>now())$new$);
+ central:=replace(central,$old$ if parent.archived_at is not null or pub.deleted_at is not null then$old$,$new$ if p_action='delete_publication' and pub.deleted_at is not null and p_data->'confirmed'='true'::jsonb then return '{}'::jsonb;end if;
+ if parent.archived_at is not null or pub.deleted_at is not null then$new$);
+ central:=replace(central,$old$  if exists(select 1 from neo_private.campaign_app_official_batches b where b.editor_id=pub.id and b.cancelled_at is null and coalesce(b.ends_at,'infinity'::timestamptz)>now()) then raise exception 'campaign_app_pending_batches' using errcode='55000';end if;$old$,$new$  perform neo_private.campaign_app_stop_deliveries_014(campaign_key,pub.id,actor);$new$);
+ central:=replace(central,$old$'id',b.id,'due_at',b.starts_at,'cancelled_at',b.cancelled_at,$old$,$new$'id',b.id,'due_at',b.starts_at,'cancelled_at',b.cancelled_at,
+     'origin',(select case when d.manifest->>'local_time' is null then 'publish' else 'schedule' end from neo_private.campaign_dispatch_batch d where d.id=b.id),$new$);
+ central:=replace(central,$old$ if p_action in ('save','duplicate') then$old$,$new$ if p_action='replace_schedule' then
+  old_batch:=(p_data->>'batch_id')::uuid;
+  if pub.id is null or parent.paused_at is not null or old_batch is null or request_key is null
+    or p_data->'confirmed' is distinct from 'true'::jsonb or jsonb_typeof(p_data->'draft') is distinct from 'object'
+    or neo_private.campaign_wall_time(p_data->'draft'->>'planned_local','America/Sao_Paulo') is null
+  then raise exception 'campaign_app_confirmation_required' using errcode='22023';end if;
+  perform pg_advisory_xact_lock(hashtextextended('campaign-editor:'||pub.id,0));
+  -- Same request ID and immutable payload allow recovery after a lost response.
+  select e.revision into replaced_revision from neo_private.campaign_editor_versions e
+   join neo_private.campaign_dispatch_batch b on b.id=request_key and b.editor_id=e.editor_id and b.revision=e.revision and b.owner_id=actor
+   where e.request_id=request_key and e.owner_id=actor and e.editor_id=pub.id and e.draft=p_data->'draft'
+    and b.manifest->>'replaces_batch'=old_batch::text;
+  if found then return jsonb_build_object('batch_id',request_key,'revision',replaced_revision);end if;
+  if neo_private.campaign_wall_time(p_data->'draft'->>'planned_local','America/Sao_Paulo')<=clock_timestamp()
+  then raise exception 'campaign_schedule_invalid' using errcode='22023';end if;
+  select b.publication_campaign_id into old_campaign from neo_private.campaign_app_official_batches b
+   where b.id=old_batch and b.editor_id=pub.id and b.owner_id=actor and b.revision=latest.revision
+     and b.cancelled_at is null and b.starts_at>clock_timestamp();
+  if not found or latest.revision is distinct from (p_data->>'revision')::int
+    or exists(select 1 from neo_private.campaign_impressions i where i.campaign_id=old_campaign and i.displayed_at is not null)
+    or exists(select 1 from neo_private.campaign_app_official_batches b where b.editor_id=pub.id and b.id<>old_batch
+        and b.cancelled_at is null and coalesce(b.ends_at,'infinity'::timestamptz)>statement_timestamp())
+  then raise exception 'campaign_app_schedule_changed' using errcode='40001';end if;
+  perform public.neo_campaign_dispatch_admin_v1('cancel_app',jsonb_build_object('batch_id',old_batch));
+  result:=public.neo_campaign_editor_v1('save',jsonb_build_object('channel','app','editor_id',pub.id,'request_id',request_key,
+    'revision',latest.revision,'source_id',campaign_key,'draft',p_data->'draft'));
+  replaced_revision:=(result->>'revision')::int;
+  perform public.neo_campaign_dispatch_admin_v1('publish_app',jsonb_build_object('editor_id',pub.id,'revision',replaced_revision,'request_id',request_key,
+    'confirmed',true,'local_time',p_data->'draft'->>'planned_local','weekly_count',1,'replaces_batch',old_batch,
+    'push',coalesce((p_data->'draft'->'app_settings'->>'push_requested')::boolean,false)));
+  return jsonb_build_object('batch_id',request_key,'revision',replaced_revision);
+ end if;
+ if p_action in ('save','duplicate') then$new$);
+ editor:=replace(editor,$old$  if previous.campaign_id is not null then
+    perform 1 from neo_private.campaigns where id=previous.campaign_id and status='draft' for update;
+    if not found then raise exception 'campaign_editor_existing_campaign_changed' using errcode='40001'; end if;
+  end if;$old$,$new$  if previous.campaign_id is not null then
+    perform 1 from neo_private.campaigns where id=previous.campaign_id and status='draft' for update;
+    if not found then
+      if channel_name<>'app' or not exists(select 1 from neo_private.campaign_app_official_batches b
+         join neo_private.campaign_app_publications p on p.id=b.editor_id
+         join neo_private.campaign_app_groups g on g.campaign_id=p.campaign_id
+         where b.editor_id=target and b.revision=previous.revision and b.owner_id=actor and g.owner_id=actor
+           and p.deleted_at is null and g.deleted_at is null and g.archived_at is null
+           and b.cancelled_at is not null and b.starts_at>clock_timestamp()
+           and not exists(select 1 from neo_private.campaign_impressions i where i.campaign_id=b.publication_campaign_id and i.displayed_at is not null))
+      then raise exception 'campaign_editor_existing_campaign_changed' using errcode='40001';end if;
+      previous.campaign_id:=null;
+    end if;
+  end if;$new$);
+ if strpos(central,'schedule_edit_capabilities')=0 or strpos(central,'campaign_app_schedule_changed')=0
+ or strpos(central,'stop_deliveries_014(campaign_key,pub.id,actor)')=0 or strpos(editor,'previous.campaign_id:=null')=0
+ then raise exception 'campaign_app_patch_failed';end if;
+ execute central;execute editor;
+end
+$patch$;
+notify pgrst,'reload schema';
+commit;

@@ -144,7 +144,7 @@
    }
    return dates;
   }
-  let loadEpoch=0,appRepeatReady=false,appSeries=[],reviewReady=false;
+  let loadEpoch=0,appRepeatReady=false,appScheduleEditReady=false,appSeries=[],reviewReady=false;
   const legacyStates=new Map();
   let statusTimer=null,statusRefreshing=false;
   const legacyKey='neo-campaign-editor:'+account+':'+channel+':new';
@@ -265,15 +265,16 @@
    stopStatusPoll();
    screen='list';current=null;detail=null;
    const seen=new Set(rows.map(row=>row.campaign_id));
-   const feed=[...rows,...legacy().filter(row=>(isApp?(row.popup_enabled!==false||row.push_requested):row.whatsapp_enabled)&&!row.structured_review_only&&!seen.has(row.id)&&!legacyStates.get(row.id)?.deleted).map(row=>({...row,campaign_id:row.id,legacy:true,status:legacyStates.get(row.id)?.status||row.status}))];
-   const visible=feed.filter(row=>(!filter||campaignState(row)===filter)&&(row.title||'').toLocaleLowerCase('pt-BR').includes(search));
+   const legacyApp=isApp&&filter==='legacy';
+   const feed=[...(legacyApp?[]:rows),...legacy().filter(row=>(legacyApp?(row.popup_enabled!==false||row.push_requested):!isApp&&row.whatsapp_enabled)&&!row.structured_review_only&&!seen.has(row.id)&&!legacyStates.get(row.id)?.deleted).map(row=>({...row,campaign_id:row.id,legacy:true,status:legacyStates.get(row.id)?.status||row.status}))];
+   const visible=feed.filter(row=>(legacyApp||!filter||campaignState(row)===filter)&&(row.title||'').toLocaleLowerCase('pt-BR').includes(search));
    redraw(`<div class="between"><h2>Campanhas ${channelLabel}</h2>${button('new','+ Nova campanha','','primary')}</div>${!isApp?'<div class="inline-actions">'+button('notices','Avisos do Connect'+(noticeCount?' ('+noticeCount+')':''))+'</div>':''}
     <div class="central-filters"><label class="central-search">${icon('search')}<input type="search" aria-label="Buscar campanha" placeholder="Buscar campanha" data-central-search value="${escape(search)}"></label><label>Estado<select data-central-filter>
     ${[['','Todas'],['draft','Rascunhos'],['active','Ativas'],['paused','Pausadas'],['scheduled','Agendadas'],['completed','Concluídas'],['archived','Arquivadas'],['legacy','Legadas']].map(([value,label])=>`<option value="${value}" ${filter===value?'selected':''}>${label}</option>`).join('')}</select></label>
-    ${!isApp&&getLocal(legacyKey)?button('recover','Continuar rascunho anterior'):''}</div><div data-central-feed>
+    ${!isApp&&getLocal(legacyKey)?button('recover','Continuar rascunho anterior'):''}</div>${legacyApp?'<p class="sub">Histórico anterior da área App. Consulte os registros sem reativá-los ou abrir o editor antigo.</p>':''}<div data-central-feed>
     ${visible.map(row=>`<article class="monitor-block central-campaign-card"><div class="between"><h3>${escape(row.title)}</h3><div class="central-card-state"><span class="campaign-state">${labels[campaignState(row)]}</span>${switchCampaign(row)}</div></div>
     <p class="sub">${row.legacy?(isApp?'Campanha App existente · fluxo anterior':'Campanha manual · fluxo legado'):`${row.publications} publicação(ões) · ${row.drafts} rascunho(s) · ${row.pending||0} pendente(s) · ${row.problems||0} com problema${row.next_at?' · Próxima: '+date(row.next_at):''}`}</p>
-    ${row.origin_channel?'<p class="sub">Criada a partir do '+(row.origin_channel==='app'?'App':'WhatsApp')+'</p>':''}${button(row.legacy?'legacy':'open',row.legacy?'Abrir campanha existente':'Abrir campanha',row.campaign_id)}
+    ${row.origin_channel?'<p class="sub">Criada a partir do '+(row.origin_channel==='app'?'App':'WhatsApp')+'</p>':''}${legacyApp?'':button(row.legacy?'legacy':'open',row.legacy?'Abrir campanha existente':'Abrir campanha',row.campaign_id)}
     ${!isApp&&row.legacy&&legacyStates.get(row.id)?.can_delete?button('delete_legacy','Excluir campanha manual',row.id):''}</article>`).join('')||'<p>Nenhuma campanha com esse filtro.</p>'}
     </div>${more?button('more','Carregar mais campanhas'):''}`);
   }
@@ -343,7 +344,7 @@
      ${!isApp?(groupResults(batch,pub,editable&&!paused&&!pub.deleted_at)||groupLine(pub,batch)+deliveryLine(batch)):''}
      ${localRows.some(r=>r.id===pub.id)?'<p class="sub">Alterações locais não salvas</p><div class="inline-actions">'+button('resume','Recuperar alterações',pub.id)+button('discard','Descartar alterações locais',pub.id)+'</div>':''}
      ${view==='agenda'&&!historyCard&&editable&&!paused&&pub.planned_local&&!locked&&(isApp||!pub.private_format)?`<label class="check"><input type="checkbox" name="selected-publication" value="${escape(pub.id)}" aria-label="Selecionar para agendamento em lote"> Selecionar para agendamento</label><div class="inline-actions">${button('edit','Abrir para agendar ou publicar',pub.id)}</div>`:''}
-     <details class="central-action-menu"><summary aria-label="Opções da publicação">⋯</summary><div class="central-action-popover">${!isApp&&editable&&canEditScheduled(pub)?button('edit_scheduled','Editar agendamento',pub.id):button('edit',locked||!editable?'Ver publicação':'Editar publicação',pub.id)}
+     <details class="central-action-menu"><summary aria-label="Opções da publicação">⋯</summary><div class="central-action-popover">${(!isApp||appScheduleEditReady)&&editable&&!paused&&canEditScheduled(pub)?button('edit_scheduled','Editar agendamento',pub.id):button('edit',locked||!editable?'Ver publicação':'Editar publicação',pub.id)}
      ${!isApp&&!pub.private_format&&reviewReady&&editable&&!paused&&!locked?button('request_review','Solicitar aprovação de outro admin',pub.id):''}
      ${!isApp&&!pub.private_format&&editable&&canRepublish(pub)?button('republish_edit','Editar e republicar',pub.id):''}
      ${editable&&!pub.deleted_at&&(isApp||!pub.private_format)?button('duplicate_form','Duplicar / distribuir',pub.id)+((isApp?appRepeatReady:!paused&&typeof cloud.campaignWeekly==='function')?button('weekly_form',isApp?'Preparar repetição':'Programar repetição',pub.id):''):''}
@@ -390,10 +391,11 @@
    const result=await rpc('get');
    const series=!isApp&&typeof cloud.campaignWeekly==='function'?await weeklyRpc('list').catch(()=>[]):[];
    const repeatReady=isApp&&(await rpc('repeat_capabilities').catch(()=>null))?.enabled===true;
+   const scheduleEditReady=isApp&&(await rpc('schedule_edit_capabilities').catch(()=>null))?.enabled===true;
    const repeats=repeatReady?await rpc('repeat_list').catch(()=>[]):[];
    const review=!isApp?await rpc('review_capabilities').catch(()=>null):null;
    if(active()&&current===id)reviewReady=review?.enabled===true&&review.other_admins===true;
-   if(active()&&current===id){appRepeatReady=repeatReady;appSeries=Array.isArray(repeats)?repeats:[];}
+   if(active()&&current===id){appRepeatReady=repeatReady;appScheduleEditReady=scheduleEditReady;appSeries=Array.isArray(repeats)?repeats:[];}
    if(active()&&current===id){detail=result;weekly=series;await reconcileLocalDrafts();if(active()&&current===id)details();}
   }
   async function editor(id,trigger,options={}){
@@ -597,6 +599,7 @@
     if(action==='add')await editor(crypto.randomUUID(),control,{new:true,fresh:true});
     if(action==='resume'&&localDrafts().some(row=>row.id===id)){
      const saved=detail.publications.find(pub=>pub.id===id);
+     if(isApp&&appScheduleEditReady&&saved&&!detail.archived_at&&!detail.paused_at&&canEditScheduled(saved)){await editor(id,control,{replaceBatch:saved.batches[0].id});return;}
      if(!isApp&&saved?.private_format&&!detail.archived_at&&!detail.paused_at&&canEditScheduled(saved)){await editor(id,control,{replaceBatch:saved.batches[0].id});return;}
      if(saved&&(detail.archived_at||saved.deleted_at||saved.legacy_dispatch||saved.batches[0]&&(saved.batches[0].cancelled_at==null||saved.batches[0].states?.some(value=>value!=='cancelled')))){
       if(detail.archived_at||isApp||!canRepublish(saved)){show('A publicação está bloqueada. Suas alterações locais foram preservadas. Confira o histórico antes de recuperar.');return;}
@@ -644,6 +647,10 @@
     if(action==='delete_publication'&&pub&&!pub.deleted_at&&confirm('Excluir esta publicação e cancelar as pendências que ainda não começaram? O histórico será preservado.')){
      await rpc('delete_publication',{publication_id:pub.id,confirmed:true});
      await load(current);
+    }
+    if(action==='edit_scheduled'&&pub&&isApp){
+     if(!appScheduleEditReady||detail.archived_at||detail.paused_at||!canEditScheduled(pub)){show('Este agendamento não pode mais ser alterado. Atualize a agenda.');return;}
+     await editor(id,control,{replaceBatch:pub.batches[0].id});return;
     }
     if(action==='edit_scheduled'&&pub&&!isApp){
      if(detail.archived_at||!canEditScheduled(pub)){show('O envio já iniciou ou o estado mudou. Atualize e confira o histórico.');return;}
