@@ -1,5 +1,16 @@
 'use strict';
 
+function connectHeartbeatFresh(value,now=Date.now()){
+ const age=now-Date.parse(value);
+ return Number.isFinite(age)&&age>=0&&age<70000;
+}
+function connectComputerStatus(device,sessions,now=Date.now()){
+ const online=device.state==='approved'&&connectHeartbeatFresh(device.last_seen,now);
+ const whatsapp=online&&sessions.some(session=>session.device_id===device.id&&
+  session.connected===true&&connectHeartbeatFresh(session.last_seen,now));
+ return {online,whatsapp};
+}
+
 function mountNeoConnect(root,cloud){
  const rpc=(action,data)=>cloud.connectAdmin(action,data);
  const tabs=[['overview','Visão geral'],['computers','Computadores'],['updates','Atualizações'],['accounts','Contas'],['links','Vínculos'],['simulation','Simulação'],['history','Histórico'],['help','Ajuda']];
@@ -106,6 +117,30 @@ function mountNeoConnect(root,cloud){
  waConnection.addEventListener('change',()=>{void loadWaGroups();});
  waMore.addEventListener('click',()=>{void loadWaGroups(true);});
  function note(text){status.textContent=text}
+ function renderHeartbeat(data){
+  const node=root.querySelector('[data-connect-devices]');
+  if(!node)return;
+  node.innerHTML=data.devices.map(device=>{
+   const state=connectComputerStatus(device,data.sessions);
+   return `<article class="monitor-block"><strong>${esc(device.label)}</strong>
+    <p>Connect ${state.online?'online':'offline'} · WhatsApp ${state.whatsapp?'conectado':'sem conexão confirmada'}</p>
+    <p class="sub">Versão ${esc(device.version||'—')} · Última comunicação ${esc(time(device.last_seen))}</p></article>`;
+  }).join('')||'<p>Nenhum computador registrado.</p>';
+ }
+ let heartbeatPending=false;
+ const heartbeat=setInterval(async()=>{
+  if(!root.isConnected){clearInterval(heartbeat);return;}
+  if(document.hidden||heartbeatPending||activeTab!=='overview')return;
+  heartbeatPending=true;
+  const version=loadVersion,owner=cloud.user?.id;
+  try{
+   const data=await rpc('snapshot');
+   if(root.isConnected&&owner===cloud.user?.id&&version===loadVersion)renderHeartbeat(data);
+  }catch{
+   if(root.isConnected&&owner===cloud.user?.id&&version===loadVersion)
+    root.querySelector('[data-connect-devices]').textContent='Sem confirmação atual do Connect. Atualize o diagnóstico.';
+  }finally{heartbeatPending=false;}
+ },15000);
  async function load(){
   void loadWaConnections();
   const version=++loadVersion;
@@ -122,12 +157,10 @@ function mountNeoConnect(root,cloud){
     /^[a-f0-9]{40}$/.test(e.commit_sha)&&/^\d+$/.test(e.run_id)&&e.verified_at?e:null;
   };
   const needsEvidence=r=>{const [major,minor,patch]=r.version.split('.').map(Number);return major>0||minor>2||minor===2&&patch>=5;};
-  const online=d=>d.state==='approved'&&d.last_seen&&Date.now()-new Date(d.last_seen)<70000;
-  const connected=snapshot.devices.filter(online).length;
+  const online=d=>connectComputerStatus(d,snapshot.sessions).online;
   const lastIssue=snapshot.audit.find(row=>['uncertain','failed','rejected'].includes(row.event)||row.release_result==='rejected');
   root.querySelector('[data-connect-health]').textContent=`Diagnóstico disponível · Simulação ${snapshot.paused?'pausada':'habilitada'}. ${lastIssue?'Ocorrência recente: '+(events[lastIssue.event]||lastIssue.event)+' · '+time(lastIssue.created_at):'Sem erros recentes no diagnóstico carregado.'}`;
-  root.querySelector('[data-connect-devices]').innerHTML=`<p>${snapshot.devices.length} registrados · ${connected} online · ${snapshot.devices.length-connected} offline</p>`+
-   (snapshot.devices.map(d=>`<p>${esc(d.label)} · ${esc(d.version||'Versão desconhecida')} · ${esc(time(d.last_seen))}</p>`).join('')||'<p>Nenhum computador registrado.</p>');
+  renderHeartbeat(snapshot);
   html(body,`<section data-connect-pane="updates"><h4>Instaladores aprovados</h4>
    ${snapshot.releases.filter(downloadable).map(r=>`<article class="monitor-block"><p>Versão ${esc(r.version)} · ${esc(time(r.approved_at))} · ${Number(r.bytes).toLocaleString('pt-BR')} bytes</p>
    <p class="sub">SHA-256 <code>${esc(r.sha256)}</code></p><button class="secondary" type="button" data-connect="download" data-version="${esc(r.version)}">Preparar download privado</button></article>`).join('')||'<p>Nenhuma versão aprovada disponível.</p>'}
@@ -180,7 +213,7 @@ function mountNeoConnect(root,cloud){
     return `<article class="monitor-block"><h5>${esc(d.label)}</h5>
      <p>${esc(d.state)} · ${deviceOnline?'Online':'Offline'} · versão ${esc(d.version||'—')} · ${esc(d.working_set_mb??'—')} MB</p>
      <p class="sub">Responsável ${esc(d.owner_id)} · Última atividade ${esc(time(d.last_seen))}</p>
-     <p>${sessions.map(s=>esc(actor(s.account_id))+' · '+(s.connected&&deviceOnline&&Date.now()-new Date(s.last_seen)<70000?'Conectada':'Desconectada')).join(' | ')||'Sem sessão'}</p>
+     <p>${sessions.map(s=>esc(actor(s.account_id))+' · '+(s.connected&&deviceOnline&&connectHeartbeatFresh(s.last_seen)?'Conectada':'Desconectada')).join(' | ')||'Sem sessão'}</p>
      <div class="neo-campaign-actions">
      ${d.state==='pending'?`<button type="button" class="secondary" data-connect="approve" data-id="${esc(d.id)}">Aprovar</button>`:''}
      ${d.state!=='revoked'?`<button type="button" class="secondary" data-connect="revoke" data-id="${esc(d.id)}">Revogar</button>`:''}
