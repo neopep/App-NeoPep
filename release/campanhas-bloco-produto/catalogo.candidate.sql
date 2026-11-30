@@ -11,7 +11,7 @@ declare
  store_offer jsonb;
  result jsonb;
 begin
- if actor is null or public.neo_admin_access() is distinct from true then
+ if actor is null or neo_private.campaign_admin_allowed() is distinct from true then
   raise exception 'Autorização administrativa obrigatória.' using errcode='42501';
  end if;
  if p_action not in ('list','get') or p_action is null or jsonb_typeof(p_data) is distinct from 'object' then

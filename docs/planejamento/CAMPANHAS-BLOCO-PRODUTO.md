@@ -35,3 +35,11 @@ Depois de auditoria e autorização, aplicar primeiro o candidato de catálogo e
 Para reverter, retorne ao commit de teste anterior, preserve as cópias locais dos rascunhos novos e execute o rollback apenas no ambiente em que a RPC candidata foi aplicada. O rollback remove a RPC, sem apagar produtos, mídias ou campanhas antigas. Não reaplique candidatos históricos sem revisar fingerprints.
 
 A ponta final é publicada na [branch de campanha](https://github.com/neopep/App-NeoPep/tree/fix/campanhas-bloco-produto) e pode ser verificada com `git ls-remote origin refs/heads/fix/campanhas-bloco-produto`.
+
+## Auditoria remota complementar — 30/11/2026
+
+Consulta de metadados e definições em Teste e Produção, sem registros de produtos, pedidos ou membros. A RPC candidata ainda não existe nos dois bancos. Os contratos de autorização, ofertas, fotos e visibilidade estão presentes. O editor vigente usa `neo_private.campaign_admin_allowed()`, que exige associação a `admin_members` além de `neo_admin_access()`. Em Teste, este último também admite moderadores da comunidade; por isso a RPC candidata foi corrigida para usar a autorização mais restritiva do editor. Acrescentado cenário negativo de moderador, e preflight/postflight revisados.
+
+Os modos de visibilidade permitidos são public, blocklist e allowlist; allowlist vazia equivale a ocultação comercial. As regras de visibilidade não comprovam permissão de divulgação. Os contratos de oferta pública e comercial não são equivalentes: o comercial admite fixed_unit e elegibilidade individual; o público exclui condições individuais e limites de uso. A divergência segue bloqueada no rascunho. Não alterar o cálculo da loja ou o contrato público sem revisão de elegibilidade de divulgação.
+
+Teste já possui album_items, album_receipt, campaign_album_gate_v1 e os quatro triggers de validação/bloqueio; Produção ainda não possui essas estruturas. Não remover bloqueios, nem liberar filas ou transporte por suposição. O armazenamento remoto de product_draft e o renderer interno seguem pendentes; validar formatos com fixtures fictícias e rejeitar publicação sem autorização comprovada no servidor. Nenhuma migração ou envio foi executado nesta auditoria. A execução dos testes novos continua pendente.
