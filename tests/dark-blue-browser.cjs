@@ -5,7 +5,8 @@ const {execFileSync}=require('node:child_process');
 const {chromium,devices}=require('playwright');
 
 const base='334693bff87cbe211619a7ef062e4694a4cd1616';
-const baseline=file=>execFileSync('git',['show',base+':dist/'+file]);
+const previous='f54521253ea8a629573e14553c2baa43d8513e6e';
+const assetAt=(rev,file)=>execFileSync('git',['show',rev+':dist/'+file]);
 const output=process.env.NEO_THEME_SCREENSHOTS;
 const modules=[
  ['Início','Sua evolução','<div class="hero"><h2>Minha evolução</h2><p class="sub">Últimos registros</p><div class="progress"><i style="width:65%"></i></div></div>'],
@@ -26,7 +27,7 @@ function luminance(hex){
  return channels[0]*.2126+channels[1]*.7152+channels[2]*.0722;
 }
 function checkContrast(colors){
- for(const [text,surface] of [['--ink','--bg'],['--muted','--surface-raised'],['--accent','--surface-raised'],['--on-accent','--blue-steel']]){
+ for(const [text,surface] of [['--ink','--bg'],['--ink','--surface-raised'],['--ink-subtle','--field'],['--muted','--surface-raised'],['--accent','--surface-raised'],['--on-accent','--blue-steel']]){
   const values=[luminance(colors[text]),luminance(colors[surface])].sort((a,b)=>b-a);
   assert.ok((values[0]+.05)/(values[1]+.05)>=4.5,text+' sobre '+surface);
  }
@@ -39,25 +40,43 @@ function checkContrast(colors){
    const url=new URL(route.request().url());
    const file=url.pathname.slice(1);
    if(!file)return route.fulfill({contentType:'text/html',body:markup(url.searchParams.get('theme')||'dark')});
-   const old=route.request().frame().url().includes('base=1');
+   const documentUrl=new URL(route.request().frame().url());
+   const old=documentUrl.searchParams.has('base')?base:documentUrl.searchParams.has('previous')?previous:null;
    if(!fs.existsSync('dist/'+file)&&!old)return route.fulfill({status:404});
-   return route.fulfill({body:old?baseline(file):fs.readFileSync('dist/'+file),contentType:file.endsWith('.svg')?'image/svg+xml':'text/css'});
+   return route.fulfill({body:old?assetAt(old,file):fs.readFileSync('dist/'+file),contentType:file.endsWith('.svg')?'image/svg+xml':'text/css'});
   });
   const page=await context.newPage();
   for(const width of [320,360,375,390,414,430,768,820,1024,1280,1440,1920]){
    await page.setViewportSize({width,height:width<500?812:940});
    await page.goto('https://theme.test/');
    const values=await page.evaluate(()=>({text:getComputedStyle(document.body).color,background:getComputedStyle(document.body).backgroundColor,overflow:document.documentElement.scrollWidth>innerWidth,ambient:getComputedStyle(document.querySelector('.ambient')).backgroundImage}));
-   assert.equal(values.text,'rgb(245, 249, 255)');
+   assert.equal(values.text,'rgb(241, 246, 251)');
    assert.equal(values.background,'rgb(14, 42, 77)');
    assert.equal(values.overflow,false);
    assert.match(values.ambient,/background-blue.svg/);
    if(width===320)checkContrast(await page.evaluate(()=>{
     const styles=getComputedStyle(document.documentElement);
-    return Object.fromEntries(['--ink','--bg','--muted','--surface-raised','--accent','--on-accent','--blue-steel'].map(name=>[name,styles.getPropertyValue(name).trim()]));
+    return Object.fromEntries(['--ink','--bg','--ink-subtle','--field','--muted','--surface-raised','--accent','--on-accent','--blue-steel'].map(name=>[name,styles.getPropertyValue(name).trim()]));
    }));
    if(output&&[375,768,1440].includes(width))await page.screenshot({path:path.join(output,'escuro-'+width+'.png'),fullPage:true,animations:'disabled'});
   }
+  const backgroundOnly=async url=>{
+   await page.goto(url);
+   await page.locator('#app').evaluate(element=>element.style.visibility='hidden');
+   return page.screenshot({animations:'disabled'});
+  };
+  for(const width of [375,1440]){
+   await page.setViewportSize({width,height:850});
+   const approved=await backgroundOnly('https://theme.test/?previous=1');
+   const refined=await backgroundOnly('https://theme.test/');
+   assert.ok(approved.equals(refined),'Fundo molecular mudou na largura '+width);
+  }
+  await page.goto('https://theme.test/');
+  const palette=await page.evaluate(()=>{
+   const style=getComputedStyle(document.documentElement);
+   return ['--panel-base','--solid','--surface','--surface-raised'].map(name=>style.getPropertyValue(name).trim());
+  });
+  assert.deepEqual(palette,['#1B2C3D','#273848','#314252','#384B5D']);
   for(const width of [375,1440]){
    await page.setViewportSize({width,height:850});
    await page.goto('https://theme.test/?theme=light&base=1');
@@ -76,6 +95,6 @@ function checkContrast(colors){
    assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
    await mobile.close();
   }
-  console.log('12 larguras, 5 perfis mobile, comparação pixel a pixel no claro a 375 e 1440 px.');
+  console.log('12 larguras, 5 perfis mobile, tema claro e fundo molecular escuro comparados pixel a pixel a 375 e 1440 px.');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

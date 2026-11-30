@@ -35,3 +35,9 @@ A revisão abrangeu CSS compartilhado e administrativo, estilos inline, SVGs, Ca
 Build e check aprovados. O gate versionado de homologação passou nos 77 testes. Na suíte completa, 711 de 713 passaram. As duas falhas restantes foram reproduzidas no commit-base de Teste: o teste de localização importa uma rota exclusiva de Produção ausente nesta árvore, e o teste de compartilhamento espera o domínio oficial em um build que usa corretamente o domínio de Teste. O teste de empacotamento de staging foi atualizado para exigir o projeto correto e verificar o cache novo.
 
 No Chromium, a matriz visual, a seleção de aparência, o player e a Loja passaram com fixtures. O teste isolado do editor de campanhas expira ao procurar “Formatar seleção” na candidata e na base. Capturas locais foram produzidas em `/workspace/shared/downloads/neopep-tema-azul`.
+
+## Ajuste fino das superfícies
+
+A composição molecular e as duas cores de fundo da revisão `f545212` foram mantidas. As camadas internas agora usam #1B2C3D para painéis, #273848 para superfícies rebaixadas, #314252 para cards e #384B5D para superfícies elevadas. As bordas e divisões usam #4F6478 e #5D7388. A paleta de texto é #F1F6FB, #C2D0DE e #9EB0C1 conforme a hierarquia. Os ícones e estados ativos mantêm os azuis #7FB2E3 e #5A9CE0.
+
+O teste visual compara o tema claro com a base e o fundo molecular escuro com a revisão anterior, pixel a pixel em 375 e 1440 px. Também confere a hierarquia das superfícies e contraste mínimo de 4,5:1 nos pares de texto principais. O cache da PWA foi renovado. O retorno ao primeiro tema azul permanece disponível no commit `f545212`.
