@@ -1,0 +1,3 @@
+lock table neo_private.campaign_app_official_control in share row exclusive mode;
+do $guard$ begin if exists(select 1 from neo_private.campaign_app_official_batches) or exists(select 1 from neo_private.campaigns where status='active' and popup_enabled and not structured_review_only) or exists(select 1 from neo_private.campaign_dispatch_config where app_enabled or whatsapp_enabled) then raise exception 'app_existing_activity_or_legacy_enabled';end if;end $guard$;
+update neo_private.campaign_app_official_control set enabled=true where singleton and not enabled;
