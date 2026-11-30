@@ -401,7 +401,7 @@
     ${pane('community_share','Publicação da Comunidade','<div data-community-share-preview></div><div class="inline-actions"><button type="button" class="secondary" data-editor="community_reference">Manter referência à publicação</button><button type="button" class="primary" data-editor="community_import">Importar texto e imagem editáveis</button></div><p class="sub">Use a referência para manter o acesso restrito à Comunidade. Para republicar conteúdo a outro público, confirme a autorização do autor. Nenhuma mensagem será enviada nesta etapa.</p><p class="sub" role="status" data-community-share-status></p>')}
     ${pane('library_share','Como deseja compartilhar?','<p class="sub" data-library-share-name></p><div class="inline-actions"><button type="button" class="secondary" data-editor="library_share_cover">Capa + link</button><button type="button" class="secondary" data-editor="library_share_preview" disabled>Prévia curta + link</button><button type="button" class="secondary" data-editor="library_share_original" disabled>Arquivo original</button></div><div data-library-share-policy hidden class="monitor-block"><strong>Compartilhamento em campanhas</strong><p class="sub" data-library-member-download></p><label>Autorização deste arquivo<select data-library-share-mode><option value="cover">Somente capa + link</option><option value="preview">Somente prévia curta + link</option><option value="original">Permitir arquivo completo</option></select></label><button type="button" class="secondary" data-editor="library_permission_apply">Salvar autorização</button><p class="sub">Esta opção não altera o download dos membros. Arquivos enviados ao WhatsApp podem ser salvos pelos destinatários.</p></div><div data-library-share-video></div><p class="sub" data-library-share-status role="status"></p>')}
     ${pane('file_help','Envio de arquivos','<p>O envio de arquivos originais e prévias em vídeo depende da liberação no servidor e de um NeoPep Connect compatível. O documento pode permanecer no rascunho sem ser enviado.</p><p>Use Capa + link para materiais disponíveis na Biblioteca. Para liberar a modalidade de arquivo, confira a configuração do canal e os dispositivos autorizados.</p><button type="button" class="secondary" data-editor="connect">Abrir NeoPep Connect</button>')}
-    ${pane('schedule','Publicação e horário','<label>Horário planejado (São Paulo)<input name="planned_local" type="datetime-local" value="'+e(draft.planned_local)+'"></label>'+ (channel==='whatsapp'&&publication?'<details><summary>Aguardar conexão por até</summary><p class="sub">ⓘ Se o WhatsApp estiver indisponível, o envio poderá começar após o horário programado.</p><label>Prazo<select name="wait_minutes"><option value="">Política atual</option><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60">1 hora</option><option value="360">6 horas</option><option value="1440">24 horas</option><option value="0">Até reconectar</option></select></label></details>':'')+'<p data-editor-summary class="sub"></p><div class="inline-actions"><button type="button" class="secondary" data-editor="schedule" disabled>Agendar</button><button type="button" class="secondary" data-editor="simulate">Ver prévia</button><button type="button" class="primary" data-editor="publish_now_panel">Publicar agora</button></div><div class="structured-issues" data-editor-issues role="status"></div><p role="status" class="sub" data-editor-simulation></p><p class="sub">A prévia não envia mensagens. '+(channel==='app'?'Confira público, exibição e horário antes de confirmar.':'Escolha os grupos autorizados e confirme o envio.')+'</p><p class="sub" data-dispatch-gate></p>')}
+    ${pane('schedule','Publicação e horário','<label>Horário planejado (São Paulo)<input name="planned_local" type="datetime-local" value="'+e(draft.planned_local)+'"></label>'+ (channel==='whatsapp'&&publication?'<details><summary>Aguardar conexão por até</summary><p class="sub">ⓘ Se o WhatsApp estiver indisponível, o envio poderá começar após o horário programado.</p><label>Prazo<select name="wait_minutes"><option value="">Política atual</option><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60">1 hora</option><option value="360">6 horas</option><option value="1440">24 horas</option><option value="0">Até reconectar</option></select></label></details>':'')+'<p data-editor-summary class="sub"></p><div class="inline-actions"><button type="button" class="secondary" data-editor="schedule" disabled>Agendar</button><button type="button" class="secondary" data-editor="simulate">Ver prévia</button><button type="button" class="primary" data-editor="publish_now_panel">Publicar agora</button></div><div class="structured-issues" data-editor-issues role="status"></div><section class="structured-campaign-preparation" data-campaign-preparation hidden><strong data-campaign-progress-label role="status">Preparando campanha…</strong><progress data-campaign-progress aria-label="Progresso da preparação"></progress><small class="sub" data-campaign-progress-count></small><small class="sub">Nenhuma mensagem é enviada antes da confirmação.</small></section><p role="status" class="sub" data-editor-simulation></p><p class="sub">A prévia não envia mensagens. '+(channel==='app'?'Confira público, exibição e horário antes de confirmar.':'Escolha os grupos autorizados e confirme o envio.')+'</p><p class="sub" data-dispatch-gate></p>')}
     ${pane('confirmation','Confirmar campanha','<p data-confirm-question></p><p class="sub" data-confirm-summary></p><p class="structured-confirm-content" data-confirm-content></p><button type="button" class="primary" data-editor="confirm_dispatch">Confirmar</button> <button type="button" class="secondary" data-editor="sheet_close">Voltar à composição</button>')}
     ${channel==='whatsapp'&&!testWA?pane('recurrence','Recorrência','<label>Ocorrências semanais<input name="weekly_count" type="number" min="1" max="6" step="1" value="1"></label>'):''}
     ${pane('format','Formatação do trecho selecionado','<div class="inline-actions"><button type="button" class="secondary" data-format="*" aria-label="Aplicar negrito">Negrito</button><button type="button" class="secondary" data-format="_" aria-label="Aplicar itálico">Itálico</button><button type="button" class="secondary" data-format="~">Riscado</button><button type="button" class="secondary" data-format="&#96;">Monoespaçado</button></div>')}
@@ -469,7 +469,8 @@
    for(const k of new Set([key,alias]))if(lastLocalWrite&&localStorage.getItem(k)===lastLocalWrite)localStorage.removeItem(k);
   }
   let noticeTimer,composing=false,provisional=Number.isInteger(state.provisional)?state.provisional:null;
-  let productPhotoEditing=null,productPhotoCaptionsReady=false;
+  let productPhotoEditing=null,productPhotoCaptionsReady=false,preparingDispatch=false,preparation=null,captionRepaint=0,captionPointerDown=false,captionDirty=false,renderedBlockIds=[];
+  if(state.photoCaptionEditing){const saved=state.photoCaptionEditing,b=draft.blocks.find(row=>row.id===saved.block),p=b?.product_media?.[saved.slot];if(p&&(p.id||p.path)===saved.identity)productPhotoEditing={block:b,photo:p};}
   const captionTypes=['image','product','product_draft','document','community','file','link'];
   const tell=text=>{
    if(!current()||!status)return;
@@ -523,6 +524,7 @@
   composeAction();
   function visualReview(open){
    const panel=$('[data-visual-review]');if(!panel)return;
+   if(open&&!flushCaptions())return;
    if(open&&(editing||message.value.trim())){tell('Confirme o texto ou legenda antes de abrir a prévia.');return;}
    if(open)closeSheet(false);
    dialog.classList.toggle('structured-visual-review-mode',open);panel.hidden=!open;
@@ -611,9 +613,10 @@
    clearTimeout(pending);
    if(readOnly)return true;
    if(!current())return false;
+   state.pendingGeneralCaptions=Object.fromEntries(pendingGeneralCaptions);state.photoCaptionEditing=productPhotoEditing?{block:productPhotoEditing.block.id,slot:productPhotoEditing.block.product_media.indexOf(productPhotoEditing.photo),identity:productPhotoEditing.photo.id||productPhotoEditing.photo.path}:null;
    state.compose=message.value;state.provisional=provisional;state.editing=editing;state.captionTarget=captionTarget;state.photoQuality=field('photo_quality')?.value;state.weeklyCount=field('weekly_count')?.value;state.push=field('push')?.checked===true;
    try{
-    if(publication&&draftIsClean()&&!state.attempt&&(!state.dispatchAttempt||state.dispatchConfirmed)){
+    if(publication&&draftIsClean()&&!pendingGeneralCaptions.size&&!productPhotoEditing&&!state.attempt&&(!state.dispatchAttempt||state.dispatchConfirmed)){
      clearConfirmedLocal();return true;
     }
     const saved=JSON.stringify(state);
@@ -629,7 +632,60 @@
   // A reserved UUID prefix lets both published contracts store this as an ordinary text block.
   const generalCaptionPrefix='01421000-';
   const isGeneralCaption=block=>block?.type==='text'&&String(block.id).startsWith(generalCaptionPrefix);
-  const pendingGeneralCaptions=new Map();
+  const pendingGeneralCaptions=new Map(Object.entries(state.pendingGeneralCaptions||{}).filter(([id,value])=>draft.blocks.some(b=>b.id===id)&&typeof value==='string'));
+  function applyGeneralCaption(id,value){
+   const index=draft.blocks.findIndex(b=>b.id===id);
+   if(index<0){pendingGeneralCaptions.delete(id);return true;}
+   const text=value.trim(),next=draft.blocks[index+1],existing=isGeneralCaption(next);
+   if(text.length>4000){tell('A legenda geral deve ter até 4.000 caracteres.');return false;}
+   if(existing&&editing===next.id){tell('Conclua o texto em edição no compositor.');return false;}
+   if(text&&!existing&&draft.blocks.length>=32){tell('Limite de 32 blocos por rascunho.');return false;}
+   if(existing&&text)next.text=text;
+   else if(existing)draft.blocks.splice(index+1,1);
+   else if(text)draft.blocks.splice(index+1,0,{id:generalCaptionPrefix+uuid().slice(9),type:'text',text});
+   pendingGeneralCaptions.delete(id);return true;
+  }
+  function commitPhotoCaption(){
+   if(!productPhotoEditing)return true;
+   const {block,photo}=productPhotoEditing,text=message.value.trim();
+   if(text.length>1000||/(https?:\/\/|www\.|\/storage\/v1\/|[?&](token|signature|apikey)=)/i.test(text)){tell('Use até 1.000 caracteres e mantenha o link comercial gerado pelo NeoPep.');return false;}
+   if(!draft.blocks.includes(block)||!block.product_media.includes(photo)){tell('A foto foi substituída. Selecione uma foto para editar a legenda.');return false;}
+   if(text)photo.caption=text;else delete photo.caption;
+   productPhotoEditing=null;message.value='';return true;
+  }
+  function queueCaptionRepaint(){
+   captionDirty=true;clearTimeout(captionRepaint);
+   captionRepaint=setTimeout(()=>{if(current()&&!captionPointerDown&&!isTyping(document.activeElement)&&captionDirty)render();},120);
+  }
+  function flushCaptions(){
+   if(readOnly||!current())return true;
+   if(composing)return false;
+   let dirty=false,valid=true;
+   for(const [id,value] of [...pendingGeneralCaptions]){
+    if(applyGeneralCaption(id,value))dirty=true;else valid=false;
+   }
+   if(productPhotoEditing){if(commitPhotoCaption())dirty=true;else valid=false;}
+   else if(editing&&captionTypes.includes(draft.blocks.find(b=>b.id===editing)?.type)){
+    if(commitEdit())dirty=true;else valid=false;
+   }
+   if(dirty){composeAction();changed();saveLocal();queueCaptionRepaint();}
+   return valid;
+  }
+  function preparationView(label,advance=false){
+   if(!preparation||!current())return;
+   if(advance)preparation.done=Math.min(preparation.total,preparation.done+1);
+   const box=$('[data-campaign-preparation]'),bar=$('[data-campaign-progress]');
+   if(!box||!bar)return;
+   box.hidden=false;$('[data-campaign-progress-label]').textContent=label;
+   if(preparation.total){bar.max=preparation.total;bar.value=preparation.done;$('[data-campaign-progress-count]').textContent=preparation.done+' de '+preparation.total+' etapas';}
+   else{bar.removeAttribute('value');$('[data-campaign-progress-count]').textContent='';}
+  }
+  function startPreparation(product,needsSave){
+   const media=needsSave&&product?draft.blocks.filter(b=>['image','file'].includes(b.type)&&!b.media_path).length+
+    draft.blocks.reduce((n,b)=>n+(b.product_media||[]).filter(p=>p.source==='custom'&&(!p.path||!p.wa_copy_ready)).length,0):0;
+   preparation={done:0,total:product?media+(needsSave?2:1):0};
+   preparationView('Preparando campanha…');
+  }
   function generalCaptionControl(index){
    if(readOnly)return '';
    const next=draft.blocks[index+1],id=draft.blocks[index].id;
@@ -637,7 +693,7 @@
    return `<div class="structured-general-caption"><label>Legenda geral
     <textarea rows="2" maxlength="4000" data-general-caption="${e(id)}" placeholder="Enviar sem legenda geral">${e(text||'')}</textarea></label>
     <small>${channel==='whatsapp'?'Enviada uma vez, em mensagem separada após as fotos.':'Exibida uma vez após as fotos.'}</small>
-    <button type="button" class="text-btn" data-editor="save_general_caption" data-index="${index}">Salvar legenda geral</button>
+    <small class="sub">Salva automaticamente ao sair do campo.</small>
     </div>`;
   }
   function productDraftCard(block,index){
@@ -834,6 +890,7 @@
    })().catch(()=>{});
   }
   function render(){
+   captionDirty=false;renderedBlockIds=draft.blocks.map(b=>b.id);
    const version=++revision,log=$('.neo-structured-scroll'),scroll=log.scrollTop;
    for(const url of objectUrls)URL.revokeObjectURL(url);
    objectUrls.clear();
@@ -1035,8 +1092,9 @@
    const allow=Boolean(!hasNativeAlbum(draft.blocks)&&!state.productRemote&&(!hasProductDraft(draft.blocks)||officialProductReady())&&!(publication&&state.dispatchConfirmed)&&!publication?.paused&&(!publication||channel==='app'||rich)&&enabled&&clean&&eligible&&pinned&&(appRich?appBlocks:rich?richBlocks:textOnly&&short));
    dispatchReady.publish=Boolean(allow&&!(channel==='whatsapp'&&!testWA&&!gates.devices?.some(d=>d.ready)));
    dispatchReady.schedule=Boolean(allow&&draft.planned_local&&Date.parse(draft.planned_local+'-03:00')>Date.now()&&!(testWA&&!(rich?gates.whatsapp_rich?.ready:gates.whatsapp_test?.schedule_ready)));
-   $('[data-editor=publish]').disabled=dispatching||saving;
-   $('[data-editor=schedule]').disabled=dispatching||saving;
+   $('[data-editor=publish]').disabled=dispatching||saving||preparingDispatch;
+   $('[data-editor=schedule]').disabled=dispatching||saving||preparingDispatch;
+   for(const button of dialog.querySelectorAll('[data-editor=publish_now_panel],[data-editor=simulate],[data-editor=review_schedule],[data-editor=review_publish]'))button.disabled=dispatching||saving||preparingDispatch;
    $('[data-editor-summary]').textContent=dispatchSummary(Boolean(draft.planned_local));
    $('[data-dispatch-gate]').textContent=productWAContext()?'Galeria WhatsApp: confira a prévia, as permissões e o horário no servidor antes de confirmar.':testApp?
     (enabled?'Homologação App · '+testGate.destinations+' conta(s) autorizada(s) · somente no aplicativo, sem push.':'Homologação App indisponível. Use a simulação enquanto a lista e a ativação aguardam aprovação.'):
@@ -1148,8 +1206,8 @@
   }
   const replacesOfficialApp=()=>channel==='app'&&Boolean(publication?.replaceBatch)&&!state.productRemote;
   async function requestDispatch(scheduled,trigger,replacesBatch=null){
-   if(pendingGeneralCaptions.size||productPhotoEditing){tell('Salve a legenda em edição antes de continuar.');return;}
-   if(saving||dispatching||!current())return;
+   if(saving||dispatching||preparingDispatch||mediaSelectionBusy||!current())return;
+   if(!flushCaptions())return;
    if(publication&&state.dispatchConfirmed){tell('Esta publicação já foi registrada. Volte à Central para editar e republicar.');return;}
    productAppConfirmation=null;productWAConfirmation=null;checkDispatch=true;checkScheduled=scheduled;paintIssues();
    openPane('schedule',trigger);
@@ -1160,6 +1218,8 @@
    if(channel==='whatsapp'&&!draft.groups.length){explain('Selecione pelo menos um grupo sincronizado.');return;}
    if(editing||message.value.trim()){explain('Confirme o texto ou a legenda com a seta antes de continuar.');return;}
    if(!draft.blocks.length){explain('Adicione conteúdo antes de continuar.');return;}
+   preparingDispatch=true;showGate();
+   try{
    if(replacesOfficialApp()){
     if(!scheduled||!draft.planned_local){explain('Escolha um horário futuro para substituir o agendamento.');return;}
     if(testApp&&(!testGate.enabled||!testGate.audience_key||!testGate.destinations)){explain('Confirme os destinatários autorizados de Teste.');return;}
@@ -1171,16 +1231,18 @@
    }
    if(productWAContext()){
     if(publication.replaceBatch&&!scheduled){explain('Este agendamento será substituído somente por outro horário futuro.');return;}
-    if(!state.productRemote||!sameDraft(state.productSavedDraft,draft)||draft.blocks.some(b=>b.product_media?.some(p=>p.source==='custom'&&!p.wa_copy_ready))){
-     explain('Salvando a revisão privada antes da conferência.');
-     await saveRemote();
-    }
+    const needsSave=!state.productRemote||!sameDraft(state.productSavedDraft,draft)||draft.blocks.some(b=>b.product_media?.some(p=>p.source==='custom'&&!p.wa_copy_ready));
+    startPreparation(true,needsSave);explain('');
+    if(needsSave)await saveRemote();
     if(!current())return;
-    if(!state.productRemote||!sameDraft(state.productSavedDraft,draft)){explain('Salve a revisão atual antes de continuar.');return;}
+    if(!state.productRemote||!sameDraft(state.productSavedDraft,draft)){explain(lastSaveError||'Não foi possível preparar a campanha. Tente novamente.');return;}
+    if(scheduled&&Date.parse(draft.planned_local+'-03:00')<=Date.now()){explain('O horário escolhido passou durante a preparação. Escolha um novo horário. As imagens já preparadas serão aproveitadas.');return;}
+    preparationView('Conferindo conteúdo e grupos…');
     const revision=state.revision,localFingerprint=stableDraft(draft);
     try{
      const args={campaign_id:publication.campaignId,publication_id:publication.id,revision,scheduled};
      const preview=await cloud.campaignCentral('product_preview',args);
+     if(preview?.preview_valid===true)preparationView('Campanha conferida.',true);
      if(!current()||state.revision!==revision||stableDraft(draft)!==localFingerprint)return;
      if(preview?.preview_valid!==true){explain(({product_unavailable:'Produto indisponível.',offer_revalidation_required:'Oferta inválida ou vencida para o horário.',destination_not_authorized:'Um destino perdeu a autorização.',media_revalidation_required:'Imagem não autorizada ou indisponível.',media_version_missing:'Imagem sem versão verificável.',transport_limit:staging?'Limite de seis mensagens no grupo autorizado de Teste.':'Limite de 12 mensagens por grupo e 180 por lote.',mixed_blocks_not_supported_yet:'Este tipo de bloco ainda não foi autorizado junto à galeria.',custom_art_copy_required:'A cópia privada da arte não coincide com a original. Reabra e salve novamente.',offer_art_changed:'A oferta da arte mudou. Gere o selo novamente.',original_unavailable:'Arquivo original ou capacidade do Connect indisponível.',native_album_unavailable:'Álbum nativo não habilitado. Utilize as imagens em sequência.',caption_too_long:'A legenda completa ultrapassa o limite.',invalid_schedule:'Confira a data e horário.'})[preview?.reason]||'O servidor não autorizou a composição.');return;}
      if(preview.publish_enabled!==true){
@@ -1208,7 +1270,7 @@
     }
     if(typeof cloud.campaignProductPublicationCheck!=='function'){explain(productHold);return;}
     const revision=state.revision,fingerprint=stableDraft(draft);
-    explain('Verificando a revisão no servidor…');
+    startPreparation(false,false);explain('');preparationView('Conferindo campanha…');
     try{
      await refreshGate();
      if(!current()||state.revision!==revision||stableDraft(draft)!==fingerprint)return;
@@ -1233,12 +1295,12 @@
    if(hasNativeAlbum(draft.blocks)){explain('Álbum nativo ainda em homologação. Salve o rascunho; não haverá envio ou conversão automática.');return;}
    if(testApp&&draft.app_settings?.popup_enabled===false){explain('Em Teste, somente o pop-up está disponível. Marque a exibição interna para homologar.');return;}
    if(draft.blocks.some(b=>b.type==='file')&&!libraryOriginalReady()){explain('Envio de arquivo original desativado no servidor. O rascunho foi preservado; use Capa + link quando disponível.');return;}
+   startPreparation(false,false);explain('');
    if(!state.remoteId||!sameDraft(state.savedDraft,draft)){
-    explain('Salvando a versão antes da confirmação. Nenhuma mensagem será enviada.');
-    await saveRemote();
+    preparationView('Salvando campanha…');await saveRemote();
    }
    if(!current())return;
-   await refreshGate();if(!current())return;
+   preparationView('Conferindo conteúdo e grupos…');await refreshGate();if(!current())return;
    showGate();
    if(!dispatchReady[scheduled?'schedule':'publish']){
     explain(!sameDraft(state.savedDraft,draft)?lastSaveError||'Não foi possível confirmar a versão salva. Confira a conexão e tente novamente.':(dispatchIssues(scheduled).map(i=>i.label).join(' · ')||'Publicação indisponível: confira conteúdo e autorização do canal.'));
@@ -1249,6 +1311,7 @@
    $('[data-confirm-summary]').textContent=draft.title+' · '+(channel==='app'?'App':'WhatsApp')+' · '+dispatchSummary(scheduled);
    $('[data-confirm-content]').textContent=draft.blocks.map(block=>block.text||block.label||block.name||'').filter(Boolean).join('\n\n');
    openPane('confirmation',trigger);
+   }finally{preparingDispatch=false;preparation=null;const box=$('[data-campaign-preparation]');if(box)box.hidden=true;if(current())showGate();}
   }
   function dispatchCentral(action,intent,scheduled){
    const value=scheduled?field('wait_minutes')?.value:null;
@@ -1343,6 +1406,7 @@
   async function uploadRichImages(types=['image','document']){
    for(const block of draft.blocks){
     if(!types.includes(block.type)||block.media_path)continue;
+    preparationView('Preparando imagem…');
     const reference=block.type==='document'?contentPreviews.get(block.ref):null;
     let localImage;
     if(block.type==='document'){
@@ -1370,12 +1434,13 @@
     if(typeof stored!=='string'||!new RegExp('^[a-f0-9-]{36}/[a-f0-9-]{36}\\.jpg$').test(stored)
       ||stored.split('/')[0]!==account)throw Error('O upload não retornou um caminho privado válido.');
     if(block.album_id&&stored!==path)throw Error('O caminho do álbum não foi confirmado.');
-    block.media_path=stored;saveLocal();
+    block.media_path=stored;saveLocal();preparationView('Imagem preparada',true);
    }
   }
   async function uploadOriginalFiles(){
    for(const block of draft.blocks){
     if(block.type!=='file'||block.media_path)continue;
+    preparationView('Preparando arquivo…');
     const file=await readDraftMedia(block.id);
     if(!file)throw Error('Anexe novamente o arquivo original antes de salvar.');
     if(file.type==='text/plain')continue; // TXT remains local, never dispatched as an original.
@@ -1383,7 +1448,7 @@
     const path=account+'/'+uuid()+originalExt(file.type);
     const stored=await cloud.campaignOriginalUpload(path,file);
     if(!current()||stored!==path)throw Error('Não foi possível confirmar o armazenamento privado.');
-    block.media_path=stored;saveLocal();
+    block.media_path=stored;saveLocal();preparationView('Arquivo preparado',true);
    }
   }
   async function readGalleryJPEG(url,bucket,path){
@@ -1411,6 +1476,7 @@
   let lastSaveError='';
   async function saveRemote(replaceSchedule=false){
    if(saving||dispatching||mediaSelectionBusy||!current())return;
+   if(!flushCaptions())return;
    if(publication&&state.dispatchConfirmed){tell('Esta publicação já foi registrada. Volte à Central para editar e republicar.');return;}
    lastSaveError='';
    if(replacesOfficialApp()&&!replaceSchedule){if(saveLocal())tell('Alterações neste dispositivo. Use Programar para substituir o agendamento.');return;}
@@ -1434,7 +1500,7 @@
      if(saveLocal())tell('Este rascunho inclui anexos locais. Conserve a cópia neste dispositivo até registrar os anexos no servidor.');
      return;
     }
-    saving=true;saveLocal();tell('Registrando rascunho privado…');
+    saving=true;saveLocal();tell('Salvando campanha…');showGate();
     try{
      if(productWAContext()){
       if(draft.blocks.some(b=>b.type==='image'&&!b.media_path))await uploadRichImages(['image']);
@@ -1444,6 +1510,8 @@
      for(const block of draft.blocks.filter(productDraft)){
       for(const photo of block.product_media){
        if(photo.source!=='custom')continue;
+       const pendingPhoto=productWAContext()&&(!photo.path||!photo.wa_copy_ready);
+       if(pendingPhoto)preparationView('Preparando foto do produto…');
        if(!photo.path){
         const blob=await readDraftMedia(photo.id);
         if(!blob||!current())throw Error('Arte local indisponível.');
@@ -1453,6 +1521,7 @@
         photo.path=stored;saveLocal();
        }
        if(productWAContext()&&!photo.wa_copy_ready)await prepareGalleryArtCopy(photo);
+       if(pendingPhoto)preparationView('Foto do produto preparada',true);
       }
      }
      if(!current())return;
@@ -1460,12 +1529,13 @@
      const attempt=state.productAttempt?.fingerprint===fingerprint?state.productAttempt:{fingerprint,id:uuid()};
      state.productAttempt=attempt;saveLocal();
      const payload={editor_id:state.editorId,request_id:attempt.id,revision:state.productRemote?state.revision:0,channel,draft:snapshot};
+     preparationView('Salvando campanha…');
      const result=productWAContext()?await cloud.campaignCentral('product_save',{...payload,campaign_id:publication.campaignId,publication_id:publication.id}):await cloud.campaignProductRevision('save',payload);
      if(!current())return;
      state.productRemote=true;state.revision=result.revision;state.productAttempt=null;state.productSavedDraft=fingerprint;
      if(productWAContext()){state.remoteId=publication.id;state.savedDraft=fingerprint;}
-     saveLocal();tell('Rascunho privado registrado · versão '+result.revision+'.');onSaved?.(result);
-    }catch(err){if(current())tell(err.code==='40001'?'A versão mudou. Reabra o rascunho remoto para revisar.':'O registro remoto não foi confirmado. Seu rascunho local foi preservado.');}
+     saveLocal();preparationView('Campanha salva',true);tell('Campanha salva.');onSaved?.(result);
+    }catch(err){lastSaveError=err.code==='40001'?'A campanha mudou em outro dispositivo. Reabra o rascunho.':'Não foi possível salvar a campanha. Seu rascunho foi preservado. Tente novamente.';if(current())tell(lastSaveError);}
     finally{saving=false;if(current())showGate();}
     return;
    }
@@ -1536,14 +1606,14 @@
    campaignConnectMonitor?.stop();
    if(stopOpen===stop)stopOpen=null;
    viewport?.removeEventListener('resize',resize);viewport?.removeEventListener('scroll',resize);window.removeEventListener('resize',resize);if(viewportFrame!==null)cancelAnimationFrame(viewportFrame);document.documentElement.classList.remove('neo-campaign-editor-open');
-   active=false;cancelCatalog();previewAbort.abort();if(openedReference)window.NeoLibraryFiles?.close();clearTimeout(pending);clearTimeout(noticeTimer);window.removeEventListener('pagehide',saveLocal);
+   active=false;cancelCatalog();previewAbort.abort();if(openedReference)window.NeoLibraryFiles?.close();clearTimeout(pending);clearTimeout(noticeTimer);clearTimeout(captionRepaint);window.removeEventListener('pagehide',saveLocal);
    for(const url of objectUrls)URL.revokeObjectURL(url);
    localMedia.clear();dialog.remove();onClosed?.();if(trigger?.isConnected&&!isTyping(trigger))trigger.focus({preventScroll:true});
   }
   function close(){
    dismissKeyboard();
-   if((pendingGeneralCaptions.size||productPhotoEditing)&&!window.confirm('Sair sem salvar a legenda em edição?'))return false;
-   if(saving||dispatching||mediaSelectionBusy){tell('Aguarde a confirmação do registro ou a preparação das fotos.');return false;}
+   if(!flushCaptions())return false;
+   if(saving||dispatching||preparingDispatch||mediaSelectionBusy){tell('Aguarde a preparação da campanha.');return false;}
    if(!saveLocal()&&!window.confirm('O rascunho não foi salvo. Sair mesmo assim?'))return false;
    dialog.close();return true;
   }
@@ -2123,7 +2193,13 @@
     box.textContent='Catálogo indisponível. Código: '+category+'.';
    }
   }
-  dialog.addEventListener('input',event=>{if(event.target.dataset.generalCaption)pendingGeneralCaptions.set(event.target.dataset.generalCaption,event.target.value);});
+  dialog.addEventListener('input',event=>{if(event.target.dataset.generalCaption){pendingGeneralCaptions.set(event.target.dataset.generalCaption,event.target.value);saveLocal();}});
+  dialog.addEventListener('focusout',event=>{
+   if(readOnly||saving||dispatching||preparingDispatch||!current())return;
+   if(event.target.dataset.generalCaption||(event.target===message&&!event.relatedTarget?.closest?.('[data-format],.structured-draft-actions button,[data-editor=expand]')))flushCaptions();
+  });
+  dialog.addEventListener('pointerup',()=>{captionPointerDown=false;if(captionDirty)queueCaptionRepaint();});
+  dialog.addEventListener('pointercancel',()=>{captionPointerDown=false;if(captionDirty)queueCaptionRepaint();});
   dialog.addEventListener('keydown',event=>{
    if(event.key==='Enter'&&event.target.name==='catalog_search'){event.preventDefault();void searchCatalog();return;}
    if(['Enter',' '].includes(event.key)&&event.target.matches('[data-editor-image]')){
@@ -2131,11 +2207,14 @@
    }
   });
   dialog.addEventListener('pointerdown',event=>{
+   captionPointerDown=true;
    if(event.target.closest('[data-format],.structured-draft-actions button,[data-editor=caption]')&&document.activeElement===message){retainSelection();event.preventDefault();}
    if(sheet&&!sheet.hidden&&!sheet.contains(event.target)&&!event.target.closest('[data-pane-open],[data-editor=publish],[data-editor=save]'))closeSheet(false);
   });
   dialog.addEventListener('click',async event=>{
    if(!current())return;
+   if(preparingDispatch||saving){if(event.target.closest('button'))tell('Preparando campanha…');return;}
+   captionPointerDown=false;if(captionDirty)queueCaptionRepaint();
    const control=event.target.closest('button');
    if(!control){
     const image=event.target.closest('[data-editor-image]');
@@ -2171,8 +2250,10 @@
    }
    const format=control.dataset.format;
    if(format){toggleFormat(format);return;}
-   const action=control.dataset.editor,index=Number(control.dataset.index),block=draft.blocks[index];
+   const action=control.dataset.editor,blockId=renderedBlockIds[Number(control.dataset.index)];
    if(action)dismissKeyboard();
+   if(!['text','caption','expand'].includes(action)&&!flushCaptions())return;
+   const index=draft.blocks.findIndex(b=>b.id===blockId),block=draft.blocks[index];
    if(action==='app_user_search'||action==='app_user_more'){void searchAppUsers(action==='app_user_more');return;}
    if(action==='app_user_add'||action==='app_user_remove'){
     if(!appUsersReady||field('app_audience')?.value!=='users')return;
@@ -2230,7 +2311,7 @@
     message.setSelectionRange(...selection);return;
    }
    if(action==='connect'&&close())onConnect?.();
-   if(action==='save'&&!dialog.classList.contains('structured-visual-review-mode')){if(pendingGeneralCaptions.size||productPhotoEditing){tell('Salve a legenda geral antes de registrar a publicação.');return;}void saveRemote();}
+   if(action==='save'&&!dialog.classList.contains('structured-visual-review-mode')){if(flushCaptions())void saveRemote();}
    if(action==='fresh'){
     if(!state.remoteId&&!window.confirm('Iniciar outro rascunho e substituir a cópia local ao editar?'))return;
     if(close())open({cloud,channel,trigger,onSaved,onConnect,fresh:true});
@@ -2343,6 +2424,7 @@
     if(action==='library_permission_apply'){await applyLibrarySharePermission();return;}
    if(action?.startsWith('library_share_')){await addLibraryFile(action.slice('library_share_'.length));return;}
    if(action==='text'){
+    if(captionDirty&&!message.value.trim()&&!editing&&!productPhotoEditing)return;
     if(productPhotoEditing){
      const {block,photo}=productPhotoEditing,text=message.value.trim();
      if(text.length>1000||/(https?:\/\/|www\.|\/storage\/v1\/|[?&](token|signature|apikey)=)/i.test(text)){tell('Use até 1.000 caracteres e mantenha o link comercial gerado pelo NeoPep.');return;}
@@ -2367,17 +2449,7 @@
     }else if(!add({type:'text',text}))return;
     message.value='';paintLive();
    }
-   if(action==='save_general_caption'&&block){
-    const input=control.parentElement.querySelector('[data-general-caption]');
-    const value=input.value.trim(),next=draft.blocks[index+1],existing=isGeneralCaption(next);
-    if(editing===next?.id&&editing){tell('Conclua o texto em edição no compositor.');return;}
-    if(value&&!existing&&draft.blocks.length>=32){tell('Limite de 32 blocos por rascunho.');return;}
-    if(existing&&value)next.text=value;
-    else if(existing)draft.blocks.splice(index+1,1);
-    else if(value)draft.blocks.splice(index+1,0,{id:generalCaptionPrefix+uuid().slice(9),type:'text',text:value});
-    pendingGeneralCaptions.delete(block.id);
-    render();changed();saveLocal();return;
-   }
+   if(action==='save_general_caption'&&block){if(flushCaptions())render();return;}
    if(action==='replace_image'&&block?.type==='image'){
     if(mediaSelectionBusy)return;
     pickingVideo=false;pickingAlbum=false;replacingImage=block;

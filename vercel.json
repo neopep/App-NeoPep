@@ -103,7 +103,8 @@
       "integracao/cadastro-retorno-consolidado-20261129": false,
       "desenvolvimento/cadastro-comercial-pos-compra-20261129": false,
       "fix/loja-estabilidade-parcelamento-link-20261129": false,
-      "fix/campanhas-recuperacao-parcial-01430": false
+      "fix/campanhas-recuperacao-parcial-01430": false,
+      "fix/campanhas-progresso-legendas-01431": false
     }
   },
   "ignoreCommand": "exit 1"

@@ -209,3 +209,6 @@ dialog[data-campaign-edit] .neo-campaign-editor-head{position:sticky;top:0;z-ind
 .campaign-field-help summary{display:grid;place-items:center;min-width:2rem;min-height:2rem;cursor:pointer;color:var(--ink);list-style:none;border-radius:50%;background:var(--campaign-rail)}
 .campaign-field-help summary::-webkit-details-marker{display:none}
 .campaign-field-help p{padding:.35rem .65rem;max-width:22rem;margin:0;border-radius:.5rem;background:var(--campaign-rail);color:var(--ink)}
+
+/* 014.31: progresso real da preparação de campanhas */
+.structured-campaign-preparation:not([hidden]){display:grid;gap:.55rem;padding:1rem;border:1px solid var(--line,rgba(128,128,128,.25));border-radius:14px;margin:.7rem 0}.structured-campaign-preparation progress{width:100%;height:10px;accent-color:var(--accent);border-radius:10px;overflow:hidden}.structured-campaign-preparation progress::-webkit-progress-bar{border-radius:10px;background:rgba(128,128,128,.18)}.structured-campaign-preparation progress::-webkit-progress-value{border-radius:10px;background:var(--accent)}
