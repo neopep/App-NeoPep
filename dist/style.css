@@ -3,7 +3,11 @@
 /* Obsidiana e champagne: vidro leitoso sobre um fundo científico discreto. */
 @media screen{
 [data-theme=dark]{--bg:#111210;--ink:#ead7ae;--muted:#c1b69f;--surface:rgba(243,237,219,.075);--solid:#262720;--line:rgba(246,230,188,.16);--border:rgba(225,203,157,.15);--accent:#dfbd78;--violet:#d0b889;--soft:rgba(228,209,164,.08);--shadow:0 12px 40px #00000024,inset 0 1px 0 #fff4d317;--danger:#f1aab1;--good:#b4ceaf;--chart:#d7b36a;--blur:blur(32px) saturate(115%)}
-[data-theme=dark] .ambient{background:radial-gradient(ellipse at 85% 8%,#76603a24,transparent 55%),radial-gradient(ellipse at 5% 75%,#35483c22,transparent 55%),#111210;background-image:url('assets/background-gold.svg');background-size:cover;background-position:center}
+[data-theme=dark] .ambient{
+ background-color:var(--bg);
+ background-image:url('assets/background-gold.svg'),radial-gradient(ellipse at 85% 8%,#79603866,transparent 55%),radial-gradient(ellipse at 5% 75%,#35483c55,transparent 58%),linear-gradient(155deg,#181915 0%,var(--bg) 54%,#1b1e19 100%);
+ background-repeat:no-repeat;background-size:cover;background-position:center;pointer-events:none;
+}
 [data-theme=dark] .card{background:linear-gradient(135deg,rgba(255,248,229,.10),rgba(244,235,208,.045));border-color:var(--line);box-shadow:var(--shadow)}
 [data-theme=dark] .hero{background:linear-gradient(115deg,rgba(237,222,183,.12),rgba(242,233,211,.035))}
 [data-theme=dark] .hero h2{color:#efdfbd}[data-theme=dark] .hero-molecule svg{filter:drop-shadow(0 10px 15px #b5934c1c)}

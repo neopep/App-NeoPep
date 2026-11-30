@@ -70,3 +70,7 @@ O card Backup privado de produtos em Loja → Gerenciar usa details/summary fech
 ## Profundidade molecular do fundo claro
 
 O SVG local foi refinado com esferas iluminadas por gradientes radiais, ligações cilíndricas, reflexos discretos, sombras difusas e três planos de escala/opacidade. A paleta azul-acinzentada, os demais estilos, o tema escuro e a camada sem interação foram preservados. Sem imagens externas, animações ou filtros de desfoque. Cache `loja-responsiva-15`. Validação física pendente.
+
+## Ondas e moléculas volumétricas nos dois temas
+
+Composição compartilhada com moléculas 18% menores, mantendo curvas originais, novas faixas translúcidas, linhas iluminadas e pontos luminosos. Tema claro em azul acinzentado; escuro em carvão, dourado e verde-oliva discreto, conforme tokens existentes. Somente fundos estáticos e versões de cache alterados. Cache `loja-responsiva-16`.
