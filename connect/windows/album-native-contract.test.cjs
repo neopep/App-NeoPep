@@ -14,3 +14,13 @@ test('album waits for all distinct child receipts; partial is uncertain',()=>{
  assert.match(wa,/if\(automatedAlbumReceipt!=null&&!accepted\)outcome="uncertain"/);
  assert.match(wa,/action="send_album"/);
 });
+
+test('controlled disconnect does not revoke or delete the saved vault',()=>{
+ const body=wa.slice(wa.indexOf('async void SimulateConnectionLoss()'),wa.indexOf('internal void ShutdownSession()'));
+ assert.match(body,/deliveryReceipts.Count!=0/);
+ assert.match(body,/StopBridge\(\)/);
+ assert.match(body,/generation==stoppedGeneration/);
+ assert.match(body,/TimeSpan.FromMinutes\(5\)/);
+ assert.match(body,/ConnectSession\(\)/);
+ assert.doesNotMatch(body,/WriteVault\(null\)|Disconnect\(\)|File.Delete|revoked/);
+});

@@ -138,6 +138,7 @@ sealed partial class WhatsApp : Form {
         var compose=BuildCampaignPage();
         var diagnostics=Page("Diagnóstico");Format(diagnostic);
         diagnostic.Text="A conexão e o QR Code ficam neste computador. Os diagnósticos mostram apenas estados e erros genéricos.";diagnostics.Controls.Add(diagnostic);
+        diagnostics.Controls.Add(Action("Simular perda de conexão (sem desvincular)",SimulateConnectionLoss));
         var back=Action("Voltar",Hide);back.Dock=DockStyle.Bottom;
         Controls.Add(back);
         ConnectTheme.Apply(this,tabs);
@@ -152,6 +153,29 @@ sealed partial class WhatsApp : Form {
             if(!shutdownRequested&&args.CloseReason==CloseReason.UserClosing){args.Cancel=true;Hide();return;}
             closing=true;StopBridge();ClearQr();
         };
+    }
+    bool simulationInProgress;
+    // Stop the child intentionally, preserving the encrypted vault and device/connection identity.
+    // Do not use Disconnect(), logout, revoke, or create a replacement QR session.
+    async void SimulateConnectionLoss(){
+        if(simulationInProgress||closing||shutdownRequested||forgetting||restartPending||!CampaignSessionReady
+           ||HasActiveSend||syncing||groupRefreshReply!=null||deliveryReceipts.Count!=0||!File.Exists(vault)){
+            Notify("Simulação indisponível: confira a sessão e aguarde concluir os envios e recibos.");return;
+        }
+        if(MessageBox.Show("Use apenas com uma campanha de teste agendada. Os envios deste WhatsApp ficam suspensos até a reconexão. A sessão salva será preservada. Se a reconexão não ocorrer, haverá uma tentativa local após cinco minutos. Continuar?",
+            "Testar reconexão preventiva",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
+        if(!CampaignSessionReady||HasActiveSend||syncing||groupRefreshReply!=null||deliveryReceipts.Count!=0||!File.Exists(vault))return;
+        simulationInProgress=true;
+        StopBridge();
+        int stoppedGeneration=generation;
+        Notify("Simulação ativa. Sessão preservada. Aguardando reconexão preventiva do servidor.");
+        try{
+            await Task.Delay(TimeSpan.FromMinutes(5));
+            if(!closing&&!shutdownRequested&&!forgetting&&generation==stoppedGeneration&&process==null&&File.Exists(vault)){
+                Notify("Simulação encerrada: iniciando recuperação local de segurança.");
+                ConnectSession();
+            }
+        }finally{simulationInProgress=false;}
     }
     internal void ShutdownSession(){shutdownRequested=true;Close();}
     bool HasActiveSend { get { return sendingText||pendingSend!=Guid.Empty||automatedSend!=null; } }
