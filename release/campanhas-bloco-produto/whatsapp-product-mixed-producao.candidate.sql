@@ -1,8 +1,12 @@
-lock table neo_private.campaign_wa_rich_messages in share row exclusive mode;
+-- Isolate the inactive gallery only; never lock the legacy dispatch queue.
+lock table neo_private.campaign_product_wa_control, neo_private.campaign_product_wa_approvals in share row exclusive mode;
 do $guard$ begin
 if exists(select 1 from neo_private.campaign_product_wa_control where enabled)
 or exists(select 1 from neo_private.campaign_product_wa_approvals)
-or exists(select 1 from neo_private.campaign_wa_rich_messages where state in ('waiting','leased','started'))
+or md5(pg_get_functiondef('public.neo_campaign_rich_device_v1(text,uuid,text,jsonb)'::regprocedure))<>'6f1d6241d58f9b51a02038176998dc3e'
+or md5(pg_get_functiondef('public.neo_campaign_rich_admin_v1(text,jsonb)'::regprocedure))<>'ee585170627e685c29a0d2293affffad'
+or has_function_privilege('authenticated','public.neo_campaign_product_wa_publish_v1(uuid,integer,boolean,uuid,text,boolean)','EXECUTE')
+or has_function_privilege('anon','public.neo_campaign_product_wa_publish_v1(uuid,integer,boolean,uuid,text,boolean)','EXECUTE')
 or md5(pg_get_functiondef('neo_private.campaign_product_wa_plan_v1(uuid,integer,boolean,boolean)'::regprocedure))<>'db19a9520e7360133c34de050c9d0052'
 or md5(pg_get_functiondef('public.neo_campaign_product_wa_publish_v1(uuid,integer,boolean,uuid,text,boolean)'::regprocedure))<>'78ef0c9c4774262c32119dff782f0e21'
 or md5(pg_get_functiondef('neo_private.campaign_original_valid(uuid,jsonb)'::regprocedure))<>'dbb40fec13e1ec3ea5f1fd79a711fec7'
