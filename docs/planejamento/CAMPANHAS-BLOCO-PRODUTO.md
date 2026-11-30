@@ -1,0 +1,37 @@
+# Campanhas — bloco de produto
+
+## Auditoria e escopo
+
+Os HEADs remotos conferidos foram produção `797dbc79330d363ca75df400521b72b4cafffd6f`, teste `334693bff87cbe211619a7ef062e4694a4cd1616` e experimento visual `f54521253ea8a629573e14553c2baa43d8513e6e`. A branch `fix/campanhas-bloco-produto` partiu de Teste. A branch visual ficou fora do diff.
+
+O seletor legado consultava referências comerciais, e o editor consultava apenas a primeira foto para visualizar o produto. No caminho do selo, `chooseProductOffer()` podia criar uma cópia JPEG e um link como blocos distintos. O editor já oferece miniaturas privadas, JPEG por canvas, IndexedDB por conta e editor, rascunhos locais e modais de ampliação. Esses recursos foram reutilizados no novo caminho. O editor legado foi mantido para instalações sem a RPC candidata e para rascunhos antigos.
+
+A conexão de leitura com o Supabase de Teste recebeu 403 do proxy. Nenhum contrato remoto, política por produto ou transporte instalado foi considerado confirmado. O [preflight](../../release/campanhas-bloco-produto/preflight.sql) consulta tabelas, permissões e fingerprints dos contratos, sem consultar produtos ou dados operacionais.
+
+## Implementado para revisão
+
+- `neo_campaign_product_draft_v1(text,jsonb)` é uma RPC candidata aditiva para administradores. Lista públicos, restritos, ocultos por lista vazia, inativos e sem estoque. Exclui itens removidos. Usa o predicado privado de fotos já existente e devolve caminhos, sem assinar ou publicar arquivos. O preço promocional aparece somente quando os contratos comercial e público concordam em preço, preço original e validade. A consulta não substitui o cálculo oficial nem altera o checkout. Divergências, inclusive de promoção por unidade, ocultam a oferta antes de sua apresentação.
+- `product_draft` v1 mantém referência, legenda, seleção e ordem em um único bloco local. A composição suporta fotos originais e JPEGs da campanha. É possível remover uma foto ou todas, reordenar, ampliar, restaurar, atualizar dados da fonte, duplicar o bloco ou preparar uma cópia com selo proporcional de uma oferta concordante. A busca carrega miniaturas existentes, com download do original apenas para ações explícitas. As URLs assinadas são transitórias e ficam fora dos rascunhos.
+- O salvamento, fechamento e reabertura locais usam o contrato existente da conta e do editor. A nova composição funciona na prévia do App e do WhatsApp no editor. O cliente bloqueia o registro pelo contrato antigo, a publicação e o agendamento dos novos blocos. A RPC candidata declara `dispatch_allowed: false`. Uma galeria disponível para consulta administrativa não autoriza divulgação e não gera link público.
+- `vercel.json` desabilita o deploy Git da branch de trabalho. Tema paralelo, catálogo da loja, galeria, checkout, pagamentos, webhooks, Connect AI e binário Windows ficaram fora das alterações.
+
+## Contratos e limites pendentes
+
+| Área | Evidência disponível | Condição para liberar |
+| --- | --- | --- |
+| SQL de revisão | Candidato, preflight, pós-teste e rollback versionados. | Conferir no ambiente os contratos `neo_campaign_editor_v1`, `neo_campaign_rich_admin_v1`, `neo_campaign_rich_device_v1`, `campaign_public_offer_v1`, `shop_catalog_offer_v1` e `shop_discount_plan`. Confirmar fontes autoritativas para restrições legais, documentais e de divulgação. |
+| Rascunho remoto e envio | O novo bloco é local. O formato remoto legado segue preservado. | Versionar no servidor uma composição aprovada por produto. Revalidar mídia, autorização comercial por destinatário, divulgação, preço e validade na aprovação, agendamento e despacho. Mudança comercial relevante deve invalidar a versão aprovada. |
+| App | Prévia de composição disponível no editor. | O renderer interno e o payload entregável ainda precisam de integração protegida pelas permissões do destinatário. A ficha só pode aparecer com link autorizado. |
+| WhatsApp e Windows | O transporte revisado oferece `sendImage` com uma legenda e `sendFile` para mídia independente. O editor valida álbum contíguo de 2 a 4 fotos para rascunhos antigos. Existem candidatos de recibos com filhos e fence. | Homologar o álbum nativo e sua capacidade no Connect antes de liberar jobs. Confirmar destino, ordem, uma legenda principal, recibo de cada mídia, falha parcial, incerteza, deduplicação e retentativa sem reenvio. O limite de 2 a 4 é do rascunho atual, não uma homologação do transporte. |
+
+A integração futura de foto única pode reaproveitar `sendImage` para enviar a legenda e o link na mesma mensagem após aprovação de servidor. Se a negociação de capacidade recusar o álbum, preserve o grupo e ofereça selecionar uma foto ou carregar uma composição. Nenhum fluxo novo envia ou fragmenta álbuns.
+
+## Verificação, publicação e reversão
+
+A linha de base executou 713 casos, com 709 aprovados e quatro falhas. Depois da mudança, a suíte executou 715 casos, com 711 aprovados e as mesmas quatro falhas. Build, check e diff passaram. Os testes novos cobrem acesso administrativo e negação, estados de visibilidade, ordem e autorização de galeria, divergência de preços e bloqueio de despacho. A prévia de Chromium usa somente dados fictícios e bloqueia chamadas externas, com iPhone X e 13 emulados, Android em paisagem, tablet e desktop nos temas existentes. Os cinco cenários passaram, incluindo falha de imagem, mídia fictícia, reabertura e bloqueio de envio. A emulação não cobre teclado de iOS real.
+
+Depois de auditoria e autorização, aplicar primeiro o candidato de catálogo em homologação. Rodar o pós-teste e os casos fictícios. Manter os novos blocos em rascunho até que o servidor e cada canal satisfaçam as condições acima. Uma nova versão Windows, se necessária, deve ser independente e passar por negociação de capacidades antes de ser distribuída.
+
+Para reverter, retorne ao commit de teste anterior, preserve as cópias locais dos rascunhos novos e execute o rollback apenas no ambiente em que a RPC candidata foi aplicada. O rollback remove a RPC, sem apagar produtos, mídias ou campanhas antigas. Não reaplique candidatos históricos sem revisar fingerprints.
+
+A ponta final é publicada na [branch de campanha](https://github.com/neopep/App-NeoPep/tree/fix/campanhas-bloco-produto) e pode ser verificada com `git ls-remote origin refs/heads/fix/campanhas-bloco-produto`.

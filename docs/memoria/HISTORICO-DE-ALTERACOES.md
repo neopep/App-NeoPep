@@ -496,3 +496,7 @@ A branch `desenvolvimento/admin-campaigns-navigation-v2` separa as listas, os de
 ## Issue #21 — visual, Biblioteca e calculadora
 
 O leitor PDF contínuo agora atende a Biblioteca e o manual administrativo. A pinça redimensiona a visualização antes da nova rasterização. Pesos exibidos usam duas casas no histórico, gráfico, resumos, Antes/Depois e CSV. O gráfico anuncia a data civil, e o avatar mantém o enquadramento da foto. A autorização de fotos é específica da conta e da finalidade. Na Biblioteca, o leitor interno permanece disponível e o compartilhamento aponta para a publicação. A nova calculadora reaproveita a conversão do núcleo e oferece entrada livre, controles deslizantes, opções de seringa e resultado automático com os dados preenchidos pelo usuário.
+
+## MEM-20261130-001
+
+Pacote de evolução do editor preparado sobre a base de Teste `334693b`, na branch `fix/campanhas-bloco-produto`. Inclui RPC candidata de catálogo administrativo, composição local de produto, mídia privada e defesa contra despacho com contrato não homologado. O acesso de leitura ao Supabase de Teste foi bloqueado. O registro remoto do novo bloco, a divulgação comercial por destinatário e o transporte nativo seguem pendentes. [Auditoria, testes, implantação e reversão](../planejamento/CAMPANHAS-BLOCO-PRODUTO.md)
