@@ -21,3 +21,23 @@ test('recipient sees current prices and only an applicable, unexpired offer',()=
  assert.equal(project({products:[{...product,offer,price_cents:1100}]},block).sale,null);
  assert.equal(project({products:[{...product,offer:{...offer,valid_until:'2000-01-01T00:00:00Z'}}]},block).sale,null);
 });
+
+test('renderer shares the catalog request and never signs a denied product photo',async()=>{
+ const {document}=require('linkedom').parseHTML('<dialog open><main data-campaign-blocks></main></dialog>');
+ const dialog=document.querySelector('dialog');
+ dialog.open=true;
+ const requested=[];
+ let catalogCalls=0;
+ const cloud={user:{id:'fixture'},shop:async()=>{catalogCalls++;return {products:[product]};},
+  shopPhotoURL:async path=>{requested.push(path);return 'https://fixture.example/'+path;}};
+ const render=new Function('document','Cloud',source.slice(source.indexOf('function campaignRecipientProduct('),
+  source.indexOf('// A campanha de homologação usa apenas a caixa interna'))+'return renderCampaignBlocks')(document,cloud);
+ render(dialog,[{...block,type:'product_draft',text:'Legenda autorizada'},
+  {...block,type:'product_draft',ref:'00000000-0000-4000-8000-000000000002',text:'Legenda privada'}],'fixture');
+ await new Promise(setImmediate);
+ assert.equal(catalogCalls,1);
+ assert.deepEqual(requested,['b.jpg','a.jpg']);
+ assert.match(dialog.textContent,/Legenda autorizada/);
+ assert.match(dialog.textContent,/Produto indisponível/);
+ assert.doesNotMatch(dialog.textContent,/Legenda privada/);
+});
