@@ -331,7 +331,7 @@
   const recovered=()=>{try{return JSON.parse(localStorage.getItem(key));}catch{return null;}};
   const local=fresh||readOnly?null:recovered();
   const state=local&&(!remote||local.revision>=remote.revision)?local:{
-   editorId:remote?.editor_id||publication?.id||uuid(),revision:remote?.revision||0,remoteId:remote?.campaign_id||null,
+   editorId:remote?.editor_id||publication?.id||uuid(),revision:remote?.revision||0,remoteId:remote?.productRemote&&publication?publication.id:remote?.campaign_id||null,
    draft:remote?.draft||initial,productRemote:remote?.productRemote===true,productSavedDraft:remote?.productRemote?remote.draft:null
   };
   const draft=state.draft;
@@ -1987,7 +1987,7 @@
    if(action==='rich_cancel_batch'){
     if(!window.confirm('Cancelar as mensagens ricas ainda aguardando envio?'))return;
     try{
-     if(publication)await cloud.campaignCentral('cancel',{campaign_id:publication.campaignId,publication_id:publication.id,batch_id:control.dataset.batch});
+     if(publication)await cloud.campaignCentral(productWAContext()?'product_cancel':'cancel',{campaign_id:publication.campaignId,publication_id:publication.id,batch_id:control.dataset.batch,...(productWAContext()?{confirmed:true}:{})});
      else await cloud.campaignRich('cancel',{batch_id:control.dataset.batch});
      if(current()){void showDispatch();onSaved?.();}
     }
