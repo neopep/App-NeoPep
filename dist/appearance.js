@@ -16,7 +16,7 @@ window.NeoAppearance=(()=>{
   const dark=preference==='dark'||(preference==='system'&&system.matches);
   document.documentElement.dataset.theme=dark?'dark':'light';
   const meta=document.querySelector('meta[name=theme-color]');
-  if(meta)meta.content=dark?'#111210':'#F4F5F6';
+  if(meta)meta.content=dark?'#0E2A4D':'#F4F5F6';
  }
  function save(next){
   apply(next);

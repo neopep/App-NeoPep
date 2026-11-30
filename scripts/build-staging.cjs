@@ -4,7 +4,7 @@ const { staging, verifyStagingKey, writeConfig } = require('../release/multiagen
 
 async function prepare() {
   const branch = process.env.VERCEL_GIT_COMMIT_REF;
-  const integratedBranch = ['release/financeiro-02-admin-teste','homologacao/loja-010-04-010-05','desenvolvimento/ajuste-010-06-conciliacao','desenvolvimento/ajuste-011-gerenciamento-massa','homologacao/ciclo-completo-2026-11-24','fix/nov25-ux-syringe-consent-media-test','fix/pacote-final-teste-20261125','fix/test-vial-cover-20261125','fix/onboarding-lembretes-padrao-20261125','fix/gps-cidade-estado-teste-20261125','desenvolvimento/loja-ofertas-etiquetas-teste-20261126','desenvolvimento/campanhas-entrega-edicao-teste-20261127','desenvolvimento/pacote-campanhas-estatisticas-teste-20261127','fix/link-completo-produto-teste-20261128','integracao/json-privado-teste-20261128','homologacao/fluxo-cadastro-compra-simulado-20261129','desenvolvimento/financeiro-01-teste','fix/loja-modal-promocao-teste','fix/loja-jornada-parcelas-teste','fix/loja-responsividade-teste'].includes(branch);
+  const integratedBranch = ['release/financeiro-02-admin-teste','homologacao/loja-010-04-010-05','desenvolvimento/ajuste-010-06-conciliacao','desenvolvimento/ajuste-011-gerenciamento-massa','homologacao/ciclo-completo-2026-11-24','fix/nov25-ux-syringe-consent-media-test','fix/pacote-final-teste-20261125','fix/test-vial-cover-20261125','fix/onboarding-lembretes-padrao-20261125','fix/gps-cidade-estado-teste-20261125','desenvolvimento/loja-ofertas-etiquetas-teste-20261126','desenvolvimento/campanhas-entrega-edicao-teste-20261127','desenvolvimento/pacote-campanhas-estatisticas-teste-20261127','fix/link-completo-produto-teste-20261128','integracao/json-privado-teste-20261128','homologacao/fluxo-cadastro-compra-simulado-20261129','desenvolvimento/financeiro-01-teste','fix/loja-modal-promocao-teste','fix/loja-jornada-parcelas-teste','fix/loja-responsividade-teste','experimento/tema-escuro-azul'].includes(branch);
   if (integratedBranch && (process.env.VERCEL_PROJECT_ID !== 'prj_ksWxwsJyKhdR2nW2OiZkwx8hlkdq'
       || !/^[a-f0-9]{40}$/.test(process.env.VERCEL_GIT_COMMIT_SHA || ''))) {
     throw new Error('A integração financeira exige o projeto Vercel de Teste e um SHA Git.');
@@ -73,7 +73,7 @@ async function prepare() {
 ${marker}
 body::before{
   content:"TESTE";display:block;width:max-content;margin:calc(env(safe-area-inset-top,0px) + 4px) auto 4px;
-  pointer-events:none;color:#e5c886;background:#19150f;border:1px solid #d5ad62;border-radius:999px;
+  pointer-events:none;color:var(--accent);background:var(--solid);border:1px solid var(--border);border-radius:999px;
   padding:2px 9px;font:700 10px/1.3 system-ui,sans-serif;letter-spacing:.13em;
 }
 html[data-theme=light] body::before{color:#142743;background:#edf0f4;border-color:#a8b4cc}
@@ -86,7 +86,7 @@ html[data-theme=light] body::before{color:#142743;background:#edf0f4;border-colo
   const serviceWorker = 'dist/sw.js';
   const worker = fs.readFileSync(serviceWorker, 'utf8')
     .replace(/^(?:const CACHE_PREFIX=.*;\n)?const CACHE=.*;$/m,
-      "const CACHE_PREFIX='staging-neopeptideos-shell-'+(new URL(self.registration.scope).pathname==='/neo/'?'legacy-':'root-');\nconst CACHE=CACHE_PREFIX+'pwa-v73-loja-responsiva-16';")
+      "const CACHE_PREFIX='staging-neopeptideos-shell-'+(new URL(self.registration.scope).pathname==='/neo/'?'legacy-':'root-');\nconst CACHE=CACHE_PREFIX+'pwa-v74-tema-escuro-azul-1';")
     .replace(/key\.startsWith\((?:'[^']+'|CACHE_PREFIX)\)/, 'key.startsWith(CACHE_PREFIX)');
   fs.writeFileSync(serviceWorker, worker);
 }

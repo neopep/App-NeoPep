@@ -386,7 +386,7 @@ function exportFixture(cloud={}){
   if(!signal.aborted)draw({naturalWidth:kind==='landscape'?1600:800,naturalHeight:kind==='portrait'?1600:800});
  };
  document.body.insertAdjacentHTML('beforeend','<button id="exportTrigger">Comparar</button>');
- mode='cloud';demo=false;`);
+ mode='cloud';demo=false;document.documentElement.dataset.theme='light';`);
  return {run,doc,draws,text,sizes,points,styles,blocks};
 }
 test('composição exporta só os dois originais selecionados, preserva proporções e usa o JPEG exibido',async()=>{

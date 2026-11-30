@@ -787,12 +787,15 @@ test('personalização é independente, opcional e revisável por conta',async()
 test('exportação de comparação aplica a paleta efetiva à curva e à escala',()=>{
  const a=setup();
  const commands=[];
+ const dark=fs.readFileSync('dist/style.css','utf8').match(/\[data-theme=dark\] \{([^}]+)\}/)[1];
+ const colors=new Map([...dark.matchAll(/(--[\w-]+):([^;]+);/g)].map(([,name,value])=>[name,value]));
+ a.ctx.getComputedStyle=()=>({getPropertyValue:name=>colors.get(name)||''});
  a.ctx.graph={set strokeStyle(value){commands.push(value)},set fillStyle(value){commands.push(value)},
   createLinearGradient(){return {addColorStop(index,value){commands.push(value)}}},
   beginPath(){},moveTo(){},lineTo(){},closePath(){},stroke(){},fill(){},fillText(){},save(){},restore(){},setLineDash(){},arc(){}};
  for(const [theme,background,title,accent,grid] of [
   ['light','#F4F5F6','#142743','#223F63','#A8B4CC'],
-  ['dark','#12100e','#dfbd78','#dfbd78','#524233']
+  ['dark','#0E2A4D','#A8CFF1','#A8CFF1','#587FA4']
  ]){
   commands.length=0;
   const palette=a.run(`comparisonExportPalette('${theme}')`);

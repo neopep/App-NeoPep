@@ -22,6 +22,7 @@ test('staging installs at the root and keeps the former launch and worker routes
   execFileSync(process.execPath, ['--require', './fetch.cjs', 'scripts/build-staging.cjs'], {
     cwd: work, env: {
       ...process.env, VERCEL: '1', VERCEL_GIT_COMMIT_REF: 'staging/permanente',
+      VERCEL_PROJECT_ID: 'prj_ksWxwsJyKhdR2nW2OiZkwx8hlkdq',
       NEO_STAGING_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_fixture'
     }
   });
@@ -38,13 +39,16 @@ test('staging installs at the root and keeps the former launch and worker routes
   const cycle={...integrated,VERCEL_GIT_COMMIT_REF:'homologacao/ciclo-completo-2026-11-24'};
   assert.throws(()=>build({...cycle, VERCEL_PROJECT_ID:'prj_Qd8luBAEbXtJgk5dIwwoSbnrBIki'}),/projeto Vercel de Teste/);
   build({...cycle, VERCEL_PROJECT_ID:'prj_ksWxwsJyKhdR2nW2OiZkwx8hlkdq'});
+  const theme={...integrated,VERCEL_GIT_COMMIT_REF:'experimento/tema-escuro-azul'};
+  assert.throws(()=>build({...theme,VERCEL_PROJECT_ID:'prj_Qd8luBAEbXtJgk5dIwwoSbnrBIki'}),/projeto Vercel de Teste/);
+  build({...theme,VERCEL_PROJECT_ID:'prj_ksWxwsJyKhdR2nW2OiZkwx8hlkdq'});
   const read = (file) => fs.readFileSync(path.join(work, 'dist', file), 'utf8');
   assert.doesNotMatch(fs.readFileSync('dist/style.css','utf8'), /content:"TESTE"/);
   assert.match(read('style.css'), /content:"TESTE";display:block/);
   assert.match(read('style.css'), /pointer-events:none/);
   assert.match(read('admin/index.html'), /href="\.\.\/style\.css(?:\?v=[a-z0-9-]+)?"/);
   const admin = read('admin/index.html');
-  assert.match(admin, /connect-src 'self' https:\/\/qnuluspqfazdppciermw\.supabase\.co https:\/\/connect-teste\.neopep\.com\.br;/);
+  assert.match(admin, /connect-src 'self' https:\/\/qnuluspqfazdppciermw\.supabase\.co;/);
   assert.equal([...admin.matchAll(/name="referrer" content="no-referrer"/g)].length, 1);
   for (const file of ['index.html', 'excluir-conta/index.html']) {
     assert.doesNotMatch(read(file), /connect-teste\.neopep\.com\.br/);
@@ -60,15 +64,15 @@ test('staging installs at the root and keeps the former launch and worker routes
   vm.runInNewContext(read('config.js'), { window });
   assert.equal(window.NEO_CONFIG.supabaseUrl, 'https://qnuluspqfazdppciermw.supabase.co');
   assert.equal(window.NEO_CONFIG.stagingBuild.commit, 'a'.repeat(40));
-  assert.equal(window.NEO_CONFIG.stagingBuild.branch, 'homologacao/ciclo-completo-2026-11-24');
+  assert.equal(window.NEO_CONFIG.stagingBuild.branch, 'experimento/tema-escuro-azul');
   assert.equal(window.NEO_CONFIG.authRedirectPath, '/neo/');
   assert.equal(window.NEO_CONFIG.legacyPushScope, '/neo/');
   const cache = (scope) => vm.runInNewContext(read('sw.js') + '\nCACHE', {
     URL, self: { registration: { scope }, addEventListener() {} }
   });
   assert.notEqual(cache('https://test.example/'), cache('https://test.example/neo/'));
-  assert.match(cache('https://test.example/'),/pwa-v44$/);
-  assert.match(cache('https://test.example/neo/'),/pwa-v44$/);
+  assert.match(cache('https://test.example/'),/pwa-v74-tema-escuro-azul-1$/);
+  assert.match(cache('https://test.example/neo/'),/pwa-v74-tema-escuro-azul-1$/);
   assert.match(read('sw.js'),/'appearance\.js'/);
   assert.match(read('sw.js'),/'library-video\.js','library-files\.js'/);
   for(const file of ['index.html','neo/index.html']){
