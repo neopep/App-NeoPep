@@ -32,3 +32,5 @@ test('envio confirmado limpa somente cópia local intacta e volta à Central',()
  assert.match(central,/recoveryEditorId:item\.recoveryEditorId\|\|item\.editorId/);
  assert.ok(editor.includes("account+':'+state.recoveryEditorId+':'+id"));
 });
+
+test('legenda geral ou individual ainda não salva não é descartada pela Central',()=>{for(const extra of [{pendingGeneralCaptions:{a:'Geral'}},{photoCaptionEditing:{block:'a',slot:0,identity:'p'}},{productAttempt:{id:'request'}}]){const {ids}=fixture([['sent',{draft,savedDraft,...extra}]],null,[{id:'sent'}]);assert.deepEqual(ids,['sent']);}});

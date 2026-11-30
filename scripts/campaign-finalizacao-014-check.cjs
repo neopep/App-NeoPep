@@ -38,7 +38,9 @@ const steps=[
     "tests/campaign-wa-deadline-01429.test.cjs",
     "tests/campaign-wa-preparation-01429.test.cjs",
     "tests/campaign-wa-expired-partial-01430.test.cjs",
-    "tests/campaign-editor-autosave-progress-01431.test.cjs"
+    "tests/campaign-editor-autosave-progress-01431.test.cjs",
+    "tests/campaign-general-caption-01432.test.cjs",
+    "tests/campaign-local-draft-lifecycle.test.cjs"
   ]
 ];
 for(const [command,...args] of steps)execFileSync(command==='node'?process.execPath:command,args,{stdio:'inherit'});

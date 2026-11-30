@@ -89,6 +89,39 @@
  const originalLimit=mime=>mime==='text/plain'?5*1024*1024:50*1024*1024;
  const stableDraft=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
  const sameDraft=(saved,draft)=>{try{return stableDraft(typeof saved==='string'?JSON.parse(saved):saved)===stableDraft(draft);}catch{return false;}};
+ // Reserved marker IDs preserve the editable general caption; only new explicit attachments are folded at send time.
+ const generalCaptionPrefixes={separate:'01421000-',first:'01432001-',last:'01432002-'};
+ const generalCaptionMode=block=>block?.type==='text'?Object.keys(generalCaptionPrefixes).find(mode=>String(block.id).startsWith(generalCaptionPrefixes[mode]))||null:null;
+ const isGeneralCaption=block=>Boolean(generalCaptionMode(block));
+ function generalCaptionPlan(blocks){
+  const out=[],attachments=new Map(),attached=new Set();
+  let error='';
+  for(const block of blocks){
+   const mode=generalCaptionMode(block);
+   if(!mode||mode==='separate'){out.push(block);continue;}
+   let pos=out.length-1,target=out[pos],slot=null;
+   const caption=String(block.text||'').trim();
+   if(target?.type==='product_draft'){
+    const n=target.product_media?.length||0;if(n)slot=mode==='first'?0:n-1;
+    else target=null;
+   }else if(target?.type==='image'){
+    if(mode==='first')while(pos>0&&out[pos-1]?.type==='image'&&(out[pos-1].album_id||null)===(target.album_id||null))pos--;
+    target=out[pos];
+   }else target=null;
+   const key=target&&(slot===null?target.id:target.id+':'+slot);
+   const individual=target?(slot===null?target.text:target.product_media[slot].caption):'';
+   const combined=[String(individual||'').trim(),caption].filter(Boolean).join('\n\n');
+   if(!key||attachments.has(key)||!caption||caption.length>1000||combined.length>1000||
+    slot!==null&&/(https?:\/\/|www\.|\/storage\/v1\/|[?&](token|signature|apikey)=)/i.test(combined)){
+    error='Confira a legenda geral: selecione uma foto válida, respeite o limite de 1.000 caracteres somados e não inclua links nas legendas do produto.';
+    out.push(block);continue;
+   }
+   attachments.set(key,{caption,mode,combined});attached.add(block.id);
+   if(slot===null)out[pos]={...target,text:combined,layout:'caption'};
+   else out[pos]={...target,product_media:target.product_media.map((p,i)=>i===slot?{...p,caption:combined}:p)};
+  }
+  return {blocks:out,attachments,attached,error};
+ }
  const originalExt=mime=>mime==='application/pdf'?'.pdf':mime==='video/quicktime'?'.mov':'.mp4';
  // iOS Photos can label an MP4 as QuickTime, or return a real MOV. Inspect
  // the container before normalizing the MIME; preserve QuickTime as MOV.
@@ -461,7 +494,7 @@
    if(recovered&&current())await storeMedia('readwrite',store=>store.put(recovered,mediaKey(id)));
    return current()?recovered:null;
   }
-  const draftIsClean=()=>Boolean(state.remoteId&&sameDraft(state.savedDraft,draft)&&
+  const draftIsClean=()=>Boolean(state.remoteId&&sameDraft(state.savedDraft,draft)&&!pendingGeneralCaptions.size&&!productPhotoEditing&&!state.productAttempt&&
    (editing?draft.blocks.some(b=>b.id===editing&&String(b.text||'').trim()===message.value.trim()):!message.value.trim()));
   let lastLocalWrite=local?JSON.stringify(local):null;
   function clearConfirmedLocal(){
@@ -525,6 +558,7 @@
   function visualReview(open){
    const panel=$('[data-visual-review]');if(!panel)return;
    if(open&&!flushCaptions())return;
+   if(open&&captionDirty)render();
    if(open&&(editing||message.value.trim())){tell('Confirme o texto ou legenda antes de abrir a prévia.');return;}
    if(open)closeSheet(false);
    dialog.classList.toggle('structured-visual-review-mode',open);panel.hidden=!open;
@@ -613,10 +647,10 @@
    clearTimeout(pending);
    if(readOnly)return true;
    if(!current())return false;
-   state.pendingGeneralCaptions=Object.fromEntries(pendingGeneralCaptions);state.photoCaptionEditing=productPhotoEditing?{block:productPhotoEditing.block.id,slot:productPhotoEditing.block.product_media.indexOf(productPhotoEditing.photo),identity:productPhotoEditing.photo.id||productPhotoEditing.photo.path}:null;
+   state.pendingGeneralCaptions=Object.fromEntries(pendingGeneralCaptions);state.generalCaptionPositions=Object.fromEntries(generalCaptionPositions);state.photoCaptionEditing=productPhotoEditing?{block:productPhotoEditing.block.id,slot:productPhotoEditing.block.product_media.indexOf(productPhotoEditing.photo),identity:productPhotoEditing.photo.id||productPhotoEditing.photo.path}:null;
    state.compose=message.value;state.provisional=provisional;state.editing=editing;state.captionTarget=captionTarget;state.photoQuality=field('photo_quality')?.value;state.weeklyCount=field('weekly_count')?.value;state.push=field('push')?.checked===true;
    try{
-    if(publication&&draftIsClean()&&!pendingGeneralCaptions.size&&!productPhotoEditing&&!state.attempt&&(!state.dispatchAttempt||state.dispatchConfirmed)){
+    if(publication&&draftIsClean()&&!state.attempt&&(!state.dispatchAttempt||state.dispatchConfirmed)){
      clearConfirmedLocal();return true;
     }
     const saved=JSON.stringify(state);
@@ -629,20 +663,22 @@
   function changed(){
    pendingDispatch=null;paintLive();showGate();clearTimeout(pending);tell('Salvando rascunho…');pending=setTimeout(saveLocal,300);
   }
-  // A reserved UUID prefix lets both published contracts store this as an ordinary text block.
-  const generalCaptionPrefix='01421000-';
-  const isGeneralCaption=block=>block?.type==='text'&&String(block.id).startsWith(generalCaptionPrefix);
+  const generalCaptionPrefix=generalCaptionPrefixes.separate;
+  const generalCaptionPositions=new Map(Object.entries(state.generalCaptionPositions||{}).filter(([id,mode])=>draft.blocks.some(b=>b.id===id)&&['first','last','separate'].includes(mode)));
+  const captionPosition=(id,next)=>channel==='whatsapp'?(generalCaptionPositions.get(id)||generalCaptionMode(next)||'last'):'separate';
   const pendingGeneralCaptions=new Map(Object.entries(state.pendingGeneralCaptions||{}).filter(([id,value])=>draft.blocks.some(b=>b.id===id)&&typeof value==='string'));
   function applyGeneralCaption(id,value){
    const index=draft.blocks.findIndex(b=>b.id===id);
    if(index<0){pendingGeneralCaptions.delete(id);return true;}
-   const text=value.trim(),next=draft.blocks[index+1],existing=isGeneralCaption(next);
-   if(text.length>4000){tell('A legenda geral deve ter até 4.000 caracteres.');return false;}
+   const text=value.trim(),next=draft.blocks[index+1],existing=isGeneralCaption(next),mode=captionPosition(id,next);
+   const max=mode==='separate'?4000:1000;
+   if(text.length>max){tell('A legenda geral deve ter até '+max.toLocaleString('pt-BR')+' caracteres.');return false;}
    if(existing&&editing===next.id){tell('Conclua o texto em edição no compositor.');return false;}
    if(text&&!existing&&draft.blocks.length>=32){tell('Limite de 32 blocos por rascunho.');return false;}
-   if(existing&&text)next.text=text;
+   const prefix=generalCaptionPrefixes[mode];
+   if(existing&&text){next.text=text;next.id=prefix+next.id.slice(9);}
    else if(existing)draft.blocks.splice(index+1,1);
-   else if(text)draft.blocks.splice(index+1,0,{id:generalCaptionPrefix+uuid().slice(9),type:'text',text});
+   else if(text)draft.blocks.splice(index+1,0,{id:prefix+uuid().slice(9),type:'text',text});
    pendingGeneralCaptions.delete(id);return true;
   }
   function commitPhotoCaption(){
@@ -655,7 +691,7 @@
   }
   function queueCaptionRepaint(){
    captionDirty=true;clearTimeout(captionRepaint);
-   captionRepaint=setTimeout(()=>{if(current()&&!captionPointerDown&&!isTyping(document.activeElement)&&captionDirty)render();},120);
+   captionRepaint=setTimeout(()=>{if(current()&&!captionPointerDown&&!isTyping(document.activeElement)&&!document.activeElement?.matches('select')&&captionDirty)render();},120);
   }
   function flushCaptions(){
    if(readOnly||!current())return true;
@@ -689,14 +725,15 @@
   function generalCaptionControl(index){
    if(readOnly)return '';
    const next=draft.blocks[index+1],id=draft.blocks[index].id;
-   const text=pendingGeneralCaptions.get(id)??(isGeneralCaption(next)?next.text:'');
-   return `<div class="structured-general-caption"><label>Legenda geral
-    <textarea rows="2" maxlength="4000" data-general-caption="${e(id)}" placeholder="Enviar sem legenda geral">${e(text||'')}</textarea></label>
-    <small>${channel==='whatsapp'?'Enviada uma vez, em mensagem separada após as fotos.':'Exibida uma vez após as fotos.'}</small>
-    <small class="sub">Salva automaticamente ao sair do campo.</small>
+   const text=pendingGeneralCaptions.get(id)??(isGeneralCaption(next)?next.text:''),mode=captionPosition(id,next);
+   const canAttach=channel==='whatsapp'&&(draft.blocks[index]?.type==='image'||draft.blocks[index]?.product_media?.length);
+   const choices=canAttach?`<label class="structured-caption-position">Exibir junto à foto<select data-general-caption-position="${e(id)}">${[['first','Primeira foto'],['last','Última foto'],...(mode==='separate'?[['separate','Mensagem separada (anterior)']]:[])].map(([v,label])=>`<option value="${v}" ${mode===v?'selected':''}>${label}</option>`).join('')}</select></label>`:'';
+   return `<div class="structured-general-caption"><div class="structured-caption-header"><strong>Legenda geral</strong><small class="sub">Salvamento automático</small></div>
+    ${choices}<textarea rows="2" maxlength="${mode==='separate'?4000:1000}" aria-label="Legenda geral do conjunto" data-general-caption="${e(id)}" placeholder="Escreva uma legenda para o conjunto…">${e(text||'')}</textarea>
+    <small class="sub">${canAttach&&mode!=='separate'?'Enviada uma única vez na '+(mode==='first'?'primeira':'última')+' foto, junto da legenda individual.':channel==='whatsapp'?'Enviada como mensagem separada.':'Exibida uma vez após as fotos.'}</small>
     </div>`;
   }
-  function productDraftCard(block,index){
+  function productDraftCard(block,index,attachedCaptions=new Map()){
    const row=draftProducts.get(block.ref),offer=productOffer(row);
    const media=Array.isArray(block.product_media)?block.product_media:[];
    const controls=(action,label,slot,disabled=false)=>readOnly?'':`<button type="button" class="text-btn" data-editor="${action}" data-index="${index}" data-slot="${slot}" aria-label="${action==='product_photo_remove'?'Remover imagem '+(slot+1):label}" ${disabled?'disabled':''}>${label}</button>`;
@@ -708,10 +745,11 @@
     ${offer?.validUntil?`<small>Validade: ${e(new Date(offer.validUntil).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}))}</small>`:''}
     <div class="structured-catalog-grid">${media.map((photo,slot)=>`<div class="structured-catalog-card structured-product-photo${productPhotoEditing?.photo===photo?' structured-caption-target':''}">
       ${controls('product_photo_remove','×',slot)}<button type="button" class="structured-catalog-thumb" data-editor="product_photo_view" data-index="${index}" data-slot="${slot}" aria-label="Ampliar imagem ${slot+1}"><img data-product-photo="${slot}" data-product-block="${e(block.id)}" hidden alt="" referrerpolicy="no-referrer"><small data-product-photo-error>Carregando…</small></button>
-      ${photo.caption?`<p class="sub">${e(photo.caption)}</p>`:''}
-      <div class="inline-actions">${productPhotoCaptionsReady?controls('product_photo_caption','Editar legenda da foto '+(slot+1),slot):''}${readOnly?'':`<label class="secondary">Substituir<input hidden type="file" data-product-upload="${e(block.id)}" data-product-replace="${slot}" accept="image/*,.heic,.heif"></label>`}${controls('product_photo_up','↑',slot,slot===0)}${controls('product_photo_down','↓',slot,slot===media.length-1)}${photo.offer_snapshot?controls('product_photo_original','Usar foto principal sem selo',slot):offer?controls('product_photo_badge','Aplicar selo',slot):''}</div>
+      ${photo.caption?`<p class="sub structured-individual-caption">${e(photo.caption)}</p>`:''}
+      ${attachedCaptions.has(block.id+':'+slot)?`<div class="structured-attached-caption"><small>Legenda geral</small><div>${formatted(attachedCaptions.get(block.id+':'+slot).caption)}</div></div>`:''}
+      <div class="inline-actions">${productPhotoCaptionsReady?controls('product_photo_caption',(photo.caption?'Editar':'Adicionar')+' legenda · foto '+(slot+1),slot):''}${readOnly?'':`<label class="secondary">Substituir<input hidden type="file" data-product-upload="${e(block.id)}" data-product-replace="${slot}" accept="image/*,.heic,.heif"></label>`}${controls('product_photo_up','↑',slot,slot===0)}${controls('product_photo_down','↓',slot,slot===media.length-1)}${photo.offer_snapshot?controls('product_photo_original','Usar foto principal sem selo',slot):offer?controls('product_photo_badge','Aplicar selo',slot):''}</div>
      </div>`).join('')}</div>
-    ${(media.length>1||isGeneralCaption(draft.blocks[index+1]))?generalCaptionControl(index):''}
+    ${(media.length>0||isGeneralCaption(draft.blocks[index+1]))?generalCaptionControl(index):''}
     ${readOnly?'':`<div class="inline-actions"><label class="secondary">+ Imagem<input hidden type="file" data-product-upload="${e(block.id)}" multiple accept="image/*,.heic,.heif" ${media.length>=productMediaLimit?'disabled':''}></label>
     ${controls('product_restore','Restaurar fotos',0)}${controls('product_clear','Remover fotos',0,media.length===0)}${controls('product_refresh','Atualizar',0)}</div>`}
     <small class="sub">Prévia privada · aguardando autorização de divulgação e link.</small>
@@ -892,9 +930,11 @@
   function render(){
    captionDirty=false;renderedBlockIds=draft.blocks.map(b=>b.id);
    const version=++revision,log=$('.neo-structured-scroll'),scroll=log.scrollTop;
+   const captionPlan=channel==='whatsapp'?generalCaptionPlan(draft.blocks):{attachments:new Map(),attached:new Set()};
    for(const url of objectUrls)URL.revokeObjectURL(url);
    objectUrls.clear();
    preview.innerHTML=draft.blocks.map((block,index)=>{
+    if(captionPlan.attached.has(block.id))return '';
     const link=linkFor(block),album=block.album_id;
     const sameSet=other=>block.type==='image'&&other?.type==='image'&&(other.album_id||null)===(album||null);
     const joinsPrevious=sameSet(draft.blocks[index-1]),joinsNext=sameSet(draft.blocks[index+1]);
@@ -905,13 +945,15 @@
      ${block.type==='image'?'<img data-editor-image="'+e(block.id)+'" alt="Imagem da campanha" role="button" tabindex="0" aria-label="Ampliar imagem da campanha" hidden>':''}
      ${block.type==='image'?'<p class="sub" data-editor-media-status="'+e(block.id)+'" hidden></p>':''}
      ${!['product','product_draft'].includes(block.type)&&(block.label||block.type==='file'&&block.name)?`<strong>${e(block.label||'Documento')}</strong>`:''}
-     ${block.type==='product'?productCard(block):productDraft(block)?productDraftCard(block,index):''}
+     ${block.type==='product'?productCard(block):productDraft(block)?productDraftCard(block,index,captionPlan.attachments):''}
      ${block.type==='file'?'<div class="structured-file-preview" data-local-file="'+e(block.id)+'"><p class="sub">Carregando prévia do arquivo…</p></div>':''}
      ${['document','community'].includes(block.type)?referenceCard(block):''}
      ${['product','product_draft','document','community','file','link'].includes(block.type)&&block.text?
        '<p class="sub">Legenda adicional:</p>':''}
      ${['image','file'].includes(block.type)?`<p class="sub">${String(block.text||'').trim()?'Com legenda':'Sem legenda'}</p>`:''}
      <div class="neo-structured-text" data-block-text>${formatted(block.text)}</div>
+     ${captionPlan.attachments.has(block.id)?`<div class="structured-attached-caption"><small>Legenda geral</small><div>${formatted(captionPlan.attachments.get(block.id).caption)}</div></div>`:''}
+     ${!readOnly&&block.type==='image'?`<button type="button" class="text-btn structured-photo-caption-button" data-editor="edit" data-index="${index}" aria-label="Editar legenda individual da foto">${String(block.text||'').trim()?'Editar legenda':'Adicionar legenda'}</button>`:''}
      ${link?`<span class="neo-wa-link">${e(link)}</span>`:''}
      ${readOnly?'':`<details class="structured-bubble-actions"><summary aria-label="Opções da mensagem">⋯</summary><div class="inline-actions">
       ${block.type==='image'?`<button type="button" class="text-btn" data-editor="replace_image" data-index="${index}">Substituir foto</button>`:''}
@@ -1039,6 +1081,7 @@
    if(scheduled&&!draft.planned_local)add('time','Defina data e horário','schedule');
    if(editing||message.value.trim())add('text','Confirme o texto ou legenda','compose');
    if(!draft.blocks.length)add('content','Adicione conteúdo','menu');
+   if(channel==='whatsapp'&&generalCaptionPlan(draft.blocks).error)add('general_caption','Confira a legenda geral e o limite de caracteres','compose','blocked');
    if((state.productRemote||hasProductDraft(draft.blocks))&&!testApp&&!officialProductReady()&&!productWAContext())add('product_draft',officialProductGallery()?'Para este formato, ative o pop-up e desative o push.':productHold,'menu','blocked');
    if(testApp&&(state.productRemote||hasProductDraft(draft.blocks))&&(!state.productRemote||!sameDraft(state.productSavedDraft,draft)))add('product_save','Salve a revisão privada antes de publicar','menu');
    if(hasNativeAlbum(draft.blocks))add('album','Álbum nativo ainda não homologado; envio e agendamento bloqueados','photo','blocked');
@@ -1182,7 +1225,8 @@
    const names=draft.groups.map(id=>groups.find(group=>group.id===id)?.name||'Grupo indisponível');
    const destinations=testApp?'Somente '+(testGate.destinations||0)+' conta(s) de homologação · sem push':channel==='app'?('Público: '+(draft.app_settings?(draft.app_settings.audience==='all'?'Todos':(draft.app_settings.audience==='users'?draft.app_settings.targets.length+' usuário(s) selecionado(s)':draft.app_settings.targets.join(', ')))+' · '+(draft.app_settings.popup_enabled?'Pop-up':'Sem pop-up')+(draft.app_settings.push_requested?' · Push':''):({all:'Todos',free:'Free',premium:'Premium'}[draft.audience]||'Todos'))):`${names.length} grupo(s)${names.length?' · '+names.join(', '):''}`;
    const when=scheduled&&draft.planned_local?draft.planned_local.replace('T',' ')+' (São Paulo)':'Agora';
-   const description=draft.blocks.map(block=>labels[block.type]||block.type).join(', ')||'Sem conteúdo';
+   const output=channel==='whatsapp'?generalCaptionPlan(draft.blocks).blocks:draft.blocks;
+   const description=output.map(block=>labels[block.type]||block.type).join(', ')||'Sem conteúdo';
    const photos=draft.blocks.filter(block=>block.type==='image').length;
    const sequential=channel==='whatsapp'&&photos>1&&!hasNativeAlbum(draft.blocks)?`${photos} fotos em mensagens separadas, na ordem da conversa`:'';
    const settings=draft.app_settings;
@@ -1193,7 +1237,7 @@
     const push=settings.push_requested?(testApp?' Push em revisão, sem envio em Teste.':' Push solicitado para dispositivos autorizados, sujeito à capacidade do ambiente.'):'';
     rules=popup+expiry+push;
    }
-   return [destinations,when,`${draft.blocks.length} bloco(s): ${description}`,sequential,rules].filter(Boolean).join(' · ');
+   return [destinations,when,`${output.length} bloco(s): ${description}`,sequential,rules].filter(Boolean).join(' · ');
   }
   function productAppIntent(scheduled,replacesBatch=null){
    if(!testApp||!current()||publication?.paused||!state.productRemote||!sameDraft(state.productSavedDraft,draft)
@@ -1218,6 +1262,7 @@
    if(channel==='whatsapp'&&!draft.groups.length){explain('Selecione pelo menos um grupo sincronizado.');return;}
    if(editing||message.value.trim()){explain('Confirme o texto ou a legenda com a seta antes de continuar.');return;}
    if(!draft.blocks.length){explain('Adicione conteúdo antes de continuar.');return;}
+   if(channel==='whatsapp'){const captionIssue=generalCaptionPlan(draft.blocks).error;if(captionIssue){explain(captionIssue);return;}}
    preparingDispatch=true;showGate();
    try{
    if(replacesOfficialApp()){
@@ -1699,6 +1744,13 @@
    if(readOnly&&input.name==='preview_mode'&&previewModes){
     const model=previewModes(input.value);draft.blocks=model.blocks;previewImages=model.images;render();return;
    }
+   if(input.dataset.generalCaptionPosition){
+    const id=input.dataset.generalCaptionPosition,index=draft.blocks.findIndex(b=>b.id===id);
+    if(index<0||!['first','last','separate'].includes(input.value)||saving||dispatching||preparingDispatch)return;
+    generalCaptionPositions.set(id,input.value);
+    const next=draft.blocks[index+1],text=pendingGeneralCaptions.get(id)??(isGeneralCaption(next)?next.text:'');
+    pendingGeneralCaptions.set(id,text);if(!flushCaptions()){saveLocal();return;}render();saveLocal();return;
+   }
    if(input.dataset.editorGroup){
     const id=input.dataset.editorGroup;
     if(!input.checked)draft.groups=draft.groups.filter(key=>key!==id);
@@ -1800,6 +1852,7 @@
      delete next.media_path;
      draft.blocks[slot]=next;
      if(pendingGeneralCaptions.has(replacement.id)){pendingGeneralCaptions.set(id,pendingGeneralCaptions.get(replacement.id));pendingGeneralCaptions.delete(replacement.id);}
+     if(generalCaptionPositions.has(replacement.id)){generalCaptionPositions.set(id,generalCaptionPositions.get(replacement.id));generalCaptionPositions.delete(replacement.id);}
      if(captionTarget===replacement.id)captionTarget=id;
      if(editing===replacement.id)editing=id;
      closeSheet();render();composeAction();changed();return;
@@ -2385,7 +2438,7 @@
     const photo=block.product_media[Number(control.dataset.slot)];
     if(!photo)return;
     if(productPhotoEditing&&message.value!==(productPhotoEditing.photo.caption||'')){tell('Salve a legenda da foto atual antes de trocar.');return;}
-    productPhotoEditing={block,photo};captionTarget=block.id;message.value=photo.caption||'';render();return;
+    productPhotoEditing={block,photo};captionTarget=block.id;message.value=photo.caption||'';render();message.focus({preventScroll:true});changed();return;
    }
    if(action?.startsWith('product_')&&productDraft(block)){
     if(readOnly||mediaSelectionBusy)return;
@@ -2412,6 +2465,9 @@
       if(action==='product_restore')block.product_media=item.gallery.map(path=>{const previous=media.find(photo=>photo.path===path);return {source:'gallery',path,...(previous?.caption?{caption:previous.caption}:{})};});
      }catch(error){if(current())tell(error.message||'Não foi possível atualizar o produto.');return;}
      finally{mediaSelectionBusy=false;}
+    }
+    if(!block.product_media.length&&['first','last'].includes(generalCaptionMode(draft.blocks[index+1]))){
+     const marker=draft.blocks[index+1];marker.id=generalCaptionPrefix+marker.id.slice(9);generalCaptionPositions.set(block.id,'separate');tell('A legenda geral foi preservada como texto, pois o produto ficou sem fotos.');
     }
     render();changed();saveLocal();return;
    }
@@ -2467,7 +2523,7 @@
     captionTarget=block.id;render();changed();return;
    }
    if(action==='edit'&&block){
-    if(captionTypes.includes(block.type)){captionTarget=block.id;selectCaption(block);return;}
+    if(captionTypes.includes(block.type)){captionTarget=block.id;if(selectCaption(block))message.focus({preventScroll:true});return;}
     if(editing!==block.id&&message.value.trim()){tell('Conclua o texto em edição antes de trocar de bloco.');return;}
     editing=block.id;message.value=block.text||'';
     composeAction();changed();
@@ -2484,7 +2540,7 @@
       await storeMedia('readwrite',store=>store.put(blob,mediaKey(copy.id)));
      }catch{tell('Falha ao duplicar o arquivo.');return;}
     }
-    if(current()){const position=draft.blocks.findIndex(row=>row.id===block.id);if(position>=0&&draft.blocks.length<32){draft.blocks.splice(position+1,0,copy);render();changed();}}
+    if(current()){const position=draft.blocks.findIndex(row=>row.id===block.id);if(position>=0&&draft.blocks.length<32){draft.blocks.splice(position+1+(productDraft(block)&&isGeneralCaption(draft.blocks[position+1])?1:0),0,copy);render();changed();}}
    }
    if(['up','down'].includes(action)&&block){
     const to=index+(action==='up'?-1:1);
@@ -2494,7 +2550,9 @@
     }
     if(to>=0&&to<draft.blocks.length){const next=moveAlbumBlock(draft.blocks,index,action==='up'?-1:1);if(next){draft.blocks=next;render();changed();}}
    }
-   if(action==='delete'&&block){pendingGeneralCaptions.delete(block.id);if(block.album_id&&draft.blocks.filter(b=>b.album_id===block.album_id).length<=2){tell('Álbum precisa de duas fotos. Converta em fotos individuais antes de remover.');return;}if(captionTarget===block.id){captionTarget=null;composeAction();}removed={block,index};draft.blocks.splice(index,1);if(editing===block.id){editing=null;message.value='';composeAction();}render();changed();}
+   if(action==='delete'&&block){pendingGeneralCaptions.delete(block.id);generalCaptionPositions.delete(block.id);if(block.album_id&&draft.blocks.filter(b=>b.album_id===block.album_id).length<=2){tell('Álbum precisa de duas fotos. Converta em fotos individuais antes de remover.');return;}if(captionTarget===block.id){captionTarget=null;composeAction();}const following=draft.blocks[index+1],prior=draft.blocks[index-1];
+    if(['first','last'].includes(generalCaptionMode(following))&&!(block.type==='image'&&prior?.type==='image'&&(prior.album_id||null)===(block.album_id||null))){following.id=generalCaptionPrefix+following.id.slice(9);}
+    removed={block,index};draft.blocks.splice(index,1);if(editing===block.id){editing=null;message.value='';composeAction();}render();changed();}
    if(action==='revert'&&removed&&draft.blocks.length<32){const next=draft.blocks.slice();next.splice(removed.index,0,removed.block);if(albumDraftIssue(next)){tell('Não é possível restaurar nessa posição sem separar o álbum.');return;}draft.blocks=next;removed=null;render();changed();}
   });
   if(remote&&!state.savedDraft&&state.revision===remote.revision)state.savedDraft=JSON.stringify(remote.draft);
