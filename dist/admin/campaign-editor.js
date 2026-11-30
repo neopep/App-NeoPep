@@ -14,7 +14,7 @@
    const command=Array.isArray(commands)?commands.find(c=>c.device_id===d.id):null;
    const commandState=command&&['queued','claimed'].includes(command.state)&&Date.parse(command.expires_at)<=clock?'expired':command?.state;
    return {id:d.id,label:d.label,online,whatsapp:connected?'connected':disconnected?'disconnected':'unknown',
-    command:commandState,canRequest:Array.isArray(commands)&&links.length===1&&!['queued','claimed'].includes(commandState)};
+    command:commandState,commandKind:command?.command||'reconnect',canRequest:Array.isArray(commands)&&links.length===1&&!['queued','claimed'].includes(commandState)};
   });
  }
  function mountCampaignConnectStatus({root,cloud,active=()=>true}){
@@ -37,7 +37,9 @@
      const button=text('button','Reconectar','secondary');button.type='button';button.dataset.campaignReconnect=row.id;button.disabled=requesting;line.append(button);
     }
     fragment.append(line);
-    if(commandLabels[row.command])fragment.append(text('p',commandLabels[row.command],'sub'));
+    const syncLabels={queued:'Atualização de grupos aguardando o computador',claimed:'Atualizando grupos',connected:'Grupos sincronizados',failed:'Atualização de grupos falhou',expired:'Atualização de grupos expirada'};
+    const commandLabel=row.commandKind==='sync_groups'?syncLabels[row.command]:commandLabels[row.command];
+    if(commandLabel)fragment.append(text('p',commandLabel,'sub'));
    }
    root.replaceChildren(fragment);
   }
@@ -64,7 +66,7 @@
     const result=await cloud.connectAdmin('wa_reconnect_request',{id:row.id,request_id:id});
     if(!result?.id)throw Error('not confirmed');
     pending.delete(row.id);
-    if(current()){commands=[...(commands||[]).filter(c=>c.device_id!==row.id),{device_id:row.id,state:result.state}];render();}
+    if(current()){commands=[...(commands||[]).filter(c=>c.device_id!==row.id),{device_id:row.id,state:result.state,command:'reconnect'}];render();}
    }catch{if(current())root.append(text('p','Solicitação não confirmada. Atualize ou tente novamente; a mesma chave será reutilizada.','sub'));}
    finally{requesting=false;if(current()){button.disabled=false;void refresh();}}
   }
