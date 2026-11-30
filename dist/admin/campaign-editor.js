@@ -401,7 +401,7 @@
     ${pane('community_share','Publicação da Comunidade','<div data-community-share-preview></div><div class="inline-actions"><button type="button" class="secondary" data-editor="community_reference">Manter referência à publicação</button><button type="button" class="primary" data-editor="community_import">Importar texto e imagem editáveis</button></div><p class="sub">Use a referência para manter o acesso restrito à Comunidade. Para republicar conteúdo a outro público, confirme a autorização do autor. Nenhuma mensagem será enviada nesta etapa.</p><p class="sub" role="status" data-community-share-status></p>')}
     ${pane('library_share','Como deseja compartilhar?','<p class="sub" data-library-share-name></p><div class="inline-actions"><button type="button" class="secondary" data-editor="library_share_cover">Capa + link</button><button type="button" class="secondary" data-editor="library_share_preview" disabled>Prévia curta + link</button><button type="button" class="secondary" data-editor="library_share_original" disabled>Arquivo original</button></div><div data-library-share-policy hidden class="monitor-block"><strong>Compartilhamento em campanhas</strong><p class="sub" data-library-member-download></p><label>Autorização deste arquivo<select data-library-share-mode><option value="cover">Somente capa + link</option><option value="preview">Somente prévia curta + link</option><option value="original">Permitir arquivo completo</option></select></label><button type="button" class="secondary" data-editor="library_permission_apply">Salvar autorização</button><p class="sub">Esta opção não altera o download dos membros. Arquivos enviados ao WhatsApp podem ser salvos pelos destinatários.</p></div><div data-library-share-video></div><p class="sub" data-library-share-status role="status"></p>')}
     ${pane('file_help','Envio de arquivos','<p>O envio de arquivos originais e prévias em vídeo depende da liberação no servidor e de um NeoPep Connect compatível. O documento pode permanecer no rascunho sem ser enviado.</p><p>Use Capa + link para materiais disponíveis na Biblioteca. Para liberar a modalidade de arquivo, confira a configuração do canal e os dispositivos autorizados.</p><button type="button" class="secondary" data-editor="connect">Abrir NeoPep Connect</button>')}
-    ${pane('schedule','Publicação e horário','<label>Horário planejado (São Paulo)<input name="planned_local" type="datetime-local" value="'+e(draft.planned_local)+'"></label><p data-editor-summary class="sub"></p><div class="inline-actions"><button type="button" class="secondary" data-editor="schedule" disabled>Agendar</button><button type="button" class="secondary" data-editor="simulate">Ver prévia</button><button type="button" class="primary" data-editor="publish_now_panel">Publicar agora</button></div><div class="structured-issues" data-editor-issues role="status"></div><p role="status" class="sub" data-editor-simulation></p><p class="sub">A prévia não envia mensagens. '+(channel==='app'?'Confira público, exibição e horário antes de confirmar.':'Escolha os grupos autorizados e confirme o envio.')+'</p><p class="sub" data-dispatch-gate></p>')}
+    ${pane('schedule','Publicação e horário','<label>Horário planejado (São Paulo)<input name="planned_local" type="datetime-local" value="'+e(draft.planned_local)+'"></label>'+ (channel==='whatsapp'&&publication?'<details><summary>Aguardar conexão por até</summary><p class="sub">ⓘ Se o WhatsApp estiver indisponível, o envio poderá começar após o horário programado.</p><label>Prazo<select name="wait_minutes"><option value="">Política atual</option><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60">1 hora</option><option value="360">6 horas</option><option value="1440">24 horas</option><option value="0">Até reconectar</option></select></label></details>':'')+'<p data-editor-summary class="sub"></p><div class="inline-actions"><button type="button" class="secondary" data-editor="schedule" disabled>Agendar</button><button type="button" class="secondary" data-editor="simulate">Ver prévia</button><button type="button" class="primary" data-editor="publish_now_panel">Publicar agora</button></div><div class="structured-issues" data-editor-issues role="status"></div><p role="status" class="sub" data-editor-simulation></p><p class="sub">A prévia não envia mensagens. '+(channel==='app'?'Confira público, exibição e horário antes de confirmar.':'Escolha os grupos autorizados e confirme o envio.')+'</p><p class="sub" data-dispatch-gate></p>')}
     ${pane('confirmation','Confirmar campanha','<p data-confirm-question></p><p class="sub" data-confirm-summary></p><p class="structured-confirm-content" data-confirm-content></p><button type="button" class="primary" data-editor="confirm_dispatch">Confirmar</button> <button type="button" class="secondary" data-editor="sheet_close">Voltar à composição</button>')}
     ${channel==='whatsapp'&&!testWA?pane('recurrence','Recorrência','<label>Ocorrências semanais<input name="weekly_count" type="number" min="1" max="6" step="1" value="1"></label>'):''}
     ${pane('format','Formatação do trecho selecionado','<div class="inline-actions"><button type="button" class="secondary" data-format="*" aria-label="Aplicar negrito">Negrito</button><button type="button" class="secondary" data-format="_" aria-label="Aplicar itálico">Itálico</button><button type="button" class="secondary" data-format="~">Riscado</button><button type="button" class="secondary" data-format="&#96;">Monoespaçado</button></div>')}
@@ -1250,6 +1250,11 @@
    $('[data-confirm-content]').textContent=draft.blocks.map(block=>block.text||block.label||block.name||'').filter(Boolean).join('\n\n');
    openPane('confirmation',trigger);
   }
+  function dispatchCentral(action,intent,scheduled){
+   const value=scheduled?field('wait_minutes')?.value:null;
+   if(channel!=='whatsapp'||!value)return cloud.campaignCentral(action,intent);
+   return cloud.campaignScheduleWithDeadline(action,intent,Number(value));
+  }
   async function dispatch(scheduled){
    if(dispatching||saving||!current()||state.dispatchConfirmed&&publication)return;
    if(replacesOfficialApp()){if(scheduled)await saveRemote(true);return;}
@@ -1259,10 +1264,10 @@
     if(!intent||confirmation.localFingerprint!==stableDraft(draft)||intent.revision!==state.revision||intent.scheduled!==scheduled||!sameDraft(state.productSavedDraft,draft)||editing||message.value.trim()){
      tell('A revisão mudou. Confira novamente antes de confirmar.');return;
     }
-    const key=JSON.stringify(intent),request=state.dispatchAttempt?.fingerprint===key?state.dispatchAttempt:{fingerprint:key,id:uuid()};
+    const key=JSON.stringify([intent,scheduled?field('wait_minutes')?.value:null]),request=state.dispatchAttempt?.fingerprint===key?state.dispatchAttempt:{fingerprint:key,id:uuid()};
     state.dispatchAttempt=request;saveLocal();dispatching=true;
     try{
-     const result=await cloud.campaignCentral(intent.batch_id?'product_replace':'product_publish',{...intent,request_id:request.id});
+     const result=await dispatchCentral(intent.batch_id?'product_replace':'product_publish',{...intent,request_id:request.id},scheduled);
      if(!current())return;
      if(!result?.batch_id)throw Error('publication unconfirmed');
      state.dispatchConfirmed=true;state.dispatchAttempt=null;const persisted=saveLocal();
@@ -1281,7 +1286,7 @@
     if(!confirmation||!intent||confirmation.fingerprint!==stableDraft(draft)||JSON.stringify(confirmation.intent)!==JSON.stringify(intent)){
      tell('A revisão ou os destinos mudaram. Confirme novamente.');return;
     }
-    const fingerprint=JSON.stringify(intent);
+    const fingerprint=JSON.stringify([intent,scheduled?field('wait_minutes')?.value:null]);
     const request=state.dispatchAttempt?.fingerprint===fingerprint?state.dispatchAttempt:{fingerprint,id:uuid()};
     state.dispatchAttempt=request;saveLocal();dispatching=true;
     try{
@@ -1306,7 +1311,7 @@
    const request=state.dispatchAttempt?.fingerprint===fingerprint?state.dispatchAttempt:{fingerprint,id:uuid()};
    state.dispatchAttempt=request;saveLocal();dispatching=true;
    try{
-    const result=publication?await cloud.campaignCentral(scheduled?'schedule':'publish',{...intent,request_id:request.id,campaign_id:publication.campaignId,publication_id:publication.id}):testApp?await cloud.campaignTest('publish',{...intent,request_id:request.id}):
+    const result=publication?await dispatchCentral(scheduled?'schedule':'publish',{...intent,request_id:request.id,campaign_id:publication.campaignId,publication_id:publication.id},scheduled):testApp?await cloud.campaignTest('publish',{...intent,request_id:request.id}):
      rich?await cloud.campaignRich('publish',{...intent,request_id:request.id}):
      await cloud.campaignDispatch(action,{...intent,request_id:request.id});
     if(!current())return;

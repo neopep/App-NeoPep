@@ -120,9 +120,27 @@ const api={configured,connectTestEnabled:connectEnabled,
   if(version!==identityVersion)throw Error('A conta mudou.');
   return result;
  },
+ async campaignScheduleWithDeadline(action,data,minutes){
+  const version=identityVersion;
+  const result=ok(await need().rpc('neo_campaign_wa_schedule_with_deadline_v1',{p_action:action,p_data:data,p_minutes:minutes}));
+  if(version!==identityVersion)throw Error('A conta mudou.');
+  return result;
+ },
  async campaignCentral(action,data={}){
   const version=identityVersion;
   const result=ok(await need().rpc('neo_campaign_central_v1',{p_action:action,p_data:data}));
+  if(version===identityVersion&&action==='get'&&data.channel!=='app'&&Array.isArray(result?.publications)){
+   const batches=result.publications.flatMap(row=>row.batches||[]);
+   const ids=batches.map(row=>row.id).filter(id=>typeof id==='string');
+   if(ids.length&&ids.length<=100){
+    const status=await need().rpc('neo_campaign_wa_deadline_status_v1',{p_batches:ids});
+    if(version!==identityVersion)throw Error('A conta mudou.');
+    // Older environments may not have the deadline status RPC.
+    if(!status?.error&&status?.data)for(const batch of batches){
+     if(Object.hasOwn(status.data,batch.id))batch.deadline_reached=true;
+    }
+   }
+  }
   if(version!==identityVersion)throw Error('A conta mudou.');
   return result;
  },

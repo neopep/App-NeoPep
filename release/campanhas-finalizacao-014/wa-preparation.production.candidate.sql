@@ -2,7 +2,8 @@ begin;
 
 do $$begin
  if md5(pg_get_functiondef(to_regprocedure('neo_private.campaign_wa_official_allowed(uuid,uuid,text)'))) is distinct from 'e32f12aea8c9642c66dfb9766d45e3f9'
- or md5(pg_get_functiondef(to_regprocedure('public.neo_campaign_rich_device_v1(text,uuid,text,jsonb)'))) is distinct from '6f1d6241d58f9b51a02038176998dc3e'
+ or position('campaign_wa_deadline_reached_01429(job.batch_id,job.due_at)' in
+  pg_get_functiondef(to_regprocedure('public.neo_campaign_rich_device_v1(text,uuid,text,jsonb)')))=0
  then raise exception 'campaign_wa_01429_contract_changed'; end if;
 end$$;
 -- Run only after verifying this is the official Production project and pg_cron is installed.
@@ -24,7 +25,9 @@ begin
   join neo_private.connect_wa_connections c on c.id=m.connection_id and c.owner_id=m.owner_id
   join neo_private.connect_devices d on d.id=c.device_id and d.owner_id=c.owner_id
   where b.cancelled_at is null and m.state='waiting' and m.attempts=0
-    and m.due_at between ts-interval '15 minutes' and ts+interval '2 minutes'
+    and m.due_at<=ts+interval '2 minutes'
+    and (b.wait_minutes is not null or m.due_at>=ts-interval '15 minutes')
+    and not neo_private.campaign_wa_deadline_reached_01429(m.batch_id,m.due_at)
     and (cfg.schedule_enabled or b.due_at<=b.created_at)
     and c.status in ('connected','disconnected') and d.state='approved' and d.version='0.2.30'
     and d.last_seen between ts-interval '60 seconds' and ts
