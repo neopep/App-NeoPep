@@ -495,6 +495,7 @@ sealed partial class WhatsApp : Form {
                     case "desconectado": StopBridge();Notify("Sessão desconectada e removida.");break;
                     case "limpeza_local": StopBridge();Notify("Sessão local removida. Revogue também em Dispositivos conectados no telefone.");break;
                     case "revogado": StopBridge();Notify("Vínculo revogado pelo WhatsApp. Conecte novamente para gerar outro QR.");break;
+                    case "sessao_expirada": StopBridge();Notify("O WhatsApp solicitou nova autenticação. O vínculo local foi preservado.");break;
                     case "sessao_substituida": StopBridge();Notify("Sessão substituída em outro dispositivo. Confira o telefone antes de reconectar.");break;
                     default: StopBridge();Notify("Conexão indisponível. Confira a rede e tente novamente.");break;
                 }

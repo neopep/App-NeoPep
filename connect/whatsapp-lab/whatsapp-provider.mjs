@@ -22,9 +22,9 @@ export function groupDiagnostics(row,ownIds){
 }
 export async function createBaileysProvider(
  {onQr,onState,onCredentials=()=>{},onReceipt=()=>{},serialized=null},
- {load=loadModules,schedule=setTimeout,cancel=clearTimeout}={}
+ {load=loadModules,schedule=setTimeout,cancel=clearTimeout,random=Math.random}={}
 ){
- let socket=null,connected=false,closed=false,retries=0,reconnectTimer;
+ let socket=null,connected=false,closed=false,retries=0,reconnectTimer,reconnectPending=false,suspended=false;
  const [baileys,{default:pino}]=await load();
  const {BufferJSON,DisconnectReason,proto}=baileys;
  const stored=serialized?JSON.parse(serialized,BufferJSON.reviver):null;
@@ -57,8 +57,21 @@ export async function createBaileysProvider(
   current.ev.removeAllListeners('message-receipt.update');
   current.end?.(undefined);
  }
+ const delays=[5000,15000,30000,60000,120000,240000,300000];
+ function retry(){
+  if(closed||suspended||reconnectPending)return;
+  if(!creds.registered){onState('rede_indisponivel');return;}
+  const base=delays[Math.min(retries,delays.length-1)];
+  retries=Math.min(retries+1,delays.length);
+  reconnectPending=true;
+  onState('reconectando');
+  reconnectTimer=schedule(()=>{
+   reconnectPending=false;
+   try{start();}catch{retry();}
+  },Math.min(300000,Math.round(base*(0.9+0.2*random()))));
+ }
  function start(){
-  if(closed)return;
+  if(closed||suspended||socket||reconnectPending)return;
   const current=baileys.default({
    auth,logger:pino({level:'silent'}),markOnlineOnConnect:false,syncFullHistory:false,
    shouldSyncHistoryMessage:()=>false,defaultQueryTimeoutMs:15000
@@ -90,6 +103,7 @@ export async function createBaileysProvider(
   });
   current.ev.on('connection.update',update=>{
    if(closed||current!==socket)return;
+   if(update.qr&&creds.registered){suspended=true;connected=false;socket=null;detach(current);onState('sessao_expirada');return;}
    if(update.qr)void Promise.resolve(onQr(update.qr)).catch(()=>{onState('erro');});
    if(update.connection==='open'){connected=true;retries=0;onState('conectado');}
    if(update.connection!=='close')return;
@@ -98,12 +112,8 @@ export async function createBaileysProvider(
    if(code===DisconnectReason.loggedOut||code===DisconnectReason.badSession){
     closed=true;keys.clear();onCredentials(null);onState('revogado');return;
    }
-   if(code===DisconnectReason.connectionReplaced){onState('sessao_substituida');return;}
-   if(++retries>5){onState('rede_indisponivel');return;}
-   onState('reconectando');
-   reconnectTimer=schedule(()=>{
-    try{start()}catch{onState('rede_indisponivel');}
-   },code===DisconnectReason.restartRequired?250:Math.min(15000,1000*2**(retries-1)));
+   if(code===DisconnectReason.connectionReplaced){suspended=true;onState('sessao_substituida');return;}
+   retry();
   });
  }
  async function sendToParticipatingGroup(groupJid,payload){

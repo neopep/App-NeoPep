@@ -75,13 +75,13 @@ test('provedor limita retentativas, reconecta após falha e apaga sessão revoga
  };
  const provider=await createBaileysProvider(
   {onQr:()=>{},onState:state=>states.push(state),onCredentials:value=>vault.push(value)},
-  {load:async()=>[baileys,{default:()=>({})}],schedule:(fn,delay)=>{scheduled.push({fn,delay});},cancel:()=>{}}
+  {load:async()=>[baileys,{default:()=>({})}],schedule:(fn,delay)=>{scheduled.push({fn,delay});},cancel:()=>{},random:()=>0.5}
  );
  provider.start();
  function close(code){sockets.at(-1).ev.emit('connection.update',{connection:'close',lastDisconnect:{error:{output:{statusCode:code}}}});}
  close(408);
  assert.equal(states.at(-1),'reconectando');
- assert.equal(scheduled.at(-1).delay,1000);
+ assert.equal(scheduled.at(-1).delay,5000);
  scheduled.at(-1).fn();
  sockets.at(-1).ev.emit('connection.update',{connection:'open'});
  assert.equal(states.at(-1),'conectado');
@@ -93,12 +93,30 @@ test('provedor limita retentativas, reconecta após falha e apaga sessão revoga
  assert.equal(states.at(-1),'revogado');
  assert.equal(vault.at(-1),null);
  const next=await createBaileysProvider({onQr:()=>{},onState:state=>states.push(state)},
-  {load:async()=>[baileys,{default:()=>({})}],schedule:(fn,delay)=>{scheduled.push({fn,delay});},cancel:()=>{}});
+  {load:async()=>[baileys,{default:()=>({})}],schedule:(fn,delay)=>{scheduled.push({fn,delay});},cancel:()=>{},random:()=>0.5});
  next.start();
- for(let attempt=0;attempt<5;attempt++){close(503);scheduled.at(-1).fn();}
+ for(const delay of [5000,15000,30000,60000,120000,240000,300000,300000]){
+  close(503);
+  assert.equal(states.at(-1),'reconectando');
+  const timer=scheduled.at(-1),count=sockets.length;
+  assert.equal(timer.delay,delay);
+  next.start();
+  assert.equal(sockets.length,count);
+  timer.fn();
+ }
  close(503);
- assert.equal(states.at(-1),'rede_indisponivel');
+ const pending=scheduled.at(-1),count=sockets.length;
  next.close();
+ pending.fn();
+ assert.equal(sockets.length,count);
+ const expired=await createBaileysProvider({onQr:()=>assert.fail('QR automático'),onState:state=>states.push(state),
+  onCredentials:()=>assert.fail('credencial alterada')},{load:async()=>[baileys,{default:()=>({})}]});
+ expired.start();
+ sockets.at(-1).ev.emit('connection.update',{qr:'fixture'});
+ assert.equal(states.at(-1),'sessao_expirada');
+ expired.start();
+ assert.equal(sockets.length,count+1);
+ expired.close();
 });
 
 test('IPC exige JPEG limitado e envia uma imagem apenas ao grupo solicitado',async()=>{
