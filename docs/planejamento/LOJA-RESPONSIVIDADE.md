@@ -19,3 +19,7 @@ Cada fileira do catálogo usa a altura natural do seu maior card. A grade intern
 O balão de parcelas usa a altura disponível acima ou abaixo do acionador e permite rolar até a última opção. A engrenagem mede o conteúdo carregado no formulário quando possível e limita a altura à viewport e às áreas seguras. Checkout, carrinho e retorno comercial mantêm rolagem na área acessível em telas baixas.
 
 A fixture compara alturas dentro da mesma fileira e entre fileiras, verifica fotos horizontais e verticais e exercita a última parcela em viewport reduzida. A matriz inclui perfis de navegador convencional, agente do WhatsApp e modo standalone simulado. As diferenças de interface do Safari, WhatsApp e PWA instalada precisam ser verificadas nos respectivos dispositivos.
+
+## Balão compacto de parcelamento
+
+Ajuste incremental sobre `cd89b4a`: o balão acompanha a largura do acionador entre 180 e 220 px, limitado à área útil, e volta ao teto de 300 px ou 45% da altura visível. Preserva a abertura acima/abaixo, rolagem, seleção e alvos de toque de 44 px. O espaçamento e a tipografia compactos foram restaurados somente dentro do balão. A matriz de regressão passa a exigir os tetos de largura e altura; a execução em navegador deve ser repetida antes da homologação. O cache do shell foi versionado como `loja-responsiva-3`.

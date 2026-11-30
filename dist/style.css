@@ -1511,16 +1511,20 @@ dialog.shop-payment-settings-dialog {
   left: var(--shop-bubble-left, 0px);
   right: auto;
   width: var(--shop-bubble-width, 100%);
-  max-height: var(--shop-bubble-height, 45vh);
+  max-width: 220px;
+  max-height: 300px;
+  max-height: min(300px, 45vh, var(--shop-bubble-height, 300px));
   box-sizing: border-box;
-  padding: .75rem;
+  padding: 8px;
 }
 .shop-installment-bubble.shop-bubble-above { top: auto; bottom: calc(100% + 6px); }
 .shop-installment-bubble .shop-installment-table table {
   white-space: normal;
-  font-size: .825rem;
+  font-size: .75rem;
 }
-.shop-installment-bubble .shop-installment-note { font-size: .75rem; }
+.shop-installment-bubble .shop-installment-table th,
+.shop-installment-bubble .shop-installment-table td { padding: 3px 2px; }
+.shop-installment-bubble .shop-installment-note { font-size: .68rem; }
 .shop-offer-badge { font-size: .55rem; }
 .shop-offer-badge b { font-size: .7rem; }
 @supports (font-size: 1cqi) {

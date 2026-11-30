@@ -114,7 +114,9 @@ async function exercise(browser,label,options,theme,{zoom=false,screenshot=false
   assert.ok(bounds.x>=0&&bounds.x+bounds.width<=viewport+1,label+' balão fora da tela');
   const height=await page.evaluate(()=>innerHeight);
   assert.ok(bounds.y>=-1&&bounds.y+bounds.height<=height+1,label+' altura do balão');
-  if(firstRow.length>=2&&firstRow[0].w<260)assert.ok(bounds.width>firstRow[0].w,label+' balão limitado ao card');
+  assert.ok(bounds.width<=220.5,label+' balão deve manter a largura compacta');
+  assert.ok(bounds.height<=Math.min(300,height*.45)+1,label+' balão deve manter a altura compacta');
+  if(firstRow.length>=2&&firstRow[0].w<175&&viewport>=220)assert.ok(bounds.width>firstRow[0].w,label+' balão limitado ao card estreito');
   if(screenshot&&artifacts)await page.screenshot({path:path.join(artifacts,label+'-catalogo.png'),fullPage:true});
   const lastOption=balloon.getByRole('button',{name:/13x/});
   await lastOption.scrollIntoViewIfNeeded();

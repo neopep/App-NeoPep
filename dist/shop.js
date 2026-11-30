@@ -278,14 +278,15 @@ window.NeoShop=(()=>{
   const viewport=window.visualViewport;
   const leftEdge=Math.max(page.left,(viewport?.offsetLeft||0)+12);
   const rightEdge=Math.min(page.right,(viewport?.offsetLeft||0)+(viewport?.width||document.documentElement.clientWidth)-12);
-  const width=Math.max(0,Math.min(352,rightEdge-leftEdge));
+  const width=Math.max(0,Math.min(220,Math.max(180,anchor.width),rightEdge-leftEdge));
   const left=Math.max(leftEdge,Math.min(anchor.left,rightEdge-width));
   const top=viewport?.offsetTop||0,height=viewport?.height||window.innerHeight;
   const below=top+height-anchor.bottom-16,above=anchor.top-top-16;
-  const placeAbove=below<240&&above>below;
+  const targetHeight=Math.min(300,height*.45);
+  const placeAbove=below<targetHeight&&above>below;
   bubble.style.setProperty('--shop-bubble-left',(left-anchor.left)+'px');
   bubble.style.setProperty('--shop-bubble-width',width+'px');
-  bubble.style.setProperty('--shop-bubble-height',Math.max(0,placeAbove?above:below)+'px');
+  bubble.style.setProperty('--shop-bubble-height',Math.max(0,Math.min(targetHeight,placeAbove?above:below))+'px');
   bubble.classList.toggle('shop-bubble-above',placeAbove);
  }
  document.addEventListener('toggle',event=>{
