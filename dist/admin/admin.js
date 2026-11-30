@@ -287,7 +287,16 @@ settingsView=p=>originalSettingsView(p).replace(/<p class="sub">Mercado Pago:[\s
 function shopPaymentSettingsView(){
  if(!paymentConfig&&!paymentBusy&&window.NEO_CONFIG?.supabaseUrl&&window.NeoCloud.shopPaymentIntegration)setTimeout(loadPaymentConfig);
  setTimeout(mountAdminInstallments,0);setTimeout(mountGeneralInstallmentConfig);setTimeout(mountObservedFees);setTimeout(mountSellerTariffs);
- return '<div data-admin-payment>'+paymentPanel()+'</div><div data-admin-installment-host></div><div data-admin-installment-general></div><div data-admin-observed-fees></div><details class="card space"><summary>Referências manuais de tarifas (alternativa)</summary><div data-admin-seller-tariffs></div></details>';
+ const sections=[
+  ['Pagamento · Mercado Pago','payment',paymentPanel()],
+  ['Taxas de parcelamento · Mercado Pago','installment-host'],
+  ['Regra geral de parcelamento','installment-general'],
+  ['Tarifas automáticas · Mercado Pago','observed-fees'],
+  ['Referências manuais de tarifas (alternativa)','seller-tariffs']
+ ];
+ return '<div class="shop-payment-sections">'+sections.map(([title,host,content=''])=>
+  '<details><summary>'+title+'</summary><div class="shop-payment-section-body" data-admin-'+host+'>'+content+'</div></details>'
+ ).join('')+'</div>';
 }
 
 // Admin installment panel is scoped to the actual project, not the credential form's selected tab.

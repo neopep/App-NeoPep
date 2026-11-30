@@ -19,3 +19,7 @@ Cada fileira do catálogo usa a altura natural do seu maior card. A grade intern
 O balão de parcelas usa a altura disponível acima ou abaixo do acionador e permite rolar até a última opção. A engrenagem mede o conteúdo carregado no formulário quando possível e limita a altura à viewport e às áreas seguras. Checkout, carrinho e retorno comercial mantêm rolagem na área acessível em telas baixas.
 
 A fixture compara alturas dentro da mesma fileira e entre fileiras, verifica fotos horizontais e verticais e exercita a última parcela em viewport reduzida. A matriz inclui perfis de navegador convencional, agente do WhatsApp e modo standalone simulado. As diferenças de interface do Safari, WhatsApp e PWA instalada precisam ser verificadas nos respectivos dispositivos.
+
+## Engrenagem e configurações da Loja
+
+O cabeçalho de gerenciamento usa uma engrenagem SVG alinhada à direita. O painel mantém o formulário e as consultas já existentes, com cinco seções recolhidas ao abrir. Cada seção pode ser expandida ou recolhida por toque ou teclado, preservando os campos durante a alternância. A superfície do painel acompanha o tema e os blocos internos usam divisores discretos. O teste de navegador verifica o alinhamento, a expansão independente e a preservação de um campo fictício.

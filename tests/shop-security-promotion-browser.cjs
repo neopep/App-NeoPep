@@ -19,11 +19,12 @@ const fs=require('node:fs');
    const page=await browser.newPage(profile);
    const errors=[];page.on('pageerror',err=>errors.push(err.message));
    await page.route('https://shop.test/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><main></main>'}));
+   await page.route('https://shop.test/style.css',route=>route.fulfill({contentType:'text/css',body:fs.readFileSync('dist/style.css','utf8')}));
    await page.route('https://shop.test/admin/**',route=>{
     if(new URL(route.request().url()).pathname==='/admin/admin.js'){
      return route.fulfill({contentType:'text/javascript',body:fs.readFileSync('dist/admin/admin.js','utf8')});
     }
-    return route.fulfill({contentType:'text/html',body:`<h1 id="adminTitle"></h1><p id="adminStatus"></p><button id="adminRefresh"></button><nav id="adminTabs" hidden></nav><main id="adminContent"></main>
+    return route.fulfill({contentType:'text/html',body:`<!doctype html><html data-theme="${theme}"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/style.css"><div id="app"><main><h1 id="adminTitle"></h1><p id="adminStatus"></p><button id="adminRefresh"></button><nav id="adminTabs" hidden></nav><div id="adminContent"></div></main></div>
      <script>
       window.NEO_CONFIG={supabaseUrl:'https://fixture.invalid'};
       window.NeoCore={escape:String};
@@ -109,9 +110,32 @@ const fs=require('node:fs');
    await modal.getByRole('button',{name:'Fechar aviso'}).click();
    await modal.waitFor({state:'hidden'});
    await page.getByRole('button',{name:'Gerenciar',exact:true}).click();
-   await page.getByRole('button',{name:'Configurações da loja e do Mercado Pago'}).click();
-   await page.frameLocator('.shop-payment-settings-dialog iframe').locator('[data-admin-payment]').waitFor({timeout:5000});
+   const gear=page.getByRole('button',{name:'Configurações da loja e do Mercado Pago'});
+   assert.equal(await gear.locator('svg').count(),1);
+   const header=await page.locator('.shop-admin-title').boundingBox();
+   const control=await gear.boundingBox();
+   assert.ok(Math.abs(header.x+header.width-control.x-control.width)<2);
+   await gear.click();
+   const panel=page.locator('.shop-payment-settings-dialog');
+   const frame=page.frameLocator('.shop-payment-settings-dialog iframe');
+   const sections=frame.locator('.shop-payment-sections > details');
+   await frame.locator('[data-admin-payment]').waitFor({state:'attached'});
+   assert.equal(await sections.count(),5);
+   assert.equal(await frame.locator('.shop-payment-sections > details[open]').count(),0);
+   const first=sections.nth(0).locator('summary');
+   await first.press('Enter');
+   const payment=frame.locator('[data-admin-payment] > .card');
+   await payment.getByLabel('Access Token').fill('fixture-only');
+   assert.equal(await payment.evaluate(element=>getComputedStyle(element).borderTopWidth),'0px');
+   assert.equal(await panel.evaluate(element=>getComputedStyle(element).borderTopWidth),'0px');
+   await sections.nth(1).locator('summary').click();
+   assert.equal(await frame.locator('.shop-payment-sections > details[open]').count(),2);
+   await first.click();
+   assert.equal(await frame.locator('.shop-payment-sections > details[open]').count(),1);
+   await first.click();
+   assert.equal(await payment.getByLabel('Access Token').inputValue(),'fixture-only');
    await page.getByRole('button',{name:'Fechar configurações'}).click();
+   await panel.waitFor({state:'detached'});
    assert.deepEqual(errors,[]);
    console.log(label,theme,geometry.vw,geometry.vh,'modal, promoção, parcelas e engrenagem validada com fixtures');
    await page.close();
