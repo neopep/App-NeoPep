@@ -17,9 +17,17 @@ test('Windows heartbeat and actual WhatsApp connection are independent',()=>{
  assert.deepEqual(status({...device,state:'revoked'},[session],now),{online:false,whatsapp:false,whatsappState:'unknown'});
 });
 test('overview uses the real health action and never the simulation snapshot as WhatsApp evidence',()=>{
- assert.match(source,/const data=await rpc\('health'\)/);
+ assert.match(source,/Promise\.all\(\[rpc\('health'\),rpc\('wa_reconnect_status',\{\}\)/);
  assert.match(source,/renderHeartbeat\(result\[4\]\)/);
  assert.doesNotMatch(source,/renderHeartbeat\(snapshot\)/);
  assert.match(source,/Date\.parse\(data\?\.server_now\)/);
  assert.match(source,/renderHeartbeat\(null\)/);
+});
+
+test('remote reconnect shows queued state and confines requests to approved owned devices',()=>{
+ assert.match(source,/d\.id===id&&d\.owner_id===owner&&d\.state==='approved'/);
+ assert.match(source,/rpc\('wa_reconnect_request',\{id,request_id:request\.id\}\)/);
+ assert.match(source,/\['queued','claimed'\]\.includes\(command\.state\)/);
+ assert.match(source,/Solicitação expirada/);
+ assert.match(source,/Aguarde a confirmação do Connect/);
 });
