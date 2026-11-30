@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "node scripts/build-staging.cjs && npm run build && npm run check && node scripts/responsividade-staging-check.cjs && node --test tests/campaign-product-wa-intent.test.cjs && node --test tests/campaign-group-retry-ui.test.cjs",
+  "buildCommand": "node scripts/build-staging.cjs && npm run build && npm run check && node scripts/responsividade-staging-check.cjs && node --test tests/campaign-product-wa-intent.test.cjs && node --test tests/campaign-group-retry-ui.test.cjs && node --test tests/campaign-admin-notices-014.test.cjs tests/campaign-app-report.test.cjs tests/campaign-official-push-014.test.cjs tests/campaign-product-photo-caption-014.test.cjs tests/campaign-wa-deadline-01429.test.cjs tests/campaign-wa-preparation-01429.test.cjs",
   "outputDirectory": "dist",
   "rewrites": [
     {
