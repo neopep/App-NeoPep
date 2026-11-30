@@ -79,6 +79,6 @@ test('offers are projections of server values and a product draft cannot reach l
  assert.equal(ctx.read(row,Date.parse(row.offer.valid_until)),null);
  assert.equal(ctx.hold([{type:'product_draft'}]),true);
  assert.equal(ctx.hold([{type:'product',ref:ids[0]}]),false);
- assert.match(editor,/if\(hasProductDraft\(draft.blocks\)\)\{if\(saveLocal\(\)\)tell\(productHold\);return;\}/);
- assert.match(editor,/if\(hasProductDraft\(draft.blocks\)\)\{tell\(productHold\);return;\}/);
+ assert.match(editor,/cloud\.campaignProductRevision\('save'/);
+ assert.match(editor,/if\(state.productRemote\|\|hasProductDraft\(draft.blocks\)\)\{tell\(productHold\);return;\}/);
 });

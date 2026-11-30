@@ -249,7 +249,7 @@
   const local=fresh||readOnly?null:recovered();
   const state=local&&(!remote||local.revision>=remote.revision)?local:{
    editorId:remote?.editor_id||publication?.id||uuid(),revision:remote?.revision||0,remoteId:remote?.campaign_id||null,
-   draft:remote?.draft||initial
+   draft:remote?.draft||initial,productRemote:remote?.productRemote===true
   };
   const draft=state.draft;
   if(readOnly&&previewBlocks.length)draft.blocks=previewBlocks;
@@ -545,7 +545,10 @@
    }).catch(()=>{});
   }
   async function productDraftAsset(block,photo,thumbnail=false){
-   if(photo?.source==='custom')return readDraftMedia(photo.id);
+   if(photo?.source==='custom'){
+    const local=await readDraftMedia(photo.id);
+    return local|| (photo.path?.startsWith(account+'/')&&current()?cloud.campaignImageURL(photo.path):null);
+   }
    const row=draftProducts.get(block.ref);
    if(photo?.source!=='gallery'||!row?.gallery?.includes(photo.path))return null;
    if(thumbnail&&typeof cloud.campaignThumbnailURL!=='function'||!thumbnail&&typeof cloud.shopPhotoURL!=='function')return null;
@@ -841,7 +844,7 @@
    if(scheduled&&!draft.planned_local)add('time','Defina data e horário','schedule');
    if(editing||message.value.trim())add('text','Confirme o texto ou legenda','compose');
    if(!draft.blocks.length)add('content','Adicione conteúdo','menu');
-   if(hasProductDraft(draft.blocks))add('product_draft',productHold,'menu','blocked');
+   if(state.productRemote||hasProductDraft(draft.blocks))add('product_draft',productHold,'menu','blocked');
    if(hasNativeAlbum(draft.blocks))add('album','Álbum nativo ainda não homologado; envio e agendamento bloqueados','photo','blocked');
    if(channel==='whatsapp'&&draft.blocks.length>6)add('limit','Limite de 6 blocos por grupo','menu');
    if(draft.blocks.some(b=>b.type==='file')&&!libraryOriginalReady())add('file','Envio de arquivos bloqueado neste canal','file_help','blocked');
@@ -888,7 +891,7 @@
     &&(b.type!=='file'||/\.(pdf|mp4|mov)$/.test(b.media_path||''))
     &&(b.type!=='link'||Boolean(validLink(b.url)))
     &&(!['product','document','community'].includes(b.type)||Boolean(b.ref)));
-   const allow=Boolean(!hasNativeAlbum(draft.blocks)&&!hasProductDraft(draft.blocks)&&!(publication&&state.dispatchConfirmed)&&!publication?.paused&&(!publication||channel==='app'||rich)&&enabled&&clean&&eligible&&pinned&&(appRich?appBlocks:rich?richBlocks:textOnly&&short));
+   const allow=Boolean(!hasNativeAlbum(draft.blocks)&&!state.productRemote&&!hasProductDraft(draft.blocks)&&!(publication&&state.dispatchConfirmed)&&!publication?.paused&&(!publication||channel==='app'||rich)&&enabled&&clean&&eligible&&pinned&&(appRich?appBlocks:rich?richBlocks:textOnly&&short));
    dispatchReady.publish=Boolean(allow&&!(channel==='whatsapp'&&!testWA&&!gates.devices?.some(d=>d.ready)));
    dispatchReady.schedule=Boolean(allow&&draft.planned_local&&Date.parse(draft.planned_local+'-03:00')>Date.now()&&!(testWA&&!(rich?gates.whatsapp_rich?.ready:gates.whatsapp_test?.schedule_ready)));
    $('[data-editor=publish]').disabled=dispatching||saving;
@@ -985,7 +988,7 @@
    if(channel==='whatsapp'&&!draft.groups.length){explain('Selecione pelo menos um grupo sincronizado.');return;}
    if(editing||message.value.trim()){explain('Confirme o texto ou a legenda com a seta antes de continuar.');return;}
    if(!draft.blocks.length){explain('Adicione conteúdo antes de continuar.');return;}
-   if(hasProductDraft(draft.blocks)){explain(productHold);return;}
+   if(state.productRemote||hasProductDraft(draft.blocks)){explain(productHold);return;}
    if(hasNativeAlbum(draft.blocks)){explain('Álbum nativo ainda em homologação. Salve o rascunho; não haverá envio ou conversão automática.');return;}
    if(testApp&&draft.app_settings?.popup_enabled===false){explain('Em Teste, somente o pop-up está disponível. Marque a exibição interna para homologar.');return;}
    if(draft.blocks.some(b=>b.type==='file')&&!libraryOriginalReady()){explain('Envio de arquivo original desativado no servidor. O rascunho foi preservado; use Capa + link quando disponível.');return;}
@@ -1008,7 +1011,7 @@
   }
   async function dispatch(scheduled){
    if(dispatching||saving||!current()||state.dispatchConfirmed&&publication)return;
-   if(hasProductDraft(draft.blocks)){tell(productHold);return;}
+   if(state.productRemote||hasProductDraft(draft.blocks)){tell(productHold);return;}
    if(hasNativeAlbum(draft.blocks)){tell('Envio nativo de álbum ainda não homologado.');return;}
    showGate();if(!dispatchReady[scheduled?'schedule':'publish']){tell('A versão ou a autorização mudou. Confira antes de confirmar.');return;}
    const rich=testWA&&richMode();
@@ -1112,7 +1115,38 @@
    }
    if(editing||message.value.trim()){tell('Conclua o bloco de texto em edição antes de registrar a versão.');return;}
    if(!draft.title.trim()){tell('Informe o título do rascunho.');return;}
-   if(hasProductDraft(draft.blocks)){if(saveLocal())tell(productHold);return;}
+   if(hasProductDraft(draft.blocks)||state.productRemote){
+    if(typeof cloud.campaignProductRevision!=='function'){if(saveLocal())tell(productHold);return;}
+    if(draft.blocks.some(block=>['image','file'].includes(block.type)&&!block.media_path)){
+     if(saveLocal())tell('Este rascunho inclui anexos locais. Conserve a cópia neste dispositivo até registrar os anexos no servidor.');
+     return;
+    }
+    saving=true;saveLocal();tell('Registrando rascunho privado…');
+    try{
+     for(const block of draft.blocks.filter(productDraft)){
+      for(const photo of block.product_media){
+       if(photo.source!=='custom'||photo.path)continue;
+       const blob=await readDraftMedia(photo.id);
+       if(!blob||!current())throw Error('Arte local indisponível.');
+       const path=account+'/'+photo.id+'.jpg';
+       const stored=await cloud.campaignMediaUpload(path,blob);
+       if(!current()||stored!==path)throw Error('Caminho privado não confirmado.');
+       photo.path=stored;saveLocal();
+      }
+     }
+     if(!current())return;
+     const snapshot=JSON.parse(JSON.stringify(draft)),fingerprint=JSON.stringify(snapshot);
+     const attempt=state.productAttempt?.fingerprint===fingerprint?state.productAttempt:{fingerprint,id:uuid()};
+     state.productAttempt=attempt;saveLocal();
+     const result=await cloud.campaignProductRevision('save',{editor_id:state.editorId,request_id:attempt.id,
+      revision:state.productRemote?state.revision:0,channel,draft:snapshot});
+     if(!current())return;
+     state.productRemote=true;state.revision=result.revision;state.productAttempt=null;
+     saveLocal();tell('Rascunho privado registrado · versão '+result.revision+'.');onSaved?.(result);
+    }catch(err){if(current())tell(err.code==='40001'?'A versão mudou. Reabra o rascunho remoto para revisar.':'O registro remoto não foi confirmado. Seu rascunho local foi preservado.');}
+    finally{saving=false;if(current())showGate();}
+    return;
+   }
    if(hasNativeAlbum(draft.blocks)){
     if(channel!=='whatsapp'||albumDraftIssue(draft.blocks)){saveLocal();tell('Álbum inválido: mantenha de 2 a 4 fotos contíguas.');return;}
     saving=true;let capability;try{capability=await endpoint(cloud,'album_draft_capabilities');}catch{}finally{saving=false;}

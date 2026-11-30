@@ -5,7 +5,7 @@ const { chromium, devices } = require('playwright');
 const dist = path.resolve(__dirname, '../dist');
 const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR8sAAAAASUVORK5CYII=', 'base64');
 
-async function visit(browser, settings, theme, channel) {
+async function visit(browser, settings, theme, channel, remoteMode=false) {
   const page = await browser.newPage(settings);
   try {
     await page.route('**/*', route => {
@@ -21,7 +21,7 @@ async function visit(browser, settings, theme, channel) {
     await page.goto('https://campaign.test/');
     await page.addStyleTag({ path: path.join(dist, 'style.css') });
     await page.addScriptTag({ path: path.join(dist, 'admin/campaign-editor.js') });
-    await page.evaluate(({ theme, channel }) => {
+    await page.evaluate(({ theme, channel, remoteMode }) => {
       document.documentElement.dataset.theme = theme;
       window.NEO_CONFIG = { supabaseUrl: 'https://fixture.supabase.co' };
       const product = {
@@ -41,8 +41,17 @@ async function visit(browser, settings, theme, channel) {
         campaignDispatch:async action=>{window.remoteCalls.push(action);return {};},
         campaignEditor:async action=>{window.remoteCalls.push(action);throw Error('Não deve persistir o bloco no contrato antigo.');}
       };
+      if(remoteMode)Object.assign(cloud,{
+       campaignMediaUpload:async path=>path,
+       campaignImageURL:async path=>signed('neo-campaign-images',path),
+       campaignProductRevision:async (action,data)=>{
+        if(action!=='save')throw Error('Ação inesperada');
+        window.savedRevision={...data,revision:data.revision+1,productRemote:true};
+        return window.savedRevision;
+       }
+      });
       document.querySelector('#open').onclick=()=>NeoCampaignEditor.open({cloud,channel,row:{title:'Rascunho sintético'}});
-    }, { theme, channel });
+    }, { theme, channel, remoteMode });
     await page.locator('#open').click();
     await page.getByRole('button', {name:'Adicionar conteúdo'}).click();
     await page.locator('[data-pane-open=product]').click();
@@ -76,10 +85,18 @@ async function visit(browser, settings, theme, channel) {
     await page.locator('#open').click();
     await bubble.locator('[data-product-photo]').last().waitFor();
     assert.equal(await bubble.locator('[data-product-photo]').count(),2);
-    await bubble.locator('[data-editor=product_restore]').click();
-    await page.waitForFunction(()=>document.querySelectorAll('[data-product-photo]').length===2);
+    if(!remoteMode){
+     await bubble.locator('[data-editor=product_restore]').click();
+     await page.waitForFunction(()=>document.querySelectorAll('[data-product-photo]').length===2);
+    }
     await page.locator('[data-editor=save]').click();
-    await page.locator('[data-editor-status]').getByText(/aguardam a validação/).waitFor();
+    await page.locator('[data-editor-status]').getByText(remoteMode?/Rascunho privado registrado/:/aguardam a validação/).waitFor();
+    if(remoteMode){
+     const saved=await page.evaluate(()=>window.savedRevision);
+     assert.equal(saved.revision,1);
+     assert.equal(saved.draft.blocks[0].product_media.length,2);
+     assert.ok(saved.draft.blocks[0].product_media.every(photo=>photo.path?.startsWith('fixture-admin/')));
+    }
     assert.ok(!(await page.evaluate(()=>window.remoteCalls)).includes('save'));
     assert.ok(!(await page.evaluate(()=>window.remoteCalls)).includes('publish'));
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -95,7 +112,7 @@ async function visit(browser, settings, theme, channel) {
     await visit(browser,devices['iPhone 13'],'dark','app');
     await visit(browser,{...devices['Pixel 7'],viewport:{width:850,height:398}},'dark','whatsapp');
     await visit(browser,{viewport:{width:820,height:1180},isMobile:true,hasTouch:true},'light','app');
-    await visit(browser,{viewport:{width:1440,height:900}},'dark','whatsapp');
+    await visit(browser,{viewport:{width:1440,height:900}},'dark','whatsapp',true);
     console.log('5 cenários em Chromium: iPhone X/13, Android paisagem, tablet e desktop.');
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});
