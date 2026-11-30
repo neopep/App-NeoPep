@@ -41,13 +41,13 @@ begin
  insert into neo_private.campaign_admin_notices(owner_id,event_key,kind,title,body)
  select p_owner,'group:'||b.id||':'||m.connection_id||':'||m.group_jid||':failure','group_failed','Falha em destino da campanha','Uma publicação teve falha ou confirmação incerta. Consulte o resultado por grupo; não reenvie automaticamente.'
  from neo_private.campaign_wa_rich_batches b join neo_private.campaign_wa_rich_messages m on m.batch_id=b.id and m.owner_id=p_owner
- where b.owner_id=p_owner and b.created_at>=since and (m.state in ('refused','uncertain') or (m.state='accepted' and m.send_error_at is not null and m.delivery_ack_at is null))
+ where b.owner_id=p_owner and greatest(b.created_at,m.due_at,m.sent_at,m.send_error_at)>=since and (m.state in ('refused','uncertain') or (m.state='accepted' and m.send_error_at is not null and m.delivery_ack_at is null))
  group by b.id,m.connection_id,m.group_jid on conflict do nothing;
  insert into neo_private.campaign_admin_notices(owner_id,event_key,kind,title,body)
  select p_owner,'group:'||b.id||':'||m.connection_id||':'||m.group_jid||':completed','group_completed','Resultado da campanha disponível','O WhatsApp confirmou a entrega de todas as mensagens deste grupo a pelo menos um destinatário. Consulte o histórico.'
  from neo_private.campaign_wa_rich_batches b join neo_private.campaign_wa_rich_messages m on m.batch_id=b.id and m.owner_id=p_owner
- where b.owner_id=p_owner and b.created_at>=since and b.cancelled_at is null
- group by b.id,m.connection_id,m.group_jid having bool_and(m.state='accepted' and m.delivery_ack_at is not null and m.send_error_at is null) on conflict do nothing;
+ where b.owner_id=p_owner and b.cancelled_at is null
+ group by b.id,m.connection_id,m.group_jid having max(greatest(b.created_at,m.due_at,m.delivery_ack_at))>=since and bool_and(m.state='accepted' and m.delivery_ack_at is not null and m.send_error_at is null) on conflict do nothing;
 end $sweep$;
 create function neo_private.campaign_admin_notice_action(p_action text,p_data jsonb)
 returns jsonb language plpgsql set search_path to 'pg_catalog'
