@@ -43,3 +43,13 @@ Consulta de metadados e definições em Teste e Produção, sem registros de pro
 Os modos de visibilidade permitidos são public, blocklist e allowlist; allowlist vazia equivale a ocultação comercial. As regras de visibilidade não comprovam permissão de divulgação. Os contratos de oferta pública e comercial não são equivalentes: o comercial admite fixed_unit e elegibilidade individual; o público exclui condições individuais e limites de uso. A divergência segue bloqueada no rascunho. Não alterar o cálculo da loja ou o contrato público sem revisão de elegibilidade de divulgação.
 
 Teste já possui album_items, album_receipt, campaign_album_gate_v1 e os quatro triggers de validação/bloqueio; Produção ainda não possui essas estruturas. Não remover bloqueios, nem liberar filas ou transporte por suposição. O armazenamento remoto de product_draft e o renderer interno seguem pendentes; validar formatos com fixtures fictícias e rejeitar publicação sem autorização comprovada no servidor. Nenhuma migração ou envio foi executado nesta auditoria. A execução dos testes novos continua pendente.
+
+## Continuação sobre d1bc4c9 — galeria e autorização
+
+Corrigida a sintaxe das funções fictícias da suíte SQL. O teste executa a RPC com autorização de campanhas e confirma a recusa a moderador sem essa função. A consulta administrativa continua separada da autorização comercial.
+
+O bloco aceita várias artes locais em uma seleção. A preparação preserva a ordem escolhida e a gravação no IndexedDB usa uma única transação. Seleção acima de 12 imagens ou com arquivo inválido é recusada por inteiro. O limite de composição é independente do limite de seis fotos do formulário de produto da loja e do transporte de álbuns. O Chromium validou erro de decodificação, limite excedido, adição, reabertura, restauração e despacho bloqueado em cinco perfis emulados. Nenhum arquivo foi enviado ao armazenamento remoto.
+
+A revisão do código do Connect nesta revisão confirma `sendImage` com legenda e envio de mídia individual. A bridge não fornece `sendAlbum`. Manter a orientação de selecionar uma foto ou usar uma composição única. Não há instalador novo neste pacote. Os testes da bridge usam provedor simulado.
+
+O contrato de versões de rascunho consultado ainda rejeita o tipo e os campos de `product_draft`. A persistência remota de composições e artes precisa de uma alteração coordenada nesse contrato e no armazenamento. A publicação e o agendamento permanecem bloqueados para o formato novo. Renderer interno, transporte e revisão de preços na entrega permanecem pendentes. Nenhuma migração, publicação ou envio foi realizado.

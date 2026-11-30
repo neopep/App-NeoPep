@@ -43,6 +43,7 @@
   for(const rows of groups.values())if(rows.length<2||rows.length>4||rows.at(-1)-rows[0]+1!==rows.length)return 'INVALID_ALBUM';
   return null;
  }
+ const productMediaLimit=12;
  const productDraft=block=>block?.type==='product_draft'&&block.product_version===1;
  const hasProductDraft=blocks=>blocks.some(block=>block?.type==='product_draft');
  const productHold='Bloco de produto salvo neste dispositivo. Publicação e agendamento aguardam a validação de divulgação e do servidor.';
@@ -530,7 +531,7 @@
       <button type="button" class="structured-catalog-thumb" data-editor="product_photo_view" data-index="${index}" data-slot="${slot}" aria-label="Ampliar imagem ${slot+1}"><img data-product-photo="${slot}" data-product-block="${e(block.id)}" hidden alt="" referrerpolicy="no-referrer"><small data-product-photo-error>Carregando…</small></button>
       <div class="inline-actions">${controls('product_photo_remove','×',slot)}${controls('product_photo_up','↑',slot,slot===0)}${controls('product_photo_down','↓',slot,slot===media.length-1)}${offer?controls('product_photo_badge','Selo',slot):''}</div>
      </div>`).join('')}</div>
-    ${readOnly?'':`<div class="inline-actions"><label class="secondary">+ Imagem<input hidden type="file" data-product-upload="${e(block.id)}" accept="image/*,.heic,.heif" ${media.length>=12?'disabled':''}></label>
+    ${readOnly?'':`<div class="inline-actions"><label class="secondary">+ Imagem<input hidden type="file" data-product-upload="${e(block.id)}" multiple accept="image/*,.heic,.heif" ${media.length>=productMediaLimit?'disabled':''}></label>
     ${controls('product_restore','Restaurar fotos',0)}${controls('product_clear','Remover fotos',0,media.length===0)}${controls('product_refresh','Atualizar',0)}</div>`}
     <small class="sub">Prévia privada · aguardando autorização de divulgação e link.</small>
     ${channel==='whatsapp'&&media.length>1?'<small class="sub">Álbum indisponível para envio. Para preparar uma única imagem, selecione uma foto ou carregue uma composição.</small>':''}
@@ -1223,22 +1224,32 @@
     return;
    }
    if(input.dataset.productUpload!==undefined){
-    const block=draft.blocks.find(item=>item.id===input.dataset.productUpload),file=input.files?.[0];
+    const block=draft.blocks.find(item=>item.id===input.dataset.productUpload),files=Array.from(input.files||[]);
     input.value='';
-    if(!productDraft(block)||!file||mediaSelectionBusy||block.product_media.length>=12)return;
-    if(!file.size||file.size>50*1024*1024||!(/^image\/(jpeg|png|webp|heic|heif|avif)$/.test(file.type)||/\.(heic|heif)$/i.test(file.name))){
-     tell('Selecione uma imagem válida de até 50 MB.');return;
+    if(!productDraft(block)||!files.length||mediaSelectionBusy)return;
+    if(block.product_media.length+files.length>productMediaLimit){
+     tell('A composição comporta até '+productMediaLimit+' imagens. Reduza a seleção ou remova imagens antes de continuar.');return;
     }
-    mediaSelectionBusy=true;const id=uuid();
+    const validFile=file=>file.size>0&&file.size<=50*1024*1024&&
+     (/^image\/(jpeg|png|webp|heic|heif|avif)$/.test(file.type)||/\.(heic|heif)$/i.test(file.name));
+    if(!files.every(validFile)){tell('Selecione somente imagens válidas de até 50 MB cada.');return;}
+    const valid=()=>current()&&draft.blocks.includes(block)&&block.product_media.length+files.length<=productMediaLimit;
+    mediaSelectionBusy=true;
     try{
-     const jpeg=await jpegForDispatch(await prepareImage(file,field('photo_quality').value));
-     if(!current()||!draft.blocks.includes(block))return;
-     await storeMedia('readwrite',store=>store.put(jpeg,mediaKey(id)));
-     if(!current()||!draft.blocks.includes(block)||block.product_media.length>=12){
-      await storeMedia('readwrite',store=>store.delete(mediaKey(id))).catch(()=>{});return;
+     const prepared=[],quality=field('photo_quality').value;
+     for(const file of files){
+      const jpeg=await jpegForDispatch(await prepareImage(file,quality));
+      if(!valid())return;
+      prepared.push({id:uuid(),jpeg});
      }
-     block.product_media.push({source:'custom',id});render();changed();saveLocal();
-    }catch{if(current())tell('Falha ao guardar a imagem. O bloco anterior foi preservado.');}
+     await storeMedia('readwrite',store=>{for(const image of prepared)store.put(image.jpeg,mediaKey(image.id));});
+     if(!valid()){
+      await storeMedia('readwrite',store=>{for(const image of prepared)store.delete(mediaKey(image.id));}).catch(()=>{});
+      return;
+     }
+     block.product_media.push(...prepared.map(({id})=>({source:'custom',id})));
+     render();changed();saveLocal();
+    }catch{if(current())tell('Falha ao guardar as imagens. O bloco anterior foi preservado.');}
     finally{mediaSelectionBusy=false;}
     return;
    }

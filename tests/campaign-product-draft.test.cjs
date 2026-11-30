@@ -15,8 +15,8 @@ test('administrative campaign product search is private and includes unavailable
    create role anon; create role authenticated; create role service_role;
    create schema auth; create schema neo_private;
    create function auth.uid() returns uuid language sql as $$select '00000000-0000-4000-8000-000000000099'::uuid$$;
-   create function public.neo_admin_access() returns boolean language sql as $select current_setting('test.admin',true) in ('yes','moderator')$;
-   create function neo_private.campaign_admin_allowed() returns boolean language sql as $select current_setting('test.admin',true)='yes'$;
+   create function public.neo_admin_access() returns boolean language sql as $$select current_setting('test.admin',true) in ('yes','moderator')$$;
+   create function neo_private.campaign_admin_allowed() returns boolean language sql as $$select current_setting('test.admin',true)='yes'$$;
    create function public.neo_shop_photo(text,boolean) returns boolean language sql as $$select $1<>'forbidden'$$;
    create table neo_private.shop_products(id uuid primary key,name text,price_cents int,active bool,stock int,photo_path text,photo_paths text[],deleted_at timestamptz);
    create table neo_private.shop_product_visibility(product_id uuid,mode text);
