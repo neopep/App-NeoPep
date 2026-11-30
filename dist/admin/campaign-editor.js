@@ -332,7 +332,7 @@
   const local=fresh||readOnly?null:recovered();
   const state=local&&(!remote||local.revision>=remote.revision)?local:{
    editorId:remote?.editor_id||publication?.id||uuid(),revision:remote?.revision||0,remoteId:remote?.productRemote&&publication?publication.id:remote?.campaign_id||null,
-   draft:remote?.draft||initial,productRemote:remote?.productRemote===true,productSavedDraft:remote?.productRemote?remote.draft:null
+   draft:remote?.draft||initial,productRemote:remote?.productRemote===true,productSavedDraft:remote?.productRemote?JSON.stringify(remote.draft):null
   };
   const draft=state.draft;
   if(readOnly&&previewBlocks.length)draft.blocks=previewBlocks;
@@ -1107,7 +1107,10 @@
      const preview=await cloud.campaignCentral('product_preview',args);
      if(!current()||state.revision!==revision||stableDraft(draft)!==localFingerprint)return;
      if(preview?.preview_valid!==true){explain(({product_unavailable:'Produto indisponível.',offer_revalidation_required:'Oferta inválida ou vencida para o horário.',destination_not_authorized:'Um destino perdeu a autorização.',media_revalidation_required:'Imagem não autorizada ou indisponível.',media_version_missing:'Imagem sem versão verificável.',transport_limit:staging?'Limite de seis mensagens no grupo autorizado de Teste.':'Limite de 12 mensagens por grupo e 180 por lote.',mixed_blocks_not_supported_yet:'Este tipo de bloco ainda não foi autorizado junto à galeria.',custom_art_copy_required:'A cópia privada da arte não coincide com a original. Reabra e salve novamente.',offer_art_changed:'A oferta da arte mudou. Gere o selo novamente.',original_unavailable:'Arquivo original ou capacidade do Connect indisponível.',native_album_unavailable:'Álbum nativo não habilitado. Utilize as imagens em sequência.',caption_too_long:'A legenda completa ultrapassa o limite.',invalid_schedule:'Confira a data e horário.'})[preview?.reason]||'O servidor não autorizou a composição.');return;}
-     if(preview.publish_enabled!==true){explain('Prévia conferida: '+preview.message_count_per_group+' mensagem(ns) por grupo. Envio do novo formato ainda desativado no servidor.');return;}
+     if(preview.publish_enabled!==true){
+      const details=(preview.preview?.messages||[]).map((m,i)=>String(i+1)+'. '+(m.kind==='image'?'Imagem':m.kind==='file'?'Arquivo · '+(m.original_name||''):m.kind==='link'?'Link':'Texto')+(m.body?' · '+m.body:'')).join('\n\n');
+      explain('Prévia conferida: '+preview.message_count_per_group+' mensagem(ns) por grupo. Envio do novo formato ainda desativado no servidor.\n\n'+details);return;
+     }
      const fp=preview.confirmation_fingerprint;
      if(typeof fp!=='string'||!/^[0-9a-f]{64}$/.test(fp))throw Error('invalid confirmation');
      const intent={...args,fingerprint:fp,confirmed:true,...(publication.replaceBatch?{batch_id:publication.replaceBatch}:{})};
