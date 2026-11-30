@@ -1966,6 +1966,20 @@ function terms(){return head('Termos de Uso','Versão final · 16 de novembro de
 const routes={'pedidos-retorno':returnedOrdersPage,loja:()=>commercialTermsRequired()?commercialTermsPage():window.NeoShop.view({cloud:mode==='cloud'&&!demo,user:Cloud.user,admin:Cloud.admin,demo,sanitizePhoto,profileName:state.profile.name}),comunidade:()=>window.NeoCommunity.view({cloud:mode==='cloud'&&!demo,user:Cloud.user,admin:Cloud.admin,demo,sanitizePhoto,profileName:state.profile.name}),preparar:arrivalWelcome,onboarding,termos:terms,inicio:overview,evolucao:evolution,peso:evolution,registros:records,diario:journal,aplicacoes:applications,frasco:()=>calculator(true),protocolos:protocols,calculadora:calculator,relatorios:reports,calendario:calendarPage,lembretes:remindersPage,fotos:photosPage,perfil:profilePage,permissoes:privacyPreferencesPage,'permissoes-iniciais':privacyPreferencesPage,bemvindo:welcome,privacidade:privacy};
 let workspaceEntered=false;
 let dailySeen=new Set(),dailyOwner='',dailyDate='',dailyPrompt=null,reminderSetupPrompt=null;
+const dailyHiddenDates=new Map();
+const dailyHideKey=owner=>'neo-daily-records-hidden:'+owner;
+function dailyRecordsHiddenToday(owner){
+ if(!owner)return false;
+ const date=C.today();
+ if(dailyHiddenDates.get(owner)===date)return true;
+ try{return localStorage.getItem(dailyHideKey(owner))===date;}catch{return false;}
+}
+function hideDailyRecordsToday(owner){
+ if(!owner)return;
+ const date=C.today();
+ dailyHiddenDates.set(owner,date);
+ try{localStorage.setItem(dailyHideKey(owner),date);}catch{}
+}
 function resetDailyVisit(){reminderSetupPrompt?.remove();reminderSetupPrompt=null;dailySeen.clear();dailyDate=C.today();dailyPrompt?.remove();dailyPrompt=null;}
 function checkReminderSetup(){
  if(dailySeen.has('reminder-setup')||!C.shouldOfferReminderSetup(state)||reminderSetupPrompt||page==='lembretes')return;
@@ -2009,6 +2023,7 @@ function checkDailyRecords(){
   checkReminderSetup();
   if(reminderSetupPrompt)return;
  }
+ if(dailyRecordsHiddenToday(owner)){dailyPrompt?.remove();dailyPrompt=null;return;}
  const due=C.pendingDailyRecords(state).filter(r=>dailyPrompt||!dailySeen.has(r.kind));
  // Weight is the final prompt: after reminders and any due measurement/application records.
  const otherRecords=due.filter(r=>r.kind!=='weight');
@@ -2017,9 +2032,9 @@ function checkDailyRecords(){
  const signature=pending.map(r=>r.kind).join(',');if(dailyPrompt?.dataset.signature===signature)return;
  pending.forEach(r=>dailySeen.add(r.kind));
  dailyPrompt?.remove();dailyPrompt=document.createElement('dialog');dailyPrompt.className='daily-record-prompt';dailyPrompt.dataset.signature=signature;dailyPrompt.setAttribute('aria-labelledby','dailyRecordTitle');
- dailyPrompt.innerHTML=`<p class="eyebrow">SEU CUIDADO DE HOJE</p><h2 id="dailyRecordTitle">Vamos atualizar sua jornada?</h2><p class="sub">Você ainda tem registros para hoje.</p>${pending.map(r=>{const label={weight:'Peso',measure:'Medidas',dose:'Aplicação'}[r.kind],symbol={weight:'weight',measure:'measure',dose:'drop'}[r.kind];return `<section class="daily-record-item" aria-label="${esc(r.title)}"><div class="daily-record-heading"><span class="daily-record-symbol" aria-hidden="true">${icon(symbol)}</span><h3>${label}</h3></div><p class="sub">${esc(r.text)}</p><button type="button" class="primary full" data-daily-register="${r.kind}">Registrar ${label.toLowerCase()} agora</button></section>`}).join('')}<button type="button" class="secondary full space" data-daily-later>Deixar para depois</button>`;
+ dailyPrompt.innerHTML=`<p class="eyebrow">SEU CUIDADO DE HOJE</p><h2 id="dailyRecordTitle">Vamos atualizar sua jornada?</h2><p class="sub">Você ainda tem registros para hoje.</p>${pending.map(r=>{const label={weight:'Peso',measure:'Medidas',dose:'Aplicação'}[r.kind],symbol={weight:'weight',measure:'measure',dose:'drop'}[r.kind];return `<section class="daily-record-item" aria-label="${esc(r.title)}"><div class="daily-record-heading"><span class="daily-record-symbol" aria-hidden="true">${icon(symbol)}</span><h3>${label}</h3></div><p class="sub">${esc(r.text)}</p><button type="button" class="primary full" data-daily-register="${r.kind}">Registrar ${label.toLowerCase()} agora</button></section>`}).join('')}<button type="button" class="secondary full space" data-daily-later>Deixar para depois</button><button type="button" class="text-btn daily-hide-today" data-daily-hide-today>Ocultar hoje</button>`;
  document.body.append(dailyPrompt);const prompt=dailyPrompt;prompt.addEventListener('close',()=>{prompt.remove();if(dailyPrompt===prompt)dailyPrompt=null;scheduleDailyCheck();});prompt.showModal?.();
- dailyPrompt.addEventListener('click',e=>{const button=e.target.closest('button');if(!button)return;const kind=button.dataset.dailyRegister;if(!kind&&!button.hasAttribute('data-daily-later'))return;dailyPrompt.remove();dailyPrompt=null;if(kind)openRecord(kind);else scheduleDailyCheck();});
+ prompt.addEventListener('click',e=>{const button=e.target.closest('button');if(!button||dailyPrompt!==prompt||Cloud.user?.id!==owner)return;const kind=button.dataset.dailyRegister,hideToday=button.hasAttribute('data-daily-hide-today');if(!kind&&!hideToday&&!button.hasAttribute('data-daily-later'))return;if(hideToday)hideDailyRecordsToday(owner);prompt.remove();dailyPrompt=null;if(kind)openRecord(kind);else scheduleDailyCheck();});
 }
 function scheduleDailyCheck(){setTimeout(checkDailyRecords,0);}
 document.addEventListener('neo-arrival-finished',scheduleDailyCheck);

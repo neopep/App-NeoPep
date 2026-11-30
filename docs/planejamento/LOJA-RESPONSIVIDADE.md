@@ -39,3 +39,7 @@ O tamanho externo do selo permanece definido pelos estilos existentes. A legenda
 ## Aviso de cookies compacto
 
 Removidos o título visual e seu foco automático; o aviso mantém identificação acessível, botão OK e link Preferências menor. O texto informa que OK autoriza estatísticas opcionais. Recusa, revogação, cookies necessários e controle de telemetria permanecem disponíveis; nenhuma escolha é pré-ativada. Cache `loja-responsiva-7`; teste de regressão acrescentado, execução pendente.
+
+## Ocultar lembrete de registros hoje
+
+O diálogo de registros pendentes ganha o link discreto Ocultar hoje. A escolha usa a data civil de C.today() e armazenamento local separado por conta, com fallback em memória, sem alterar os horários de lembretes, notificações push ou registros. A dispensa cobre todos os registros do diálogo até a mudança de data. O aviso de configuração inicial continua independente. Fonte e distribuição de app.js atualizadas; cache `loja-responsiva-8`. Teste acrescentado, execução pendente.

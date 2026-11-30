@@ -1584,3 +1584,6 @@ body.auth-screen .auth-card,
 .neo-web-privacy { padding: .85rem 1rem .35rem; }
 .neo-web-privacy > p { margin: 0 0 .65rem; }
 .neo-web-privacy .privacy-options-link { margin: 0 auto; padding: 0 .5rem; font-size: .75rem; min-height: 44px; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Dispensa diária discreta, com área de toque acessível. */
+.daily-record-prompt .daily-hide-today{display:block;margin:0 auto;padding:0 .75rem;min-height:44px;font-size:.78rem;color:var(--muted);text-decoration:underline;text-underline-offset:2px}

@@ -8,3 +8,13 @@ test('guia aguarda início, permite Escape, limpa na saída e separa contas',()=
 test('balão centraliza no espaço visível e atendimento é o sexto passo',()=>{const s=setup();s.window.visualViewport={width:320,height:640,offsetLeft:10,offsetTop:20,addEventListener(){}};s.api.arm('A',true);s.api.sync(true,true);let panel=s.document.querySelector('.arrival-panel');assert.equal(panel.style.left,'170px');assert.equal(panel.style.width,'296px');assert.equal(panel.style.transform,'translateX(-50%)');assert.ok(parseFloat(panel.style.top)>=32);for(let i=0;i<5;i++)s.document.querySelector('[data-arrival-next]').click();assert.match(s.document.querySelector('#arrivalTitle').textContent,/equipe/);assert.match(s.document.querySelector('#arrivalText').textContent,/diretamente/);assert.ok(s.document.querySelector('#communityIcon').classList.contains('arrival-target'));});
 
 test('destaque da comunidade inclui círculo elevado e margem da sombra',()=>{const s=setup(),target=s.document.querySelector('.nav-community'),svg=s.document.createElement('svg');svg.getBoundingClientRect=()=>({left:44,top:265,right:102,bottom:323,width:58,height:58});target.append(svg);s.api.arm('A',true);s.api.sync(true,true);const spot=s.document.querySelector('.arrival-spot');assert.ok(parseFloat(spot.style.top)<=255);assert.ok(parseFloat(spot.style.height)>=122);});
+
+
+test('ocultar registros hoje persiste por conta e expira na data local seguinte',()=>{
+ const app=fs.readFileSync('src/app.js','utf8');
+ const block=app.slice(app.indexOf('const dailyHiddenDates='),app.indexOf('function resetDailyVisit()'));
+ let date='2026-11-29';const values=new Map(),storage={getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)};
+ const init=()=>{const ctx=vm.createContext({C:{today:()=>date},localStorage:storage});return vm.runInContext(block+';({hidden:dailyRecordsHiddenToday,hide:hideDailyRecordsToday})',ctx);};
+ let api=init();assert.equal(api.hidden('A'),false);api.hide('A');assert.equal(api.hidden('A'),true);assert.equal(api.hidden('B'),false);api=init();assert.equal(api.hidden('A'),true);date='2026-11-30';assert.equal(api.hidden('A'),false);
+ assert.match(app,/data-daily-hide-today>Ocultar hoje/);assert.match(app,/if\(dailyRecordsHiddenToday\(owner\)\)/);
+});
