@@ -1,5 +1,5 @@
 /* Cache limité à l'interface statique : aucune API, photo ou session. */
-const CACHE='neopeptideos-shell-20261127-campanhas-estatisticas-producao-6-produto-link-1-backup-v2-private-json-essential-2-demo-1-evidence-2-archive-1-educational-display-1-loja-privada-2-retirada-3-arquivo-direto-1-importacao-seletiva-1-importacao-individual-1-imagens-autorizadas-1-cadastro-comercial-pos-compra-2-financeiro-01-cotacoes-2-regras-3-avisos-4-loja-modal-promocao-1-financeiro-02-admin-1-estabilidade-1-loja-jornada-1-prazo-cotacao-1-detalhe-loja-1-tema-escuro-azul-4-galeria-014';
+const CACHE='neopeptideos-shell-20261127-campanhas-estatisticas-producao-6-produto-link-1-backup-v2-private-json-essential-2-demo-1-evidence-2-archive-1-educational-display-1-loja-privada-2-retirada-3-arquivo-direto-1-importacao-seletiva-1-importacao-individual-1-imagens-autorizadas-1-cadastro-comercial-pos-compra-2-financeiro-01-cotacoes-2-regras-3-avisos-4-loja-modal-promocao-1-financeiro-02-admin-1-estabilidade-1-loja-jornada-1-prazo-cotacao-1-detalhe-loja-1-tema-escuro-azul-4-galeria-014-avisos-reenvio-014';
 const ASSETS=['./','index.html','style.css','style.css?v=tema-escuro-azul-4','appearance.js','appearance.js?v=tema-escuro-azul-4','core.js','cloud.js','captcha.js','push.js','community-alerts.js','notification-center.js','shop-core.js','shop-promotions.js','vendor/qr/qrcode.js','vendor/qr/jsQR.js','shop-order-qr.js','shop.js?v=loja-responsiva-16','support.js','media-links.js','pdf-reader.js','library-video.js','library-files.js','library-shelf.js','vendor/pdfjs/pdf.mjs','vendor/pdfjs/pdf.worker.mjs','community.js','library.js','gestures.js','arrival.js','install.js?v=detalhe-loja-1','web-privacy.js','web-privacy.js?v=20261130-1','app.js?v=galeria-014','admin/agent.js','admin/campaign-editor.js','admin/campaign-central.js','config.js','manifest.webmanifest','assets/background.svg','assets/background-blue.svg','assets/background-light.svg','assets/brands/mercadopago.svg','assets/photo-example-1.png','assets/photo-example-2.png','assets/logo-neopep.png','assets/favicon-32.png','assets/icon-maskable-512.png','assets/icon-192.png','assets/icon-512.png','assets/apple-touch-icon.png'];
 const urls=new Set(ASSETS.map(p=>new URL(p,self.registration.scope).href));
 self.addEventListener('install',e=>e.waitUntil((async()=>{
@@ -26,6 +26,7 @@ const privatePushMessages={
  community:'Há uma nova postagem na comunidade.',
  library:'Há um novo material disponível na Biblioteca.',
  campaign:'Confira as novidades no NeoPep.',
+ campaign_admin:'Há um novo aviso operacional. Confira a Central de Campanhas no painel administrativo.',
  shop:'Seu pedido recebeu uma atualização.'
 };
 self.addEventListener('push',event=>{
@@ -33,7 +34,7 @@ self.addEventListener('push',event=>{
  try{
   const data=event.data?.json();
   if(/^[a-f0-9-]{36}$/.test(data?.tag))tag=data.tag;
-  if(['community','support','library','shop','campaign'].includes(data?.kind))kind=data.kind;
+  if(['community','support','library','shop','campaign','campaign_admin'].includes(data?.kind))kind=data.kind;
   // Private conversation previews are shown only on devices that subscribed
   // to notifications. The server sends only messages authorized for this user.
   if(kind==='shop'&&data?.notice==='payment_confirmed'){title='Compra confirmada';body='Seu pagamento foi aprovado. Acompanhe seu pedido no NeoPep.';}
@@ -49,4 +50,4 @@ self.addEventListener('push',event=>{
   badge:new URL('assets/icon-192.png',self.registration.scope).href,data:{target:kind}
  }));
 });
-self.addEventListener('notificationclick',event=>{event.notification.close();event.waitUntil((async()=>{const scope=new URL(self.registration.scope),target=event.notification.data?.target||'reminder',community=['community','support','library'].includes(target),shop=target==='shop';for(const client of await self.clients.matchAll({type:'window',includeUncontrolled:true})){const url=new URL(client.url);if(url.origin===scope.origin&&url.pathname.startsWith(scope.pathname)){await client.focus();if(target==='campaign')client.postMessage({type:'NEO_OPEN_CAMPAIGNS'});else if(shop)client.postMessage({type:'NEO_OPEN_SHOP_ORDERS'});else client.postMessage({type:community?'NEO_OPEN_COMMUNITY':'NEO_OPEN_REMINDERS',direct:target==='support',library:target==='library'});return}}await self.clients.openWindow(new URL(target==='campaign'?'#inicio':shop?'?meus_pedidos=1#loja':target==='support'?'?conversa=1#comunidade':community?'#comunidade':'#lembretes',scope).href)})())});
+self.addEventListener('notificationclick',event=>{event.notification.close();event.waitUntil((async()=>{const scope=new URL(self.registration.scope),target=event.notification.data?.target||'reminder',community=['community','support','library'].includes(target),shop=target==='shop';if(target==='campaign_admin'){const admin=new URL('/admin/',scope.origin);for(const client of await self.clients.matchAll({type:'window',includeUncontrolled:true})){const url=new URL(client.url);if(url.origin===admin.origin&&url.pathname.startsWith(admin.pathname)){await client.focus();return}}await self.clients.openWindow(admin.href);return}for(const client of await self.clients.matchAll({type:'window',includeUncontrolled:true})){const url=new URL(client.url);if(url.origin===scope.origin&&url.pathname.startsWith(scope.pathname)){await client.focus();if(target==='campaign')client.postMessage({type:'NEO_OPEN_CAMPAIGNS'});else if(shop)client.postMessage({type:'NEO_OPEN_SHOP_ORDERS'});else client.postMessage({type:community?'NEO_OPEN_COMMUNITY':'NEO_OPEN_REMINDERS',direct:target==='support',library:target==='library'});return}}await self.clients.openWindow(new URL(target==='campaign'?'#inicio':shop?'?meus_pedidos=1#loja':target==='support'?'?conversa=1#comunidade':community?'#comunidade':'#lembretes',scope).href)})())});
