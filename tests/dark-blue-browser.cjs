@@ -77,6 +77,9 @@ function checkContrast(colors){
    return ['--panel-base','--solid','--surface','--surface-raised'].map(name=>style.getPropertyValue(name).trim());
   });
   assert.deepEqual(palette,['#1B2C3D','#273848','#314252','#384B5D']);
+  const card=await page.locator('.card').first().evaluate(el=>{const s=getComputedStyle(el);return {base:s.getPropertyValue('--card-base').trim(),shade:s.getPropertyValue('--card-shade').trim(),ink:s.getPropertyValue('--ink').trim(),background:s.backgroundImage,color:s.color};});
+  assert.equal(card.base,'#697789');assert.equal(card.shade,'#566579');assert.equal(card.color,'rgb(255, 255, 255)');assert.match(card.background,/rgb\(105, 119, 137\)/);
+  for(const bg of [card.base,card.shade])assert.ok((luminance('#FFFFFF')+.05)/(luminance(bg)+.05)>=4.5,'contraste do card '+bg);
   for(const width of [375,1440]){
    await page.setViewportSize({width,height:850});
    await page.goto('https://theme.test/?theme=light&base=1');

@@ -13,7 +13,9 @@
  --soft:rgba(168,195,228,.14);--shadow:0 12px 38px #09152266;
  --danger:#FFB5C1;--good:#A6E0CC;--blur:blur(24px);
  --on-accent:#0C2543;--gold:var(--accent);--field:#223342;--overlay:#040f24aa;
- --card-fill:linear-gradient(145deg,var(--surface-raised),var(--surface));
+ --card-base:#697789;--card-shade:#566579;--card-ink:#FFFFFF;--card-icon:#D8E6F5;
+ --action-highlight:#A8CFF1;
+ --card-fill:linear-gradient(145deg,var(--card-base),var(--card-shade));
  --calc-art-ink:#274767;--calc-art-mid:#6993BB;--calc-art-edge:#85B4DF;
  --calc-art-tint:var(--blue-steel);--calc-art-light:#E6F3FF;
  --calc-art-shadow:#07172a;--calc-fluid-pigment:#5C9BD2;
@@ -26,8 +28,9 @@
  background-repeat:no-repeat;background-size:cover;background-position:center;pointer-events:none;
 }
 [data-theme=dark] .card{background:var(--card-fill);border-color:var(--line);box-shadow:var(--shadow)}
-[data-theme=dark] :is(.hero,.result,.avatar){background:var(--solid);color:var(--ink)}
-[data-theme=dark] .primary{background:linear-gradient(115deg,var(--accent),var(--blue-steel));color:var(--on-accent);box-shadow:var(--shadow)}
+[data-theme=dark] :is(.hero,.result){background:var(--card-fill);color:var(--ink)}
+[data-theme=dark] .avatar{background:var(--solid);color:var(--ink)}
+[data-theme=dark] .primary{background:linear-gradient(115deg,var(--action-highlight),var(--blue-steel));color:var(--on-accent);box-shadow:var(--shadow)}
 [data-theme=dark] :is(.brand small,.result .eyebrow,.result p,.dialog-head .icon-btn){color:var(--muted)}
 [data-theme=dark] .hero h2{color:var(--accent)}
 [data-theme=dark] .stat-label svg{color:var(--icon-accent)}
@@ -47,7 +50,7 @@
 [data-theme=dark] dialog::backdrop{background:var(--overlay)}
 [data-theme=dark] #toast{background:var(--surface-raised);color:var(--ink);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
 }
-@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){[data-theme=dark] .card,[data-theme=dark] .bottom-nav{background:var(--solid)}}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){[data-theme=dark] .card{background:var(--card-fill)}[data-theme=dark] .bottom-nav{background:var(--solid)}}
 .tracking{border:1px solid var(--border);border-radius:14px;padding:15px 16px 4px;margin:18px 0}.tracking legend{font-size:11px;color:var(--muted);padding:0 6px}.tracking .check{margin-bottom:11px}.onboarding-card{max-width:680px;margin:0 auto}#captcha{min-height:68px;max-width:100%;overflow:hidden}
 
 /* Acesso: somente o cartão de autenticação, sem navegação do espaço pessoal. */
@@ -1701,3 +1704,14 @@ dialog.shop-payment-settings-dialog { border: 0; background: var(--bg); color: v
 [data-theme=dark] .calendar-doses{color:var(--accent)}
 [data-theme=dark] .support-record-send{color:var(--on-accent)}
 [data-theme=dark] .shop-installment-bubble{box-shadow:var(--shadow)}
+
+/* Experimento: tom intermediário original do tema claro nos cards, sem alterar o fundo. */
+@media screen{
+ [data-theme=dark] :is(.card,.hero,.result,.community-post,.central-series-card,.central-campaign-card,.central-local-draft,.central-publication){
+  --ink:var(--card-ink);--muted:var(--card-ink);--accent:var(--card-ink);--icon-accent:var(--card-icon);--surface:#566579;--surface-raised:#606E80;
+  --line:rgba(216,222,230,.42);--border:rgba(216,222,230,.42);color:var(--ink);
+ }
+ [data-theme=dark] :is(.community-post,.central-series-card,.central-campaign-card,.central-local-draft,.central-publication:not([data-card-tone])){background:var(--card-fill)}
+ [data-theme=dark] :is(.card,.hero,.result,.community-post,.central-series-card,.central-campaign-card,.central-local-draft,.central-publication) .icon{color:var(--card-icon)}
+ [data-theme=dark] :is(.card,.hero,.result,.community-post,.central-series-card,.central-campaign-card,.central-local-draft,.central-publication) :is(.primary,.delete,.danger,.good,.central-status-tone-success,.central-status-tone-failure,.central-status-tone-pending,.central-status-tone-unconfirmed) .icon{color:currentColor}
+}
