@@ -24,17 +24,17 @@ test('push de campanha usa texto local e abre somente o Início',async()=>{
 test('PWA serve a revisão exata da ficha offline sem aceitar parâmetros arbitrários',async()=>{
  const handlers={},cached=new Response('bundle offline'),scope='https://app.test/neo/';
  const ctx={URL,Response,Request,Set,self:{location:{origin:'https://app.test'},registration:{scope},addEventListener:(type,fn)=>handlers[type]=fn},
-  caches:{open:async()=>({match:async request=>[scope+'shop.js?v=loja-responsiva-14',scope+'style.css?v=loja-responsiva-14'].includes(request.url)?cached.clone():null})},
+  caches:{open:async()=>({match:async request=>[scope+'shop.js?v=loja-responsiva-15',scope+'style.css?v=loja-responsiva-15'].includes(request.url)?cached.clone():null})},
   fetch:async()=>{throw Error('offline');}};
  vm.runInNewContext(fs.readFileSync('dist/sw.js','utf8'),ctx);
  let response;
- handlers.fetch({request:new Request(scope+'shop.js?v=loja-responsiva-14'),respondWith:value=>response=value});
+ handlers.fetch({request:new Request(scope+'shop.js?v=loja-responsiva-15'),respondWith:value=>response=value});
  assert.equal(await (await response).text(),'bundle offline');
  response=null;
- handlers.fetch({request:new Request(scope+'style.css?v=loja-responsiva-14'),respondWith:value=>response=value});
+ handlers.fetch({request:new Request(scope+'style.css?v=loja-responsiva-15'),respondWith:value=>response=value});
  assert.equal(await (await response).text(),'bundle offline');
  response=null;
- handlers.fetch({request:new Request(scope+'shop.js?v=loja-responsiva-14&code=private'),respondWith:value=>response=value});
+ handlers.fetch({request:new Request(scope+'shop.js?v=loja-responsiva-15&code=private'),respondWith:value=>response=value});
  assert.equal(response,null);
 });
 
@@ -43,4 +43,10 @@ test('fundo molecular do tema claro mantém paleta, camada decorativa e cache pr
  const css=fs.readFileSync('dist/style.css','utf8'),svg=fs.readFileSync('dist/assets/background-light.svg','utf8'),sw=fs.readFileSync('dist/sw.js','utf8');
  assert.match(css,/\[data-theme=light\] \.ambient\s*\{[^}]*background-image:url\('assets\/background-light\.svg'\)[^}]*radial-gradient[^}]*pointer-events:none/s);
  assert.match(css,/--navy:#142743/);assert.match(css,/--accent:#223F63/);assert.match(svg,/viewBox="0 0 900 1200"/);assert.match(svg,/<circle/);assert.match(sw,/'assets\/background-light\.svg'/);assert.match(css,/background-gold\.svg/);
+});
+
+
+test('moléculas claras usam sombreamento radial, ligações volumétricas e planos estáticos',()=>{
+ const svg=fs.readFileSync('dist/assets/background-light.svg','utf8');
+ assert.match(svg,/<radialGradient id="sphere"/);assert.match(svg,/<linearGradient id="bond"/);assert.match(svg,/fill="url\(#sphereBlue\)"/);assert.match(svg,/fill="url\(#shadow\)"/);assert.doesNotMatch(svg,/<(?:animate|script|image|foreignObject)\b/);
 });
