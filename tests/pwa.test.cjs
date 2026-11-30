@@ -57,3 +57,23 @@ test('fundos claro e escuro compartilham geometria e ondas, com paletas própria
  for(const svg of [light,dark]){assert.match(svg,/<linearGradient id="waveFill"/);assert.match(svg,/<linearGradient id="waveEdge"/);assert.match(svg,/<radialGradient id="glimmer"/);assert.match(svg,/scale\(0\.968\)/);assert.match(svg,/<linearGradient id="bond"/);assert.doesNotMatch(svg,/<(?:animate|script|image|foreignObject)\b/);}
  assert.deepEqual(light.match(/ d="[^"]+"/g),dark.match(/ d="[^"]+"/g));assert.match(dark,/#6EA6D8/);assert.match(light,/#a8b4cc/);
 });
+
+test('push administrativo de campanha mostra apenas o resumo autorizado; outros pushes mantêm privacidade',async()=>{
+ const handlers={},shown=[];
+ const ctx={URL,self:{registration:{scope:'https://app.test/',showNotification:async(...args)=>shown.push(args)},addEventListener:(name,fn)=>handlers[name]=fn}};
+ vm.createContext(ctx);vm.runInContext(fs.readFileSync('dist/sw.js','utf8'),ctx);
+ const id='00000000-0000-4000-8000-000000000001';
+ for(const data of [
+  {kind:'campaign_admin',campaign_id:id,campaign_channel:'wa',title:'Envio WhatsApp retomado',body:'Campanha fictícia · publicação fictícia'},
+  {kind:'campaign_admin',title:'NÃO EXIBIR',body:'DADO PRIVADO'},
+  {kind:'campaign',title:'NÃO EXIBIR',body:'DADO PRIVADO'},
+  {kind:'support',title:'Conversa',body:'Mensagem'}
+ ]){
+  let pending;handlers.push({data:{json:()=>data},waitUntil:p=>pending=p});await pending;
+ }
+ assert.equal(shown[0][0],'Envio WhatsApp retomado');
+ assert.equal(shown[0][1].body,'Campanha fictícia · publicação fictícia');
+ assert.equal(shown[1][0],'NeoPep');assert.equal(shown[2][0],'NeoPep');
+ assert.notEqual(shown[1][1].body,'DADO PRIVADO');assert.notEqual(shown[2][1].body,'DADO PRIVADO');
+ assert.equal(shown[3][0],'Conversa');
+});
