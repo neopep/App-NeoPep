@@ -76,6 +76,7 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "fix/connect-canal-windows-teste-20261130": false,
       "experimento/tema-escuro-azul": false,
       "fix/loja-jornada-parcelas": false,
       "fix/loja-jornada-parcelas-teste": false,
