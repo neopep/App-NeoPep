@@ -27,12 +27,58 @@ end
 $fn$;
 revoke all on function neo_private.campaign_app_stop_deliveries_014(uuid,uuid,uuid) from public,anon,authenticated,service_role;
 
+-- App-only historical rows: ownership from immutable editor revisions, never from a title.
+create function neo_private.campaign_app_legacy_action_014(p_action text,p_data jsonb)
+returns jsonb language plpgsql set search_path to 'pg_catalog' as $legacy$
+declare actor uuid:=auth.uid(); k uuid; ed uuid; row_state text; out_data jsonb:='[]'::jsonb; eligible boolean; linked boolean; batch_key uuid; parent_key uuid;
+begin
+ if actor is null or not coalesce(neo_private.campaign_admin_allowed(),false) or coalesce(auth.jwt()->>'iss','')<>'https://cpslafpzjtbpmoxxysaa.supabase.co/auth/v1' then raise exception 'campaign_app_admin_required' using errcode='42501';end if;
+ if p_action='legacy_states' then
+  if jsonb_typeof(p_data->'ids') is distinct from 'array' or jsonb_array_length(p_data->'ids')>50 then raise exception 'legacy_ids_invalid' using errcode='22023';end if;
+ elsif p_action='delete_legacy' then
+  if p_data->'confirmed' is distinct from 'true'::jsonb or p_data->>'campaign_id' is null then raise exception 'legacy_confirmation_required' using errcode='22023';end if;
+ else raise exception 'legacy_action_invalid' using errcode='22023';end if;
+ for k in select value::uuid from jsonb_array_elements_text(case when p_action='legacy_states' then p_data->'ids' else jsonb_build_array(p_data->>'campaign_id') end) loop
+  select c.status into row_state from neo_private.campaigns c where c.id=k and not c.structured_review_only and not c.whatsapp_enabled and (c.popup_enabled or c.push_requested)
+   and not exists(select 1 from neo_private.campaign_app_groups g where g.campaign_id=k)
+   and not exists(select 1 from neo_private.campaign_central_groups g where g.campaign_id=k)
+   and not exists(select 1 from neo_private.campaign_manual_ownership m where m.campaign_id=k);
+  if not found then if p_action='delete_legacy' then raise exception 'legacy_app_unavailable' using errcode='42501';end if;continue;end if;
+  ed:=null;
+  select v.editor_id into ed from neo_private.campaign_editor_versions v where v.campaign_id=k and v.owner_id=actor and v.channel='app' order by v.revision desc limit 1;
+  eligible:=ed is not null and not exists(select 1 from neo_private.campaign_editor_versions v where (v.campaign_id=k or v.source_id=k) and (v.owner_id<>actor or v.channel<>'app' or v.editor_id<>ed));
+  linked:=exists(select 1 from neo_private.campaign_app_publications p where p.id=ed);
+  batch_key:=null;parent_key:=null;
+  select b.id,g.campaign_id into batch_key,parent_key from neo_private.campaign_app_official_batches b join neo_private.campaign_app_publications p on p.id=b.editor_id join neo_private.campaign_app_groups g on g.campaign_id=p.campaign_id where b.publication_campaign_id=k and b.owner_id=actor and b.editor_id=ed and g.owner_id=actor;
+  eligible:=eligible and (not linked or batch_key is not null) and not exists(select 1 from neo_private.campaign_app_official_batches b where b.publication_campaign_id=k and b.id is distinct from batch_key);
+  if p_action='legacy_states' then
+   out_data:=out_data||jsonb_build_array(jsonb_build_object('id',k,'status',row_state,'deleted',row_state='archived' and eligible,'can_delete',eligible and row_state<>'archived','linked_publication',linked));
+  else
+   if not eligible then raise exception 'legacy_app_owner_required' using errcode='42501';end if;
+   if parent_key is not null then perform 1 from neo_private.campaign_app_groups where campaign_id=parent_key and owner_id=actor for update; if not found then raise exception 'legacy_parent_changed' using errcode='40001';end if;end if;
+   perform pg_advisory_xact_lock(hashtextextended('campaign-editor:'||ed,0));
+   perform 1 from neo_private.campaigns c where c.id=k and not c.structured_review_only and not c.whatsapp_enabled and (c.popup_enabled or c.push_requested) and not exists(select 1 from neo_private.campaign_app_groups g where g.campaign_id=k) and not exists(select 1 from neo_private.campaign_central_groups g where g.campaign_id=k) and not exists(select 1 from neo_private.campaign_manual_ownership m where m.campaign_id=k) for update;
+   if not found or not exists(select 1 from neo_private.campaign_editor_versions v where v.campaign_id=k and v.owner_id=actor and v.editor_id=ed and v.channel='app') or exists(select 1 from neo_private.campaign_editor_versions v where (v.campaign_id=k or v.source_id=k) and (v.owner_id<>actor or v.channel<>'app' or v.editor_id<>ed)) then raise exception 'legacy_app_changed' using errcode='40001';end if;
+   if batch_key is not null then
+    update neo_private.campaign_dispatch_batch b set cancelled_at=coalesce(cancelled_at,statement_timestamp()) where b.id=batch_key and b.owner_id=actor and b.editor_id=ed and b.manifest->>'action'='publish_app';
+    if not found then raise exception 'legacy_batch_changed' using errcode='40001';end if;
+   elsif exists(select 1 from neo_private.campaign_app_publications p where p.id=ed) then raise exception 'legacy_link_changed' using errcode='40001';end if;
+   update neo_private.campaigns set status='archived',updated_at=statement_timestamp() where id=k and status<>'archived';
+   return jsonb_build_object('ok',true,'deleted',true);
+  end if;
+ end loop;
+ return out_data;
+end $legacy$;
+revoke all on function neo_private.campaign_app_legacy_action_014(text,jsonb) from public,anon,authenticated,service_role;
+
 do $patch$
 declare central text:=pg_get_functiondef('neo_private.campaign_app_central(text,jsonb)'::regprocedure);
  editor text:=pg_get_functiondef('public.neo_campaign_editor_v1(text,jsonb)'::regprocedure);
 begin
  if md5(central)<>'9f98333f2e20d9e8bce6a2a0a76ba369'
  or md5(editor)<>'89ec580bc73862526a1c38cf1f3841e0' then raise exception 'campaign_app_contract_changed';end if;
+ central:=replace(central,$old$ if p_action='pause_capabilities' then$old$,$new$ if p_action in ('legacy_states','delete_legacy') then return neo_private.campaign_app_legacy_action_014(p_action,p_data);end if;
+ if p_action='pause_capabilities' then$new$);
  central:=replace(central,$old$title_text text; result jsonb; draft_data jsonb;$old$,$new$title_text text; result jsonb; draft_data jsonb; old_batch uuid; old_campaign uuid; replaced_revision integer;$new$);
  central:=replace(central,$old$ if p_action='pause_capabilities' then$old$,$new$ if p_action='schedule_edit_capabilities' then return jsonb_build_object('enabled',true);end if;
  if p_action='pause_capabilities' then$new$);
