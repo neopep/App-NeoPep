@@ -24,6 +24,14 @@ begin
  if r2->>'confirmation_fingerprint' is not distinct from r->>'confirmation_fingerprint' then raise exception 'price_change_not_detected';end if;
  update neo_private.shop_products set stock=0 where id=prod;
  if public.neo_campaign_product_wa_preview_v1(ed,1,false)->>'reason' is distinct from 'product_unavailable' then raise exception 'stock_not_blocked';end if;
+ update neo_private.shop_products set stock=2 where id=prod;
+ if public.neo_campaign_product_wa_preview_v1(ed,1,true)->>'reason' is distinct from 'invalid_schedule' then raise exception 'missing_schedule_not_blocked';end if;
+ draft:=jsonb_set(draft,'{blocks}',(select jsonb_agg(draft->'blocks'->0) from generate_series(1,7)));
+ perform public.neo_campaign_product_revision_v1('save',jsonb_build_object('editor_id',ed,'request_id',gen_random_uuid(),'channel','whatsapp','revision',1,'draft',draft));
+ if public.neo_campaign_product_wa_preview_v1(ed,2,false)->>'reason' is distinct from 'legacy_transport_limit' then raise exception 'legacy_limit_not_enforced';end if;
+ draft:=jsonb_set(draft,'{groups}','["invalid:fixture"]'::jsonb);
+ perform public.neo_campaign_product_revision_v1('save',jsonb_build_object('editor_id',ed,'request_id',gen_random_uuid(),'channel','whatsapp','revision',2,'draft',draft));
+ if public.neo_campaign_product_wa_preview_v1(ed,3,false)->>'reason' is distinct from 'destination_not_authorized' then raise exception 'unauthorized_destination_not_blocked';end if;
  if exists(select 1 from neo_private.campaign_wa_rich_batches where editor_id=ed) then raise exception 'dispatch_created';end if;
  begin perform public.neo_campaign_product_wa_preview_v1(ed,2,false);raise exception 'stale_not_blocked';exception when serialization_failure then null;end;
 end
