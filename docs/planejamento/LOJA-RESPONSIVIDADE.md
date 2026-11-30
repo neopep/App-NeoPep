@@ -35,3 +35,7 @@ Estoque, Comprar e Carrinho formam um rodapé único no catálogo. O conteúdo s
 ## Tipografia do selo de oferta
 
 O tamanho externo do selo permanece definido pelos estilos existentes. A legenda OFERTA e o percentual usam texto vetorial em uma área interna proporcional, com largura máxima de 62 e 72 unidades em uma área de 100 unidades. O percentual preserva a precisão original e sua largura adapta-se ao comprimento. A mesma marcação é reutilizada no catálogo, ficha e destaques. A matriz visual inclui verificação dos limites circulares; ainda deve ser executada em navegador. Cache `loja-responsiva-6`.
+
+## Aviso de cookies compacto
+
+Removidos o título visual e seu foco automático; o aviso mantém identificação acessível, botão OK e link Preferências menor. O texto informa que OK autoriza estatísticas opcionais. Recusa, revogação, cookies necessários e controle de telemetria permanecem disponíveis; nenhuma escolha é pré-ativada. Cache `loja-responsiva-7`; teste de regressão acrescentado, execução pendente.
