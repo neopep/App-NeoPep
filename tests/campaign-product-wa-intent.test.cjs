@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../dist/admin/campaign-editor.js'),'utf8');
-const body=source.slice(source.indexOf('  async function requestDispatch('),source.indexOf('  async function jpegForDispatch('));
+const body=source.slice(source.indexOf('  const replacesOfficialApp='),source.indexOf('  async function jpegForDispatch('));
 const create=new Function('env','with(env){'+body+';return {requestDispatch,dispatch};}');
 function fixture({enabled=true,replace=null}={}){
  const calls=[],nodes={},draft={title:'Fixture',groups:['g'],blocks:[{type:'product_draft'}],planned_local:'2099-01-01T12:00'},state={revision:2,productRemote:true,productSavedDraft:JSON.stringify(draft)};
@@ -18,4 +18,17 @@ test('WA gallery rejects changed draft after confirmation',async()=>{
 });
 test('WA gallery reschedule requires future schedule and confirmation',async()=>{
  const t=fixture({replace:'old'});await t.api.requestDispatch(false,null);assert.ok(!t.calls.some(x=>x[0]==='product_preview'));await t.api.requestDispatch(true,null);assert.ok(!t.calls.some(x=>x[0]==='product_replace'));await t.api.dispatch(true);assert.ok(t.calls.some(x=>x[0]==='product_replace'&&x[1].batch_id==='old'));
+});
+
+test('edição futura App abre confirmação sem salvar nem cancelar o lote anterior',async()=>{
+ const t=fixture({replace:'old'}),changes=[];
+ Object.assign(t.env,{channel:'app',testApp:false,saveRemote:async replace=>changes.push(replace)});
+ t.env.state.productRemote=false;
+ await t.api.requestDispatch(false,null);
+ assert.ok(!t.calls.some(x=>x[0]==='pane'&&x[1]==='confirmation'));
+ await t.api.requestDispatch(true,null);
+ assert.ok(t.calls.some(x=>x[0]==='pane'&&x[1]==='confirmation'));
+ assert.deepEqual(changes,[]);
+ await t.api.dispatch(true);
+ assert.deepEqual(changes,[true]);
 });
