@@ -1,2 +1,14 @@
 'use strict';
-(()=>{const params=new URL(location.href).searchParams,result=params.get('result')||'pending',title=document.querySelector('[data-return-title]'),message=document.querySelector('[data-return-message]'),mark=document.querySelector('[data-return-mark]'),help=document.querySelector('[data-return-help]'),progress=document.querySelector('[data-return-progress]');const finish=(heading,text,symbol,confirmed=false)=>{title.textContent=heading;message.textContent=text;mark.textContent=symbol;mark.classList.toggle('confirmed',confirmed);progress.classList.add('complete');progress.setAttribute('aria-valuenow','100')};if(result==='success')setTimeout(()=>finish('Pagamento aprovado','A confirmação foi recebida. O pedido será atualizado automaticamente no NeoPep.','✓',true),1800);else if(result==='failure')setTimeout(()=>{finish('Pagamento não concluído','Nenhuma confirmação foi recebida. Abra o NeoPep para tentar novamente ou escolher outra forma de pagamento.','!');help.textContent='Feche esta tela do navegador e abra novamente o NeoPep pelo ícone instalado.'},900);else setTimeout(()=>{title.textContent='Pagamento em análise';message.textContent='O Mercado Pago ainda está processando. O pedido será atualizado automaticamente quando houver confirmação.';mark.textContent='…';help.textContent='Você já pode fechar esta tela do navegador e abrir novamente o NeoPep pelo ícone instalado.'},1400)})();
+(() => {
+  const current = new URL(location.href);
+  const orders = current.searchParams.getAll('order');
+  const destination = new URL('./', current);
+  const validOrder = orders.length === 1 &&
+    /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(orders[0]);
+
+  if (validOrder) destination.searchParams.set('order', orders[0]);
+  else destination.searchParams.set('meus_pedidos', '1');
+
+  document.querySelector('[data-return-link]').href = destination.href;
+  location.replace(destination.href);
+})();
