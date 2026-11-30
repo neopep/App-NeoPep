@@ -7,8 +7,8 @@ const migration=fs.readFileSync('release/financeiro-01/20261130011000_shop_insta
 const schema=`
 create role anon; create role authenticated; create role service_role;
 create schema neo_private; create schema auth;
-create function auth.uid() returns uuid language sql as $$select null::uuid$$;
-create table neo_private.shop_installment_config_v1(environment text primary key,auto_enabled bool default true,frequency_hours int default 24,
+create function auth.uid() returns uuid language sql as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+create table neo_private.shop_installment_config_v1(environment text primary key,auto_enabled bool default true,frequency_hours int default 24,show_enabled bool default true,checkout_verified bool default false,verified_revision text,
  last_attempt timestamptz,last_result text,last_success timestamptz,retry_after timestamptz,lease_id uuid,lease_until timestamptz,lease_revision text,lease_amounts bigint[]);
 create table neo_private.shop_installment_queue_v1(environment text,amount_cents bigint,seen_at timestamptz default now(), primary key(environment,amount_cents));
 create table neo_private.shop_installment_cache_v1(environment text,amount_cents bigint,account_revision text,rows jsonb,observed_at timestamptz,expires_at timestamptz,primary key(environment,amount_cents));
@@ -21,7 +21,8 @@ create table neo_private.shop_payment_environments(environment text,collector_id
 create function neo_private.shop_installment_revision_v1(text) returns text language sql as $$select 'rev'::text$$;
 create function neo_private.shop_discount_plan(jsonb,jsonb) returns jsonb language sql as
  $$select jsonb_build_object('discount_cents',coalesce(sum((r->>'value')::bigint),0)) from jsonb_array_elements($2) r$$;
-create function neo_private.shop_catalog_offer_v1(uuid,jsonb) returns jsonb language sql as $$select $2$$;
+create function neo_private.shop_catalog_offer_v1(uuid,jsonb) returns jsonb language sql as $$select case when $1=auth.uid() and exists(select 1 from neo_private.shop_products where id=($2->>'id')::uuid and price_cents=11000)
+ then jsonb_build_object('offer',jsonb_build_object('price_cents',10355)) else $2 end$$;
 create function neo_private.installment_job_schedule_v1() returns bigint language plpgsql as $$
 declare cfg neo_private.shop_installment_config_v1;
 begin
@@ -29,13 +30,14 @@ begin
  if not (cfg.auto_enabled and (cfg.lease_until is null or cfg.lease_until<=now()) and (cfg.retry_after is null or cfg.retry_after<=now()) and (cfg.last_attempt is null or cfg.last_attempt<=now()-make_interval(hours=>cfg.frequency_hours)+interval '5 minutes')) then return null;end if;
  return 1;
 end $$;
-create function public.neo_shop_installments_v1(text,jsonb) returns jsonb language plpgsql as $$
-declare cfg neo_private.shop_installment_config_v1; env text:='production'; u uuid; p_payload jsonb:=$2; result jsonb;
+create function public.neo_shop_installments_v1(p_action text,p_payload jsonb) returns jsonb language plpgsql security definer as $$
+declare cfg neo_private.shop_installment_config_v1; env text:='production'; u uuid:=auth.uid(); offer jsonb; result jsonb;
 begin
  select * into cfg from neo_private.shop_installment_config_v1 where environment=env;
- if $1='read' then
+ if u is null then raise exception 'Entre na conta.' using errcode='42501';end if;
+ if p_action='read' then
   select coalesce(jsonb_agg(jsonb_build_object('amount_cents',c.amount_cents)),'[]') into result from neo_private.shop_installment_cache_v1 c;
-  return result;
+  return jsonb_build_object('quotes',result);
  end if;
  return jsonb_build_object('environment',env,'show_enabled',true);
 end $$;
@@ -47,6 +49,9 @@ begin
  update neo_private.shop_installment_config_v1 set last_result=result,last_success=case when successes>0 then now() else last_success end where environment=env;
  return '{}'::jsonb;
 end $$;
+revoke all on function public.neo_shop_installments_v1(text,jsonb) from public;
+grant execute on function public.neo_shop_installments_v1(text,jsonb) to authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
 insert into neo_private.shop_installment_config_v1(environment,auto_enabled) values ('production',false);
 insert into neo_private.shop_settings values(true,true,'production','best');
 insert into neo_private.shop_payment_environments values ('production','123');
@@ -103,5 +108,31 @@ test('lotes manuais persistem, incluem promoção, retomam 429 e só finalizam a
   assert.equal((await ask('claim')).status,'not_due');
   await db.exec("update neo_private.shop_installment_config_v1 set last_attempt=now()-interval '25 hours'");
   assert.equal((await ask('claim')).amounts.length,20);
+ }finally{await db.close();}
+});
+
+
+test('leitura autenticada enfileira preço promocional autorizado e preserva cache após corrigir alias',async()=>{
+ const db=new PGlite();
+ try{
+  await db.exec(schema);
+  await db.exec(migration);
+  const id=(await db.query('select id from neo_private.shop_products where price_cents=11000')).rows[0].id;
+  const cached=async()=>(await db.query('select * from neo_private.shop_installment_cache_v1 order by amount_cents')).rows;
+  const before=await cached();
+  const payload={product_ids:[id,'00000000-0000-4000-8000-000000000002'],amounts:[10355,99999]};
+  const read=()=>db.query("select public.neo_shop_installments_v1('read',$1::jsonb) result",[payload]);
+  await db.exec('set role authenticated');
+  await assert.rejects(read(),error=>error.code==='42702');
+  await db.exec('reset role');
+  const correction=fs.readFileSync('release/financeiro-01/20261130012000_shop_installment_offer_alias.sql','utf8');
+  await db.exec(correction);
+  await db.exec(correction);
+  await db.exec('set role authenticated');
+  const {rows:[{result}]}=await read();
+  assert.deepEqual(result.quotes.map(q=>q.amount_cents),[10355]);
+  await db.exec('reset role');
+  assert.deepEqual((await db.query('select amount_cents from neo_private.shop_installment_queue_v1')).rows,[{amount_cents:10355}]);
+  assert.deepEqual(await cached(),before);
  }finally{await db.close();}
 });
