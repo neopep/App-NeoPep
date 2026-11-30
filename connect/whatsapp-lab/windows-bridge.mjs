@@ -84,6 +84,45 @@ export function createBridge({emit,providerFactory=createBaileysProvider,renderQ
       if(remote)output('groups_refresh_result',{request_id:request,rows:null});
       else output('error','grupos_indisponiveis');
      }finally{checking=false;}
+    }else if(message.action==='send_album'){
+     const requestId=message.request_id,jid=message.group_jid;
+     if(typeof requestId!=='string'||!/^[a-f0-9-]{36}$/i.test(requestId))return;
+     const reject=reason=>output('send_result',{request_id:requestId,status:'rejected',reason});
+     if(sending||checking||state!=='conectado'||!current)return reject('Envio indisponível.');
+     if(typeof jid!=='string'||!/^[0-9-]{1,64}@g\.us$/.test(jid)||message.track_delivery!==true||
+       typeof current.sendAlbum!=='function'||!Array.isArray(message.items)||message.items.length<2||message.items.length>4)return reject('Álbum inválido.');
+     const items=[];
+     for(const item of message.items){
+      const raw=item?.image;
+      if(typeof item?.text!=='string'||item.text.length>1000||typeof raw!=='string'||raw.length>1398104||raw.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(raw))return reject('Foto ou legenda inválida.');
+      const bytes=Buffer.from(raw,'base64');
+      if(bytes.toString('base64')!==raw||bytes.length<4||bytes.length>1048576||bytes[0]!==255||bytes[1]!==216||bytes.at(-2)!==255||bytes.at(-1)!==217)return reject('Foto inválida.');
+      items.push({image:bytes,text:item.text});
+     }
+     if(fileAttempts.has(requestId)||fileAttempts.size>=4096){
+      output('send_result',{request_id:requestId,status:'uncertain',reason:'Solicitação já processada. Confira o histórico.'});return;
+     }
+     fileAttempts.add(requestId);sending=true;
+     const revision=generation,provider=current;
+     try{
+      const result=await provider.sendAlbum(jid,items);
+      const validId=id=>typeof id==='string'&&id.length>0&&id.length<=160;
+      const parent=validId(result?.messageId)?result.messageId:null,media=[];
+      if(parent&&Array.isArray(result?.media))for(const item of result.media.slice(0,items.length)){
+       if(item?.index!==media.length||!validId(item.messageId)||item.messageId===parent||media.some(x=>x.messageId===item.messageId))break;
+       media.push({index:item.index,messageId:item.messageId});
+      }
+      const accepted=revision===generation&&state==='conectado'&&result?.complete===true&&parent&&media.length===items.length&&result.media.length===items.length;
+      output('send_result',{request_id:requestId,status:accepted?'accepted':'uncertain',message_id:parent||'',album_receipt:{message_id:parent,media}});
+      if(revision===generation)for(const item of media){
+       const key=receiptKey({group_jid:jid,message_id:item.messageId});
+       remember(tracked,key,{at:Date.now(),status:null});
+       const early=earlyReceipts.get(key);earlyReceipts.delete(key);
+       if(early&&Date.now()-early.at<120000)reportReceipt(early.receipt);
+      }
+     }catch{
+      output('send_result',{request_id:requestId,status:'uncertain',reason:'Álbum sem confirmação. Não reenviar automaticamente.'});
+     }finally{sending=false;}
     }else if((message.action==='send_text'||message.action==='send_image'||message.action==='send_file')){
      const requestId=typeof message.request_id==='string'&&/^[a-f0-9-]{36}$/i.test(message.request_id)?message.request_id:null;
      if(!requestId)return;

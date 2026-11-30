@@ -180,6 +180,29 @@ export async function createBaileysProvider(
     throw Error('Imagem ou legenda inválida.');
    return sendToParticipatingGroup(groupJid,{image,caption:caption.trim(),mimetype:'image/jpeg'});
   },
+  // Native album: a parent plus ordered child messages. Never replay partial sends.
+  async sendAlbum(groupJid,items){
+   const current=socket,media=[];
+   let messageId=null;
+   if(!connected||!current||typeof groupJid!=='string'||!/^[0-9-]{1,64}@g\.us$/.test(groupJid)||!Array.isArray(items)||items.length<2||items.length>4||
+    items.some(x=>!x||typeof x.text!=='string'||x.text.length>1000||!Buffer.isBuffer(x.image)||x.image.length<4||x.image.length>1048576||x.image[0]!==255||x.image[1]!==216||x.image.at(-2)!==255||x.image.at(-1)!==217))throw Error('Álbum inválido.');
+   const groups=await current.groupFetchAllParticipating();
+   if(!connected||socket!==current||!Object.values(groups).some(g=>g?.id===groupJid))throw Error('Grupo ou sessão indisponível.');
+   const validId=id=>typeof id==='string'&&id.length>0&&id.length<=160;
+   try{
+    const parent=await current.sendMessage(groupJid,{album:{expectedImageCount:items.length,expectedVideoCount:0}});
+    if(!validId(parent?.key?.id))return {messageId,media,complete:false};
+    messageId=parent.key.id;
+    for(const [index,item] of items.entries()){
+     if(!connected||socket!==current)break;
+     const child=await current.sendMessage(groupJid,{image:item.image,caption:item.text.trim(),mimetype:'image/jpeg',albumParentKey:parent.key});
+     const id=child?.key?.id;
+     if(!validId(id)||id===messageId||media.some(m=>m.messageId===id))break;
+     media.push({index,messageId:id});
+    }
+   }catch{/* Preserve the known prefix. An uncertain album must never be replayed. */}
+   return {messageId,media,complete:media.length===items.length&&connected&&socket===current};
+  },
   async sendFile(groupJid,caption,bytes,mime,name){
    if(typeof caption!=='string'||caption.length>1000||!validCampaignFile(bytes,mime,name))throw Error('Arquivo ou legenda inválido.');
    const payload=mime==='application/pdf'||mime==='video/quicktime'||bytes.length>16*1024*1024?{document:bytes,mimetype:mime,fileName:name,caption:caption.trim()}:{video:bytes,mimetype:mime,caption:caption.trim()};

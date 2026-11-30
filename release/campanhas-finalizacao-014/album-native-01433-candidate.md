@@ -1,0 +1,3 @@
+# 01433 — native album transport candidate (not released)
+Base: Windows 0.2.30 verified source 1d222e954fb39c1d77fa606663e1a57e7659053f.
+The Baileys parent + ordered children protocol is implemented behind a new private IPC action. All JPEGs are checked before starting; each child's receipt is retained, partial sends remain uncertain, no automatic replay or fallback. No existing IPC action is changed. This is NOT a deployable Windows release. Next: connect C# worker and per-child receipt persistence, extend product plan and capability/version checks, compile and sign test Windows, verify on a real WhatsApp group, then promote. Keep native album gates disabled until those steps pass. No production change.

@@ -103,7 +103,8 @@
       "integracao/json-privado-teste-20261128": false,
       "homologacao/fluxo-cadastro-compra-simulado-20261129": false,
       "fix/loja-responsividade-teste": false,
-      "fix/campanhas-bloco-produto": false
+      "fix/campanhas-bloco-produto": false,
+      "fix/connect-album-native-01433-candidate": false
     }
   },
   "ignoreCommand": "exit 1"
