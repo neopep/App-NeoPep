@@ -1452,19 +1452,22 @@ async function mountCampaigns(root){
  structured.className='space';
  structured.innerHTML='<summary>Rascunhos estruturados para revisão</summary><div data-structured-list></div>';
  list.before(structured);
- const showStructured=()=>!((central&&area==='whatsapp'||appCentral&&area==='app')&&view==='campaigns')&&!screen&&(view==='campaigns'||area==='whatsapp'&&view==='publications');
+ const showStructured=()=>!screen&&(view==='campaigns'||area==='whatsapp'&&view==='publications');
  async function refreshStructured(){
   if(!structured.open||!showStructured()||typeof cloud.campaignEditor!=='function')return;
   const box=structured.querySelector('[data-structured-list]');
   try{
    let entries;
    try{entries=await cloud.campaignDispatch('review',{});}
-   catch{entries=await cloud.campaignEditor('review');}
+   catch{entries=await cloud.campaignEditor('review').catch(()=>[]);}
+   const privateDrafts=typeof cloud.campaignProductRevision==='function'
+    ?await cloud.campaignProductRevision('list').catch(()=>[]):[];
    if(!root.isConnected)return;
+   entries=[...privateDrafts.map(row=>({...row,campaign_id:row.editor_id,productRemote:true})),...entries];
    box.innerHTML=entries.filter(row=>row.channel===area).map(row=>`<article class="monitor-block">
     <strong>${esc(row.title)}</strong><p class="sub">Versão ${esc(row.revision)} · ${row.state==='tracking'?'Acompanhar destinos':row.state==='app'?'Acompanhar App':'Em revisão, envio bloqueado'}
     ${row.planned_local?' · '+esc(row.planned_local)+' · '+esc(row.timezone):''} · ${esc(row.destinations)} destino(s)</p>
-    <button type="button" class="secondary" data-campaign-action="structured_resume" data-id="${esc(row.campaign_id)}">Reabrir rascunho</button></article>`).join('')||'<p class="sub">Nenhuma versão neste canal.</p>';
+    <button type="button" class="secondary" data-campaign-action="structured_resume" data-private-product="${row.productRemote===true}" data-id="${esc(row.campaign_id)}">Reabrir rascunho</button></article>`).join('')||'<p class="sub">Nenhuma versão neste canal.</p>';
   }catch{if(root.isConnected)box.textContent='Revisão no servidor indisponível. Rascunhos locais continuam acessíveis.';}
  }
  structured.addEventListener('toggle',()=>{void refreshStructured();});
@@ -1850,7 +1853,10 @@ async function mountCampaigns(root){
   const action=button.dataset.campaignAction,id=button.dataset.id;
   if(action==='structured_resume'){
    try{
-    const remote=await cloud.campaignEditor('load',{campaign_id:id});
+    const remote=button.dataset.privateProduct==='true'
+     ?await cloud.campaignProductRevision('load',{editor_id:id})
+     :await cloud.campaignEditor('load',{campaign_id:id});
+    if(remote&&button.dataset.privateProduct==='true')remote.productRemote=true;
     if(remote&&root.isConnected)openStructured(button,{id,title:''},remote);
    }catch{status.textContent='Não foi possível reabrir a versão de revisão.';}
    return;
