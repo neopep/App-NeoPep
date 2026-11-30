@@ -43,12 +43,13 @@
   }
   async function refresh(){
    if(!current()||!active()||document.hidden)return;
+   render();
    if(busy){if(Date.now()-started>30000){health=null;commands=null;render();}return;}
    busy=true;started=Date.now();
    try{
     if(typeof cloud.connectAdmin!=='function')throw Error('unavailable');
     const [next,requests]=await Promise.all([cloud.connectAdmin('health',{}),cloud.connectAdmin('wa_reconnect_status',{}).catch(()=>null)]);
-    if(current()&&active()){health=next;commands=requests;received=Date.now();render();}
+    if(current()&&active()){health=next;commands=requests;received=started;render();}
    }catch{if(current()){health=null;commands=null;render();}}
    finally{busy=false;}
   }
@@ -71,6 +72,15 @@
   const interval=setInterval(()=>{if(!current()){stop();return;}void refresh();},15000);
   function stop(){stopped=true;clearInterval(interval);root.removeEventListener('click',click);}
   void refresh();return {refresh,stop};
+ }
+ function richHistoryGroups(rows){
+  const grouped=new Map();
+  for(const row of rows){
+   const key=JSON.stringify([row.batch_id,row.connection_id??null,row.group_jid??row.id]);
+   if(!grouped.has(key))grouped.set(key,{label:row.group_name||row.group_jid||'Grupo sem identificação nesta versão do servidor',rows:[]});
+   grouped.get(key).rows.push(row);
+  }
+  return [...grouped.values()];
  }
  const states={eligible:'Elegível',stale:'Desatualizado',disconnected:'Desconectado',unavailable:'Indisponível'};
  const videoOriginal=mime=>['video/mp4','video/quicktime'].includes(mime);
@@ -1009,7 +1019,7 @@
    }catch{if(current())gates={};}
    if(current()){if(testWA)renderGroups();showGate();}
   }
-  const outcomes={video_conversion_failed:'Vídeo não enviado: falha na conversão',paused_previous_421:'Envio pausado por rejeição anterior',rejected:'Rejeitado pelo WhatsApp',delivered:'Entrega confirmada',server_ack:'Recebido pelo WhatsApp',awaiting_confirmation:'Aguardando confirmação',refused:'Envio recusado',waiting:'Aguardando',leased:'Em preparação',started:'Em processamento',accepted:'Aceito pelo cliente',
+  const outcomes={video_conversion_failed:'Vídeo não enviado: falha na conversão',paused_previous_421:'Envio pausado por rejeição anterior',rejected:'Rejeitado pelo WhatsApp',delivered:'Entrega confirmada',server_ack:'Recebido pelo WhatsApp',awaiting_confirmation:'Aguardando confirmação',refused:'Envio recusado',waiting:'Aguardando',leased:'Em preparação',started:'Em processamento',accepted:'Solicitação aceita · sem confirmação de entrega',
    uncertain:'Resultado incerto · revisar',failed:'Falhou',cancelled:'Cancelado'};
   async function showDispatch(){
    const root=$('[data-dispatch-results]');
@@ -1037,10 +1047,12 @@
       ${row.status==='active'&&new Date(row.starts_at)>new Date()?'<button type="button" class="secondary" data-editor="reschedule" data-batch="'+e(row.id)+'">Mover horário App</button> <button type="button" class="secondary" data-editor="cancel_batch" data-batch="'+e(row.id)+'">Cancelar App</button>':''}</article>`).join('')||'Nenhuma publicação App registrada.';
      return;
     }
-    const richHtml=richRows.map(row=>`<article class="monitor-block">
-     <strong>Bloco ${e(row.sequence)} · ${e(labels[row.kind]||row.kind)} · ${e(outcomes[row.delivery_state||row.dispatch_state]||row.delivery_state||row.dispatch_state)}</strong>
-     <p class="sub">Programado: ${e(new Date(row.scheduled_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}))} · ${e(row.dispatch_attempts)} tentativa(s) · ${row.has_local_receipt||row.has_receipt?'Identificador local registrado':'Sem identificador local'}${row.blocked_reason==='previous_421'?' · Não transmitido':row.blocked_reason==='video_conversion'?' · Verifique o conversor':row.send_error_code?' · Código '+e(row.send_error_code):''}</p>
-     ${row.dispatch_state==='waiting'?'<button type="button" class="secondary" data-editor="rich_cancel_batch" data-batch="'+e(row.batch_id)+'">Cancelar blocos pendentes</button>':''}</article>`).join('');
+    const richHtml=richHistoryGroups(richRows).map(group=>`<article class="monitor-block">
+     <strong>${e(group.label)}</strong><p class="sub">${group.rows.length} bloco(s) neste lote</p>
+     ${group.rows.map(row=>`<div class="monitor-block">
+      <strong>Bloco ${e(row.sequence)} · ${e(labels[row.kind]||row.kind)} · ${e(row.blocked_by_previous?'Aguardando revisão de falha anterior neste grupo':outcomes[row.delivery_state||row.dispatch_state]||row.delivery_state||row.dispatch_state)}</strong>
+      <p class="sub">Programado: ${e(new Date(row.scheduled_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}))} · ${e(row.dispatch_attempts)} tentativa(s) · ${row.has_local_receipt||row.has_receipt?'Identificador local registrado':'Sem identificador local'}${row.blocked_reason==='previous_421'?' · Não transmitido':row.blocked_reason==='video_conversion'?' · Verifique o conversor':row.send_error_code?' · Código '+e(row.send_error_code):''}</p></div>`).join('')}
+     ${group.rows.some(row=>row.dispatch_state==='waiting')?'<button type="button" class="secondary" data-editor="rich_cancel_batch" data-batch="'+e(group.rows[0].batch_id)+'">Cancelar pendentes de todo o lote</button>':''}</article>`).join('');
     root.innerHTML=richHtml+rows.map(row=>`<article class="monitor-block">
      <strong>${e(row.dispatch_jid)} · ${e(outcomes[row.dispatch_state]||row.dispatch_state)}</strong>
      <p class="sub">Operação ${e(row.id)} · ${e(new Date(row.dispatch_due).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}))} · ${e(row.dispatch_attempts)} tentativa(s)${row.dispatch_cancel_requested?' · Cancelamento solicitado':''}</p>
