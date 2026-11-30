@@ -275,12 +275,11 @@
     ${visible.map(row=>`<article class="monitor-block central-campaign-card"><div class="between"><h3>${escape(row.title)}</h3><div class="central-card-state"><span class="campaign-state">${labels[campaignState(row)]}</span>${switchCampaign(row)}</div></div>
     <p class="sub">${row.legacy?(isApp?'Campanha App existente · fluxo anterior':'Campanha manual · fluxo legado'):`${row.publications} publicação(ões) · ${row.drafts} rascunho(s) · ${row.pending||0} pendente(s) · ${row.problems||0} com problema${row.next_at?' · Próxima: '+date(row.next_at):''}`}</p>
     ${row.origin_channel?'<p class="sub">Criada a partir do '+(row.origin_channel==='app'?'App':'WhatsApp')+'</p>':''}${legacyApp?'':button(row.legacy?'legacy':'open',row.legacy?'Abrir campanha existente':'Abrir campanha',row.campaign_id)}
-    ${!isApp&&row.legacy&&legacyStates.get(row.id)?.can_delete?button('delete_legacy','Excluir campanha manual',row.id):''}</article>`).join('')||'<p>Nenhuma campanha com esse filtro.</p>'}
+    ${row.legacy&&legacyStates.get(row.id)?.can_delete?button('delete_legacy',isApp?'Excluir':'Excluir campanha manual',row.id):''}</article>`).join('')||'<p>Nenhuma campanha com esse filtro.</p>'}
     </div>${more?button('more','Carregar mais campanhas'):''}`);
   }
   async function refreshLegacy(){
-   if(isApp)return;
-   const ids=[...new Set(legacy().filter(row=>row.whatsapp_enabled).map(row=>row.id))];
+   const ids=[...new Set(legacy().filter(row=>isApp?(row.popup_enabled!==false||row.push_requested)&&!row.whatsapp_enabled&&!row.structured_review_only:row.whatsapp_enabled).map(row=>row.id))];
    for(let i=0;i<ids.length;i+=50){
     const batch=await rpc('legacy_states',{ids:ids.slice(i,i+50)}).catch(()=>null);
     if(!active()||!Array.isArray(batch))return;
@@ -574,10 +573,10 @@
     if(action==='more')await refresh(true);
     if(action==='open'){view='agenda';await load(id);}
     if(action==='legacy')openLegacy(id,control);
-    if(action==='delete_legacy'&&legacyStates.get(id)?.can_delete&&confirm('Excluir a campanha manual e cancelar os lembretes pendentes? O histórico será preservado.')){
+    if(action==='delete_legacy'&&legacyStates.get(id)?.can_delete&&confirm(isApp?(legacyStates.get(id)?.linked_publication?'Excluir este registro e interromper a publicação App correspondente? A campanha principal e o histórico serão preservados.':'Excluir esta campanha App antiga e interromper futuras exibições? O histórico será preservado.'):'Excluir a campanha manual e cancelar os lembretes pendentes? O histórico será preservado.')){
      await rpc('delete_legacy',{campaign_id:id,confirmed:true});
      legacyStates.set(id,{deleted:true});
-     await refresh();
+     await refresh();show('Registro excluído. Histórico preservado.');
     }
     if(action==='recover')recoverLegacy(control,async saved=>{
      if(!saved||!active())return;
