@@ -121,9 +121,10 @@ test('link autorizado mantém detalhe completo mesmo fora da primeira página do
 
 test('link compartilhado recupera descrição e preço quando o catálogo contém somente a foto',async()=>{
  const s=setup({ready:true,photoPaths:['fixture/photo.jpg']});const original=s.window.NeoCloud.shop;
+ let allowed=true,details=0;
  s.window.NeoCloud.shop=async(a,p)=>{
   if(a==='catalog'){const r=await original(a,p);return {...r,products:r.products.map(row=>({id:row.id,active:true,photo_path:'fixture/photo.jpg'}))};}
-  if(a==='product_detail')return {product:{id:P,active:true,name:'Produto autorizável',description:'Detalhe completo',category:'Acessórios',price_cents:1990,stock:4,photo_path:'fixture/photo.jpg'}};
+  if(a==='product_detail'){details++;return {product:allowed?{id:P,active:true,name:'Produto autorizável',description:'Detalhe completo',category:'Acessórios',price_cents:1990,stock:4,photo_path:'fixture/photo.jpg'}:null};}
   return original(a,p);
  };
  s.ui.openCampaignProduct(P,s.context.user);await s.ui.load();
@@ -131,4 +132,35 @@ test('link compartilhado recupera descrição e preço quando o catálogo conté
  assert.match(s.document.querySelector('.shop-price').textContent,/19,90/);
  assert.ok(s.document.querySelector('[data-shop=buy]'));
  assert.ok(s.document.querySelector('[data-shop=add]'));
+ const originalDetail=s.document.querySelector('.shop-detail');
+ await s.ui.load(true,true);
+ assert.equal(details,2);
+ assert.equal(s.document.querySelector('.shop-detail'),originalDetail);
+ assert.match(s.document.querySelector('.shop-description').textContent,/Detalhe completo/);
+ assert.match(s.document.querySelector('.shop-price').textContent,/19,90/);
+ allowed=false;
+ await s.ui.load(true,true);
+ assert.match(s.document.querySelector('main').textContent,/Produto indisponível/);
+ assert.equal(s.document.querySelector('.shop-detail'),null);
+ assert.equal(s.document.querySelector('[data-shop=buy]'),null);
+});
+test('resposta tardia do primeiro link não substitui um segundo destino',async()=>{
+ const s=setup({ready:true}),original=s.window.NeoCloud.shop;
+ const second='22222222-2222-4333-8444-555555555555';
+ let release,requested=false;
+ s.window.NeoCloud.shop=async(action,payload)=>{
+  if(action!=='product_detail')return original(action,payload);
+  if(payload.id===P){requested=true;await new Promise(resolve=>{release=resolve;});}
+  return {product:{id:payload.id,active:true,name:payload.id===P?'Destino antigo':'Destino atual',description:'Descrição',category:'Teste',price_cents:1990,stock:1}};
+ };
+ s.ui.openCampaignProduct(P,s.context.user);
+ const previous=s.ui.load();
+ await tick();
+ assert.ok(requested);
+ s.ui.openCampaignProduct(second,s.context.user);
+ release();
+ await previous;
+ await tick();
+ assert.match(s.document.querySelector('.shop-detail-copy').textContent,/Destino atual/);
+ assert.doesNotMatch(s.document.querySelector('main').textContent,/Destino antigo/);
 });

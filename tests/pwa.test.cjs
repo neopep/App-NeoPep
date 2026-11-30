@@ -19,3 +19,18 @@ test('push de campanha usa texto local e abre somente o Início',async()=>{
  await pending;
  assert.deepEqual(opened,['https://app.test/neo/#inicio']);
 });
+
+
+test('PWA serve a revisão exata da ficha offline sem aceitar parâmetros arbitrários',async()=>{
+ const handlers={},cached=new Response('bundle offline'),scope='https://app.test/neo/';
+ const ctx={URL,Response,Request,Set,self:{location:{origin:'https://app.test'},registration:{scope},addEventListener:(type,fn)=>handlers[type]=fn},
+  caches:{open:async()=>({match:async request=>request.url===scope+'shop.js?v=detalhe-loja-1'?cached:null})},
+  fetch:async()=>{throw Error('offline');}};
+ vm.runInNewContext(fs.readFileSync('dist/sw.js','utf8'),ctx);
+ let response;
+ handlers.fetch({request:new Request(scope+'shop.js?v=detalhe-loja-1'),respondWith:value=>response=value});
+ assert.equal(await (await response).text(),'bundle offline');
+ response=null;
+ handlers.fetch({request:new Request(scope+'shop.js?v=detalhe-loja-1&code=private'),respondWith:value=>response=value});
+ assert.equal(response,null);
+});
