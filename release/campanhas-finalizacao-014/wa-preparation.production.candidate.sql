@@ -32,7 +32,15 @@ begin
   if exists(select 1 from neo_private.campaign_dispatch_presence p where p.device_id=target.device_id
     and p.connection_id=target.connection_id and p.session_ready and p.seen_at between ts-interval '45 seconds' and ts)
    or exists(select 1 from neo_private.connect_wa_reconnect_requests r where r.device_id=target.device_id
-    and ((r.state in ('queued','claimed') and r.expires_at>ts) or r.created_at>ts-interval '5 minutes' or (r.connection_id=target.connection_id and r.result='no_saved_session' and r.finished_at> GREATEST(ts-interval '15 minutes',coalesce((select max(p.seen_at) from neo_private.campaign_dispatch_presence p where p.connection_id=target.connection_id and p.device_id=target.device_id and p.session_ready),'-infinity'::timestamptz)))))
+    and (
+     (r.state in ('queued','claimed') and r.expires_at>ts)
+     or r.created_at>ts-interval '5 minutes'
+     or (r.connection_id=target.connection_id and r.result='no_saved_session'
+      and r.finished_at>ts-interval '15 minutes'
+      and not exists(select 1 from neo_private.campaign_dispatch_presence p
+       where p.connection_id=target.connection_id and p.device_id=target.device_id
+        and p.session_ready and p.seen_at>=r.finished_at and p.seen_at<=ts))
+    ))
    then continue; end if;
   insert into neo_private.connect_wa_reconnect_requests(id,owner_id,device_id,connection_id,command)
    values(gen_random_uuid(),target.owner_id,target.device_id,target.connection_id,'reconnect');

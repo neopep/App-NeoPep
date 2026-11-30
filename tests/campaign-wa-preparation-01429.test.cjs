@@ -42,6 +42,10 @@ test('scheduler prepares one eligible connection without changing dispatch state
   for(const [disable,restore] of rejects){await db.exec(disable);assert.equal(await prepare(),0,disable);await db.exec(restore);}
   assert.equal(await prepare(),1);
   assert.equal(await prepare(),0);
+  await db.exec("update connect_wa_reconnect_requests set state='failed',result='no_saved_session',created_at=now()-interval '8 minutes',finished_at=now()-interval '7 minutes'");
+  assert.equal(await prepare(),0);
+  await db.exec("insert into campaign_dispatch_presence values('windows','link',true,now()-interval '6 minutes')");
+  assert.equal(await prepare(),1);
   assert.deepEqual((await db.query('select distinct state,attempts from campaign_wa_rich_messages')).rows,[{state:'waiting',attempts:0}]);
  }finally{await db.close();}
 });
