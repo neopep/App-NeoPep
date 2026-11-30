@@ -6,7 +6,7 @@ const {parseHTML}=require('linkedom');
 
 function load(script,html){
  const {window,document}=parseHTML(html);
- const scope={document,window,console};
+ const scope={document,window,console,setInterval:()=>0,clearInterval:()=>{}};
  vm.runInNewContext(fs.readFileSync(script,'utf8'),scope);
  return {document,window,scope};
 }
