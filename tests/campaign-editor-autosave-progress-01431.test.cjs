@@ -24,3 +24,17 @@ test('agendamento apresenta progresso real e exige confirmação',()=>{
  assert.match(src,/preparationView\('Imagem preparada',true\)/);assert.match(src,/preparationView\('Foto do produto preparada',true\)/);assert.match(src,/preparationView\('Campanha salva',true\)/);
  assert.match(src,/productWAConfirmation=\{localFingerprint,intent\}/);assert.match(src,/product_preview/);
 });
+
+test('contador reflete preparação real e funciona sem imagens novas',()=>{
+ const body=src.slice(src.indexOf('  function preparationView('),src.indexOf('  function generalCaptionControl('));
+ const nodes={};let active=true;
+ const create=new Function('draft','current','$','preparation',body+';return {startPreparation,preparationView};');
+ const api=create({blocks:[{type:'image'},{type:'image',media_path:'stored'},{type:'product_draft',product_media:[{source:'custom',path:'stored',wa_copy_ready:false},{source:'gallery',path:'gallery'}]}]},()=>active,k=>nodes[k]??(nodes[k]={removeAttribute:n=>{delete nodes[k][n]}}),null);
+ api.startPreparation(true,true);const bar=nodes['[data-campaign-progress]'];assert.equal(bar.max,4);assert.equal(bar.value,0);
+ api.preparationView('Imagem preparada',true);assert.equal(bar.value,1);
+ api.preparationView('Foto preparada',true);assert.equal(bar.value,2);
+ api.preparationView('Salvando');assert.equal(bar.value,2);
+ api.preparationView('Salva',true);api.preparationView('Conferida',true);assert.equal(bar.value,4);
+ api.startPreparation(true,false);assert.equal(bar.max,1);assert.equal(bar.value,0);
+ active=false;api.preparationView('Ignorar',true);assert.equal(bar.value,0);
+});
