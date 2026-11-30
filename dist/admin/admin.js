@@ -1539,8 +1539,20 @@ async function mountCampaigns(root){
  const appCloud=Object.create(cloud);Object.defineProperty(appCloud,'campaignCentral',{value:(action,data)=>cloud.campaignCentral(action==='copy_channel'?action:'app_'+action,data)});
  const appCentral=appCentralAvailable&&window.NeoCampaignCentral?window.NeoCampaignCentral.mount({root:appCentralHost,cloud:appCloud,channel:'app',legacy:()=>rows,openLegacy:(id,trigger)=>{const row=rows.find(item=>item.id===id);if(row&&draftOkay()){openedBy=trigger;edit(row);}},onCross:central&&channelCopyAvailable?(channel,id)=>{showArea(channel);void (channel==='app'?appCentral:central)?.open(id);}:null}):null;
 
+ const campaignConnectHost=document.createElement('div');
+ campaignConnectHost.className='monitor-block';campaignConnectHost.hidden=true;
+ campaignConnectHost.setAttribute('role','status');campaignConnectHost.setAttribute('aria-live','polite');
+ campaignConnectHost.textContent='Verificando conexão do WhatsApp…';
+ bread.after(campaignConnectHost);
+ const campaignConnectMonitor=window.NeoCampaignEditor?.mountConnectStatus?.({
+  root:campaignConnectHost,cloud,active:()=>area==='whatsapp'&&!screen&&view!=='connect'
+ });
  let waActive=false;
  function updateScreen(){
+  const showConnection=area==='whatsapp'&&!screen&&view!=='connect';
+  const connectionWasHidden=campaignConnectHost.hidden;
+  campaignConnectHost.hidden=!showConnection;
+  if(showConnection&&connectionWasHidden)void campaignConnectMonitor?.refresh();
   const from=area==='app'?'App':'WhatsApp',selected=views[area].find(([key])=>key===view)?.[1]||'Campanhas';
   bread.replaceChildren();
   const crumbs=['Administração','Campanhas',from];
