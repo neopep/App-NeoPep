@@ -502,6 +502,63 @@ sealed partial class Connect : Form {
             outcome=outcome.Item1,receipt_id=outcome.Item2});}
         catch(Exception){Record("rich_campaign_finalization_uncertain");}
     }
+    Dictionary<string,object> remoteReconnect;
+    string remoteReconnectOutcome;
+    DateTimeOffset remoteReconnectDeadline;
+    Guid remoteReconnectOwner;
+    string remoteReconnectDevice;
+    async Task TickRemoteReconnect(){
+        if(!deviceApproved||!SessionReady())return;
+        var window=whatsapp;
+        var device=Value(local,"device");
+        if(remoteReconnect!=null&&(remoteReconnectOwner!=sessionOwner||remoteReconnectDevice!=device||
+            DateTimeOffset.UtcNow>=remoteReconnectDeadline)){
+            remoteReconnect=null;remoteReconnectOutcome=null;
+        }
+        try{
+            if(remoteReconnect==null){
+                if(window==null||window.CampaignConnection==Guid.Empty)return;
+                var expected=window.CampaignConnection;
+                var owner=sessionOwner;
+                var claimed=await RPC("wa_reconnect_claim",new {connection_id=expected});
+                if(claimed==null)return;
+                Guid connection;DateTimeOffset deadline;
+                if(!Guid.TryParse(Value(claimed,"connection_id"),out connection)||connection!=expected||
+                    !DateTimeOffset.TryParse(Value(claimed,"expires_at"),out deadline)||deadline<=DateTimeOffset.UtcNow||
+                    sessionOwner!=owner||Value(local,"device")!=device||!deviceApproved||!SessionReady())return;
+                remoteReconnect=claimed;remoteReconnectDeadline=deadline;
+                remoteReconnectOwner=owner;remoteReconnectDevice=device;
+                try{
+                    remoteReconnectOutcome=whatsapp==window?window.RequestRemoteReconnect(expected):"connection_changed";
+                }catch(Exception){remoteReconnectOutcome="local_error";}
+            }
+            var current=remoteReconnect;
+            if(current==null||DateTimeOffset.UtcNow>=remoteReconnectDeadline)return;
+            Guid linked;
+            if(!Guid.TryParse(Value(current,"connection_id"),out linked))return;
+            var result=remoteReconnectOutcome;
+            if(result=="attempting"){
+                if(window==null||whatsapp!=window||window.CampaignConnection!=linked)result="connection_changed";
+                else if(!window.RemoteReconnectReady(linked))return;
+                else{
+                    await SetWhatsAppStatus(linked,"connected");
+                    if(whatsapp!=window||!window.RemoteReconnectReady(linked)||sessionOwner!=remoteReconnectOwner||
+                       Value(local,"device")!=remoteReconnectDevice||!SessionReady()||!deviceApproved)return;
+                    result="connected";
+                }
+            }
+            if(DateTimeOffset.UtcNow>=remoteReconnectDeadline||sessionOwner!=remoteReconnectOwner||
+                Value(local,"device")!=remoteReconnectDevice||!deviceApproved||!SessionReady())return;
+            var response=await RPC("wa_reconnect_finish",new {id=Value(current,"id"),fence=Value(current,"fence"),
+                connection_id=linked,result=result});
+            if(response!=null&&response.ContainsKey("ok")&&Convert.ToBoolean(response["ok"])){
+                remoteReconnect=null;remoteReconnectOutcome=null;
+            }
+        }catch(Exception){
+            // Older servers may not implement remote reconnect. Keep normal dispatch working.
+            Record("remote_reconnect_unavailable");
+        }
+    }
     async Task TickCampaignDispatch() {
         // Explicit local opt-in and a disabled-by-default server gate are both required.
         if(!deviceApproved||!SessionReady()
@@ -640,6 +697,7 @@ sealed partial class Connect : Form {
             deviceApproved=Value(heartbeat,"state")=="approved";
             if(!deviceApproved){state.Text="Aprovação pendente.";return;}
             ResumeWhatsApp();
+            await TickRemoteReconnect();
             state.Text=ApprovedStatus();
             var reminders=await RPC("reminders",new { });
             var entries=reminders["items"] as System.Collections.ICollection;
