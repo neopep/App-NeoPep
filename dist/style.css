@@ -1708,3 +1708,20 @@ dialog.shop-payment-settings-dialog { border: 0; background: var(--bg); color: v
 [data-theme=dark] .calendar-doses{color:var(--accent)}
 [data-theme=dark] .support-record-send{color:var(--on-accent)}
 [data-theme=dark] .shop-installment-bubble{box-shadow:var(--shadow)}
+
+/* Recipient campaign: the composed media is the main content. */
+.neo-campaign-dialog.neo-campaign-recipient{
+ width:min(48rem,calc(100% - 1rem));padding:0 .75rem .75rem;
+ max-height:calc(100vh - 1rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+ max-height:calc(100dvh - 1rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+.neo-campaign-recipient .neo-campaign-dismiss{
+ position:sticky;top:0;z-index:1;display:flex;justify-content:flex-end;margin:0;
+ pointer-events:none;
+}
+.neo-campaign-recipient .neo-campaign-dismiss .icon-btn{pointer-events:auto;background:var(--solid);color:var(--ink)}
+.neo-campaign-recipient img{max-height:64vh;max-height:64dvh;object-fit:contain}
+.neo-campaign-recipient p{margin:.5rem .25rem;color:var(--muted);font-size:.875rem}
+.neo-campaign-recipient video{max-width:100%;max-height:64vh}
+.neo-campaign-image-gallery{display:flex;overflow-x:auto;gap:.75rem;scroll-snap-type:x mandatory}
+.neo-campaign-image-gallery>*{flex:0 0 100%;min-width:0;scroll-snap-align:start}
