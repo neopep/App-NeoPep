@@ -948,6 +948,7 @@
      root.innerHTML=rows.map(row=>`<article class="monitor-block"><strong>${e(row.title)}</strong>
       <p class="sub">${e(new Date(row.starts_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}))} · somente homologação</p>
       <ul>${row.recipients.map(recipient=>`<li>${e(recipient.account_id)} · ${e(labels[recipient.status]||recipient.status)}</li>`).join('')}</ul>
+      ${row.private_format===true&&!row.cancelled_at&&new Date(row.starts_at)>new Date()? `<button type="button" class="secondary" data-editor="replace_private_schedule" data-batch="${e(row.id)}" data-revision="${Number(row.revision)}">Atualizar agendamento com revisão salva</button>`:''}
       ${row.cancelled_at?'':`<button type="button" class="secondary" data-editor="cancel_batch" data-batch="${e(row.id)}">Cancelar campanha de Teste</button>`}</article>`).join('')||'Nenhuma campanha de homologação registrada.';
      return;
     }
@@ -977,16 +978,16 @@
    const description=draft.blocks.map(block=>labels[block.type]||block.type).join(', ')||'Sem conteúdo';
    return [destinations,when,`${draft.blocks.length} bloco(s): ${description}`].join(' · ');
   }
-  function productAppIntent(scheduled){
+  function productAppIntent(scheduled,replacesBatch=null){
    if(!testApp||!current()||publication?.paused||!state.productRemote||!sameDraft(state.productSavedDraft,draft)
     ||editing||message.value.trim()||!draft.blocks.length||hasNativeAlbum(draft.blocks)
     ||draft.app_settings?.popup_enabled===false||testGate.enabled!==true
     ||!Number.isInteger(testGate.destinations)||testGate.destinations<1||testGate.destinations>30||!testGate.audience_key
     ||(scheduled&&(!draft.planned_local||!(Date.parse(draft.planned_local+'-03:00')>Date.now()))))return null;
    return {editor_id:state.editorId,revision:state.revision,local_time:scheduled?draft.planned_local:null,
-    confirmed:true,destination_count:testGate.destinations,audience_key:testGate.audience_key};
+    confirmed:true,destination_count:testGate.destinations,audience_key:testGate.audience_key,...(replacesBatch?{replaces_batch:replacesBatch}:{})};
   }
-  async function requestDispatch(scheduled,trigger){
+  async function requestDispatch(scheduled,trigger,replacesBatch=null){
    if(saving||dispatching||!current())return;
    if(publication&&state.dispatchConfirmed){tell('Esta publicação já foi registrada. Volte à Central para editar e republicar.');return;}
    productAppConfirmation=null;checkDispatch=true;checkScheduled=scheduled;paintIssues();
@@ -1010,11 +1011,11 @@
      if(!current()||state.revision!==revision||stableDraft(draft)!==fingerprint)return;
      const result=await cloud.campaignProductPublicationCheck(state.editorId,revision);
      if(!current()||state.revision!==revision||stableDraft(draft)!==fingerprint)return;
-     const intent=productAppIntent(scheduled);
+     const intent=productAppIntent(scheduled,replacesBatch);
      if(result?.ready===true&&result.scope==='test_app_only'&&intent){
       productAppConfirmation={fingerprint,intent};
       pendingDispatch=scheduled;
-      $('[data-confirm-question]').textContent=scheduled?'Confirmar agendamento de homologação?':'Publicar campanha de homologação agora?';
+      $('[data-confirm-question]').textContent=replacesBatch?'Substituir o agendamento anterior pela revisão salva?':scheduled?'Confirmar agendamento de homologação?':'Publicar campanha de homologação agora?';
       $('[data-confirm-summary]').textContent=draft.title+' · '+dispatchSummary(scheduled);
       $('[data-confirm-content]').textContent=draft.blocks.map(block=>block.text||block.label||block.name||'').filter(Boolean).join('\n\n');
       openPane('confirmation',trigger);return;
@@ -1050,7 +1051,7 @@
    if(dispatching||saving||!current()||state.dispatchConfirmed&&publication)return;
    if(state.productRemote||hasProductDraft(draft.blocks)){
     const confirmation=productAppConfirmation;productAppConfirmation=null;
-    const intent=productAppIntent(scheduled);
+    const intent=productAppIntent(scheduled,confirmation?.intent?.replaces_batch||null);
     if(!confirmation||!intent||confirmation.fingerprint!==stableDraft(draft)||JSON.stringify(confirmation.intent)!==JSON.stringify(intent)){
      tell('A revisão ou os destinos mudaram. Confirme novamente.');return;
     }
@@ -1062,7 +1063,7 @@
      if(!current())return;
      if(!result?.batch_id)throw Error('Publicação não confirmada');
      saveLocal();tell('Campanha de homologação registrada. Confira em Acompanhar destinos.');onSaved?.();
-    }catch{if(current())tell('Não foi possível confirmar. Confira Acompanhar destinos e repita os mesmos dados para reconciliar.');}
+    }catch(error){if(current())tell(error?.code==='55000'?'Já existe um agendamento pendente. Use Acompanhar destinos para substituir o agendamento ou cancelá-lo.':'Não foi possível confirmar. Confira Acompanhar destinos e repita os mesmos dados para reconciliar.');}
     finally{dispatching=false;}
     return;
    }
@@ -1826,6 +1827,12 @@
     const scheduled=pendingDispatch;closeSheet();void dispatch(scheduled);
    }
    if(action==='dispatch_status')void showDispatch();
+   if(action==='replace_private_schedule'){
+    if(!testApp||!state.productRemote||!sameDraft(state.productSavedDraft,draft)||state.revision<=Number(control.dataset.revision)){
+     tell('Edite o conteúdo ou horário e salve uma nova revisão antes de substituir o agendamento.');return;
+    }
+    void requestDispatch(true,control,control.dataset.batch);return;
+   }
    if(action==='rich_cancel_batch'){
     if(!window.confirm('Cancelar as mensagens ricas ainda aguardando envio?'))return;
     try{
