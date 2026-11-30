@@ -4,11 +4,13 @@ function connectHeartbeatFresh(value,now=Date.now()){
  const age=now-Date.parse(value);
  return Number.isFinite(age)&&age>=0&&age<70000;
 }
-function connectComputerStatus(device,sessions,now=Date.now()){
+function connectComputerStatus(device,connections=[],now=Date.now()){
  const online=device.state==='approved'&&connectHeartbeatFresh(device.last_seen,now);
- const whatsapp=online&&sessions.some(session=>session.device_id===device.id&&
-  session.connected===true&&connectHeartbeatFresh(session.last_seen,now));
- return {online,whatsapp};
+ const current=connections.filter(connection=>connection.device_id===device.id&&
+  connectHeartbeatFresh(connection.last_seen_at,now));
+ const whatsapp=online&&current.some(connection=>connection.status==='connected');
+ const whatsappState=whatsapp?'connected':online&&current.some(connection=>connection.status==='disconnected')?'disconnected':'unknown';
+ return {online,whatsapp,whatsappState};
 }
 
 function mountNeoConnect(root,cloud){
@@ -120,21 +122,30 @@ function mountNeoConnect(root,cloud){
  function renderHeartbeat(data){
   const node=root.querySelector('[data-connect-devices]');
   if(!node)return;
+  const clock=Date.parse(data?.server_now);
+  if(!Number.isFinite(clock)||!Array.isArray(data?.devices)||!Array.isArray(data?.connections)){
+   node.textContent='Sem confirmação atual do Connect ou WhatsApp. Atualize o diagnóstico.';
+   return;
+  }
   node.innerHTML=data.devices.map(device=>{
-   const state=connectComputerStatus(device,data.sessions);
+   const state=connectComputerStatus(device,data.connections,clock);
    return `<article class="monitor-block"><strong>${esc(device.label)}</strong>
-    <p>Connect ${state.online?'online':'offline'} · WhatsApp ${state.whatsapp?'conectado':'sem conexão confirmada'}</p>
+    <p>Connect ${state.online?'online':'offline'} · WhatsApp ${state.whatsappState==='connected'?'conectado':state.whatsappState==='disconnected'?'desconectado':'sem conexão confirmada'}</p>
     <p class="sub">Versão ${esc(device.version||'—')} · Última comunicação ${esc(time(device.last_seen))}</p></article>`;
   }).join('')||'<p>Nenhum computador registrado.</p>';
  }
- let heartbeatPending=false;
+ let heartbeatPending=false,heartbeatStarted=0;
  const heartbeat=setInterval(async()=>{
   if(!root.isConnected){clearInterval(heartbeat);return;}
-  if(document.hidden||heartbeatPending||activeTab!=='overview')return;
-  heartbeatPending=true;
+  if(document.hidden||activeTab!=='overview')return;
+  if(heartbeatPending){
+   if(Date.now()-heartbeatStarted>=30000)renderHeartbeat(null);
+   return;
+  }
+  heartbeatPending=true;heartbeatStarted=Date.now();
   const version=loadVersion,owner=cloud.user?.id;
   try{
-   const data=await rpc('snapshot');
+   const data=await rpc('health');
    if(root.isConnected&&owner===cloud.user?.id&&version===loadVersion)renderHeartbeat(data);
   }catch{
    if(root.isConnected&&owner===cloud.user?.id&&version===loadVersion)
@@ -145,7 +156,7 @@ function mountNeoConnect(root,cloud){
   void loadWaConnections();
   const version=++loadVersion;
   const result=await Promise.all([rpc('snapshot'),cloud.campaignWhatsApp('groups').catch(()=>null),cloud.campaignWhatsApp('queue').catch(()=>null),
-   canManageUpdates?cloud.connectUpdateAdmin('list').catch(()=>null):null]);
+   canManageUpdates?cloud.connectUpdateAdmin('list').catch(()=>null):null,rpc('health').catch(()=>null)]);
   if(!root.isConnected||version!==loadVersion)return;
   [snapshot,groups,queue]=result;
   groups??=[];queue=(queue??[]).filter(row=>!row.synced_target);
@@ -157,10 +168,10 @@ function mountNeoConnect(root,cloud){
     /^[a-f0-9]{40}$/.test(e.commit_sha)&&/^\d+$/.test(e.run_id)&&e.verified_at?e:null;
   };
   const needsEvidence=r=>{const [major,minor,patch]=r.version.split('.').map(Number);return major>0||minor>2||minor===2&&patch>=5;};
-  const online=d=>connectComputerStatus(d,snapshot.sessions).online;
+  const online=d=>connectComputerStatus(d,[]).online;
   const lastIssue=snapshot.audit.find(row=>['uncertain','failed','rejected'].includes(row.event)||row.release_result==='rejected');
   root.querySelector('[data-connect-health]').textContent=`Diagnóstico disponível · Simulação ${snapshot.paused?'pausada':'habilitada'}. ${lastIssue?'Ocorrência recente: '+(events[lastIssue.event]||lastIssue.event)+' · '+time(lastIssue.created_at):'Sem erros recentes no diagnóstico carregado.'}`;
-  renderHeartbeat(snapshot);
+  renderHeartbeat(result[4]);
   html(body,`<section data-connect-pane="updates"><h4>Instaladores aprovados</h4>
    ${snapshot.releases.filter(downloadable).map(r=>`<article class="monitor-block"><p>Versão ${esc(r.version)} · ${esc(time(r.approved_at))} · ${Number(r.bytes).toLocaleString('pt-BR')} bytes</p>
    <p class="sub">SHA-256 <code>${esc(r.sha256)}</code></p><button class="secondary" type="button" data-connect="download" data-version="${esc(r.version)}">Preparar download privado</button></article>`).join('')||'<p>Nenhuma versão aprovada disponível.</p>'}
@@ -209,11 +220,11 @@ function mountNeoConnect(root,cloud){
    </section><section data-connect-pane="computers"><h4>Computadores</h4>
    ${snapshot.devices.map(d=>{
     const deviceOnline=online(d);
-    const sessions=snapshot.sessions.filter(s=>s.device_id===d.id);
+    const sessions=(snapshot.sessions||[]).filter(s=>s.device_id===d.id);
     return `<article class="monitor-block"><h5>${esc(d.label)}</h5>
      <p>${esc(d.state)} · ${deviceOnline?'Online':'Offline'} · versão ${esc(d.version||'—')} · ${esc(d.working_set_mb??'—')} MB</p>
      <p class="sub">Responsável ${esc(d.owner_id)} · Última atividade ${esc(time(d.last_seen))}</p>
-     <p>${sessions.map(s=>esc(actor(s.account_id))+' · '+(s.connected&&deviceOnline&&connectHeartbeatFresh(s.last_seen)?'Conectada':'Desconectada')).join(' | ')||'Sem sessão'}</p>
+     <p>Simulação: ${sessions.map(s=>esc(actor(s.account_id))+' · '+(s.connected&&deviceOnline&&connectHeartbeatFresh(s.last_seen)?'Ativa':'Inativa')).join(' | ')||'Sem sessão simulada'}</p>
      <div class="neo-campaign-actions">
      ${d.state==='pending'?`<button type="button" class="secondary" data-connect="approve" data-id="${esc(d.id)}">Aprovar</button>`:''}
      ${d.state!=='revoked'?`<button type="button" class="secondary" data-connect="revoke" data-id="${esc(d.id)}">Revogar</button>`:''}
