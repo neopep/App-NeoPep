@@ -1,6 +1,77 @@
 (() => {
  'use strict';
  const e=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ // Real connection diagnostics are informational; they never authorize a dispatch.
+ function campaignConnectView(health,commands,elapsed=0){
+  const clock=Date.parse(health?.server_now)+elapsed;
+  if(!Number.isFinite(clock)||!Array.isArray(health?.devices)||!Array.isArray(health?.connections))return [];
+  const fresh=value=>{const age=clock-Date.parse(value);return Number.isFinite(age)&&age>=0&&age<70000;};
+  return health.devices.filter(d=>d.state==='approved').map(d=>{
+   const links=health.connections.filter(c=>c.device_id===d.id&&c.status!=='revoked');
+   const online=fresh(d.last_seen);
+   const connected=online&&links.length===1&&links[0].status==='connected'&&fresh(links[0].last_seen_at);
+   const disconnected=online&&links.length===1&&links[0].status==='disconnected'&&fresh(links[0].last_seen_at);
+   const command=Array.isArray(commands)?commands.find(c=>c.device_id===d.id):null;
+   const commandState=command&&['queued','claimed'].includes(command.state)&&Date.parse(command.expires_at)<=clock?'expired':command?.state;
+   return {id:d.id,label:d.label,online,whatsapp:connected?'connected':disconnected?'disconnected':'unknown',
+    command:commandState,canRequest:Array.isArray(commands)&&links.length===1&&!['queued','claimed'].includes(commandState)};
+  });
+ }
+ function mountCampaignConnectStatus({root,cloud,active=()=>true}){
+  const owner=cloud.user?.id;
+  let stopped=false,busy=false,started=0,requesting=false,rows=[],health=null,commands=null,received=0;
+  const pending=new Map();
+  const current=()=>!stopped&&root.isConnected&&cloud.user?.id===owner&&Boolean(owner);
+  const text=(tag,value,cls)=>{const node=document.createElement(tag);node.textContent=value;if(cls)node.className=cls;return node;};
+  const stateLabels={connected:'WhatsApp conectado',disconnected:'WhatsApp desconectado',unknown:'WhatsApp sem confirmação'};
+  const commandLabels={queued:'Reconexão aguardando o computador',claimed:'Reconexão em andamento',connected:'Última reconexão confirmada',failed:'Última reconexão falhou',expired:'Solicitação expirada'};
+  function render(){
+   if(!current()||!active())return;
+   rows=campaignConnectView(health,commands,Math.max(0,Date.now()-received));
+   const fragment=document.createDocumentFragment();
+   if(!rows.length)fragment.append(text('p','Connect: conexão sem confirmação atual.','sub'));
+   for(const row of rows){
+    const line=document.createElement('div');line.className='inline-actions';
+    line.append(text('span',row.label+' · Connect '+(row.online?'online':'offline')+' · '+stateLabels[row.whatsapp],'sub'));
+    if(row.canRequest){
+     const button=text('button','Reconectar','secondary');button.type='button';button.dataset.campaignReconnect=row.id;button.disabled=requesting;line.append(button);
+    }
+    fragment.append(line);
+    if(commandLabels[row.command])fragment.append(text('p',commandLabels[row.command],'sub'));
+   }
+   root.replaceChildren(fragment);
+  }
+  async function refresh(){
+   if(!current()||!active()||document.hidden)return;
+   if(busy){if(Date.now()-started>30000){health=null;commands=null;render();}return;}
+   busy=true;started=Date.now();
+   try{
+    if(typeof cloud.connectAdmin!=='function')throw Error('unavailable');
+    const [next,requests]=await Promise.all([cloud.connectAdmin('health',{}),cloud.connectAdmin('wa_reconnect_status',{}).catch(()=>null)]);
+    if(current()&&active()){health=next;commands=requests;received=Date.now();render();}
+   }catch{if(current()){health=null;commands=null;render();}}
+   finally{busy=false;}
+  }
+  async function click(event){
+   const button=event.target.closest?.('[data-campaign-reconnect]');
+   if(!button||!root.contains(button)||!current()||!active()||requesting)return;
+   const row=rows.find(d=>d.id===button.dataset.campaignReconnect&&d.canRequest);
+   if(!row||!window.confirm('Solicitar reconexão da sessão salva no Connect '+row.label+'?'))return;
+   requesting=true;button.disabled=true;
+   const id=pending.get(row.id)||crypto.randomUUID();pending.set(row.id,id);
+   try{
+    const result=await cloud.connectAdmin('wa_reconnect_request',{id:row.id,request_id:id});
+    if(!result?.id)throw Error('not confirmed');
+    pending.delete(row.id);
+    if(current()){commands=[...(commands||[]).filter(c=>c.device_id!==row.id),{device_id:row.id,state:result.state}];render();}
+   }catch{if(current())root.append(text('p','Solicitação não confirmada. Atualize ou tente novamente; a mesma chave será reutilizada.','sub'));}
+   finally{requesting=false;if(current()){button.disabled=false;void refresh();}}
+  }
+  root.addEventListener('click',click);
+  const interval=setInterval(()=>{if(!current()){stop();return;}void refresh();},15000);
+  function stop(){stopped=true;clearInterval(interval);root.removeEventListener('click',click);}
+  void refresh();return {refresh,stop};
+ }
  const states={eligible:'Elegível',stale:'Desatualizado',disconnected:'Desconectado',unavailable:'Indisponível'};
  const videoOriginal=mime=>['video/mp4','video/quicktime'].includes(mime);
  const originalLimit=mime=>mime==='text/plain'?5*1024*1024:50*1024*1024;
@@ -324,6 +395,7 @@
      ${iconButton('up','Adicionar texto ou salvar legenda','data-editor="text"')}
     </div>
     ${tools}
+    ${channel==='whatsapp'?'<div data-editor-connect-status role="status" aria-live="polite"><p class="sub">Verificando conexão…</p></div>':''}
     <div class="structured-toolbar">
      ${iconButton('plus','Adicionar conteúdo','data-pane-open="menu"')}
      ${iconButton('photo','Anexos','data-pane-open="photo"')}
@@ -1269,8 +1341,10 @@
    dialog.style.setProperty('--structured-keyboard',Math.round(keyboard?Math.max(0,frameHeight-visible):0)+'px');
   };
   viewport?.addEventListener('resize',resize);viewport?.addEventListener('scroll',resize);window.addEventListener('resize',resize);dialog.addEventListener('focusin',resize);resize();
+  let campaignConnectMonitor=null;
   function finish(){
    if(!active)return;
+   campaignConnectMonitor?.stop();
    if(stopOpen===stop)stopOpen=null;
    viewport?.removeEventListener('resize',resize);viewport?.removeEventListener('scroll',resize);window.removeEventListener('resize',resize);dialog.removeEventListener('focusin',resize);
    active=false;cancelCatalog();previewAbort.abort();if(openedReference)window.NeoLibraryFiles?.close();clearTimeout(pending);clearTimeout(noticeTimer);window.removeEventListener('pagehide',saveLocal);
@@ -2010,9 +2084,9 @@
   if(remote&&!state.savedDraft&&state.revision===remote.revision)state.savedDraft=JSON.stringify(remote.draft);
   render();if(!readOnly)renderGroups();dialog.showModal();$('[data-editor=close]').focus();
   if(!readOnly&&!draft.title.trim()){openPane('settings',$('[data-pane-open=settings]'));field('title').focus();}
-  if(!readOnly){if(channel==='whatsapp')void refreshGroups().then(refreshGate);else void refreshGate();}
+  if(!readOnly){if(channel==='whatsapp'){campaignConnectMonitor=mountCampaignConnectStatus({root:$('[data-editor-connect-status]'),cloud,active:current});void refreshGroups().then(refreshGate);}else void refreshGate();}
   return stop;
  }
 
- window.NeoCampaignEditor={open,preview:options=>open({...options,readOnly:true}),closeForSession:()=>stopOpen?.()};
+ window.NeoCampaignEditor={open,mountConnectStatus:mountCampaignConnectStatus,preview:options=>open({...options,readOnly:true}),closeForSession:()=>stopOpen?.()};
 })();
