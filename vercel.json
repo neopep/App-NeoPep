@@ -76,6 +76,7 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "fix/connect-windows-finalizacao-014": false,
       "fix/loja-jornada-parcelas": false,
       "fix/loja-jornada-parcelas-teste": false,
       "release/financeiro-02-admin-teste": false,

@@ -128,9 +128,12 @@ function mountNeoConnect(root,cloud){
   const links=connections.filter(c=>c.device_id===device.id&&c.status!=='revoked');
   const command=reconnectStatus.find(c=>c.device_id===device.id);
   const waiting=command&&['queued','claimed'].includes(command.state);
-  const label=command?'<p class="sub">'+esc(reconnectLabels[command.state]||'Estado desconhecido')+' · '+esc(time(command.created_at))+(reconnectReasons[command.result]?' · '+esc(reconnectReasons[command.result]):'')+'</p>':'';
+  const syncLabels={claimed:'Atualizando grupos — aguardando confirmação',connected:'Grupos sincronizados',failed:'Não foi possível atualizar os grupos'};
+  const label=command?'<p class="sub">'+esc((command.command==='sync_groups'&&syncLabels[command.state])||reconnectLabels[command.state]||'Estado desconhecido')+' · '+esc(time(command.created_at))+(reconnectReasons[command.result]?' · '+esc(reconnectReasons[command.result]):'')+'</p>':'';
   if(links.length!==1)return label+'<p class="sub">Vincule uma única sessão WhatsApp para usar o controle remoto.</p>';
-  return label+`<button type="button" class="secondary" data-connect="wa_reconnect" data-id="${esc(device.id)}" ${waiting||reconnectPending.get(device.id)?.busy?'disabled':''}>Reconectar WhatsApp</button>`;
+  const disabled=waiting||reconnectPending.get(device.id)?.busy?'disabled':'';
+  const sync=device.version==='0.2.30'?`<button type="button" class="secondary" data-connect="wa_sync_groups" data-id="${esc(device.id)}" ${disabled}>Atualizar grupos</button>`:'';
+  return label+`<button type="button" class="secondary" data-connect="wa_reconnect" data-id="${esc(device.id)}" ${waiting||reconnectPending.get(device.id)?.busy?'disabled':''}>Reconectar WhatsApp</button>`+sync;
  }
  function renderHeartbeat(data){
   const node=root.querySelector('[data-connect-devices]');
@@ -381,16 +384,17 @@ function mountNeoConnect(root,cloud){
   const button=event.target.closest?.('[data-connect]');
   if(!button)return;
   const {connect:action,id,version}=button.dataset;
-  if(action==='wa_reconnect'){
+  if(action==='wa_reconnect'||action==='wa_sync_groups'){
    const owner=cloud.user?.id;
    if(!owner||!Array.isArray(reconnectStatus)||!snapshot?.devices?.some(d=>d.id===id&&d.owner_id===owner&&d.state==='approved'))return;
+   const command=action==='wa_sync_groups'?'sync_groups':'reconnect';
    const existing=reconnectPending.get(id);
    if(existing?.busy)return;
-   const request=existing?.owner===owner?existing:{owner,id:crypto.randomUUID(),busy:false};
+   const request=existing?.owner===owner&&existing.command===command?existing:{owner,command,id:crypto.randomUUID(),busy:false};
    request.busy=true;reconnectPending.set(id,request);button.disabled=true;
    void (async()=>{
     try{
-     const result=await rpc('wa_reconnect_request',{id,request_id:request.id});
+     const result=await rpc('wa_reconnect_request',{id,request_id:request.id,...(command==='sync_groups'?{command}:{})});
      if(!result?.id)throw Error('Solicitação sem confirmação do servidor.');
      reconnectPending.delete(id);
      if(root.isConnected&&cloud.user?.id===owner){await load();note('Solicitação registrada. Aguarde a confirmação do Connect.');}

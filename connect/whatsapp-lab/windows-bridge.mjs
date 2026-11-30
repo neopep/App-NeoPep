@@ -57,17 +57,32 @@ export function createBridge({emit,providerFactory=createBaileysProvider,renderQ
      });
      if(closed||revision!==generation){await candidate.close();return;}
      current=candidate;await current.start();
-    }else if(message.action==='groups'&&state==='conectado'&&!checking){
-     checking=true;output('groups_loading',null);
+    }else if(message.action==='groups'||message.action==='refresh_groups'){
+     const remote=message.action==='refresh_groups';
+     const request=message.request_id;
+     if(remote&&!/^[a-f0-9-]{36}$/i.test(request||''))return;
+     if(state!=='conectado'||!current||checking||sending){
+      if(remote)output('groups_refresh_result',{request_id:request,rows:null});
+      return;
+     }
+     checking=true;
+     if(!remote)output('groups_loading',null);
      const revision=generation;
      try{
       const rows=await current.listGroups();
-      if(revision===generation&&state==='conectado')output('groups',rows.filter(row=>/^[0-9-]+@g\.us$/.test(row?.id))
+      const safe=rows.filter(row=>/^[0-9-]+@g\.us$/.test(row?.id))
        .map(row=>({id:row.id,name:String(row.name||'Sem nome').slice(0,120),members:Number.isSafeInteger(row.members)&&row.members>=0?row.members:null,
         addressing_mode:['pn','lid'].includes(row.addressing_mode)?row.addressing_mode:'unknown',
         role:['admin','superadmin','member'].includes(row.role)?row.role:'unknown',
         posting:['admins','all'].includes(row.posting)?row.posting:'unknown',
-        settings:['admins','all'].includes(row.settings)?row.settings:'unknown'})));
+        settings:['admins','all'].includes(row.settings)?row.settings:'unknown'}));
+      if(revision===generation&&state==='conectado'){
+       if(remote)output('groups_refresh_result',{request_id:request,rows:safe});
+       else output('groups',safe);
+      }
+     }catch{
+      if(remote)output('groups_refresh_result',{request_id:request,rows:null});
+      else output('error','grupos_indisponiveis');
      }finally{checking=false;}
     }else if((message.action==='send_text'||message.action==='send_image'||message.action==='send_file')){
      const requestId=typeof message.request_id==='string'&&/^[a-f0-9-]{36}$/i.test(message.request_id)?message.request_id:null;
@@ -134,7 +149,7 @@ if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
  process.on('unhandledRejection',()=>{void stop()});
  let pending=Promise.resolve();
  lines.on('line',line=>{
-  if(line.length>40*1024*1024)return;
+  if(line.length>Math.ceil(CAMPAIGN_FILE_MAX/3)*4+16384)return;
   let message;try{message=JSON.parse(line);}catch{return;}
   if(message?.action==='ping'){void bridge.receive(message);return;}
   pending=pending.then(()=>bridge.receive(message)).catch(()=>{});
