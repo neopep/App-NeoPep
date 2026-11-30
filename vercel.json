@@ -59,6 +59,7 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "fix/connect-controle-remoto-producao-014": false,
       "fix/tema-escuro-producao-etapa-016": false,
       "fix/loja-responsividade": false,
       "fix/loja-detalhe-link-completo": false,
