@@ -159,7 +159,7 @@ const api={configured,connectTestEnabled:connectEnabled,
   if(version!==identityVersion)throw Error('A conta mudou.');
   return result;
  },
- async campaignProductDraft(action,data={}){need();if(!isAdmin)throw Error('Autorização administrativa obrigatória.');const version=identityVersion;const result=ok(await client.rpc('neo_campaign_product_draft_v1',{p_action:action,p_data:data}));if(version!==identityVersion)throw Error('A conta mudou.');return result;},
+ async campaignProductDraft(action,data={}){const connection=need(),account=user?.id,version=identityVersion;if(!account)throw Error('Sessão administrativa obrigatória.');const result=await connection.rpc('neo_campaign_product_draft_v1',{p_action:action,p_data:data});if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');return ok(result);},
  async campaignRich(action,data={}){
   const version=identityVersion;
   const result=ok(await need().rpc('neo_campaign_rich_admin_v1',{p_action:action,p_data:data}));

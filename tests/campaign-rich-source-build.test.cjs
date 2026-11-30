@@ -31,8 +31,29 @@ test('upload always stays on the authenticated actor in the TESTE JPEG bucket',(
 });
 
 test('iPhone PWA and admin load the current cache-busted SDK',()=>{
- assert.match(app,/cloud\.js\?v=galeria-014/);
- assert.match(admin,/cloud\.js\?v=galeria-014/);
+ assert.match(app,/cloud\.js\?v=campanhas-finalizacao-014-2/);
+ assert.match(admin,/cloud\.js\?v=campanhas-finalizacao-014-2/);
  assert.match(built,/async adminInstallmentRequest\(/);
- assert.match(admin,/campaign-editor\.js\?v=campanhas-finalizacao-014-1/);
+ assert.match(admin,/campaign-editor\.js\?v=campanhas-finalizacao-014-2/);
+});
+
+test('product catalog uses the authenticated RPC without requiring a profile load',async()=>{
+ const vm=require('node:vm');
+ const method=source.match(/^\s*async campaignProductDraft\([^\n]+/m)[0];
+ const rows=[{id:'fixture',label:'Produto fictício',price_cents:15000,visibility:'public',active:true,stock:2}];
+ const context={identityVersion:1,user:{id:'admin-fixture'},isAdmin:false,ok(result){
+  if(result.error)throw Object.assign(new Error('RPC recusada'),result.error);
+  return result.data;
+ }};
+ context.need=()=>({rpc:async(name,args)=>{
+  assert.equal(name,'neo_campaign_product_draft_v1');
+  assert.equal(args.p_action,'list');
+  return {data:rows};
+ }});
+ const cloud=vm.runInNewContext('({'+method+'})',context);
+ assert.deepEqual(await cloud.campaignProductDraft('list'),rows);
+ context.need=()=>({rpc:async()=>({error:{code:'42501'}})});
+ await assert.rejects(cloud.campaignProductDraft('list'),{code:'42501'});
+ context.need=()=>({rpc:async()=>{context.identityVersion++;return {data:rows};}});
+ await assert.rejects(cloud.campaignProductDraft('list'),/conta mudou/);
 });
