@@ -68,6 +68,6 @@ returns void language sql security invoker set search_path=pg_catalog as $$
    'wa:'||g.campaign_id||':'||b.id||':connection_delayed')
   where m.batch_id=b.id and m.owner_id=b.owner_id and a.recorded_at>=n.created_at)
  on conflict do nothing;
-$;
+$$;
 revoke all on function neo_private.campaign_wa_preparation_notices_01429() from public,anon,authenticated,service_role;
 commit;
