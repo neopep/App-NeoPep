@@ -1569,3 +1569,13 @@ body.auth-screen .auth-card,
  .shop-hero-bag { width: clamp(2rem, 11vw, 4rem); height: auto; aspect-ratio: 1; }
  .shop-summary { padding: clamp(.75rem, 4vw, 1.125rem)!important; }
 }
+
+/* Scale lettering with the actual circular seal, not the image or viewport. */
+.shop-offer-badge,
+.shop-home-image .shop-offer-badge { padding: 0; gap: 0; overflow: hidden; }
+.shop-offer-badge > svg.shop-offer-lettering {
+  display: block; width: 100%; height: auto; max-width: 100%;
+  flex: 0 0 auto; aspect-ratio: 1 / 1; margin: 0; opacity: 1;
+  font-family: Arial, sans-serif; font-weight: 900; letter-spacing: 0;
+  text-anchor: middle; pointer-events: none;
+}

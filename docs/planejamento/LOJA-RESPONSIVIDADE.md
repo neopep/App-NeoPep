@@ -31,3 +31,7 @@ A leitura de fundo não desabilita os botões renderizados. Um clique pode inter
 ## Rodapé alinhado dos cards
 
 Estoque, Comprar e Carrinho formam um rodapé único no catálogo. O conteúdo superior conserva sua altura natural e a margem automática posiciona o rodapé na base do card, sem impor altura fixa à fileira nem esticar os elementos internos. A matriz visual passa a comparar as coordenadas inferiores dos três controles entre cards da mesma fileira. Cache `loja-responsiva-5`. Validação em navegador pendente.
+
+## Tipografia do selo de oferta
+
+O tamanho externo do selo permanece definido pelos estilos existentes. A legenda OFERTA e o percentual usam texto vetorial em uma área interna proporcional, com largura máxima de 62 e 72 unidades em uma área de 100 unidades. O percentual preserva a precisão original e sua largura adapta-se ao comprimento. A mesma marcação é reutilizada no catálogo, ficha e destaques. A matriz visual inclui verificação dos limites circulares; ainda deve ser executada em navegador. Cache `loja-responsiva-6`.

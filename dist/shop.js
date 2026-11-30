@@ -309,7 +309,11 @@ window.NeoShop=(()=>{
   if(open){open.open=false;open.querySelector('summary')?.focus();}
  });
 
- const offerBadge=p=>{const o=activeOffer(p);return o?`<span class="shop-offer-badge" aria-label="Oferta de ${e(o.percent)} por cento"><span>OFERTA</span><b>-${e(o.percent)}%</b></span>`:''};
+ const offerBadge=p=>{
+  const o=activeOffer(p);if(!o)return '';
+  const percent='-'+o.percent+'%',length=Math.min(72,percent.length*15);
+  return `<span class="shop-offer-badge" role="img" aria-label="Oferta de ${e(o.percent)} por cento"><svg class="shop-offer-lettering" viewBox="0 0 100 100" width="100" height="100" aria-hidden="true" focusable="false"><text x="50" y="38" font-size="19" textLength="62" lengthAdjust="spacingAndGlyphs" fill="currentColor">OFERTA</text><text x="50" y="66" font-size="24" textLength="${length}" lengthAdjust="spacingAndGlyphs" fill="#fff">${e(percent)}</text></svg></span>`;
+ };
  function offerPrice(p){const o=activeOffer(p);return o?`<div class="shop-offer-prices"><div class="shop-offer-original"><del>${C.money(o.base)}</del><span>-${e(o.percent)}%</span></div><strong class="shop-price">${C.money(o.sale)}</strong><small class="shop-offer-note">${o.unitLabel?'Desconto'+o.unitLabel+' · confira no carrinho':'Oferta para 1 un. · confira no carrinho'}</small></div>`:`<strong class="shop-price">${C.money(p.price_cents)}</strong>`;}
  function catalogue(){
   const basket=cart.length?`<div class="shop-mini-basket">${summary()}${button('cart','Ver carrinho completo','','primary full')}</div>`:'';
