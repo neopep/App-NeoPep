@@ -1,0 +1,3 @@
+lock table neo_private.campaign_test_config in share row exclusive mode;
+do $guard$ begin if exists(select 1 from neo_private.campaign_test_batches b where b.cancelled_at is null and neo_private.campaign_test_end(b)>now()) or exists(select 1 from neo_private.campaign_dispatch_config where app_enabled or whatsapp_enabled) then raise exception 'app_existing_activity_or_legacy_enabled';end if;end $guard$;
+update neo_private.campaign_test_config set enabled=true where singleton and not enabled;
