@@ -1,11 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm run build && npm run check && node scripts/financeiro-01-release-check.cjs",
+  "buildCommand": "node scripts/build-staging.cjs && npm run build && npm run check && node --test tests/registration-checkout-fixture.test.cjs tests/admin-ui.test.cjs tests/arrival.test.cjs tests/privacy-preferences.test.cjs tests/vial-cover-regression.test.cjs tests/shop-ui.test.cjs tests/private-inventory-backup.test.cjs",
   "outputDirectory": "dist",
   "rewrites": [
     {
       "source": "/neo",
-      "destination": "/"
+      "destination": "/index.html"
     },
     {
       "source": "/neo/",
@@ -43,6 +43,10 @@
       "source": "/(.*)",
       "headers": [
         {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
           "key": "X-Content-Type-Options",
           "value": "nosniff"
         },
@@ -55,51 +59,49 @@
           "value": "camera=(self), microphone=(self), geolocation=(self)"
         }
       ]
+    },
+    {
+      "source": "/homologacao/cadastro-compra/:path*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+        }
+      ]
     }
   ],
   "git": {
     "deploymentEnabled": {
-      "fix/loja-responsividade": false,
-      "fix/loja-detalhe-link-completo": false,
-      "fix/loja-sincronizacao-parcelas-lotes": false,
-      "fix/loja-prazo-cotacao-parcelas": false,
       "fix/loja-jornada-parcelas": false,
       "fix/loja-jornada-parcelas-teste": false,
-      "release/financeiro-02-admin-producao": false,
+      "release/financeiro-02-admin-teste": false,
       "fix/loja-modal-promocao-producao": false,
       "fix/loja-modal-promocao-teste": false,
       "desenvolvimento/financeiro-01-teste": false,
       "desenvolvimento/financeiro-01-producao": false,
-      "desenvolvimento/consolidacao-loja-privada": false,
-      "release/preparacao-paridade-producao-20261122": true,
-      "release/ciclo-aprovado-20261125": false,
+      "desenvolvimento/calculadora-ajustes-lote": false,
+      "desenvolvimento/ajuste-010-04-editor-custos": false,
+      "desenvolvimento/ajuste-010-05-dashboard-financeiro": false,
+      "homologacao/loja-010-04-010-05": false,
+      "desenvolvimento/ajuste-010-06-conciliacao": false,
+      "desenvolvimento/ajuste-011-gerenciamento-massa": false,
       "homologacao/ciclo-completo-2026-11-24": false,
-      "fix/pacote-final-20261125": false,
+      "fix/pacote-final-teste-20261125": false,
       "preparacao/auditoria-final-teste-20261125": false,
       "preparacao/auditoria-final-producao-20261125": false,
-      "main": false,
-      "desenvolvimento/campanhas-plugin-ia-20261126": false,
-      "preparacao/campanhas-producao-20261125": false,
-      "desenvolvimento/videos-campanhas-25mb-20261127": false,
-      "desenvolvimento/videos-mov-20261127": false,
-      "desenvolvimento/campanhas-entrega-edicao-20261127": false,
-      "desenvolvimento/pacote-campanhas-estatisticas-producao-20261127": false,
-      "desenvolvimento/backup-privado-catalogo": false,
-      "desenvolvimento/publicacao-designacao-privada-producao": false,
-      "desenvolvimento/vitrine-essencial-consolidada": false,
-      "integracao/previa-ficticia-vitrine-20261128": false,
-      "integracao/evidencias-documentais-20261129": false,
-      "integracao/correcao-sessao-evidencia-20261129": false,
-      "integracao/arquivo-documental-privado-20261129": false,
-      "integracao/vitrine-informativa-digital-20261129": false,
-      "integracao/retirada-vitrine-publicacao-20261129": false,
-      "integracao/importacao-arquivo-direta-20261129": false,
-      "integracao/importacao-seletiva-educacional-20261129": false,
-      "integracao/importacao-validacao-individual-20261129": false,
-      "integracao/importacao-imagens-autorizadas-20261129": false,
-      "integracao/cadastro-retorno-consolidado-20261129": false,
-      "desenvolvimento/cadastro-comercial-pos-compra-20261129": false,
-      "fix/loja-estabilidade-parcelamento-link-20261129": false
+      "fix/onboarding-lembretes-padrao-20261125": false,
+      "fix/gps-cidade-estado-teste-20261125": false,
+      "desenvolvimento/videos-campanhas-25mb-teste-20261127": false,
+      "desenvolvimento/videos-mov-teste-20261127": false,
+      "desenvolvimento/campanhas-entrega-edicao-teste-20261127": false,
+      "desenvolvimento/pacote-campanhas-estatisticas-teste-20261127": false,
+      "integracao/json-privado-teste-20261128": false,
+      "homologacao/fluxo-cadastro-compra-simulado-20261129": false,
+      "fix/loja-responsividade-teste": false
     }
   },
   "ignoreCommand": "exit 1"

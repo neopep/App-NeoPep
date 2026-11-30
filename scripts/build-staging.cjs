@@ -4,10 +4,14 @@ const { staging, verifyStagingKey, writeConfig } = require('../release/multiagen
 
 async function prepare() {
   const branch = process.env.VERCEL_GIT_COMMIT_REF;
-  const integratedBranch = ['homologacao/loja-010-04-010-05','desenvolvimento/ajuste-010-06-conciliacao','desenvolvimento/ajuste-011-gerenciamento-massa','homologacao/ciclo-completo-2026-11-24'].includes(branch);
+  const integratedBranch = ['release/financeiro-02-admin-teste','homologacao/loja-010-04-010-05','desenvolvimento/ajuste-010-06-conciliacao','desenvolvimento/ajuste-011-gerenciamento-massa','homologacao/ciclo-completo-2026-11-24','fix/nov25-ux-syringe-consent-media-test','fix/pacote-final-teste-20261125','fix/test-vial-cover-20261125','fix/onboarding-lembretes-padrao-20261125','fix/gps-cidade-estado-teste-20261125','desenvolvimento/loja-ofertas-etiquetas-teste-20261126','desenvolvimento/campanhas-entrega-edicao-teste-20261127','desenvolvimento/pacote-campanhas-estatisticas-teste-20261127','fix/link-completo-produto-teste-20261128','integracao/json-privado-teste-20261128','homologacao/fluxo-cadastro-compra-simulado-20261129','desenvolvimento/financeiro-01-teste','fix/loja-modal-promocao-teste','fix/loja-jornada-parcelas-teste','fix/loja-responsividade-teste'].includes(branch);
   if (integratedBranch && (process.env.VERCEL_PROJECT_ID !== 'prj_ksWxwsJyKhdR2nW2OiZkwx8hlkdq'
       || !/^[a-f0-9]{40}$/.test(process.env.VERCEL_GIT_COMMIT_SHA || ''))) {
     throw new Error('A integração financeira exige o projeto Vercel de Teste e um SHA Git.');
+  }
+  // Nunca servir o build de Teste com cadastro aberto em outro projeto.
+  if (process.env.VERCEL === '1' && process.env.VERCEL_PROJECT_ID !== 'prj_ksWxwsJyKhdR2nW2OiZkwx8hlkdq') {
+    throw new Error('O cadastro de homologação exige o projeto Vercel NeoPep Teste.');
   }
   if (process.env.VERCEL === '1' && !integratedBranch && !['staging', 'staging/permanente'].includes(branch)) {
     throw new Error('Branch inválida para a publicação de homologação.');
@@ -15,6 +19,7 @@ async function prepare() {
 
   const key = process.env.NEO_STAGING_SUPABASE_PUBLISHABLE_KEY || '';
   const vapid = process.env.NEO_STAGING_VAPID_PUBLIC_KEY || '';
+  const captchaSiteKey = (process.env.NEO_STAGING_CAPTCHA_SITE_KEY || '').trim();
   await verifyStagingKey(key);
   if (vapid && !/^[A-Za-z0-9_-]{87}$/.test(vapid)) throw new Error('Chave VAPID pública inválida.');
 
@@ -23,10 +28,16 @@ async function prepare() {
   vm.runInNewContext(fs.readFileSync('dist/config.js', 'utf8'), context);
   const base = context.window.NEO_CONFIG;
   const config = {
+    geoEndpoint: '/api/staging-observe',
+    monitorEndpoint: '/api/admin-monitor',
     ...base,
+    // O cadastro por e-mail é permitido somente na homologação.
+    // A configuração de Produção continua com publicRegistration=false.
+    publicRegistration: false,
+    captchaSiteKey,
+    captchaRequired: Boolean(captchaSiteKey),
+    previewRegistration: Boolean(captchaSiteKey),
     appDisplayName: 'NeoPep Teste',
-    campaignTestEnabled: true,
-    campaignPublicOrigin: 'https://teste.app.neopep.com.br',
     legacyPushScope: '/neo/',
     stagingGeoEnabled: process.env.NEO_STAGING_GEO_ENABLED === '1' && !!process.env.NEO_STAGING_SERVER_SUPABASE_KEY,
     stagingBuild: /^[a-f0-9]{40}$/.test(process.env.VERCEL_GIT_COMMIT_SHA || '') ? {
@@ -51,16 +62,13 @@ async function prepare() {
     const html = fs.readFileSync(path, 'utf8')
       .replace(/<title>([^<]*?)(?: — Homologação)?<\/title>/, (_, title) => '<title>' + title.replace(/NeoPep(?! Teste)/, 'NeoPep Teste') + '</title>')
       .replace('name="apple-mobile-web-app-title" content="NeoPep"', 'name="apple-mobile-web-app-title" content="NeoPep Teste"')
-      .replaceAll('cpslafpzjtbpmoxxysaa.supabase.co', 'qnuluspqfazdppciermw.supabase.co')
       .replaceAll('https://*.supabase.co', staging)
       .replaceAll('wss://*.supabase.co', staging.replace('https:', 'wss:'));
-    const output = path === 'dist/admin/index.html'
-      ? html.replace('https://connect.neopep.com.br;', 'https://connect-teste.neopep.com.br;') : html;
-    fs.writeFileSync(path, output);
+    fs.writeFileSync(path, html);
   }
   const style = 'dist/style.css';
   const marker = '/* Identificação exclusiva da homologação */';
-  const css = fs.readFileSync(style, 'utf8').split(marker)[0];
+  const css = fs.readFileSync(style, 'utf8').replace(/\/\* Identificação exclusiva da homologação \*\/\s*body::before\s*\{[^}]*\}\s*html\[data-theme=light\] body::before\s*\{[^}]*\}\s*(?:\/\* Fim da identificação exclusiva da homologação \*\/)?/, '');
   fs.writeFileSync(style, css + `
 ${marker}
 body::before{
@@ -69,6 +77,7 @@ body::before{
   padding:2px 9px;font:700 10px/1.3 system-ui,sans-serif;letter-spacing:.13em;
 }
 html[data-theme=light] body::before{color:#142743;background:#edf0f4;border-color:#a8b4cc}
+/* Fim da identificação exclusiva da homologação */
 `);
   // Keep the former launch URL and Auth callback as real pages at the same origin.
   fs.mkdirSync('dist/neo', { recursive: true });
@@ -77,7 +86,7 @@ html[data-theme=light] body::before{color:#142743;background:#edf0f4;border-colo
   const serviceWorker = 'dist/sw.js';
   const worker = fs.readFileSync(serviceWorker, 'utf8')
     .replace(/^(?:const CACHE_PREFIX=.*;\n)?const CACHE=.*;$/m,
-      "const CACHE_PREFIX='staging-neopeptideos-shell-'+(new URL(self.registration.scope).pathname==='/neo/'?'legacy-':'root-');\nconst CACHE=CACHE_PREFIX+'pwa-v44';")
+      "const CACHE_PREFIX='staging-neopeptideos-shell-'+(new URL(self.registration.scope).pathname==='/neo/'?'legacy-':'root-');\nconst CACHE=CACHE_PREFIX+'pwa-v73-loja-responsiva-14';")
     .replace(/key\.startsWith\((?:'[^']+'|CACHE_PREFIX)\)/, 'key.startsWith(CACHE_PREFIX)');
   fs.writeFileSync(serviceWorker, worker);
 }
