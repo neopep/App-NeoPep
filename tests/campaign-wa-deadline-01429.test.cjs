@@ -12,7 +12,7 @@ test('deadline migration guards claim and start, preserves legacy batches and re
    create role anon;create role authenticated;create role service_role;
    create function auth.uid() returns uuid language sql as $$ select '10000000-0000-4000-8000-000000000001'::uuid $$;
    create function neo_private.campaign_admin_allowed() returns bool language sql as $$ select true $$;
-   create table neo_private.campaign_wa_rich_batches(id uuid primary key,owner_id uuid,cancelled_at timestamptz,editor_id uuid,due_at timestamptz);
+   create table neo_private.campaign_wa_rich_batches(id uuid primary key,owner_id uuid,cancelled_at timestamptz,editor_id uuid,due_at timestamptz,revision int default 1);
    create table neo_private.campaign_wa_rich_messages(id uuid primary key,batch_id uuid,owner_id uuid,connection_id uuid,state text,due_at timestamptz,
     lease_until timestamptz,fence uuid,device_id uuid,attempts int);
    create function public.neo_campaign_central_v1(text,jsonb) returns jsonb language sql as $$select $2$$;
@@ -48,7 +48,12 @@ test('deadline migration guards claim and start, preserves legacy batches and re
   assert.equal(await action('start'),null);
   assert.equal((await db.query('select state from neo_private.campaign_wa_rich_messages')).rows[0].state,'waiting');
   await db.exec(`
-   create table neo_private.campaign_admin_notices(owner_id uuid,event_key text unique,kind text,title text,body text);
+   create table neo_private.campaign_admin_notices(owner_id uuid,event_key text unique,kind text,title text,body text,created_at timestamptz default now());
+   create table neo_private.campaign_admin_notice_control(singleton bool,publication_notices_started_at timestamptz);
+   insert into neo_private.campaign_admin_notice_control values(true,now()-interval '1 day');
+   create table neo_private.campaign_wa_rich_audit(message_id uuid,event text,recorded_at timestamptz default now());
+   create table neo_private.campaign_editor_versions(editor_id uuid,revision int,owner_id uuid,channel text,draft jsonb);
+   create table neo_private.campaign_product_revisions(editor_id uuid,revision int,owner_id uuid,draft jsonb);
    create table neo_private.campaign_central_publications(id uuid,editor_id uuid,campaign_id uuid);
    create table neo_private.campaign_central_groups(campaign_id uuid,owner_id uuid);
    create table neo_private.campaigns(id uuid,title text);
@@ -69,6 +74,12 @@ test('deadline migration guards claim and start, preserves legacy batches and re
   await db.exec('select neo_private.campaign_wa_deadline_notices_01429();select neo_private.campaign_wa_deadline_notices_01429()');
   const notices=(await db.query('select kind,title from neo_private.campaign_admin_notices')).rows;
   assert.deepEqual(notices,[{kind:'group_failed',title:'Prazo de envio WhatsApp atingido'}]);
+  await db.exec("update neo_private.campaign_wa_rich_batches set wait_minutes=0; select neo_private.campaign_wa_preparation_notices_01429()");
+  assert.equal((await db.query("select count(*)::int n from neo_private.campaign_admin_notices where event_key like '%:computer_offline'")).rows[0].n,1);
+  assert.equal((await db.query("select count(*)::int n from neo_private.campaign_admin_notices where event_key like '%:dispatch_resumed'")).rows[0].n,0);
+  await db.exec("insert into neo_private.campaign_wa_rich_audit(message_id,event) select id,'started' from neo_private.campaign_wa_rich_messages; select neo_private.campaign_wa_preparation_notices_01429();select neo_private.campaign_wa_preparation_notices_01429()");
+  assert.equal((await db.query("select count(*)::int n from neo_private.campaign_admin_notices where event_key like '%:dispatch_resumed'")).rows[0].n,1);
+  await db.exec("update neo_private.campaign_wa_rich_batches set wait_minutes=15");
   await assert.rejects(db.exec(fixtureSql('rollback')),/pending_batches_require_review/);
   await db.exec('rollback; update neo_private.campaign_wa_rich_batches set cancelled_at=now()');
   await db.exec(fixtureSql('rollback'));
