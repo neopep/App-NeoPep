@@ -1459,7 +1459,7 @@ async function mountCampaigns(root){
   try{
    let entries;
    try{entries=await cloud.campaignDispatch('review',{});}
-   catch{entries=await cloud.campaignEditor('review');}
+   catch{entries=await cloud.campaignEditor('review').catch(()=>[]);}
    const privateDrafts=typeof cloud.campaignProductRevision==='function'
     ?await cloud.campaignProductRevision('list').catch(()=>[]):[];
    if(!root.isConnected)return;

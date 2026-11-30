@@ -131,9 +131,19 @@ const api={configured,connectTestEnabled:connectEnabled,
   const sdk=need(),version=identityVersion,owner=user?.id;
   if(!owner||!path.startsWith(owner+'/'))throw Error('Arte privada indisponível.');
   const bucket=sdk.storage.from('neo-campaign-draft-art');
-  const value=jpeg
-   ?ok(await bucket.upload(path,jpeg,{contentType:'image/jpeg',upsert:false})).path
-   :ok(await bucket.createSignedUrl(path,120)).signedUrl;
+  let value;
+  if(jpeg){
+   const uploaded=await bucket.upload(path,jpeg,{contentType:'image/jpeg',upsert:false});
+   if(uploaded.error&&String(uploaded.error.statusCode)==='409'){
+    // A previous upload may have succeeded before the editor got its response.
+    const existing=ok(await bucket.download(path));
+    const expected=new Uint8Array(await jpeg.arrayBuffer());
+    const actual=new Uint8Array(await existing.arrayBuffer());
+    if(expected.length!==actual.length||!expected.every((byte,index)=>byte===actual[index]))
+     throw Error('Já existe uma arte diferente nesse caminho.');
+    value=path;
+   }else value=ok(uploaded).path;
+  }else value=ok(await bucket.createSignedUrl(path,120)).signedUrl;
   if(version!==identityVersion||user?.id!==owner)throw Error('A conta mudou.');
   return value;
  },

@@ -52,3 +52,24 @@ test('private revisions preserve art order, isolate owners and reject stale writ
   await assert.rejects(db.query('select * from neo_private.campaign_product_revisions'),{code:'42501'});
  }finally{await db.close();}
 });
+
+test('an interrupted art upload resumes only when the stored bytes match',async()=>{
+ const source=fs.readFileSync('src/cloud.js','utf8');
+ const method=source.slice(source.indexOf(' async campaignDraftArt'),source.indexOf(' async campaignProductRevision'));
+ const path='owner/fixture.jpg';
+ let bytes=new Blob(['same'],{type:'image/jpeg'});
+ let downloads=0;
+ const bucket={
+  upload:async()=>({error:{statusCode:'409'}}),
+  download:async()=>{downloads++;return {data:bytes};}
+ };
+ const make=new Function('need','user','identityVersion','ok','return ({'+method+'})');
+ const {campaignDraftArt}=make(()=>({storage:{from:name=>{assert.equal(name,'neo-campaign-draft-art');return bucket;}}}),
+  {id:'owner'},1,result=>{if(result.error)throw result.error;return result.data;});
+ const jpeg=new Blob(['same'],{type:'image/jpeg'});
+ assert.equal(await campaignDraftArt(path,jpeg),path);
+ bytes=new Blob(['different'],{type:'image/jpeg'});
+ await assert.rejects(campaignDraftArt(path,jpeg),/arte diferente/);
+ await assert.rejects(campaignDraftArt('other/fixture.jpg',jpeg),/indisponível/);
+ assert.equal(downloads,2);
+});
