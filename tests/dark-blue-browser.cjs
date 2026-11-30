@@ -5,7 +5,7 @@ const {execFileSync}=require('node:child_process');
 const {chromium,devices}=require('playwright');
 
 const base='334693bff87cbe211619a7ef062e4694a4cd1616';
-const previous='f54521253ea8a629573e14553c2baa43d8513e6e';
+const previous='63ffed0dba39e8b620c5284c77d1d1316c151ae9';
 const assetAt=(rev,file)=>execFileSync('git',['show',rev+':dist/'+file]);
 const output=process.env.NEO_THEME_SCREENSHOTS;
 const modules=[
@@ -50,7 +50,7 @@ function checkContrast(colors){
    await page.setViewportSize({width,height:width<500?812:940});
    await page.goto('https://theme.test/');
    const values=await page.evaluate(()=>({text:getComputedStyle(document.body).color,background:getComputedStyle(document.body).backgroundColor,overflow:document.documentElement.scrollWidth>innerWidth,ambient:getComputedStyle(document.querySelector('.ambient')).backgroundImage}));
-   assert.equal(values.text,'rgb(241, 246, 251)');
+   assert.equal(values.text,'rgb(255, 255, 255)');
    assert.equal(values.background,'rgb(14, 42, 77)');
    assert.equal(values.overflow,false);
    assert.match(values.ambient,/background-blue.svg/);
@@ -77,6 +77,21 @@ function checkContrast(colors){
    return ['--panel-base','--solid','--surface','--surface-raised'].map(name=>style.getPropertyValue(name).trim());
   });
   assert.deepEqual(palette,['#1B2C3D','#273848','#314252','#384B5D']);
+  const glass=await page.locator('.card').first().evaluate(element=>{
+   const style=getComputedStyle(element);
+   return {background:style.backgroundImage,filter:style.backdropFilter,color:style.color};
+  });
+  assert.match(glass.background,/rgba\(105, 119, 137, 0\.72\)/);
+  assert.match(glass.background,/rgba\(86, 101, 121, 0\.78\)/);
+  assert.equal(glass.filter,'blur(20px) saturate(1.15)');
+  assert.equal(glass.color,'rgb(255, 255, 255)');
+  for(const stop of glass.background.matchAll(/rgba\((\d+), (\d+), (\d+), ([\d.]+)\)/g)){
+   const alpha=Number(stop[4]);
+   const backdrop=[55,84,117];
+   const blended='#'+backdrop.map((channel,index)=>
+    Math.round(Number(stop[index+1])*alpha+channel*(1-alpha)).toString(16).padStart(2,'0')).join('');
+   assert.ok((luminance('#E6EEF7')+.05)/(luminance(blended)+.05)>=4.5);
+  }
   for(const width of [375,1440]){
    await page.setViewportSize({width,height:850});
    await page.goto('https://theme.test/?theme=light&base=1');

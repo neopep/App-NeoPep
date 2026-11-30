@@ -41,3 +41,7 @@ No Chromium, a matriz visual, a seleção de aparência, o player e a Loja passa
 A composição molecular e as duas cores de fundo da revisão `f545212` foram mantidas. As camadas internas agora usam #1B2C3D para painéis, #273848 para superfícies rebaixadas, #314252 para cards e #384B5D para superfícies elevadas. As bordas e divisões usam #4F6478 e #5D7388. A paleta de texto é #F1F6FB, #C2D0DE e #9EB0C1 conforme a hierarquia. Os ícones e estados ativos mantêm os azuis #7FB2E3 e #5A9CE0.
 
 O teste visual compara o tema claro com a base e o fundo molecular escuro com a revisão anterior, pixel a pixel em 375 e 1440 px. Também confere a hierarquia das superfícies e contraste mínimo de 4,5:1 nos pares de texto principais. O cache da PWA foi renovado. O retorno ao primeiro tema azul permanece disponível no commit `f545212`.
+
+## Transparência dos cards
+
+Cards e painéis do tema escuro passam a usar a base `rgba(105,119,137,.72)` e a sombra `rgba(86,101,121,.78)`, com desfoque de 20 px e saturação de 115%. Textos principais e secundários usam #FFFFFF e #E6EEF7. Bordas e divisores usam #D8E6F5 com 18% e 14% de opacidade. Campos e áreas menores mantêm superfícies mais densas para legibilidade. O fundo e a folha de estilos do tema claro permanecem como na revisão anterior.
