@@ -164,3 +164,18 @@ test('resposta tardia do primeiro link não substitui um segundo destino',async(
  assert.match(s.document.querySelector('.shop-detail-copy').textContent,/Destino atual/);
  assert.doesNotMatch(s.document.querySelector('main').textContent,/Destino antigo/);
 });
+
+test('ficha vetada permanece oculta na vitrine e acessível somente no gerenciamento autorizado',async()=>{
+ const s=setup({admin:true}),original=s.window.NeoCloud.shop;
+ s.window.NeoCloud.shop=async(action,payload)=>{
+  if(action==='product_detail')return {product:null};
+  const result=await original(action,payload);
+  if(action==='catalog')return {...result,products:result.products.map(p=>({...p}))};
+  return result;
+ };
+ s.ui.openCampaignProduct(P,s.context.user);await s.ui.load();
+ assert.equal(s.document.querySelector('.shop-detail'),null);
+ assert.equal(s.document.querySelector('[data-shop=buy]'),null);
+ s.document.querySelector('[data-shop=manage]').click();await tick();
+ assert.ok(s.document.querySelector('[data-shop=edit][data-id="'+P+'"]'));
+});

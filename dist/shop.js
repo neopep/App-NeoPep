@@ -1797,24 +1797,32 @@ window.NeoShop=(()=>{
     if(!currentRequest())return;
     if(product&&index>=0)result.products[index]=product;
     else if(product)result.products.push(product);
-    else if(index>=0)result.products.splice(index,1);
+    else if(index>=0){
+     if(result.can_manage)result.products[index]={...catalogProduct,shop_store_hidden:true};
+     else result.products.splice(index,1);
+    }
 
    }
    await Promise.all(result.products.map(p=>hydratePhotos(p,p.id===targetProduct)));
    if(!currentRequest())return;
-   const detailed=targetProduct?result.products.find(p=>p.id===targetProduct):null;
+   const detailed=targetProduct?result.products.find(p=>p.id===targetProduct&&p.shop_store_hidden!==true&&p.active):null;
    if(detailed)photoIndex=Math.min(photoIndex,Math.max(0,photoPaths(detailed).length-1));
    if(pendingProduct){
     const opened=pendingProduct;
     selected=opened;photoIndex=0;mode='detail';pendingProduct=null;
-    if(result.products.some(p=>p.id===opened))window.NeoEngagement?.track('product_detail_view','loja');
+    if(detailed)window.NeoEngagement?.track('product_detail_view','loja');
    }
    data=result;cart=result.cart||[];committed=true;
    if(result.promotions_ready&&cart.length){
     await getQuote();
     if(token!==generation||epoch!==visibilityEpoch)return;
    }
- await Promise.all([readInstallments(),readProductInstallments()]);if(token!==generation||epoch!==visibilityEpoch)return;lastLoad=Date.now();error=detailFailed?'Não foi possível atualizar este produto. Tente novamente.':'';const orderShortcut=new URL(location.href);if(orderShortcut.searchParams.get('meus_pedidos')==='1'){mode='orders';orderShortcut.searchParams.delete('meus_pedidos');history.replaceState(null,'',orderShortcut.href);}const returned=new URL(location.href).searchParams.get('order');if(returned&&/^[a-f0-9-]{36}$/.test(returned)){paymentReturned=true;paymentReturnOrder=returned;orders=await rpc('orders');if(token!==generation||epoch!==visibilityEpoch)return;mode='orders';const current=new URL(location.href);for(const key of ['order','collection_id','collection_status','payment_id','status','external_reference','payment_type','merchant_order_id','preference_id','site_id','processing_mode','merchant_account_id'])current.searchParams.delete(key);history.replaceState(null,'',current.href)}if(mode==='detail'){const current=data.products.find(p=>p.id===selected);if(current){await hydratePhotos(current,true);if(token!==generation||epoch!==visibilityEpoch)return;photoIndex=Math.min(photoIndex,Math.max(0,(current.photos?.length||1)-1));}}if(mode==='orders'||mode==='manage_orders'){orders=await rpc(mode==='manage_orders'?'manage_orders':'orders');if(mode==='orders')await readShopNoticeList();if(token!==generation||epoch!==visibilityEpoch)return}}catch(err){if(token===generation&&epoch===visibilityEpoch){if(!committed&&targetProduct&&currentRequest()&&data)data={...data,products:data.products.filter(p=>p.id!==targetProduct)};error=['PGRST202','42883'].includes(err.code)?'Falta executar a configuração da loja no Supabase.':err.message;}}finally{
+ await Promise.all([readInstallments(),readProductInstallments()]);if(token!==generation||epoch!==visibilityEpoch)return;lastLoad=Date.now();error=detailFailed?'Não foi possível atualizar este produto. Tente novamente.':'';const orderShortcut=new URL(location.href);if(orderShortcut.searchParams.get('meus_pedidos')==='1'){mode='orders';orderShortcut.searchParams.delete('meus_pedidos');history.replaceState(null,'',orderShortcut.href);}const returned=new URL(location.href).searchParams.get('order');if(returned&&/^[a-f0-9-]{36}$/.test(returned)){paymentReturned=true;paymentReturnOrder=returned;orders=await rpc('orders');if(token!==generation||epoch!==visibilityEpoch)return;mode='orders';const current=new URL(location.href);for(const key of ['order','collection_id','collection_status','payment_id','status','external_reference','payment_type','merchant_order_id','preference_id','site_id','processing_mode','merchant_account_id'])current.searchParams.delete(key);history.replaceState(null,'',current.href)}if(mode==='detail'){const current=data.products.find(p=>p.id===selected);if(current){await hydratePhotos(current,true);if(token!==generation||epoch!==visibilityEpoch)return;photoIndex=Math.min(photoIndex,Math.max(0,(current.photos?.length||1)-1));}}if(mode==='orders'||mode==='manage_orders'){orders=await rpc(mode==='manage_orders'?'manage_orders':'orders');if(mode==='orders')await readShopNoticeList();if(token!==generation||epoch!==visibilityEpoch)return}}catch(err){if(token===generation&&epoch===visibilityEpoch){if(!committed&&targetProduct&&currentRequest()&&data){
+     const products=data.can_manage
+      ?data.products.map(p=>p.id===targetProduct?{...p,shop_store_hidden:true}:p)
+      :data.products.filter(p=>p.id!==targetProduct);
+     data={...data,products};
+    }error=['PGRST202','42883'].includes(err.code)?'Falta executar a configuração da loja no Supabase.':err.message;}}finally{
     if(token===generation){
      busy=false;
      if(pendingProduct&&pendingProduct!==targetProduct){void load(true,quiet);return;}
