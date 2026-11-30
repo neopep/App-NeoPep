@@ -493,7 +493,11 @@ test('campanha espera sessão pronta, abre uma vez e fecha ao trocar de conta',a
  a.run("sessionLoading=false; syncCampaign(); syncCampaign()");
  await new Promise(setImmediate);
  assert.deepEqual(calls,[['next',undefined],['displayed','receipt']]);
- assert.equal(a.document.querySelector('.neo-campaign-dialog h2').textContent,'<campanha>');
+ const popup=a.document.querySelector('.neo-campaign-recipient');
+ assert.ok(popup);
+ assert.doesNotMatch(popup.textContent,/<campanha>/);
+ assert.equal(popup.querySelector('[data-campaign-blocks]').textContent,'Oferta fictícia');
+ assert.ok(popup.querySelector('[aria-label="Fechar campanha"]'));
  a.run("mode='local'; syncCampaign()");
  assert.equal(a.document.querySelector('.neo-campaign-dialog'),null);
 });
