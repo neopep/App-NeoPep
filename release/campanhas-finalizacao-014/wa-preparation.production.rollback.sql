@@ -1,4 +1,5 @@
 begin;
--- Unschedule the dedicated campaign-wa-prepare-01429 job before running this rollback.
+-- Run as the role that installed the dedicated pg_cron job.
+select cron.unschedule(jobid) from cron.job where jobname='campaign-wa-prepare-01429' and username=current_user;
 drop function if exists neo_private.campaign_wa_prepare_01429();
 commit;
