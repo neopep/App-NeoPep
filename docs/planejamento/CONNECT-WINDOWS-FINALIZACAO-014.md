@@ -18,3 +18,10 @@ Baileys e a bridge revisados expõem envio individual com recibo. O álbum nativ
 ## Compilação e distribuição
 
 O workflow de candidata para Windows usa o script existente `connect/windows/build.ps1 -Perfil Teste -Version 0.2.30`, que gera binário para os dois perfis, setup, SHA-256 e manifesto. A CI de candidata não publica artefatos do repositório público. O instalador oficial precisa de execução e armazenamento privados e do assinador RSA autorizado. Depois do build oficial, verificar manifesto, SHA-256, assinatura, upgrade de 0.2.29, preservação dos cofres e modo minimizado. Homologar recuperação de rede e reinício em Windows, com provedor ou grupo autorizado antes de oferecer atualização. Os ensaios locais são simulados. Nenhuma migração remota, publicação web ou mensagem real faz parte desta entrega.
+
+## Evidência final
+
+- Consulta somente leitura de Produção confirmou uma instalação aprovada em 0.2.29 e zero registros na tabela de releases privadas. A instalação é verificável pelo heartbeat. A origem e a assinatura do instalador usado nesse computador não foram verificadas.
+- Nos quatro contratos de compatibilidade de Produção, as listas com 0.2.29 aparecem 1 vez no dispatcher de dispositivo, 7 no administrador rico, 14 no dispositivo rico e 1 no rebind. Em Teste, o dispatcher de dispositivo não usa a lista 0.2.29. A candidata conservadora rejeita esse ambiente até revisão seletiva desse contrato.
+- Build web e check aprovados. Os testes locais cobriram bridge, reconexão simulada, atualização correlacionada, ordem de imagens, limites MP4/MOV/PDF e SQL isolado, incluindo fence inválido, versão antiga, retry e revisão concorrente.
+- A execução Windows `46460627382` no commit `0535f920b16a653ffd0679597d7d1c0a4d94282c` compilou a candidata 0.2.30 e validou a existência do setup e do manifesto. A execução pública reteve zero artefatos. Para fornecer o EXE assinado, executar no pipeline privado com o assinador do proprietário. O ensaio em Windows físico de upgrade, bandeja e interrupção de rede continua pendente.
