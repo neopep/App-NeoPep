@@ -66,3 +66,7 @@ SIGNED_IN/INITIAL_SESSION para a mesma conta não descartam o DOM: a autorizaç�
 ## Backup privado recolhido
 
 O card Backup privado de produtos em Loja → Gerenciar usa details/summary fechado por padrão. Os controles originais permanecem dentro da seção que os manipuladores consultam via closest('section'). Nenhuma alteração nas permissões, exportação, importação, rascunhos ou arquivos. Cache `loja-responsiva-13`. Teste de estrutura acrescentado; execução pendente.
+
+## Ondas e moléculas volumétricas nos dois temas
+
+Composição compartilhada com moléculas 18% menores, mantendo curvas originais, novas faixas translúcidas, linhas iluminadas e pontos luminosos. Tema claro em azul acinzentado; escuro em carvão, dourado e verde-oliva discreto, conforme tokens existentes. Somente fundos estáticos e versões de cache alterados. Cache `loja-responsiva-16`.
