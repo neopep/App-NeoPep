@@ -1452,7 +1452,7 @@ async function mountCampaigns(root){
  structured.className='space';
  structured.innerHTML='<summary>Rascunhos estruturados para revisão</summary><div data-structured-list></div>';
  list.before(structured);
- const showStructured=()=>!screen&&(view==='campaigns'||area==='whatsapp'&&view==='publications');
+ const showStructured=()=>!screen&&!(area==='app'&&appCentralAvailable)&&(view==='campaigns'||area==='whatsapp'&&view==='publications');
  async function refreshStructured(){
   if(!structured.open||!showStructured()||typeof cloud.campaignEditor!=='function')return;
   const box=structured.querySelector('[data-structured-list]');
