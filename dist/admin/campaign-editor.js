@@ -920,7 +920,7 @@
   const richMode=()=>testWA&&(Boolean(publication)||draft.blocks.length!==1||draft.blocks.some(block=>block.type!=='text'||/(https?:\/\/|www\.)/i.test(block.text||''))||
    draft.blocks.map(block=>block.text||'').join('\n\n').trim().length>160);
   let checkDispatch=false,checkScheduled=false,productAppConfirmation=null,productWAConfirmation=null;
-  const productWAContext=()=>officialWA&&!staging&&(state.productRemote||hasProductDraft(draft.blocks));
+  const productWAContext=()=>channel==='whatsapp'&&Boolean(publication)&&(officialWA||staging)&&(state.productRemote||hasProductDraft(draft.blocks));
   const officialProductContext=()=>channel==='app'&&!testApp&&Boolean(publication)&&!state.productRemote;
   const officialProductGallery=()=>officialProductContext()&&gates.app_product_gallery===true&&
    draft.blocks.filter(productDraft).every(b=>Array.isArray(b.product_media)&&b.product_media.length<=12&&
@@ -1106,7 +1106,7 @@
      const args={campaign_id:publication.campaignId,publication_id:publication.id,revision,scheduled};
      const preview=await cloud.campaignCentral('product_preview',args);
      if(!current()||state.revision!==revision||stableDraft(draft)!==localFingerprint)return;
-     if(preview?.preview_valid!==true){explain(({product_unavailable:'Produto indisponível.',offer_revalidation_required:'Oferta inválida ou vencida para o horário.',destination_not_authorized:'Um destino perdeu a autorização.',media_revalidation_required:'Imagem não autorizada ou indisponível.',media_version_missing:'Imagem sem versão verificável.',transport_limit:'Limite de 12 mensagens por grupo e 180 por lote.',mixed_blocks_not_supported_yet:'Use somente a galeria de produtos nesta versão.',caption_too_long:'A legenda completa ultrapassa o limite.',invalid_schedule:'Confira a data e horário.'})[preview?.reason]||'O servidor não autorizou a composição.');return;}
+     if(preview?.preview_valid!==true){explain(({product_unavailable:'Produto indisponível.',offer_revalidation_required:'Oferta inválida ou vencida para o horário.',destination_not_authorized:'Um destino perdeu a autorização.',media_revalidation_required:'Imagem não autorizada ou indisponível.',media_version_missing:'Imagem sem versão verificável.',transport_limit:staging?'Limite de seis mensagens no grupo autorizado de Teste.':'Limite de 12 mensagens por grupo e 180 por lote.',mixed_blocks_not_supported_yet:'Use somente a galeria de produtos nesta versão.',caption_too_long:'A legenda completa ultrapassa o limite.',invalid_schedule:'Confira a data e horário.'})[preview?.reason]||'O servidor não autorizou a composição.');return;}
      if(preview.publish_enabled!==true){explain('Prévia conferida: '+preview.message_count_per_group+' mensagem(ns) por grupo. Envio do novo formato ainda desativado no servidor.');return;}
      const fp=preview.confirmation_fingerprint;
      if(typeof fp!=='string'||!/^[0-9a-f]{64}$/.test(fp))throw Error('invalid confirmation');
