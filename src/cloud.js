@@ -127,6 +127,39 @@ const api={configured,connectTestEnabled:connectEnabled,
   return result;
  },
  async campaignEditor(action,data){const version=identityVersion;const result=ok(await need().rpc('neo_campaign_editor_v1',{p_action:action,p_data:data}));if(version!==identityVersion)throw Error('A conta mudou.');return result;},
+ async campaignDraftArt(path,jpeg){
+  const sdk=need(),version=identityVersion,owner=user?.id;
+  if(!owner||!path.startsWith(owner+'/'))throw Error('Arte privada indisponível.');
+  const bucket=sdk.storage.from('neo-campaign-draft-art');
+  let value;
+  if(jpeg){
+   const uploaded=await bucket.upload(path,jpeg,{contentType:'image/jpeg',upsert:false});
+   if(uploaded.error&&String(uploaded.error.statusCode)==='409'){
+    // A previous upload may have succeeded before the editor got its response.
+    const existing=ok(await bucket.download(path));
+    const expected=new Uint8Array(await jpeg.arrayBuffer());
+    const actual=new Uint8Array(await existing.arrayBuffer());
+    if(expected.length!==actual.length||!expected.every((byte,index)=>byte===actual[index]))
+     throw Error('Já existe uma arte diferente nesse caminho.');
+    value=path;
+   }else value=ok(uploaded).path;
+  }else value=ok(await bucket.createSignedUrl(path,120)).signedUrl;
+  if(version!==identityVersion||user?.id!==owner)throw Error('A conta mudou.');
+  return value;
+ },
+ async campaignProductPublicationCheck(editorId,revision){
+  const version=identityVersion;
+  const result=ok(await need().rpc('neo_campaign_product_publication_check_v1',{p_editor:editorId,p_revision:revision}));
+  if(version!==identityVersion)throw Error('A conta mudou.');
+  return result;
+ },
+ async campaignProductRevision(action,data={}){
+  const version=identityVersion;
+  const result=ok(await need().rpc('neo_campaign_product_revision_v1',{p_action:action,p_data:data}));
+  if(version!==identityVersion)throw Error('A conta mudou.');
+  return result;
+ },
+ async campaignProductDraft(action,data={}){need();if(!isAdmin)throw Error('Autorização administrativa obrigatória.');const version=identityVersion;const result=ok(await client.rpc('neo_campaign_product_draft_v1',{p_action:action,p_data:data}));if(version!==identityVersion)throw Error('A conta mudou.');return result;},
  async campaignRich(action,data={}){
   const version=identityVersion;
   const result=ok(await need().rpc('neo_campaign_rich_admin_v1',{p_action:action,p_data:data}));
