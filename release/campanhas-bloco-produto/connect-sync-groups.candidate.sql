@@ -7,6 +7,9 @@ begin
  or strpos(pg_get_functiondef('public.neo_connect_device(text,uuid,text,jsonb)'::regprocedure),'connect_wa_reconnect_device')=0
  or strpos(pg_get_functiondef('public.neo_connect_admin(text,jsonb)'::regprocedure),'connect_wa_reconnect_admin')=0
  then raise exception 'connect_reconnect_required';end if;
+ if md5(pg_get_functiondef('neo_private.connect_wa_reconnect_admin(text,jsonb)'::regprocedure))<>'664911504682321ce27a21611a5f6843'
+ or md5(pg_get_functiondef('neo_private.connect_wa_reconnect_device(text,uuid,text,jsonb)'::regprocedure))<>'a5c354a4b6fc3f2e20e4150772c1e0dd' then raise exception 'connect_command_contract_changed';end if;
+ if exists(select 1 from neo_private.connect_wa_reconnect_requests where state in ('queued','claimed') and expires_at>clock_timestamp()) then raise exception 'connect_active_commands_require_review';end if;
 end
 $guard$;
 alter table neo_private.connect_wa_reconnect_requests
