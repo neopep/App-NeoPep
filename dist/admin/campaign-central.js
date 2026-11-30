@@ -329,11 +329,11 @@
      <p class="sub">${pub.kinds?.length||0} ${isApp?'bloco(s)':'mensagem(ns)'}${pub.kinds?.length?' · '+escape(pub.kinds.map(k=>kindLabels[k]||k).join(', ')):''}</p>
      ${!isApp?(groupResults(batch)||groupLine(pub,batch)+deliveryLine(batch)):''}
      ${localRows.some(r=>r.id===pub.id)?'<p class="sub">Alterações locais não salvas</p><div class="inline-actions">'+button('resume','Recuperar alterações',pub.id)+button('discard','Descartar alterações locais',pub.id)+'</div>':''}
-     ${view==='agenda'&&!historyCard&&editable&&!paused&&pub.planned_local&&!locked&&!pub.private_format?`<label class="check"><input type="checkbox" name="selected-publication" value="${escape(pub.id)}" aria-label="Selecionar para agendamento em lote"> Selecionar para agendamento</label><div class="inline-actions">${button('edit','Abrir para agendar ou publicar',pub.id)}</div>`:''}
+     ${view==='agenda'&&!historyCard&&editable&&!paused&&pub.planned_local&&!locked&&(isApp||!pub.private_format)?`<label class="check"><input type="checkbox" name="selected-publication" value="${escape(pub.id)}" aria-label="Selecionar para agendamento em lote"> Selecionar para agendamento</label><div class="inline-actions">${button('edit','Abrir para agendar ou publicar',pub.id)}</div>`:''}
      <details class="central-action-menu"><summary aria-label="Opções da publicação">⋯</summary><div class="central-action-popover">${!isApp&&editable&&canEditScheduled(pub)?button('edit_scheduled','Editar agendamento',pub.id):button('edit',locked||!editable?'Ver publicação':'Editar publicação',pub.id)}
      ${!isApp&&!pub.private_format&&reviewReady&&editable&&!paused&&!locked?button('request_review','Solicitar aprovação de outro admin',pub.id):''}
      ${!isApp&&!pub.private_format&&editable&&canRepublish(pub)?button('republish_edit','Editar e republicar',pub.id):''}
-     ${editable&&!pub.deleted_at&&!pub.private_format?button('duplicate_form','Duplicar / distribuir',pub.id)+((isApp?appRepeatReady:!paused&&typeof cloud.campaignWeekly==='function')?button('weekly_form',isApp?'Preparar repetição':'Programar repetição',pub.id):''):''}
+     ${editable&&!pub.deleted_at&&(isApp||!pub.private_format)?button('duplicate_form','Duplicar / distribuir',pub.id)+((isApp?appRepeatReady:!paused&&typeof cloud.campaignWeekly==='function')?button('weekly_form',isApp?'Preparar repetição':'Programar repetição',pub.id):''):''}
      ${batch?.states?.includes('waiting')&&editable&&!pub.deleted_at?button('cancel','Cancelar pendências',pub.id):''}
      ${editable&&!pub.deleted_at?button('delete_publication','Excluir publicação',pub.id):''}</div></details>
      ${view==='history'||historyCard||(!isApp&&batch&&waNeedsAttention(batch)&&!waActive(batch))?`<div data-central-history="${escape(pub.id)}">${button('attempts','Ver tentativas e recibos',pub.id)}</div>`:''}</div></article>`;
@@ -367,7 +367,7 @@
       <div class="inline-actions">${editable&&item.state!=='cancelled'?(!paused?button('weekly_edit','Editar datas',item.id):'')+
        (item.state==='scheduled'?button('weekly_pause','Pausar',item.id):'')+button('weekly_cancel','Cancelar repetição',item.id):''}</div></article>`).join('')}`:''}
      ${editable?`<div class="inline-actions">
-      ${!paused&&datedDrafts.some(pub=>!pub.private_format)?button('schedule_selected','Revisar e agendar selecionadas'):''}</div>`:''}`:
+      ${!paused&&datedDrafts.some(pub=>isApp||!pub.private_format)?button('schedule_selected','Revisar e agendar selecionadas'):''}</div>`:''}`:
      ` ${cards(ordered)+(!isApp?seriesCards():'')||'<p>Sem publicações registradas.</p>'}<h3>Eventos da campanha</h3><ul>${detail.events.map(event=>`<li>${date(event.recorded_at)} · ${({created:'Campanha criada',save:'Versão salva',duplicate:'Duplicada',schedule:'Agendada',publish:'Publicação solicitada',cancel:'Cancelamento solicitado',edit_scheduled:'Agendamento suspenso para edição',archived:'Arquivada',renamed:'Campanha renomeada'})[event.event]||escape(event.event)}${event.revision?' · versão '+escape(event.revision):''}</li>`).join('')}</ul>`}`);
    if(view==='agenda')root.querySelectorAll('[data-central-date-list] > article').forEach(node=>{node.hidden=Boolean(dateFilter&&node.dataset.day<dateFilter);});
    scheduleStatusPoll();
@@ -424,7 +424,7 @@
    if(detail?.paused_at){show('Reative a campanha antes de agendar.');return;}
    const selected=[...root.querySelectorAll('[name=selected-publication]:checked')].map(element=>detail.publications.find(pub=>pub.id===element.value));
    if(!selected.length){show('Selecione uma ou mais publicações.');return;}
-   if(selected.some(pub=>pub?.private_format)){show('Confirme cada galeria individualmente no editor.');return;}
+   if(!isApp&&selected.some(pub=>pub?.private_format)){show('Confirme cada galeria individualmente no editor.');return;}
    if(isApp){
     const diag=testEnvironment?await cloud.campaignTest('diagnostics'):await cloud.campaignDispatch('diagnostics',{});
     if(testEnvironment?(!diag.enabled||!diag.audience_key||diag.destinations<1||diag.destinations>30):!diag.app_enabled){show('Agendamento App indisponível. Confira as autorizações.');return;}
@@ -582,7 +582,7 @@
     if(action==='add')await editor(crypto.randomUUID(),control,{new:true,fresh:true});
     if(action==='resume'&&localDrafts().some(row=>row.id===id)){
      const saved=detail.publications.find(pub=>pub.id===id);
-     if(saved?.private_format&&!detail.archived_at&&!detail.paused_at&&canEditScheduled(saved)){await editor(id,control,{replaceBatch:saved.batches[0].id});return;}
+     if(!isApp&&saved?.private_format&&!detail.archived_at&&!detail.paused_at&&canEditScheduled(saved)){await editor(id,control,{replaceBatch:saved.batches[0].id});return;}
      if(saved&&(detail.archived_at||saved.deleted_at||saved.legacy_dispatch||saved.batches[0]&&(saved.batches[0].cancelled_at==null||saved.batches[0].states?.some(value=>value!=='cancelled')))){
       if(detail.archived_at||isApp||!canRepublish(saved)){show('A publicação está bloqueada. Suas alterações locais foram preservadas. Confira o histórico antes de recuperar.');return;}
       const item=localDrafts().find(row=>row.id===id)?.item;
@@ -701,7 +701,7 @@
     if(action==='delete'&&confirm('Excluir esta campanha e cancelar os envios futuros? O histórico será preservado.')){await rpc('delete',{confirmed:true});await refresh();}
     if(action==='archive'&&confirm('Arquivar esta campanha e manter seu histórico?')){await rpc('archive');await load(current);}
     if(action==='cancel'&&pub&&confirm('Cancelar somente as mensagens ainda pendentes desta publicação?')){
-     await rpc(pub.private_format?'product_cancel':'cancel',{publication_id:id,batch_id:pub.batches[0].id,...(pub.private_format?{confirmed:true}:{})});await load(current);
+     await rpc(!isApp&&pub.private_format?'product_cancel':'cancel',{publication_id:id,batch_id:pub.batches[0].id,...(!isApp&&pub.private_format?{confirmed:true}:{})});await load(current);
     }
     if(action==='schedule_selected')await scheduleSelected();
     if(action==='attempts'&&pub&&isApp){
