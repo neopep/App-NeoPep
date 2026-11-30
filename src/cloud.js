@@ -133,11 +133,15 @@ const api={configured,connectTestEnabled:connectEnabled,
    const batches=result.publications.flatMap(row=>row.batches||[]);
    const ids=batches.map(row=>row.id).filter(id=>typeof id==='string');
    if(ids.length&&ids.length<=100){
-    const status=await need().rpc('neo_campaign_wa_deadline_status_v1',{p_batches:ids});
+    const [status,preparation]=await Promise.all([
+     need().rpc('neo_campaign_wa_deadline_status_v1',{p_batches:ids}),
+     need().rpc('neo_campaign_wa_preparation_status_v1',{p_batches:ids})
+    ]);
     if(version!==identityVersion)throw Error('A conta mudou.');
-    // Older environments may not have the deadline status RPC.
-    if(!status?.error&&status?.data)for(const batch of batches){
-     if(Object.hasOwn(status.data,batch.id))batch.deadline_reached=true;
+    for(const batch of batches){
+     if(!status?.error&&status?.data&&Object.hasOwn(status.data,batch.id))batch.deadline_reached=true;
+     if(!preparation?.error&&preparation?.data&&Object.hasOwn(preparation.data,batch.id))
+      batch.preparation_state=preparation.data[batch.id];
     }
    }
   }

@@ -35,7 +35,7 @@
   return 'cancelled';
  }
  // WhatsApp acceptance is not a recipient delivery/read receipt.
- const waLabels={video_conversion_failed:'Vídeo não enviado: falha na conversão',paused_previous_421:'Envio pausado por rejeição anterior',delivered:'Entrega confirmada',server_ack:'Recebido pelo WhatsApp',send_error:'Falha informada pelo WhatsApp',accepted:'Entrega não confirmada',scheduled:'Agendada',waiting:'Aguardando envio',deadline_reached:'Prazo de envio atingido',in_progress:'Enviando',refused:'Falha no envio',uncertain:'Envio não confirmado',cancelled:'Cancelada',partial:'Envio parcial',draft:'Rascunho',legacy:'Manual legado',unknown:'Estado não registrado'};
+ const waLabels={video_conversion_failed:'Vídeo não enviado: falha na conversão',paused_previous_421:'Envio pausado por rejeição anterior',delivered:'Entrega confirmada',server_ack:'Recebido pelo WhatsApp',send_error:'Falha informada pelo WhatsApp',accepted:'Entrega não confirmada',scheduled:'Agendada',waiting:'Aguardando envio',deadline_reached:'Prazo de envio atingido',checking_connection:'Verificando conexão',reconnecting:'Reconectando WhatsApp',connection_ready:'Conexão confirmada',computer_offline:'Computador offline',authentication_required:'Autenticação necessária',connection_delayed:'Envio atrasado — WhatsApp desconectado',in_progress:'Enviando',refused:'Falha no envio',uncertain:'Envio não confirmado',cancelled:'Cancelada',partial:'Envio parcial',draft:'Rascunho',legacy:'Manual legado',unknown:'Estado não registrado'};
  const originLabels={publish:'Manual',schedule:'Agendamento único',recurring:'Recorrente'};
  const kindLabels={file:'Arquivo',document:'Material da Biblioteca',product:'Produto da Loja',product_draft:'Galeria de produtos',text:'Texto',image:'Imagem',video:'Vídeo',link:'Link'};
  function waBatchState(batch,now=Date.now()){
@@ -44,7 +44,7 @@
   if(states.some(s=>!['waiting','leased','started','accepted','refused','uncertain','cancelled'].includes(s)))return 'unknown';
   if(states.includes('uncertain'))return 'uncertain';
   if(states.includes('leased')||states.includes('started'))return 'in_progress';
-  if(states.includes('waiting'))return batch.deadline_reached===true?'deadline_reached':Date.parse(batch.due_at)>now?'scheduled':'waiting';
+  if(states.includes('waiting'))return batch.deadline_reached===true?'deadline_reached':(Object.hasOwn(waLabels,batch.preparation_state)?batch.preparation_state:Date.parse(batch.due_at)>now?'scheduled':'waiting');
   if(Number(batch.video_conversion_count||0)>0&&!states.includes('accepted'))return 'video_conversion_failed';
   if(Number(batch.blocked_count||0)>0&&!states.includes('accepted'))return 'paused_previous_421';
   if(states.every(s=>s==='accepted')){
@@ -72,7 +72,7 @@
  function stableDraft(value){return JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);}
  function sameDraft(saved,draft){try{return stableDraft(typeof saved==='string'?JSON.parse(saved):saved)===stableDraft(draft);}catch{return false;}}
  function canEditScheduled(pub,now=Date.now()){
-  const b=pub?.batches?.[0];return Boolean(!pub?.deleted_at&&!pub?.legacy_dispatch&&b&&!b.cancelled_at&&b.origin==='schedule'&&Date.parse(b.due_at)>now&&b.states?.length&&b.states.every(s=>s==='waiting'));
+  const b=pub?.batches?.[0];return Boolean(!pub?.deleted_at&&!pub?.legacy_dispatch&&b&&!b.cancelled_at&&b.origin==='schedule'&&(Date.parse(b.due_at)>now||(pub.private_format&&b.deadline_reached===true))&&b.states?.length&&b.states.every(s=>s==='waiting'));
  }
  function groupLine(pub,batch){
   const names=batch?.group_names||pub.draft_group_names||[],count=batch?.group_count??pub.draft_group_count??names.length;
@@ -386,7 +386,7 @@
      ${!isApp?(groupResults(batch,pub,editable&&!paused&&!pub.deleted_at)||groupLine(pub,batch)+deliveryLine(batch)):''}
      ${localRows.some(r=>r.id===pub.id)?'<p class="sub">Alterações locais não salvas</p><div class="inline-actions">'+button('resume','Recuperar alterações',pub.id)+button('discard','Descartar alterações locais',pub.id)+'</div>':''}
      ${view==='agenda'&&!historyCard&&editable&&!paused&&pub.planned_local&&!locked&&(isApp||!pub.private_format)?`<label class="check"><input type="checkbox" name="selected-publication" value="${escape(pub.id)}" aria-label="Selecionar para agendamento em lote"> Selecionar para agendamento</label><div class="inline-actions">${button('edit','Abrir para agendar ou publicar',pub.id)}</div>`:''}
-     <details class="central-action-menu"><summary aria-label="Opções da publicação">⋯</summary><div class="central-action-popover">${(!isApp||appScheduleEditReady)&&editable&&!paused&&canEditScheduled(pub)?button('edit_scheduled','Editar agendamento',pub.id):button('edit',locked||!editable?'Ver publicação':'Editar publicação',pub.id)}
+     <details class="central-action-menu"><summary aria-label="Opções da publicação">⋯</summary><div class="central-action-popover">${(!isApp||appScheduleEditReady)&&editable&&!paused&&canEditScheduled(pub)?button('edit_scheduled',batch?.deadline_reached===true?'Reagendar':'Editar agendamento',pub.id):button('edit',locked||!editable?'Ver publicação':'Editar publicação',pub.id)}
      ${!isApp&&!pub.private_format&&reviewReady&&editable&&!paused&&!locked?button('request_review','Solicitar aprovação de outro admin',pub.id):''}
      ${!isApp&&!pub.private_format&&editable&&canRepublish(pub)?button('republish_edit','Editar e republicar',pub.id):''}
      ${editable&&!pub.deleted_at&&(isApp||!pub.private_format)?button('duplicate_form','Duplicar / distribuir',pub.id)+((isApp?appRepeatReady:!paused&&typeof cloud.campaignWeekly==='function')?button('weekly_form',isApp?'Preparar repetição':'Programar repetição',pub.id):''):''}

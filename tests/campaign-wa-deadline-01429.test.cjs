@@ -13,7 +13,7 @@ test('deadline migration guards claim and start, preserves legacy batches and re
    create function auth.uid() returns uuid language sql as $$ select '10000000-0000-4000-8000-000000000001'::uuid $$;
    create function neo_private.campaign_admin_allowed() returns bool language sql as $$ select true $$;
    create table neo_private.campaign_wa_rich_batches(id uuid primary key,owner_id uuid,cancelled_at timestamptz,editor_id uuid,due_at timestamptz);
-   create table neo_private.campaign_wa_rich_messages(id uuid primary key,batch_id uuid,state text,due_at timestamptz,
+   create table neo_private.campaign_wa_rich_messages(id uuid primary key,batch_id uuid,owner_id uuid,connection_id uuid,state text,due_at timestamptz,
     lease_until timestamptz,fence uuid,device_id uuid,attempts int);
    create function public.neo_campaign_central_v1(text,jsonb) returns jsonb language sql as $$select $2$$;
    create function public.neo_campaign_rich_device_v1(p_action text,p_device uuid,p_secret text,p_data jsonb)
@@ -32,7 +32,7 @@ test('deadline migration guards claim and start, preserves legacy batches and re
    end;$$;
    insert into neo_private.campaign_wa_rich_batches values('10000000-0000-4000-8000-000000000002',auth.uid(),null,'10000000-0000-4000-8000-000000000004',now()-interval '16 minutes');
    insert into neo_private.campaign_wa_rich_messages values('10000000-0000-4000-8000-000000000003',
-    '10000000-0000-4000-8000-000000000002','waiting',now()-interval '16 minutes',null,null,null,0);
+    '10000000-0000-4000-8000-000000000002',auth.uid(),null,'waiting',now()-interval '16 minutes',null,null,null,0);
   `);
   const definition=(await db.query("select pg_get_functiondef('public.neo_campaign_rich_device_v1(text,uuid,text,jsonb)'::regprocedure) d")).rows[0].d;
   const hash=createHash('md5').update(definition).digest('hex');
@@ -56,6 +56,15 @@ test('deadline migration guards claim and start, preserves legacy batches and re
    insert into neo_private.campaign_central_groups select id,owner_id from neo_private.campaign_wa_rich_batches;
    insert into neo_private.campaigns select id,'Campanha fictícia' from neo_private.campaign_wa_rich_batches;
   `);
+  await db.exec(`
+   create table neo_private.connect_wa_connections(id uuid,owner_id uuid,device_id uuid,status text);
+   create table neo_private.connect_devices(id uuid,owner_id uuid,state text,last_seen timestamptz);
+   create table neo_private.campaign_dispatch_presence(device_id uuid,connection_id uuid,session_ready bool,bridge_version text,seen_at timestamptz);
+   create table neo_private.connect_wa_reconnect_requests(id uuid,owner_id uuid,connection_id uuid,device_id uuid,command text,state text,result text,finished_at timestamptz,expires_at timestamptz,created_at timestamptz);
+  `);
+  await db.exec(fs.readFileSync('release/campanhas-finalizacao-014/wa-preparation-status.candidate.sql','utf8'));
+  const diagnosed=(await db.query("select neo_private.campaign_wa_preparation_state_01429('10000000-0000-4000-8000-000000000002') s")).rows[0].s;
+  assert.equal(diagnosed,'computer_offline');
   await db.exec(fs.readFileSync('release/campanhas-finalizacao-014/wa-deadline-notices.candidate.sql','utf8'));
   await db.exec('select neo_private.campaign_wa_deadline_notices_01429();select neo_private.campaign_wa_deadline_notices_01429()');
   const notices=(await db.query('select kind,title from neo_private.campaign_admin_notices')).rows;
@@ -65,4 +74,16 @@ test('deadline migration guards claim and start, preserves legacy batches and re
   await db.exec(fixtureSql('rollback'));
   assert.equal((await db.query("select pg_get_functiondef('public.neo_campaign_rich_device_v1(text,uuid,text,jsonb)'::regprocedure) d")).rows[0].d,definition);
  }finally{await db.close();}
+});
+
+test('Central enables rescheduling only for a wholly waiting and expired private publication',()=>{
+ const source=fs.readFileSync('dist/admin/campaign-central.js','utf8');
+ const canEdit=new Function(source.slice(source.indexOf(' function canEditScheduled'),source.indexOf(' function groupLine'))+'return canEditScheduled')();
+ const batch={due_at:'2026-11-30T16:00:00Z',origin:'schedule',deadline_reached:true,states:['waiting','waiting']};
+ const now=Date.parse('2026-11-30T17:00:00Z');
+ assert.equal(canEdit({private_format:true,batches:[batch]},now),true);
+ assert.equal(canEdit({batches:[batch]},now),false);
+ for(const state of ['accepted','uncertain','leased','started','refused','cancelled']){
+  assert.equal(canEdit({private_format:true,batches:[{...batch,states:['waiting',state]}]},now),false);
+ }
 });
