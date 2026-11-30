@@ -53,3 +53,5 @@ O bloco aceita várias artes locais em uma seleção. A preparação preserva a 
 A revisão do código do Connect nesta revisão confirma `sendImage` com legenda e envio de mídia individual. A bridge não fornece `sendAlbum`. Manter a orientação de selecionar uma foto ou usar uma composição única. Não há instalador novo neste pacote. Os testes da bridge usam provedor simulado.
 
 O contrato de versões de rascunho consultado ainda rejeita o tipo e os campos de `product_draft`. A persistência remota de composições e artes precisa de uma alteração coordenada nesse contrato e no armazenamento. A publicação e o agendamento permanecem bloqueados para o formato novo. Renderer interno, transporte e revisão de preços na entrega permanecem pendentes. Nenhuma migração, publicação ou envio foi realizado.
+
+Build e check passaram. A suíte final executou 715 testes, com 711 aprovados e quatro falhas já registradas na linha de base: observação de localização (módulo ausente), comparação do cliente financeiro de Produção, link canônico de produto e instalação do PWA de Teste. Os dois testes do bloco e os sete testes simulados da bridge passaram. Não houve ensaio em aparelho físico.
