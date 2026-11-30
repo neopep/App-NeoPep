@@ -119,6 +119,19 @@ function mountNeoConnect(root,cloud){
  waConnection.addEventListener('change',()=>{void loadWaGroups();});
  waMore.addEventListener('click',()=>{void loadWaGroups(true);});
  function note(text){status.textContent=text}
+ let reconnectStatus=null;
+ const reconnectPending=new Map();
+ const reconnectLabels={queued:'Aguardando o computador',claimed:'Reconectando — aguardando confirmação',connected:'Reconexão confirmada',failed:'Não foi possível reconectar',expired:'Solicitação expirada'};
+ const reconnectReasons={no_saved_session:'Sessão local indisponível',busy:'Connect ocupado com outra operação',connection_changed:'Conta vinculada mudou',local_error:'Falha local'};
+ function reconnectControls(device,connections){
+  if(!Array.isArray(reconnectStatus)||!snapshot?.devices?.some(d=>d.id===device.id&&d.owner_id===cloud.user?.id)||device.state!=='approved')return '';
+  const links=connections.filter(c=>c.device_id===device.id&&c.status!=='revoked');
+  const command=reconnectStatus.find(c=>c.device_id===device.id);
+  const waiting=command&&['queued','claimed'].includes(command.state);
+  const label=command?'<p class="sub">'+esc(reconnectLabels[command.state]||'Estado desconhecido')+' · '+esc(time(command.created_at))+(reconnectReasons[command.result]?' · '+esc(reconnectReasons[command.result]):'')+'</p>':'';
+  if(links.length!==1)return label+'<p class="sub">Vincule uma única sessão WhatsApp para usar o controle remoto.</p>';
+  return label+`<button type="button" class="secondary" data-connect="wa_reconnect" data-id="${esc(device.id)}" ${waiting||reconnectPending.get(device.id)?.busy?'disabled':''}>Reconectar WhatsApp</button>`;
+ }
  function renderHeartbeat(data){
   const node=root.querySelector('[data-connect-devices]');
   if(!node)return;
@@ -131,7 +144,8 @@ function mountNeoConnect(root,cloud){
    const state=connectComputerStatus(device,data.connections,clock);
    return `<article class="monitor-block"><strong>${esc(device.label)}</strong>
     <p>Connect ${state.online?'online':'offline'} · WhatsApp ${state.whatsappState==='connected'?'conectado':state.whatsappState==='disconnected'?'desconectado':'sem conexão confirmada'}</p>
-    <p class="sub">Versão ${esc(device.version||'—')} · Última comunicação ${esc(time(device.last_seen))}</p></article>`;
+    <p class="sub">Versão ${esc(device.version||'—')} · Última comunicação ${esc(time(device.last_seen))}</p>
+    ${reconnectControls(device,data.connections)}</article>`;
   }).join('')||'<p>Nenhum computador registrado.</p>';
  }
  let heartbeatPending=false,heartbeatStarted=0;
@@ -145,8 +159,8 @@ function mountNeoConnect(root,cloud){
   heartbeatPending=true;heartbeatStarted=Date.now();
   const version=loadVersion,owner=cloud.user?.id;
   try{
-   const data=await rpc('health');
-   if(root.isConnected&&owner===cloud.user?.id&&version===loadVersion)renderHeartbeat(data);
+   const [data,commands]=await Promise.all([rpc('health'),rpc('wa_reconnect_status',{}).catch(()=>null)]);
+   if(root.isConnected&&owner===cloud.user?.id&&version===loadVersion){reconnectStatus=commands;renderHeartbeat(data);}
   }catch{
    if(root.isConnected&&owner===cloud.user?.id&&version===loadVersion)
     root.querySelector('[data-connect-devices]').textContent='Sem confirmação atual do Connect. Atualize o diagnóstico.';
@@ -156,7 +170,7 @@ function mountNeoConnect(root,cloud){
   void loadWaConnections();
   const version=++loadVersion;
   const result=await Promise.all([rpc('snapshot'),cloud.campaignWhatsApp('groups').catch(()=>null),cloud.campaignWhatsApp('queue').catch(()=>null),
-   canManageUpdates?cloud.connectUpdateAdmin('list').catch(()=>null):null,rpc('health').catch(()=>null)]);
+   canManageUpdates?cloud.connectUpdateAdmin('list').catch(()=>null):null,rpc('health').catch(()=>null),rpc('wa_reconnect_status',{}).catch(()=>null)]);
   if(!root.isConnected||version!==loadVersion)return;
   [snapshot,groups,queue]=result;
   groups??=[];queue=(queue??[]).filter(row=>!row.synced_target);
@@ -171,7 +185,7 @@ function mountNeoConnect(root,cloud){
   const online=d=>connectComputerStatus(d,[]).online;
   const lastIssue=snapshot.audit.find(row=>['uncertain','failed','rejected'].includes(row.event)||row.release_result==='rejected');
   root.querySelector('[data-connect-health]').textContent=`Diagnóstico disponível · Simulação ${snapshot.paused?'pausada':'habilitada'}. ${lastIssue?'Ocorrência recente: '+(events[lastIssue.event]||lastIssue.event)+' · '+time(lastIssue.created_at):'Sem erros recentes no diagnóstico carregado.'}`;
-  renderHeartbeat(result[4]);
+  reconnectStatus=result[5];renderHeartbeat(result[4]);
   html(body,`<section data-connect-pane="updates"><h4>Instaladores aprovados</h4>
    ${snapshot.releases.filter(downloadable).map(r=>`<article class="monitor-block"><p>Versão ${esc(r.version)} · ${esc(time(r.approved_at))} · ${Number(r.bytes).toLocaleString('pt-BR')} bytes</p>
    <p class="sub">SHA-256 <code>${esc(r.sha256)}</code></p><button class="secondary" type="button" data-connect="download" data-version="${esc(r.version)}">Preparar download privado</button></article>`).join('')||'<p>Nenhuma versão aprovada disponível.</p>'}
@@ -367,6 +381,25 @@ function mountNeoConnect(root,cloud){
   const button=event.target.closest?.('[data-connect]');
   if(!button)return;
   const {connect:action,id,version}=button.dataset;
+  if(action==='wa_reconnect'){
+   const owner=cloud.user?.id;
+   if(!owner||!Array.isArray(reconnectStatus)||!snapshot?.devices?.some(d=>d.id===id&&d.owner_id===owner&&d.state==='approved'))return;
+   const existing=reconnectPending.get(id);
+   if(existing?.busy)return;
+   const request=existing?.owner===owner?existing:{owner,id:crypto.randomUUID(),busy:false};
+   request.busy=true;reconnectPending.set(id,request);button.disabled=true;
+   void (async()=>{
+    try{
+     const result=await rpc('wa_reconnect_request',{id,request_id:request.id});
+     if(!result?.id)throw Error('Solicitação sem confirmação do servidor.');
+     reconnectPending.delete(id);
+     if(root.isConnected&&cloud.user?.id===owner){await load();note('Solicitação registrada. Aguarde a confirmação do Connect.');}
+    }catch{
+     request.busy=false;
+     if(root.isConnected&&cloud.user?.id===owner){button.disabled=false;note('Não foi possível confirmar a solicitação. Atualize o diagnóstico antes de tentar novamente.');}
+    }
+   })();return;
+  }
   if(action==='update_block'){
    void changeDistribution('block',version,button);
    return;
