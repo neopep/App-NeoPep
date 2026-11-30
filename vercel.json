@@ -59,6 +59,7 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "fix/tema-escuro-producao-etapa-016": false,
       "fix/loja-responsividade": false,
       "fix/loja-detalhe-link-completo": false,
       "fix/loja-sincronizacao-parcelas-lotes": false,
