@@ -835,7 +835,7 @@
   }
   const richMode=()=>testWA&&(Boolean(publication)||draft.blocks.length!==1||draft.blocks.some(block=>block.type!=='text'||/(https?:\/\/|www\.)/i.test(block.text||''))||
    draft.blocks.map(block=>block.text||'').join('\n\n').trim().length>160);
-  let checkDispatch=false,checkScheduled=false;
+  let checkDispatch=false,checkScheduled=false,productAppConfirmation=null;
   function dispatchIssues(scheduled){
    const issues=[],add=(key,label,pane,severity='warning')=>issues.push({key,label,pane,severity});
    if(publication?.paused)add('paused','Campanha desligada: reative na Central','settings','blocked');
@@ -844,7 +844,8 @@
    if(scheduled&&!draft.planned_local)add('time','Defina data e horário','schedule');
    if(editing||message.value.trim())add('text','Confirme o texto ou legenda','compose');
    if(!draft.blocks.length)add('content','Adicione conteúdo','menu');
-   if(state.productRemote||hasProductDraft(draft.blocks))add('product_draft',productHold,'menu','blocked');
+   if((state.productRemote||hasProductDraft(draft.blocks))&&!testApp)add('product_draft',productHold,'menu','blocked');
+   if(testApp&&(state.productRemote||hasProductDraft(draft.blocks))&&(!state.productRemote||!sameDraft(state.productSavedDraft,draft)))add('product_save','Salve a revisão privada antes de publicar','menu');
    if(hasNativeAlbum(draft.blocks))add('album','Álbum nativo ainda não homologado; envio e agendamento bloqueados','photo','blocked');
    if(channel==='whatsapp'&&draft.blocks.length>6)add('limit','Limite de 6 blocos por grupo','menu');
    if(draft.blocks.some(b=>b.type==='file')&&!libraryOriginalReady())add('file','Envio de arquivos bloqueado neste canal','file_help','blocked');
@@ -885,7 +886,7 @@
      draft.groups.length===1&&draft.groups[0]===authorizedDestination());
    const short=!testWA||draft.blocks.map(block=>block.text||'').join('\n\n').trim().length<=160;
    const appRich=channel==='app'&&(testApp?testGate.rich_popup===true:gates.app_rich_popup===true);
-   const appBlocks=draft.blocks.length>0&&draft.blocks.length<=12&&draft.blocks.every(b=>['text','image','file','link','product','document','community'].includes(b.type)
+   const appBlocks=draft.blocks.length>0&&draft.blocks.length<=12&&draft.blocks.every(b=>['text','image','file','link','product','document','community',...(testApp?['product_draft']:[])].includes(b.type)
     &&(b.text||'').length<=2000&&!/(https?:\/\/|www\.)/i.test(b.text||'')
     &&(!['image','file'].includes(b.type)||Boolean(b.media_path))
     &&(b.type!=='file'||/\.(pdf|mp4|mov)$/.test(b.media_path||''))
@@ -976,10 +977,19 @@
    const description=draft.blocks.map(block=>labels[block.type]||block.type).join(', ')||'Sem conteúdo';
    return [destinations,when,`${draft.blocks.length} bloco(s): ${description}`].join(' · ');
   }
+  function productAppIntent(scheduled){
+   if(!testApp||!current()||publication?.paused||!state.productRemote||!sameDraft(state.productSavedDraft,draft)
+    ||editing||message.value.trim()||!draft.blocks.length||hasNativeAlbum(draft.blocks)
+    ||draft.app_settings?.popup_enabled===false||testGate.enabled!==true
+    ||!Number.isInteger(testGate.destinations)||testGate.destinations<1||testGate.destinations>30||!testGate.audience_key
+    ||(scheduled&&(!draft.planned_local||!(Date.parse(draft.planned_local+'-03:00')>Date.now()))))return null;
+   return {editor_id:state.editorId,revision:state.revision,local_time:scheduled?draft.planned_local:null,
+    confirmed:true,destination_count:testGate.destinations,audience_key:testGate.audience_key};
+  }
   async function requestDispatch(scheduled,trigger){
    if(saving||dispatching||!current())return;
    if(publication&&state.dispatchConfirmed){tell('Esta publicação já foi registrada. Volte à Central para editar e republicar.');return;}
-   checkDispatch=true;checkScheduled=scheduled;paintIssues();
+   productAppConfirmation=null;checkDispatch=true;checkScheduled=scheduled;paintIssues();
    openPane('schedule',trigger);
    const explain=text=>{$('[data-editor-simulation]').textContent=text;tell(text);};
    if(publication?.paused){explain('Campanha desligada. Volte à Central e reative antes de publicar.');return;}
@@ -996,12 +1006,23 @@
     const revision=state.revision,fingerprint=stableDraft(draft);
     explain('Verificando a revisão no servidor…');
     try{
+     await refreshGate();
+     if(!current()||state.revision!==revision||stableDraft(draft)!==fingerprint)return;
      const result=await cloud.campaignProductPublicationCheck(state.editorId,revision);
      if(!current()||state.revision!==revision||stableDraft(draft)!==fingerprint)return;
+     const intent=productAppIntent(scheduled);
+     if(result?.ready===true&&result.scope==='test_app_only'&&intent){
+      productAppConfirmation={fingerprint,intent};
+      pendingDispatch=scheduled;
+      $('[data-confirm-question]').textContent=scheduled?'Confirmar agendamento de homologação?':'Publicar campanha de homologação agora?';
+      $('[data-confirm-summary]').textContent=draft.title+' · '+dispatchSummary(scheduled);
+      $('[data-confirm-content]').textContent=draft.blocks.map(block=>block.text||block.label||block.name||'').filter(Boolean).join('\n\n');
+      openPane('confirmation',trigger);return;
+     }
      explain(({product_unavailable:'Produto indisponível ou sem acesso para divulgação.',
       offer_expired:'Oferta vencida. Atualize o produto antes de continuar.',
       media_revalidation_required:'Uma mídia precisa de autorização para entrega.'})[result?.reason]||
-      'A publicação deste formato aguarda autorização de entrega no servidor.');
+      'Publicação deste formato indisponível: confira a autorização e as contas de homologação.');
     }catch{if(current()&&state.revision===revision&&stableDraft(draft)===fingerprint)explain('Não foi possível verificar a revisão. Reabra o rascunho e tente novamente.');}
     return;
    }
@@ -1027,7 +1048,24 @@
   }
   async function dispatch(scheduled){
    if(dispatching||saving||!current()||state.dispatchConfirmed&&publication)return;
-   if(state.productRemote||hasProductDraft(draft.blocks)){tell(productHold);return;}
+   if(state.productRemote||hasProductDraft(draft.blocks)){
+    const confirmation=productAppConfirmation;productAppConfirmation=null;
+    const intent=productAppIntent(scheduled);
+    if(!confirmation||!intent||confirmation.fingerprint!==stableDraft(draft)||JSON.stringify(confirmation.intent)!==JSON.stringify(intent)){
+     tell('A revisão ou os destinos mudaram. Confirme novamente.');return;
+    }
+    const fingerprint=JSON.stringify(intent);
+    const request=state.dispatchAttempt?.fingerprint===fingerprint?state.dispatchAttempt:{fingerprint,id:uuid()};
+    state.dispatchAttempt=request;saveLocal();dispatching=true;
+    try{
+     const result=await cloud.campaignTest('publish',{...intent,request_id:request.id});
+     if(!current())return;
+     if(!result?.batch_id)throw Error('Publicação não confirmada');
+     saveLocal();tell('Campanha de homologação registrada. Confira em Acompanhar destinos.');onSaved?.();
+    }catch{if(current())tell('Não foi possível confirmar. Confira Acompanhar destinos e repita os mesmos dados para reconciliar.');}
+    finally{dispatching=false;}
+    return;
+   }
    if(hasNativeAlbum(draft.blocks)){tell('Envio nativo de álbum ainda não homologado.');return;}
    showGate();if(!dispatchReady[scheduled?'schedule':'publish']){tell('A versão ou a autorização mudou. Confira antes de confirmar.');return;}
    const rich=testWA&&richMode();
