@@ -919,7 +919,8 @@
   }
   const richMode=()=>testWA&&(Boolean(publication)||draft.blocks.length!==1||draft.blocks.some(block=>block.type!=='text'||/(https?:\/\/|www\.)/i.test(block.text||''))||
    draft.blocks.map(block=>block.text||'').join('\n\n').trim().length>160);
-  let checkDispatch=false,checkScheduled=false,productAppConfirmation=null;
+  let checkDispatch=false,checkScheduled=false,productAppConfirmation=null,productWAConfirmation=null;
+  const productWAContext=()=>officialWA&&!staging&&(state.productRemote||hasProductDraft(draft.blocks));
   const officialProductContext=()=>channel==='app'&&!testApp&&Boolean(publication)&&!state.productRemote;
   const officialProductGallery=()=>officialProductContext()&&gates.app_product_gallery===true&&
    draft.blocks.filter(productDraft).every(b=>Array.isArray(b.product_media)&&b.product_media.length<=12&&
@@ -934,10 +935,11 @@
    if(scheduled&&!draft.planned_local)add('time','Defina data e horário','schedule');
    if(editing||message.value.trim())add('text','Confirme o texto ou legenda','compose');
    if(!draft.blocks.length)add('content','Adicione conteúdo','menu');
-   if((state.productRemote||hasProductDraft(draft.blocks))&&!testApp&&!officialProductReady())add('product_draft',officialProductGallery()?'Para este formato, ative o pop-up e desative o push.':productHold,'menu','blocked');
+   if((state.productRemote||hasProductDraft(draft.blocks))&&!testApp&&!officialProductReady()&&!productWAContext())add('product_draft',officialProductGallery()?'Para este formato, ative o pop-up e desative o push.':productHold,'menu','blocked');
    if(testApp&&(state.productRemote||hasProductDraft(draft.blocks))&&(!state.productRemote||!sameDraft(state.productSavedDraft,draft)))add('product_save','Salve a revisão privada antes de publicar','menu');
    if(hasNativeAlbum(draft.blocks))add('album','Álbum nativo ainda não homologado; envio e agendamento bloqueados','photo','blocked');
-   if(channel==='whatsapp'&&draft.blocks.length>6)add('limit','Limite de 6 blocos por grupo','menu');
+   if(channel==='whatsapp'&&!productWAContext()&&draft.blocks.length>6)add('limit','Limite de 6 blocos por grupo','menu');
+   if(productWAContext()&&draft.blocks.some(b=>!productDraft(b)||b.product_media?.some(p=>p.source!=='gallery')))add('gallery_media','Nesta versão, a galeria aceita somente produtos e fotos originais autorizadas.','menu','blocked');
    if(draft.blocks.some(b=>b.type==='file')&&!libraryOriginalReady())add('file','Envio de arquivos bloqueado neste canal','file_help','blocked');
    if(channel==='whatsapp'&&(!gates.whatsapp_rich?.ready&&richMode()))add('connect','Confira conexão e autorização','groups','blocked');
    if(testApp&&draft.app_settings?.popup_enabled===false)add('popup','Ative a exibição no App','audience');
@@ -988,7 +990,7 @@
    $('[data-editor=publish]').disabled=dispatching||saving;
    $('[data-editor=schedule]').disabled=dispatching||saving;
    $('[data-editor-summary]').textContent=dispatchSummary(Boolean(draft.planned_local));
-   $('[data-dispatch-gate]').textContent=testApp?
+   $('[data-dispatch-gate]').textContent=productWAContext()?'Galeria WhatsApp: confira a prévia, as permissões e o horário no servidor antes de confirmar.':testApp?
     (enabled?'Homologação App · '+testGate.destinations+' conta(s) autorizada(s) · somente no aplicativo, sem push.':'Homologação App indisponível. Use a simulação enquanto a lista e a ativação aguardam aprovação.'):
     testWA?(enabled?(rich?(officialWA?'Produção · até 6 blocos por grupo. Somente os destinos selecionados e sincronizados serão considerados. ':'Homologação rica · até 6 blocos: texto, imagem JPEG, produto, Biblioteca, Comunidade e link HTTPS, com legendas editáveis, somente no grupo autorizado. '):
      'Homologação WhatsApp · somente o grupo autorizado e texto sem links de até 160 caracteres. ')+
@@ -1082,7 +1084,7 @@
   async function requestDispatch(scheduled,trigger,replacesBatch=null){
    if(saving||dispatching||!current())return;
    if(publication&&state.dispatchConfirmed){tell('Esta publicação já foi registrada. Volte à Central para editar e republicar.');return;}
-   productAppConfirmation=null;checkDispatch=true;checkScheduled=scheduled;paintIssues();
+   productAppConfirmation=null;productWAConfirmation=null;checkDispatch=true;checkScheduled=scheduled;paintIssues();
    openPane('schedule',trigger);
    const explain=text=>{$('[data-editor-simulation]').textContent=text;tell(text);};
    if(publication?.paused){explain('Campanha desligada. Volte à Central e reative antes de publicar.');return;}
@@ -1091,6 +1093,33 @@
    if(channel==='whatsapp'&&!draft.groups.length){explain('Selecione pelo menos um grupo sincronizado.');return;}
    if(editing||message.value.trim()){explain('Confirme o texto ou a legenda com a seta antes de continuar.');return;}
    if(!draft.blocks.length){explain('Adicione conteúdo antes de continuar.');return;}
+   if(productWAContext()){
+    if(publication.replaceBatch&&!scheduled){explain('Este agendamento será substituído somente por outro horário futuro.');return;}
+    if(!state.productRemote||!sameDraft(state.productSavedDraft,draft)){
+     explain('Salvando a revisão privada antes da conferência.');
+     await saveRemote();
+    }
+    if(!current())return;
+    if(!state.productRemote||!sameDraft(state.productSavedDraft,draft)){explain('Salve a revisão atual antes de continuar.');return;}
+    const revision=state.revision,localFingerprint=stableDraft(draft);
+    try{
+     const args={campaign_id:publication.campaignId,publication_id:publication.id,revision,scheduled};
+     const preview=await cloud.campaignCentral('product_preview',args);
+     if(!current()||state.revision!==revision||stableDraft(draft)!==localFingerprint)return;
+     if(preview?.preview_valid!==true){explain(({product_unavailable:'Produto indisponível.',offer_revalidation_required:'Oferta inválida ou vencida para o horário.',destination_not_authorized:'Um destino perdeu a autorização.',media_revalidation_required:'Imagem não autorizada ou indisponível.',media_version_missing:'Imagem sem versão verificável.',transport_limit:'Limite de 12 mensagens por grupo e 180 por lote.',mixed_blocks_not_supported_yet:'Use somente a galeria de produtos nesta versão.',caption_too_long:'A legenda completa ultrapassa o limite.',invalid_schedule:'Confira a data e horário.'})[preview?.reason]||'O servidor não autorizou a composição.');return;}
+     if(preview.publish_enabled!==true){explain('Prévia conferida: '+preview.message_count_per_group+' mensagem(ns) por grupo. Envio do novo formato ainda desativado no servidor.');return;}
+     const fp=preview.confirmation_fingerprint;
+     if(typeof fp!=='string'||!/^[0-9a-f]{64}$/.test(fp))throw Error('invalid confirmation');
+     const intent={...args,fingerprint:fp,confirmed:true,...(publication.replaceBatch?{batch_id:publication.replaceBatch}:{})};
+     productWAConfirmation={localFingerprint,intent};
+     pendingDispatch=scheduled;
+     $('[data-confirm-question]').textContent=publication.replaceBatch?'Substituir o agendamento anterior?':scheduled?'Confirmar o agendamento da galeria?':'Autorizar o envio externo da galeria agora?';
+     $('[data-confirm-summary]').textContent=draft.title+' · '+dispatchSummary(scheduled)+' · '+preview.message_count_per_group+' mensagem(ns) por grupo. Confirme que estes conteúdos podem ser divulgados aos destinos.';
+     $('[data-confirm-content]').textContent=(preview.preview?.messages||[]).map((m,i)=>String(i+1)+'. '+(m.kind==='image'?'Imagem':'Texto')+(m.body?' · '+m.body:'')).join('\n\n');
+     openPane('confirmation',trigger);return;
+    }catch{if(current())explain('Não foi possível conferir a galeria no servidor. Nenhum envio foi iniciado.');}
+    return;
+   }
    if(hasProductDraft(draft.blocks)&&officialProductContext()&&!officialProductReady()){
     explain('Publicação oficial deste bloco exige galeria autorizada, pop-up ativo, push desativado e servidor compatível.');return;
    }
@@ -1144,6 +1173,25 @@
   }
   async function dispatch(scheduled){
    if(dispatching||saving||!current()||state.dispatchConfirmed&&publication)return;
+   if(productWAContext()){
+    const confirmation=productWAConfirmation;productWAConfirmation=null;
+    const intent=confirmation?.intent;
+    if(!intent||confirmation.localFingerprint!==stableDraft(draft)||intent.revision!==state.revision||intent.scheduled!==scheduled||!sameDraft(state.productSavedDraft,draft)||editing||message.value.trim()){
+     tell('A revisão mudou. Confira novamente antes de confirmar.');return;
+    }
+    const key=JSON.stringify(intent),request=state.dispatchAttempt?.fingerprint===key?state.dispatchAttempt:{fingerprint:key,id:uuid()};
+    state.dispatchAttempt=request;saveLocal();dispatching=true;
+    try{
+     const result=await cloud.campaignCentral(intent.batch_id?'product_replace':'product_publish',{...intent,request_id:request.id});
+     if(!current())return;
+     if(!result?.batch_id)throw Error('publication unconfirmed');
+     state.dispatchConfirmed=true;state.dispatchAttempt=null;const persisted=saveLocal();
+     tell('Publicação registrada. Confira o histórico por grupo.');onSaved?.();
+     if(persisted&&draftIsClean())dialog.close();
+    }catch(error){if(current())tell(error?.code==='40001'?'Conteúdo ou preço mudou. Confira a prévia novamente.':'Operação não confirmada. Confira o histórico e repita com a mesma revisão.');}
+    finally{dispatching=false;}
+    return;
+   }
    if(hasProductDraft(draft.blocks)&&officialProductContext()&&!officialProductReady()){
     tell('Autorização do bloco de produto não confirmada.');return;
    }
@@ -1291,10 +1339,11 @@
      const snapshot=JSON.parse(JSON.stringify(draft)),fingerprint=JSON.stringify(snapshot);
      const attempt=state.productAttempt?.fingerprint===fingerprint?state.productAttempt:{fingerprint,id:uuid()};
      state.productAttempt=attempt;saveLocal();
-     const result=await cloud.campaignProductRevision('save',{editor_id:state.editorId,request_id:attempt.id,
-      revision:state.productRemote?state.revision:0,channel,draft:snapshot});
+     const payload={editor_id:state.editorId,request_id:attempt.id,revision:state.productRemote?state.revision:0,channel,draft:snapshot};
+     const result=productWAContext()?await cloud.campaignCentral('product_save',{...payload,campaign_id:publication.campaignId,publication_id:publication.id}):await cloud.campaignProductRevision('save',payload);
      if(!current())return;
      state.productRemote=true;state.revision=result.revision;state.productAttempt=null;state.productSavedDraft=fingerprint;
+     if(productWAContext()){state.remoteId=publication.id;state.savedDraft=fingerprint;}
      saveLocal();tell('Rascunho privado registrado · versão '+result.revision+'.');onSaved?.(result);
     }catch(err){if(current())tell(err.code==='40001'?'A versão mudou. Reabra o rascunho remoto para revisar.':'O registro remoto não foi confirmado. Seu rascunho local foi preservado.');}
     finally{saving=false;if(current())showGate();}
