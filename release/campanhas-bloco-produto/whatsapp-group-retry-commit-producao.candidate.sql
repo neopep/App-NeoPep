@@ -79,9 +79,11 @@ begin
  if tg_table_name='campaign_dispatch_batch' then
   raise exception 'campaign_central_requires_rich_dispatch' using errcode='55000';
  end if;
- if tg_table_name='campaign_wa_rich_batches' and exists(select 1 from neo_private.campaign_wa_group_retries r join neo_private.campaign_wa_rich_batches src on src.id=r.source_batch
+ if tg_table_name='campaign_wa_rich_batches' then
+ if exists(select 1 from neo_private.campaign_wa_group_retries r join neo_private.campaign_wa_rich_batches src on src.id=r.source_batch
   where r.batch_id=new.id and r.owner_id=new.owner_id and src.owner_id=new.owner_id and src.editor_id=new.editor_id and src.revision=new.revision
    and src.cancelled_at is null and r.fingerprint=new.fingerprint) then return new;end if;
+ end if;
  if exists(select 1 from neo_private.campaign_central_groups where campaign_id=linked.campaign_id and archived_at is not null)
    or exists(select 1 from neo_private.campaign_dispatch_batch where editor_id=linked.editor_id)
    or exists(select 1 from neo_private.campaign_wa_rich_batches b where b.editor_id=linked.editor_id
