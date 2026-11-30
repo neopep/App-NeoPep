@@ -52,7 +52,7 @@ test('designation endpoint checks protected principal list before trusted call; 
 test('production panel preserves designation and gates JSON while PDF remains absent',()=>{
  const a=fs.readFileSync('dist/admin/admin.js','utf8');const b=a.slice(a.indexOf('function privateReviewStatusCard()'),a.indexOf('function settingsView(p)'));
  assert.match(b,/data-private-designation-form hidden/);assert.match(b,/privateReviewDesignation/);assert.match(b,/privateAuditUUID/);assert.doesNotMatch(b,/data-private-pdf-archive|privateReviewArchivePDF|privateReviewReadPDF|privateReviewSubmitJSON/);assert.match(b,/if\(!caps\?\.submit_opinion\)throw/);
- assert.match(a,/settingsView\(platform\);const designation=/);
+ assert.match(a,/innerHTML=settingsView\(platform\);[^\n]*const designation=\$\('\[data-private-designation-read\]'\);if\(designation\)void privateDesignationRequest\(designation,'status'\)/);
  const cloud=fs.readFileSync('src/cloud.js','utf8');assert.doesNotMatch(cloud,/privateReviewArchivePDF|privateReviewReadPDF/);
 });
 

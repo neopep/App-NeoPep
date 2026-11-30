@@ -181,3 +181,26 @@ test('personalização registra decisão versionada, data, revogação e isolame
   await assert.rejects(db.query('update public.neo_consent_events set granted=true'),{code:'42501'});
  }finally{await db.close();}
 });
+
+
+test('aviso compacto mantém consentimento explícito e recusa acessível nas preferências',()=>{
+ const {window}=parseHTML('<html><body></body></html>');
+ const document=window.document;let cookie='';
+ Object.defineProperty(document,'cookie',{configurable:true,get:()=>cookie,set:value=>{cookie=value;}});
+ Object.defineProperty(document,'readyState',{configurable:true,value:'complete'});
+ const ctx=vm.createContext({window,document,location:{search:'',hash:''},navigator:{onLine:true},Event:window.Event});
+ vm.runInContext(readFileSync('dist/web-privacy.js','utf8'),ctx);
+ const box=document.querySelector('.neo-web-privacy');
+ assert.ok(box&&!box.hidden);assert.equal(box.querySelector('h2'),null);
+ assert.equal(box.querySelector('[data-web-privacy=accept]').textContent,'OK');
+ assert.equal(box.querySelector('[data-web-privacy=preferences]').textContent,'Preferências');
+ assert.match(box.querySelector('p').textContent,/Ao tocar em OK, você autoriza estatísticas opcionais/);
+ assert.equal(window.NeoWebPrivacy.allowed(),false);
+ box.querySelector('[data-web-privacy=preferences]').click();
+ assert.equal(box.querySelector('[data-privacy-detail]').hidden,false);
+ box.querySelector('[data-web-privacy=deny]').click();
+ assert.equal(window.NeoWebPrivacy.allowed(),false);assert.match(cookie,/neo_web_statistics_v1=deny/);
+ window.NeoWebPrivacy.open();box.querySelector('[name=statistics]').checked=true;
+ box.querySelector('[data-web-privacy=save]').click();assert.equal(window.NeoWebPrivacy.allowed(),true);
+ window.NeoWebPrivacy.open();box.querySelector('[data-web-privacy=deny]').click();assert.equal(window.NeoWebPrivacy.allowed(),false);
+});

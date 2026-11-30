@@ -19,6 +19,26 @@ async function checkWidth(page,label){
  assert.ok(sizes.width<=sizes.viewport+2,label+' '+JSON.stringify(sizes));
  assert.deepEqual(sizes.overflow,[],label+' '+JSON.stringify(sizes));
 }
+async function checkOfferSeals(page,label){
+ const seals=await page.locator('.shop-offer-badge').evaluateAll(badges=>badges.map(b=>{
+  const r=b.getBoundingClientRect(),svg=b.querySelector('svg'),box=svg.getBoundingClientRect();
+  const lengths=[...svg.querySelectorAll('text')].map(t=>Number(t.getAttribute('textLength')));
+  const corners=[...svg.querySelectorAll('text')].flatMap(t=>{
+   const q=t.getBBox(),m=t.getScreenCTM();
+   return [[q.x,q.y],[q.x+q.width,q.y],[q.x,q.y+q.height],[q.x+q.width,q.y+q.height]].map(([x,y])=>{
+    const pt=new DOMPoint(x,y).matrixTransform(m);
+    return Math.hypot(pt.x-r.left-r.width/2,pt.y-r.top-r.height/2);
+   });
+  });
+  return {width:r.width,height:r.height,radius:Math.min(r.width,r.height)/2,svgWidth:box.width,lengths,corners};
+ }));
+ assert.ok(seals.length,label+' selos ausentes');
+ for(const s of seals){
+  assert.ok(Math.abs(s.width-s.height)<2,label+' selo não circular');
+  assert.ok(s.svgWidth<=s.width&&s.lengths.every(n=>n<=72),label+' tipografia proporcional');
+  assert.ok(s.corners.every(n=>n<=s.radius+1),label+' texto fora do círculo '+JSON.stringify(s));
+ }
+}
 async function shopFixture(page,theme){
  await page.route('https://shop.test/**',route=>{
   const url=new URL(route.request().url());
@@ -87,9 +107,12 @@ async function exercise(browser,label,options,theme,{zoom=false,screenshot=false
   await security.getByRole('button',{name:'Continuar comprando'}).click();
   await security.waitFor({state:'hidden'});
   await checkWidth(page,label+' catálogo');
+  await checkOfferSeals(page,label+' catálogo');
   const grid=await page.locator('.shop-products').evaluate(el=>{
    const cards=[...el.children].filter(c=>c.matches('.shop-product')).map(c=>{
-    const r=c.getBoundingClientRect();return {x:r.x,y:r.y,h:r.height,w:r.width};
+    const r=c.getBoundingClientRect();
+    const bottom=selector=>c.querySelector(selector).getBoundingClientRect().bottom;
+    return {x:r.x,y:r.y,h:r.height,w:r.width,stock:bottom('.shop-product-stock'),buy:bottom('[data-shop=buy]'),add:bottom('[data-shop=add]')};
    });
    return {width:el.clientWidth,cards};
   });
@@ -97,6 +120,7 @@ async function exercise(browser,label,options,theme,{zoom=false,screenshot=false
   for(const c of grid.cards){
    const row=grid.cards.filter(other=>Math.abs(other.y-c.y)<2);
    assert.ok(row.every(other=>Math.abs(other.h-c.h)<2),label+' altura dos cards');
+   for(const key of ['stock','buy','add'])assert.ok(row.every(other=>Math.abs(other[key]-c[key])<2),label+' rodapé alinhado: '+key);
   }
   const controls=await page.locator('.shop-product-actions button').evaluateAll(elements=>elements.map(el=>({
    height:el.getBoundingClientRect().height,clipped:el.scrollWidth>el.clientWidth+1
@@ -114,7 +138,9 @@ async function exercise(browser,label,options,theme,{zoom=false,screenshot=false
   assert.ok(bounds.x>=0&&bounds.x+bounds.width<=viewport+1,label+' balão fora da tela');
   const height=await page.evaluate(()=>innerHeight);
   assert.ok(bounds.y>=-1&&bounds.y+bounds.height<=height+1,label+' altura do balão');
-  if(firstRow.length>=2&&firstRow[0].w<260)assert.ok(bounds.width>firstRow[0].w,label+' balão limitado ao card');
+  assert.ok(bounds.width<=220.5,label+' balão deve manter a largura compacta');
+  assert.ok(bounds.height<=Math.min(300,height*.45)+1,label+' balão deve manter a altura compacta');
+  if(firstRow.length>=2&&firstRow[0].w<175&&viewport>=220)assert.ok(bounds.width>firstRow[0].w,label+' balão limitado ao card estreito');
   if(screenshot&&artifacts)await page.screenshot({path:path.join(artifacts,label+'-catalogo.png'),fullPage:true});
   const lastOption=balloon.getByRole('button',{name:/13x/});
   await lastOption.scrollIntoViewIfNeeded();
@@ -127,6 +153,7 @@ async function exercise(browser,label,options,theme,{zoom=false,screenshot=false
   await page.evaluate(async()=>{NeoShop.openCampaignProduct(fixtureProducts[0].id,ctx.user);await NeoShop.load(true);});
   assert.equal(await page.locator('.shop-detail').innerHTML(),internal,label+' ficha compartilhada');
   await checkWidth(page,label+' detalhe compartilhado');
+  await checkOfferSeals(page,label+' detalhe compartilhado');
   const photo=page.locator('.shop-detail-photo img');
   await photo.evaluate(img=>img.decode());
   const landscape=await photo.boundingBox();

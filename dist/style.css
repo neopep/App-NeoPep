@@ -681,7 +681,14 @@ html.library-video-open,html.library-video-open body{overflow:hidden;overscroll-
  --chart:#385c86;--danger:#922c45;--good:#2b674f;--blur:blur(16px);
  --calc-fluid-pigment:#6684aa;
 }
-[data-theme=light] .ambient{background:var(--bg)}
+[data-theme=light] .ambient{
+ background-color:var(--bg);
+ background-image:url('assets/background-light.svg'),radial-gradient(ellipse at 93% 8%,#cbd8e9 0%,transparent 54%),radial-gradient(ellipse at 4% 74%,#d6e0eb 0%,transparent 58%),linear-gradient(155deg,#fafbfc 0%,var(--bg) 54%,#e9eef4 100%);
+ background-repeat:no-repeat;
+ background-position:center;
+ background-size:cover;
+ pointer-events:none;
+}
 [data-theme=light] :is(.primary,.home-quick-add.primary){background:var(--accent);color:var(--solid);box-shadow:0 3px 10px #14274322}
 [data-theme=light] :is(.card,dialog,.app-header,nav){accent-color:var(--accent)}
 [data-theme=light] :is(input,select,textarea){color:var(--ink);border-color:var(--border)}
@@ -1276,9 +1283,12 @@ dialog.neo-structured-editor::backdrop{background:#192720}
 .shop-products{align-items:stretch;grid-auto-rows:auto}
 .shop-products>.shop-product{display:grid;grid-template-rows:auto 1fr;min-width:0;height:auto;align-self:stretch}
 .shop-products .shop-product-visual{aspect-ratio:1/1;min-width:0;width:100%;height:auto;align-self:start}
-.shop-products .shop-product-copy{min-width:0;display:grid;align-content:start;grid-auto-rows:auto}
+.shop-products .shop-product-copy{min-width:0;display:flex;flex-direction:column}
+.shop-products .shop-product-copy>*{flex-shrink:0}
+.shop-products .shop-product-footer{display:flex;flex-direction:column;gap:.45rem;min-width:0;margin-top:auto}
+.shop-products .shop-product-stock{margin:0}
 .shop-products .shop-product-copy h3{overflow-wrap:anywhere}
-.shop-products .shop-product-actions{margin-top:.25rem;display:grid;grid-template-columns:1fr;gap:6px}
+.shop-products .shop-product-actions{margin-top:0;display:grid;grid-template-columns:1fr;gap:6px}
 .shop-products .shop-product-actions button{width:100%;min-width:0;min-height:44px}
 .shop-offer-badge{top:6px;left:6px;width:clamp(43px,12vw,60px);height:clamp(43px,12vw,60px);border-width:1.5px;padding:2px;gap:1px;font-size:clamp(7px,1.8vw,9px)}
 .shop-offer-badge b{font-size:clamp(10px,2.8vw,15px)}
@@ -1511,16 +1521,20 @@ dialog.shop-payment-settings-dialog {
   left: var(--shop-bubble-left, 0px);
   right: auto;
   width: var(--shop-bubble-width, 100%);
-  max-height: var(--shop-bubble-height, 45vh);
+  max-width: 220px;
+  max-height: 300px;
+  max-height: min(300px, 45vh, var(--shop-bubble-height, 300px));
   box-sizing: border-box;
-  padding: .75rem;
+  padding: 8px;
 }
 .shop-installment-bubble.shop-bubble-above { top: auto; bottom: calc(100% + 6px); }
 .shop-installment-bubble .shop-installment-table table {
   white-space: normal;
-  font-size: .825rem;
+  font-size: .75rem;
 }
-.shop-installment-bubble .shop-installment-note { font-size: .75rem; }
+.shop-installment-bubble .shop-installment-table th,
+.shop-installment-bubble .shop-installment-table td { padding: 3px 2px; }
+.shop-installment-bubble .shop-installment-note { font-size: .68rem; }
 .shop-offer-badge { font-size: .55rem; }
 .shop-offer-badge b { font-size: .7rem; }
 @supports (font-size: 1cqi) {
@@ -1589,3 +1603,48 @@ dialog.shop-payment-settings-dialog { border: 0; background: var(--bg); color: v
 }
 .shop-payment-section-body > .card > h2,
 .shop-payment-section-body > .card > .between h2 { display: none; }
+/* Scale lettering with the actual circular seal, not the image or viewport. */
+.shop-offer-badge,
+.shop-home-image .shop-offer-badge { padding: 0; gap: 0; overflow: hidden; }
+.shop-offer-badge > svg.shop-offer-lettering {
+  display: block; width: 100%; height: auto; max-width: 100%;
+  flex: 0 0 auto; aspect-ratio: 1 / 1; margin: 0; opacity: 1;
+  font-family: Arial, sans-serif; font-weight: 900; letter-spacing: 0;
+  text-anchor: middle; pointer-events: none;
+}
+
+/* Aviso de cookies compacto; mantém escolhas opcionais e área de toque acessível. */
+.neo-web-privacy { padding: .85rem 1rem .35rem; }
+.neo-web-privacy > p { margin: 0 0 .65rem; }
+.neo-web-privacy .privacy-options-link { margin: 0 auto; padding: 0 .5rem; font-size: .75rem; min-height: 44px; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Dispensa diária discreta, com área de toque acessível. */
+.daily-record-prompt .daily-hide-today{display:block;margin:0 auto;padding:0 .75rem;min-height:44px;font-size:.78rem;color:var(--muted);text-decoration:underline;text-underline-offset:2px}
+
+/* Ações do histórico de aplicações junto da lista. */
+.application-history-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.4rem;flex-shrink:0;max-width:100%}
+.application-history-actions .application-add{width:44px;height:44px;min-height:44px;padding:0;flex:none}
+.application-history-actions .text-btn{padding-inline:.25rem}
+@media(max-width:480px){.application-history-actions{gap:.25rem}.application-history-actions .text-btn{font-size:.7rem}.application-history-actions .application-add{width:44px}}
+
+/* Configurações administrativas: cada seção inicia recolhida e mantém seus controles. */
+#adminContent .admin-settings-fold{padding:0;margin:0 0 .75rem;min-width:0}
+#adminContent .admin-settings-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.75rem 1rem;min-height:52px;font-weight:650;font-size:.95rem;list-style:none;cursor:pointer;overflow-wrap:anywhere}
+#adminContent .admin-settings-fold>summary::-webkit-details-marker{display:none}
+#adminContent .admin-settings-fold>summary::after{content:'';width:.5rem;height:.5rem;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);flex:none;margin-inline-end:.25rem;color:var(--muted)}
+#adminContent .admin-settings-fold[open]>summary::after{transform:rotate(225deg)}
+#adminContent .admin-settings-fold[open]>summary{border-bottom:1px solid var(--border)}
+#adminContent .admin-settings-fold-body{padding:0 1rem 1rem;min-width:0}
+#adminContent .admin-settings-fold:not([open])>.admin-settings-fold-body{display:none}
+#adminContent .admin-settings-fold-body>section.card,#adminContent .admin-settings-fold-body>#platformForm>section.card,#adminContent .admin-settings-fold-body>[data-agent-admin]>section.card{margin:0;padding:1rem 0 0;box-shadow:none;background:transparent;border:0;border-radius:0;backdrop-filter:none;-webkit-backdrop-filter:none}
+#adminContent .admin-settings-fold-body>section.card>h2:first-child,#adminContent .admin-settings-fold-body>#platformForm>section.card>h2:first-child{display:none}
+
+/* Backup privado: mantém o card compacto e a seção interna usada pelas ações. */
+.shop-page .shop-backup-fold{padding:0;min-width:0}
+.shop-page .shop-backup-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:.75rem;min-height:52px;padding:.75rem 1rem;list-style:none;cursor:pointer;font-size:.95rem;font-weight:650;overflow-wrap:anywhere}
+.shop-page .shop-backup-fold>summary::-webkit-details-marker{display:none}
+.shop-page .shop-backup-fold>summary::after{content:'';width:.5rem;height:.5rem;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);flex:none;color:var(--muted);margin-inline-end:.25rem}
+.shop-page .shop-backup-fold[open]>summary::after{transform:rotate(225deg)}
+.shop-page .shop-backup-fold[open]>summary{border-bottom:1px solid var(--border)}
+.shop-page .shop-backup-fold-body{padding:1rem;min-width:0}
+.shop-page .shop-backup-fold:not([open])>.shop-backup-fold-body{display:none}

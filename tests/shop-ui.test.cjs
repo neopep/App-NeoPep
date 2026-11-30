@@ -179,3 +179,27 @@ test('ficha vetada permanece oculta na vitrine e acessível somente no gerenciam
  s.document.querySelector('[data-shop=manage]').click();await tick();
  assert.ok(s.document.querySelector('[data-shop=edit][data-id="'+P+'"]'));
 });
+
+
+test('clique de compra tem prioridade sobre leitura silenciosa ainda não confirmada',async()=>{
+ const s=setup();await s.ui.load();const orig=s.window.NeoCloud.shop;let release,started=false;
+ s.window.NeoCloud.shop=async(action,payload)=>{
+  if(action==='catalog'){started=true;await new Promise(resolve=>{release=resolve;});const result=await orig(action,payload);return {...result,cart:[],products:result.products.map(p=>({...p,price_cents:999999}))};}
+  return orig(action,payload);
+ };
+ const refresh=s.ui.load(true,true);await tick();assert.ok(started);
+ s.document.querySelector('main').innerHTML=s.ui.view(s.context);
+ const buy=s.document.querySelector('[data-shop=buy]');assert.equal(buy.disabled,false);buy.click();await tick();
+ assert.equal(s.calls.filter(c=>c[0]==='cart').length,1);assert.ok(s.document.querySelector('[data-shop=address]'));
+ release();await refresh;await tick();assert.ok(s.document.querySelector('[data-shop=address]'));assert.equal(s.calls.filter(c=>c[0]==='cart').length,1);
+});
+
+test('clique durante finalização da leitura silenciosa é atendido uma vez quando a ficha permanece igual',async()=>{
+ const s=setup();await s.ui.load();let release;
+ const gate=new Promise(resolve=>{release=resolve;});
+ s.window.NeoCloud.shopProductInstallments=async(action)=>{await gate;return action==='read'?{products:[]}:null;};
+ const refresh=s.ui.load(true,true);await tick();
+ const root=s.document.querySelector('[data-shop-root]'),add=root.querySelector('[data-shop=add]');
+ add.click();add.click();assert.equal(s.calls.filter(c=>c[0]==='cart').length,0);
+ release();await refresh;await tick();assert.equal(s.calls.filter(c=>c[0]==='cart').length,1);
+});

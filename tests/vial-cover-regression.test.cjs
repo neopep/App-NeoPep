@@ -103,3 +103,18 @@ test('diário online usa transação de aplicação e preserva dados locais até
  assert.match(sql,/auth\.uid\(\)/);
  assert.match(sql,/revoke all on neo_private\.vial_diary,neo_private\.vial_diary_links/);
 });
+
+
+test('adicionar aplicação fica no histórico e não redireciona automaticamente sem frasco',()=>{
+ const page=src.slice(src.indexOf('function applications()'),src.indexOf('function protocolCards()'));
+ assert.match(page,/Histórico de aplicações<\/h2><div class="application-history-actions">/);
+ assert.equal((page.match(/data-add="dose"/g)||[]).length,1);
+ assert.doesNotMatch(page,/head\([^\n]*addBtn\('dose'/);
+ const form=src.slice(src.indexOf('function openRecord('),src.indexOf('async function action('));
+ assert.doesNotMatch(form,/go\('frasco'\)/);
+ assert.match(form,/calcVialDosePicker\(r\)/);
+ const picker=src.slice(src.indexOf('function calcVialDosePicker('),src.indexOf('function prepareDiaryVialLink('));
+ assert.match(picker,/data-dose-add-vial/);
+ assert.match(picker,/Frasco vinculado:/);
+ assert.match(src,/r\.diaryVialId=prepareDiaryVialLink/);
+});

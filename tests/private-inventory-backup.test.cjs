@@ -52,3 +52,15 @@ test('V2 intake verifies images and classifies existing and new fictional educat
  assert.deepEqual(rejected.counts,{new:0,existing:0,duplicate:2,invalid:1,pending:0});
  await assert.rejects(C.previewCatalogImport(JSON.stringify(C.inventorySnapshot([])),async()=>live,()=>true),/V2/);
 });
+
+
+test('backup privado inicia recolhido e mantém a seção interna e ações originais',()=>{
+ const assert=require('node:assert/strict'),source=require('node:fs').readFileSync('dist/shop.js','utf8');
+ const start=source.indexOf('function inventoryBackupControls()'),end=source.indexOf('async function exportInventoryBackup()',start);
+ const render=new Function('inventoryBackupAllowed','button',source.slice(start,end)+';return inventoryBackupControls;');
+ const html=render(()=>true,()=>'<button data-shop="inventory_backup">Exportar</button>')();
+ const {document}=require('linkedom').parseHTML('<html><body>'+html+'</body></html>');
+ const fold=document.querySelector('.shop-backup-fold');assert.ok(fold);assert.equal(fold.hasAttribute('open'),false);assert.equal(fold.querySelector('summary').textContent,'Backup privado de produtos');
+ for(const selector of ['[data-shop=inventory_backup]','[data-inventory-preview-open]','[data-private-drafts-open]','[data-documentary-archive-open]','[data-inventory-backup-file]','[data-inventory-backup-status]','[data-inventory-review-results]','[data-private-catalog-drafts]','[data-documentary-archive-results]'])assert.ok(fold.querySelector('section').querySelector(selector),selector);
+ assert.equal(render(()=>false,()=>{throw Error('unauthorized')})(),'');
+});

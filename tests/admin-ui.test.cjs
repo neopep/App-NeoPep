@@ -382,3 +382,34 @@ test('grupo sincronizado recupera seleção e exclui duplicata ou conexão indis
  assert.equal(duplicate.checked,false);
  assert.deepEqual(Array.from(picker.values()),['one:group@g.us']);
 });
+
+
+test('Configurações inicia com cinco seções recolhidas, expansão independente e controles preservados',async()=>{
+ const a=app({users_total:0,signups_daily:[],app_errors_7d:[]});a.cloud.platform=async()=>({config:{},shop:{}});
+ await a.select('settings');const folds=[...a.document.querySelectorAll('[data-admin-settings-fold]')];
+ assert.deepEqual(folds.map(f=>f.dataset.adminSettingsFold),['review','auth','general','agent','delivery']);
+ assert.ok(folds.every(f=>!f.hasAttribute('open')&&f.querySelector('summary')));
+ folds[1].setAttribute('open','');folds[4].setAttribute('open','');assert.equal(folds[0].hasAttribute('open'),false);
+ assert.ok(folds[1].querySelector('#authSettingsForm'));assert.ok(folds[4].querySelector('#adminShopForm'));assert.ok(folds[2].querySelector('#platformForm'));
+ await a.refresh();assert.equal(a.document.querySelectorAll('[data-admin-settings-fold][open]').length,2);
+ await a.select('overview');await a.select('settings');assert.equal(a.document.querySelectorAll('[data-admin-settings-fold][open]').length,0);
+});
+
+
+test('reconfirmação da mesma conta preserva tela, formulário e seção expandida; revogação limpa o painel',async()=>{
+ const a=app({users_total:0,signups_daily:[],app_errors_7d:[]});a.cloud.platform=async()=>({config:{support_email:'a@example.invalid'},shop:{}});
+ await a.select('settings');const form=a.document.querySelector('#platformForm'),fold=form.closest('[data-admin-settings-fold]');fold.setAttribute('open','');const field=form.querySelector('[name=support_email]');field.value='rascunho@example.invalid';
+ a.run("handleAdminAuth('SIGNED_IN',window.NeoCloud.user)");await new Promise(setImmediate);
+ assert.equal(a.document.querySelector('#platformForm'),form);assert.equal(field.value,'rascunho@example.invalid');assert.ok(fold.hasAttribute('open'));
+ a.run("handleAdminAuth('TOKEN_REFRESHED',window.NeoCloud.user)");assert.equal(a.document.querySelector('#platformForm'),form);
+ a.cloud.adminSummary=async()=>{const error=Error('administrator required');error.code='42501';throw error;};
+ a.run("handleAdminAuth('SIGNED_IN',window.NeoCloud.user)");await new Promise(setImmediate);
+ assert.equal(a.document.querySelector('#platformForm'),null);assert.ok(a.document.querySelector('#adminTabs').hidden);
+});
+test('rota administrativa recupera a seção pelo endereço e não preserva painel em troca de conta',async()=>{
+ const a=app({users_total:0,signups_daily:[],app_errors_7d:[]});a.cloud.platform=async()=>({config:{},shop:{}});
+ assert.equal(a.run("location.search='?admin=settings';adminTabFromLocation()"),'settings');
+ await a.select('settings');const form=a.document.querySelector('#platformForm');assert.ok(form);
+ a.cloud.user=null;a.run("handleAdminAuth('SIGNED_OUT',null)");assert.equal(a.document.querySelector('#platformForm'),null);
+ assert.ok(a.document.querySelector('#adminTabs').hidden);assert.equal(a.run('authorized'),false);
+});
