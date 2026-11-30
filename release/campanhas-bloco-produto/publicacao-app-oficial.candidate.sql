@@ -95,9 +95,7 @@ begin
   -- A title-only shadow in the existing list.$new$);
  -- Expose a capability; do not change app_enabled.
  dispatch_def:=replace(dispatch_def,$old$'app_rich_popup',true);$old$,$new$'app_rich_popup',true,'app_product_gallery',true);$new$);
- dispatch_def:=replace(dispatch_def,$old$   rendered_blocks:=neo_private.campaign_popup_blocks(actor,v.draft->'blocks');
-  select left(coalesce(string_agg(x->>'text',E'\n\n'),''),2000) into payload from jsonb_array_elements(rendered_blocks) x;$old$,$new$   rendered_blocks:=neo_private.campaign_popup_blocks(actor,v.draft->'blocks');
-  select left(coalesce(string_agg(x->>'text',E'\n\n'),''),2000) into payload from jsonb_array_elements(rendered_blocks) x;$new$);
+
  -- Exact production indentation is intentionally checked below.
  dispatch_def:=replace(dispatch_def,$old$  rendered_blocks:=neo_private.campaign_popup_blocks(actor,v.draft->'blocks');
   select left(coalesce(string_agg(x->>'text',E'\n\n'),''),2000) into payload from jsonb_array_elements(rendered_blocks) x;$old$,$new$  if exists(select 1 from jsonb_array_elements(v.draft->'blocks') b where b->>'type'='product_draft') then
