@@ -1612,3 +1612,13 @@ body.auth-screen .auth-card,
 #adminContent .admin-settings-fold:not([open])>.admin-settings-fold-body{display:none}
 #adminContent .admin-settings-fold-body>section.card,#adminContent .admin-settings-fold-body>#platformForm>section.card,#adminContent .admin-settings-fold-body>[data-agent-admin]>section.card{margin:0;padding:1rem 0 0;box-shadow:none;background:transparent;border:0;border-radius:0;backdrop-filter:none;-webkit-backdrop-filter:none}
 #adminContent .admin-settings-fold-body>section.card>h2:first-child,#adminContent .admin-settings-fold-body>#platformForm>section.card>h2:first-child{display:none}
+
+/* Backup privado: mantém o card compacto e a seção interna usada pelas ações. */
+.shop-page .shop-backup-fold{padding:0;min-width:0}
+.shop-page .shop-backup-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:.75rem;min-height:52px;padding:.75rem 1rem;list-style:none;cursor:pointer;font-size:.95rem;font-weight:650;overflow-wrap:anywhere}
+.shop-page .shop-backup-fold>summary::-webkit-details-marker{display:none}
+.shop-page .shop-backup-fold>summary::after{content:'';width:.5rem;height:.5rem;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);flex:none;color:var(--muted);margin-inline-end:.25rem}
+.shop-page .shop-backup-fold[open]>summary::after{transform:rotate(225deg)}
+.shop-page .shop-backup-fold[open]>summary{border-bottom:1px solid var(--border)}
+.shop-page .shop-backup-fold-body{padding:1rem;min-width:0}
+.shop-page .shop-backup-fold:not([open])>.shop-backup-fold-body{display:none}

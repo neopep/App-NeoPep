@@ -59,3 +59,7 @@ As cinco seções existentes da aba Configurações passam a usar details/summar
 ## Retomada do Admin sem reinicializar a tela
 
 SIGNED_IN/INITIAL_SESSION para a mesma conta não descartam o DOM: a autorização é consultada em segundo plano; recusa de autorização encerra o painel. Troca de conta e logout continuam limpando conteúdo e invalidando respostas anteriores. A rota da aba passa a constar na URL, usando a navegação existente das campanhas. Ao recarregar realmente a página, recupera-se a seção, não dados de formulários sensíveis ou edições não salvas. Cache `loja-responsiva-12`. Testes acrescentados, execução e validação física pendentes.
+
+## Backup privado recolhido
+
+O card Backup privado de produtos em Loja → Gerenciar usa details/summary fechado por padrão. Os controles originais permanecem dentro da seção que os manipuladores consultam via closest('section'). Nenhuma alteração nas permissões, exportação, importação, rascunhos ou arquivos. Cache `loja-responsiva-13`. Teste de estrutura acrescentado; execução pendente.
