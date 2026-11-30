@@ -343,17 +343,36 @@
   const settingsApp=()=>({...defaultsApp(),...(draft.app_settings||{})});
   function appSettingsPane(){
    const a=settingsApp(),week=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
-   return `<p class="sub">${testApp?'Em Teste, somente contas autorizadas recebem o pop-up; público e push ficam registrados para revisão, sem envio push.':'Configure a exibição e os destinos desta publicação.'}</p>
-   <label>Público<select name="app_audience">${[['all','Todos'],['plan','Planos'],['segment','Segmentos']].map(([v,n])=>`<option value="${v}" ${a.audience===v?'selected':''}>${n}</option>`).join('')}</select></label>
-   <label data-app-plans ${a.audience!=='plan'?'hidden':''}>Planos (códigos separados por vírgula)<input name="app_targets" maxlength="500" value="${e(a.audience==='plan'?a.targets.join(', '):'')}" placeholder="free, premium"></label>
-   <fieldset data-app-segments ${a.audience!=='segment'?'hidden':''}><legend>Segmentos</legend>${[['recent','Cadastros recentes'],['established','Cadastros antigos'],['community','Membros da comunidade']].map(([v,n])=>`<label class="check"><input type="checkbox" name="app_segment" value="${v}" ${a.targets.includes(v)?'checked':''}> ${n}</label>`).join('')}</fieldset>
-   <fieldset><legend>Exibição</legend><label class="check"><input type="checkbox" name="app_popup" ${a.popup_enabled?'checked':''}> Mostrar ao abrir o aplicativo</label>
-   <label class="check"><input type="checkbox" name="app_push" ${a.push_requested?'checked':''}> Notificação push (quando autorizada)</label>
-   <div class="form-grid"><label>Intervalo mínimo (horas)<input type="number" name="app_frequency" min="1" max="8760" value="${a.frequency_hours}"></label><label>Limite por conta<input type="number" name="app_views" min="1" max="100" value="${a.max_views}"></label></div>
-   <label>Prioridade<input type="number" name="app_priority" min="0" max="100" value="${a.priority}"></label>
-   <label>Encerramento (opcional)<input type="datetime-local" name="app_end" value="${e(a.ends_local)}"></label>
-   <div class="form-grid"><label>A partir das<input type="time" name="app_open" value="${e(a.opens_at)}"></label><label>Até (vazio = meia-noite)<input type="time" name="app_close" value="${e(a.closes_at==='24:00'?'':a.closes_at)}"></label></div>
-   <div class="inline-actions">${week.map((n,i)=>`<label class="check"><input type="checkbox" name="app_day" value="${i}" ${a.weekdays.includes(i)?'checked':''}> ${n}</label>`).join('')}</div></fieldset>`;
+   const info=(label,text)=>`<details class="campaign-field-help"><summary aria-label="${label}">i</summary><p>${text}</p></details>`;
+   const intervals=[[1,'1 hora'],[6,'6 horas'],[12,'12 horas'],[24,'24 horas'],[48,'48 horas'],[168,'7 dias']];
+   const custom=!intervals.some(([value])=>value===a.frequency_hours);
+   const priorities=[[0,'Baixa'],[50,'Normal'],[100,'Alta']];
+   if(!priorities.some(([value])=>value===a.priority))priorities.push([a.priority,'Valor atual ('+a.priority+')']);
+   return `${testApp?'<p class="sub">Somente contas autorizadas em Teste recebem o pop-up. O push fica registrado para revisão.</p>':''}
+    <fieldset><legend>Quem vai receber?</legend>
+    <label>Público<select name="app_audience">${[['all','Todos'],['plan','Planos'],['segment','Segmentos']].map(([v,n])=>`<option value="${v}" ${a.audience===v?'selected':''}>${n}</option>`).join('')}</select></label>
+    <fieldset data-app-users hidden><legend>Usuários selecionados</legend>
+     <label>Nome ou e-mail<input type="search" name="app_user_search" maxlength="100"></label>
+     <button type="button" class="secondary" data-editor="app_user_search">Buscar usuários</button>
+     <p data-app-user-count role="status"></p><div data-app-user-selected></div><div data-app-user-results></div>
+     <button type="button" class="secondary" data-editor="app_user_more" hidden>Próxima página</button>
+    </fieldset>
+    <fieldset data-app-plans hidden><legend>Planos cadastrados</legend><div data-app-plan-options></div><p role="status" data-app-plan-status></p></fieldset>
+    <fieldset data-app-segments hidden><legend>Segmentos</legend>${[['recent','Cadastros recentes','Contas que entraram recentemente.'],['established','Cadastros antigos','Contas com cadastro mais antigo.'],['community','Membros da comunidade','Contas que participam da Comunidade.']].map(([v,n,description])=>`<label class="check"><input type="checkbox" name="app_segment" value="${v}" ${a.targets.includes(v)?'checked':''}> ${n}</label>${info('Sobre '+n,description)}`).join('')}</fieldset></fieldset>
+    <fieldset><legend>Como deseja publicar?</legend>
+    <label class="check"><input type="checkbox" name="app_popup" ${a.popup_enabled?'checked':''}> Mostrar dentro do aplicativo</label>
+    <label class="check"><input type="checkbox" name="app_push" ${a.push_requested?'checked':''}> Enviar notificação push</label>
+    ${info('Sobre notificação push','Usa somente dispositivos autorizados e depende da disponibilidade do processamento no ambiente.')}</fieldset>
+    <fieldset><legend>Regras de exibição</legend>
+    <div data-app-popup-rules hidden>
+    <label>Mostrar quantas vezes por usuário<input type="number" name="app_views" min="1" max="100" value="${a.max_views}"></label>${info('Sobre limite por conta','Quantidade máxima de exibições por usuário.')}
+    <div data-app-frequency hidden><label>Repetir após<select name="app_frequency_choice">${intervals.map(([v,n])=>`<option value="${v}" ${v===a.frequency_hours?'selected':''}>${n}</option>`).join('')}<option value="custom" ${custom?'selected':''}>Personalizado</option></select></label>
+    <label data-app-frequency-custom hidden>Horas<input type="number" name="app_frequency" min="1" max="8760" value="${a.frequency_hours}"></label>${info('Sobre intervalo','Tempo mínimo antes de mostrar novamente para a mesma conta.')}</div>
+    <label>Prioridade<select name="app_priority">${priorities.map(([v,n])=>`<option value="${v}" ${v===a.priority?'selected':''}>${n}</option>`).join('')}</select></label>${info('Sobre prioridade','Define qual publicação aparece primeiro quando há várias disponíveis.')}
+    <details><summary>Configurações avançadas</summary>
+    <div class="form-grid"><label>A partir das<input type="time" name="app_open" value="${e(a.opens_at)}"></label><label>Até (vazio = meia-noite)<input type="time" name="app_close" value="${e(a.closes_at==='24:00'?'':a.closes_at)}"></label></div>
+    <div class="inline-actions">${week.map((n,i)=>`<label class="check"><input type="checkbox" name="app_day" value="${i}" ${a.weekdays.includes(i)?'checked':''}> ${n}</label>`).join('')}</div></details></div>
+    <label>Disponível até<input type="datetime-local" name="app_end" value="${e(a.ends_local)}"></label>${info('Sobre encerramento','Após esta data, a publicação deixa de ficar disponível.')}</fieldset>`;
   }
   const dialog=document.createElement('dialog');
   dialog.className='neo-structured-editor';dialog.dataset.channel=channel;
@@ -373,7 +392,7 @@
      <div class="inline-actions">${publication?'':'<button type="button" class="secondary" data-editor="fresh">Novo rascunho</button>'}${channel==='whatsapp'&&!publication?'<button type="button" class="secondary" data-editor="cross">Criar versão App</button>':''}</div>`)}
     ${channel==='app'?pane('audience','Públicos, planos e exibição',advancedApp?appSettingsPane():testApp?'<p>Somente as contas de homologação autorizadas no servidor. Esta campanha não envia push.</p>':'<label>Público App<select name="audience"><option value="all">Todos</option><option value="free">Free</option><option value="premium">Premium</option></select></label><label class="check"><input name="push" type="checkbox"> Solicitar push App para contas com consentimento</label>'):
     pane('groups','Grupos sincronizados','<div class="inline-actions"><button type="button" class="secondary" data-editor="groups">Atualizar grupos e diagnóstico</button><button type="button" class="secondary" data-editor="connect">Abrir NeoPep Connect</button></div><label class="central-search editor-search"><input name="group_search" type="search" aria-label="Pesquisar grupo ou conexão" placeholder="Pesquisar grupo ou conexão"><span class="search-decoration" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg></span></label><div data-editor-connect-status role="status" aria-live="polite"><p class="sub">Verificando conexão…</p></div><p class="sub" data-editor-group-count></p><div data-editor-groups></div>')}
-    ${pane('photo','Foto','<label>Modo da imagem<select name="layout"><option value="caption">Com legenda</option><option value="separate">Sem legenda / texto em outra mensagem</option></select></label><label>Qualidade local<select name="photo_quality"><option value="optimized">Otimizada</option><option value="hd">HD</option><option value="original">Original (quando legível)</option></select></label><button type="button" class="secondary" data-editor="hd" aria-label="Alternar qualidade da foto">HD</button><p class="sub">Escolha o modo de envio. O texto separado será uma mensagem independente. Salve e confira a prévia antes de publicar.</p><button type="button" class="secondary" data-editor="choose_image">Selecionar foto</button>'+ (channel==='whatsapp'?'<button type="button" class="secondary" data-editor="choose_album">Selecionar várias fotos (2–4)</button><p class="sub">Cada foto será enviada separadamente, na ordem da conversa, após confirmação.</p>':''))}
+    ${pane('photo','Foto','<label>Modo da imagem<select name="layout"><option value="caption">Com legenda</option><option value="separate">Sem legenda / texto em outra mensagem</option></select></label><label>Qualidade local<select name="photo_quality"><option value="optimized">Otimizada</option><option value="hd">HD</option><option value="original">Original (quando legível)</option></select></label><button type="button" class="secondary" data-editor="hd" aria-label="Alternar qualidade da foto">HD</button><p class="sub">Escolha o modo de envio. O texto separado será uma mensagem independente. Salve e confira a prévia antes de publicar.</p><button type="button" class="secondary" data-editor="choose_image">Selecionar foto</button>'+ ('<button type="button" class="secondary" data-editor="choose_album">Selecionar várias fotos (2–4)</button>'+ (channel==='whatsapp'?'<p class="sub">Cada foto será enviada separadamente, na ordem da conversa, após confirmação.</p>':'')))}
     ${pane('file','Documento','<label>Modo do anexo<select name="file_layout"><option value="caption">Com legenda</option><option value="separate">Sem legenda / texto em outra mensagem</option></select></label><button type="button" class="secondary" data-editor="choose_document">Escolher PDF ou TXT</button>')}
     ${pane('video','Vídeo','<label>Modo do vídeo<select name="video_layout"><option value="caption">Com legenda</option><option value="separate">Sem legenda / texto em outra mensagem</option></select></label><p class="sub">MP4 ou MOV de até 50 MB. O original será preservado. No WhatsApp, o Connect prepara uma cópia MP4 para reprodução nativa, sem cortes. Se não for possível, o vídeo não será enviado como documento.</p><button type="button" class="secondary" data-editor="choose_video">Selecionar vídeo</button><p class="sub" data-video-select-status role="status" aria-live="polite"></p>')}
     <input type="file" name="media" accept="image/jpeg,image/png,image/webp,application/pdf,video/mp4,video/quicktime,text/plain" hidden>
@@ -382,7 +401,7 @@
     ${pane('community_share','Publicação da Comunidade','<div data-community-share-preview></div><div class="inline-actions"><button type="button" class="secondary" data-editor="community_reference">Manter referência à publicação</button><button type="button" class="primary" data-editor="community_import">Importar texto e imagem editáveis</button></div><p class="sub">Use a referência para manter o acesso restrito à Comunidade. Para republicar conteúdo a outro público, confirme a autorização do autor. Nenhuma mensagem será enviada nesta etapa.</p><p class="sub" role="status" data-community-share-status></p>')}
     ${pane('library_share','Como deseja compartilhar?','<p class="sub" data-library-share-name></p><div class="inline-actions"><button type="button" class="secondary" data-editor="library_share_cover">Capa + link</button><button type="button" class="secondary" data-editor="library_share_preview" disabled>Prévia curta + link</button><button type="button" class="secondary" data-editor="library_share_original" disabled>Arquivo original</button></div><div data-library-share-policy hidden class="monitor-block"><strong>Compartilhamento em campanhas</strong><p class="sub" data-library-member-download></p><label>Autorização deste arquivo<select data-library-share-mode><option value="cover">Somente capa + link</option><option value="preview">Somente prévia curta + link</option><option value="original">Permitir arquivo completo</option></select></label><button type="button" class="secondary" data-editor="library_permission_apply">Salvar autorização</button><p class="sub">Esta opção não altera o download dos membros. Arquivos enviados ao WhatsApp podem ser salvos pelos destinatários.</p></div><div data-library-share-video></div><p class="sub" data-library-share-status role="status"></p>')}
     ${pane('file_help','Envio de arquivos','<p>O envio de arquivos originais e prévias em vídeo depende da liberação no servidor e de um NeoPep Connect compatível. O documento pode permanecer no rascunho sem ser enviado.</p><p>Use Capa + link para materiais disponíveis na Biblioteca. Para liberar a modalidade de arquivo, confira a configuração do canal e os dispositivos autorizados.</p><button type="button" class="secondary" data-editor="connect">Abrir NeoPep Connect</button>')}
-    ${pane('schedule','Publicação e horário','<label>Horário planejado (São Paulo)<input name="planned_local" type="datetime-local" value="'+e(draft.planned_local)+'"></label><p data-editor-summary class="sub"></p><div class="inline-actions"><button type="button" class="secondary" data-editor="schedule" disabled>Agendar</button><button type="button" class="secondary" data-editor="simulate">Ver prévia</button><button type="button" class="primary" data-editor="publish_now_panel">Publicar agora</button></div><div class="structured-issues" data-editor-issues role="status"></div><p role="status" class="sub" data-editor-simulation></p><p class="sub">A prévia não envia mensagens. '+(channel==='app'?'Confira público, exibição e horário antes de confirmar.':'Escolha os grupos autorizados e confirme o envio.')+'</p><p class="sub" data-dispatch-gate></p>')}
+    ${pane('schedule','Publicação e horário','<label>Horário planejado (São Paulo)<input name="planned_local" type="datetime-local" value="'+e(draft.planned_local)+'"></label>'+ (channel==='whatsapp'&&publication?'<details><summary>Aguardar conexão por até</summary><p class="sub">ⓘ Se o WhatsApp estiver indisponível, o envio poderá começar após o horário programado.</p><label>Prazo<select name="wait_minutes"><option value="">Política atual</option><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60">1 hora</option><option value="360">6 horas</option><option value="1440">24 horas</option><option value="0">Até reconectar</option></select></label></details>':'')+'<p data-editor-summary class="sub"></p><div class="inline-actions"><button type="button" class="secondary" data-editor="schedule" disabled>Agendar</button><button type="button" class="secondary" data-editor="simulate">Ver prévia</button><button type="button" class="primary" data-editor="publish_now_panel">Publicar agora</button></div><div class="structured-issues" data-editor-issues role="status"></div><p role="status" class="sub" data-editor-simulation></p><p class="sub">A prévia não envia mensagens. '+(channel==='app'?'Confira público, exibição e horário antes de confirmar.':'Escolha os grupos autorizados e confirme o envio.')+'</p><p class="sub" data-dispatch-gate></p>')}
     ${pane('confirmation','Confirmar campanha','<p data-confirm-question></p><p class="sub" data-confirm-summary></p><p class="structured-confirm-content" data-confirm-content></p><button type="button" class="primary" data-editor="confirm_dispatch">Confirmar</button> <button type="button" class="secondary" data-editor="sheet_close">Voltar à composição</button>')}
     ${channel==='whatsapp'&&!testWA?pane('recurrence','Recorrência','<label>Ocorrências semanais<input name="weekly_count" type="number" min="1" max="6" step="1" value="1"></label>'):''}
     ${pane('format','Formatação do trecho selecionado','<div class="inline-actions"><button type="button" class="secondary" data-format="*" aria-label="Aplicar negrito">Negrito</button><button type="button" class="secondary" data-format="_" aria-label="Aplicar itálico">Itálico</button><button type="button" class="secondary" data-format="~">Riscado</button><button type="button" class="secondary" data-format="&#96;">Monoespaçado</button></div>')}
@@ -450,6 +469,7 @@
    for(const k of new Set([key,alias]))if(lastLocalWrite&&localStorage.getItem(k)===lastLocalWrite)localStorage.removeItem(k);
   }
   let noticeTimer,composing=false,provisional=Number.isInteger(state.provisional)?state.provisional:null;
+  let productPhotoEditing=null,productPhotoCaptionsReady=false;
   const captionTypes=['image','product','product_draft','document','community','file','link'];
   const tell=text=>{
    if(!current()||!status)return;
@@ -490,14 +510,14 @@
   function composeAction(){
    const action=$('[data-editor=text]');
    if(!action)return;
-   const target=draft.blocks.find(block=>block.id===captionTarget&&['image','product','document','community','file','link'].includes(block.type));
+   const target=draft.blocks.find(block=>block.id===captionTarget&&captionTypes.includes(block.type));
    const caption=$('[data-editor=caption]');
    caption.disabled=!target;
    caption.setAttribute('aria-pressed',String(Boolean(target&&editing===target.id)));
    caption.setAttribute('aria-label',target?'Editar legenda do bloco':'Selecionar um bloco para editar a legenda');
    for(const bubble of preview.querySelectorAll('[data-block-id]'))bubble.classList.toggle('structured-caption-target',bubble.dataset.blockId===captionTarget);
-   message.placeholder=editing?(channel==='app'?'Escreva o texto deste conteúdo…':'Escreva a legenda deste bloco…'):(channel==='app'?'Escreva o texto da notificação…':'Escreva sua mensagem…');
-   action.setAttribute('aria-label',editing?'Salvar legenda do bloco':'Adicionar texto');
+   message.placeholder=productPhotoEditing?'Escreva a legenda desta foto…':editing?(channel==='app'?'Escreva o texto deste conteúdo…':'Escreva a legenda deste bloco…'):(channel==='app'?'Escreva o texto da notificação…':'Escreva sua mensagem…');
+   action.setAttribute('aria-label',editing||productPhotoEditing?'Salvar legenda do bloco':'Adicionar texto');
    action.title=editing?'Salvar legenda no mesmo bloco':'Adicionar texto à simulação';
   }
   composeAction();
@@ -506,7 +526,7 @@
    if(open&&(editing||message.value.trim())){tell('Confirme o texto ou legenda antes de abrir a prévia.');return;}
    if(open)closeSheet(false);
    dialog.classList.toggle('structured-visual-review-mode',open);panel.hidden=!open;
-   if(open){panel.querySelector('button').focus({preventScroll:true});preview.scrollIntoView({block:'nearest'});}
+   if(open){panel.querySelector('button').focus({preventScroll:true});}
    else $('[data-pane-open=schedule]')?.focus({preventScroll:true});
   }
   function closeSheet(focus=true){
@@ -519,6 +539,7 @@
    const pane=$('[data-editor-pane="'+name+'"]');
    if(!pane)return;
    if(name!=='format')dismissKeyboard();
+   if(name==='audience'&&advancedApp)void loadAppPlans();
    if(name!=='catalog')cancelCatalog();
    if(name!=='community_share')communityShare=null;
    if(name!=='library_share'){libraryShare=null;$('[data-library-share-video]')?.replaceChildren();}
@@ -530,19 +551,19 @@
    for(const section of sheet.querySelectorAll('[data-editor-pane]'))section.hidden=section!==pane;
    if(document.activeElement!==message){const heading=pane.querySelector('h3');heading.tabIndex=-1;heading.focus({preventScroll:true});}
   }
-  function paintLive(scroll=false){
+  function paintLive(){
    const value=message.value;
+   if(productPhotoEditing){live.hidden=true;return;}
    const selected=editing&&preview.querySelector('[data-block-id="'+CSS.escape(editing)+'"] [data-block-text]');
    if(selected)selected.innerHTML=formatted(value);
    const index=Math.max(0,Math.min(provisional??draft.blocks.length,draft.blocks.length));
    const target=preview.querySelectorAll('[data-block-id]')[index];
-   preview.insertBefore(live,target||null);
+   preview.insertBefore(live,target?.closest('.structured-photo-set')||target||null);
    live.hidden=Boolean(selected)||!value.trim();
    live.innerHTML=live.hidden?'':`<article class="neo-structured-bubble"><div class="neo-structured-text">${formatted(value)}</div><div class="structured-draft-actions">
     <button type="button" class="text-btn" data-editor="draft_up" aria-label="Subir texto provisório" ${index===0?'disabled':''}>↑</button>
     <button type="button" class="text-btn" data-editor="draft_down" aria-label="Descer texto provisório" ${index===draft.blocks.length?'disabled':''}>↓</button>
     ${captionTypes.includes(draft.blocks[index-1]?.type)?'<button type="button" class="text-btn" data-editor="draft_caption">Usar como legenda do bloco acima</button>':''}</div></article>`;
-   if(scroll&&!live.hidden&&index===draft.blocks.length){const log=$('.neo-structured-scroll');log.scrollTop=log.scrollHeight;}
   }
   function boundary(value,position,mark){
    if(mark.length!==1)return null;
@@ -605,6 +626,20 @@
   function changed(){
    pendingDispatch=null;paintLive();showGate();clearTimeout(pending);tell('Salvando rascunho…');pending=setTimeout(saveLocal,300);
   }
+  // A reserved UUID prefix lets both published contracts store this as an ordinary text block.
+  const generalCaptionPrefix='01421000-';
+  const isGeneralCaption=block=>block?.type==='text'&&String(block.id).startsWith(generalCaptionPrefix);
+  const pendingGeneralCaptions=new Map();
+  function generalCaptionControl(index){
+   if(readOnly)return '';
+   const next=draft.blocks[index+1],id=draft.blocks[index].id;
+   const text=pendingGeneralCaptions.get(id)??(isGeneralCaption(next)?next.text:'');
+   return `<div class="structured-general-caption"><label>Legenda geral
+    <textarea rows="2" maxlength="4000" data-general-caption="${e(id)}" placeholder="Enviar sem legenda geral">${e(text||'')}</textarea></label>
+    <small>${channel==='whatsapp'?'Enviada uma vez, em mensagem separada após as fotos.':'Exibida uma vez após as fotos.'}</small>
+    <button type="button" class="text-btn" data-editor="save_general_caption" data-index="${index}">Salvar legenda geral</button>
+    </div>`;
+  }
   function productDraftCard(block,index){
    const row=draftProducts.get(block.ref),offer=productOffer(row);
    const media=Array.isArray(block.product_media)?block.product_media:[];
@@ -615,10 +650,12 @@
    return `<section class="structured-product">
     <strong>${e(row?.label||'Produto em revisão')}</strong>${row?`<small>${e(productFlags(row))}</small>`:''}${pricing}
     ${offer?.validUntil?`<small>Validade: ${e(new Date(offer.validUntil).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}))}</small>`:''}
-    <div class="structured-catalog-grid">${media.map((photo,slot)=>`<div class="structured-catalog-card structured-product-photo">
+    <div class="structured-catalog-grid">${media.map((photo,slot)=>`<div class="structured-catalog-card structured-product-photo${productPhotoEditing?.photo===photo?' structured-caption-target':''}">
       ${controls('product_photo_remove','×',slot)}<button type="button" class="structured-catalog-thumb" data-editor="product_photo_view" data-index="${index}" data-slot="${slot}" aria-label="Ampliar imagem ${slot+1}"><img data-product-photo="${slot}" data-product-block="${e(block.id)}" hidden alt="" referrerpolicy="no-referrer"><small data-product-photo-error>Carregando…</small></button>
-      <div class="inline-actions">${readOnly?'':`<label class="secondary">Substituir<input hidden type="file" data-product-upload="${e(block.id)}" data-product-replace="${slot}" accept="image/*,.heic,.heif"></label>`}${controls('product_photo_up','↑',slot,slot===0)}${controls('product_photo_down','↓',slot,slot===media.length-1)}${photo.offer_snapshot?controls('product_photo_original','Usar foto principal sem selo',slot):offer?controls('product_photo_badge','Aplicar selo',slot):''}</div>
+      ${photo.caption?`<p class="sub">${e(photo.caption)}</p>`:''}
+      <div class="inline-actions">${productPhotoCaptionsReady?controls('product_photo_caption','Editar legenda da foto '+(slot+1),slot):''}${readOnly?'':`<label class="secondary">Substituir<input hidden type="file" data-product-upload="${e(block.id)}" data-product-replace="${slot}" accept="image/*,.heic,.heif"></label>`}${controls('product_photo_up','↑',slot,slot===0)}${controls('product_photo_down','↓',slot,slot===media.length-1)}${photo.offer_snapshot?controls('product_photo_original','Usar foto principal sem selo',slot):offer?controls('product_photo_badge','Aplicar selo',slot):''}</div>
      </div>`).join('')}</div>
+    ${(media.length>1||isGeneralCaption(draft.blocks[index+1]))?generalCaptionControl(index):''}
     ${readOnly?'':`<div class="inline-actions"><label class="secondary">+ Imagem<input hidden type="file" data-product-upload="${e(block.id)}" multiple accept="image/*,.heic,.heif" ${media.length>=productMediaLimit?'disabled':''}></label>
     ${controls('product_restore','Restaurar fotos',0)}${controls('product_clear','Remover fotos',0,media.length===0)}${controls('product_refresh','Atualizar',0)}</div>`}
     <small class="sub">Prévia privada · aguardando autorização de divulgação e link.</small>
@@ -639,12 +676,13 @@
    }
    const row=draftProducts.get(block.ref);
    if(photo?.source!=='gallery'||!row?.gallery?.includes(photo.path))return null;
-   if(thumbnail&&typeof cloud.campaignThumbnailURL!=='function'||!thumbnail&&typeof cloud.shopPhotoURL!=='function')return null;
-   const source=thumbnail?await cloud.campaignThumbnailURL('shop',photo.path):await cloud.shopPhotoURL(photo.path);
+   let source=thumbnail&&typeof cloud.campaignThumbnailURL==='function'?await cloud.campaignThumbnailURL('shop',photo.path).catch(()=>null):null;
+   const isThumb=Boolean(source);
+   if(!source&&typeof cloud.shopPhotoURL==='function')source=await cloud.shopPhotoURL(photo.path);
    if(!source)return null;
    const url=new URL(source);
    if(url.protocol!=='https:'||url.origin!==new URL(window.NEO_CONFIG.supabaseUrl).origin||url.username||url.password||
-      !url.pathname.startsWith('/storage/v1/object/sign/'+(thumbnail?'neo-campaign-thumbnails':'neo-shop-products')+'/'))return null;
+      !url.pathname.startsWith('/storage/v1/object/sign/'+(isThumb?'neo-campaign-thumbnails':'neo-shop-products')+'/'))return null;
    return url.href;
   }
   function productCard(block){
@@ -796,16 +834,16 @@
    })().catch(()=>{});
   }
   function render(){
-   const version=++revision;
+   const version=++revision,log=$('.neo-structured-scroll'),scroll=log.scrollTop;
    for(const url of objectUrls)URL.revokeObjectURL(url);
    objectUrls.clear();
    preview.innerHTML=draft.blocks.map((block,index)=>{
     const link=linkFor(block),album=block.album_id;
     const sameSet=other=>block.type==='image'&&other?.type==='image'&&(other.album_id||null)===(album||null);
     const joinsPrevious=sameSet(draft.blocks[index-1]),joinsNext=sameSet(draft.blocks[index+1]);
-    const grouped=album||joinsPrevious||joinsNext;
+    const grouped=album||joinsPrevious||joinsNext||block.type==='image'&&isGeneralCaption(draft.blocks[index+1]);
     const groupStart=grouped&&!joinsPrevious,groupEnd=grouped&&!joinsNext;
-    return `${groupStart?'<section class="structured-photo-set" aria-label="Conjunto de fotos"><p class="sub">'+(album?'Conjunto de fotos · converta em mensagens individuais para enviar':'Fotos em sequência · uma mensagem por imagem')+'</p>':''}<article class="neo-structured-bubble" data-block-id="${e(block.id)}">
+    return `${groupStart?'<section class="structured-photo-set" aria-label="Conjunto de fotos"><p class="sub">'+(album?'Conjunto de fotos · converta em mensagens individuais para enviar':channel==='whatsapp'?'Fotos em sequência · uma mensagem por imagem':'Fotos da publicação')+'</p>':''}<article class="neo-structured-bubble" data-block-id="${e(block.id)}">
      ${grouped&&!readOnly?`<button type="button" class="structured-icon structured-photo-remove" aria-label="Remover foto" data-editor="delete" data-index="${index}">×</button>`:''}
      ${block.type==='image'?'<img data-editor-image="'+e(block.id)+'" alt="Imagem da campanha" role="button" tabindex="0" aria-label="Ampliar imagem da campanha" hidden>':''}
      ${block.type==='image'?'<p class="sub" data-editor-media-status="'+e(block.id)+'" hidden></p>':''}
@@ -822,9 +860,9 @@
       ${block.type==='image'?`<button type="button" class="text-btn" data-editor="replace_image" data-index="${index}">Substituir foto</button>`:''}
       ${block.album_id?`<button type="button" class="text-btn" data-editor="disband_album" data-index="${index}">Converter em fotos individuais</button>`:''}
       ${(['text','image','product','document','community','file','link'].includes(block.type)||productDraft(block))?`<button type="button" class="text-btn" data-editor="edit" data-index="${index}">${block.type==='text'?'Editar texto':'Editar legenda'}</button>`:''}
-      ${['image','file'].includes(block.type)?`<button type="button" class="text-btn" data-editor="caption_split" data-index="${index}">${block.text?'Separar legenda em outra mensagem':'Manter sem legenda'}</button>${draft.blocks[index+1]?.type==='text'?'<button type="button" class="text-btn" data-editor="caption_join" data-index="'+index+'">Usar texto seguinte como legenda</button>':''}`:''}
+      ${['image','file'].includes(block.type)?`<button type="button" class="text-btn" data-editor="caption_split" data-index="${index}">${block.text?'Separar legenda em outra mensagem':'Manter sem legenda'}</button>${draft.blocks[index+1]?.type==='text'&&!isGeneralCaption(draft.blocks[index+1])?'<button type="button" class="text-btn" data-editor="caption_join" data-index="'+index+'">Usar texto seguinte como legenda</button>':''}`:''}
       ${['duplicate','up','down','delete'].map((a,i)=>`<button type="button" class="text-btn" data-editor="${a}" data-index="${index}" ${a==='up'&&!index||a==='down'&&index===draft.blocks.length-1?'disabled':''}>${['Duplicar','Subir','Descer','Excluir'][i]}</button>`).join('')}
-     </div></details>`}</article>${groupEnd?'</section>':''}`;
+     </div></details>`}</article>${groupEnd?(!album?generalCaptionControl(index):'')+'</section>':''}`;
    }).join('')||'<p class="sub">Adicione um bloco para revisar a mensagem.</p>';
    if(channel==='app'){
     const title=document.createElement('h2');title.className='structured-app-popup-title';title.textContent=draft.title||'Título da notificação';preview.prepend(title);
@@ -884,7 +922,7 @@
    }
    const revert=$('[data-editor=revert]');if(revert)revert.hidden=!removed;
    paintLive();
-   composeAction();window.NeoLibraryFiles?.scan(preview);
+   composeAction();log.scrollTop=scroll;window.NeoLibraryFiles?.scan(preview);
    for(const block of draft.blocks){if(block.type==='product')loadProduct(block);else if(productDraft(block))refreshDraftProduct(block);if(['document','community'].includes(block.type))loadReference(block);}
   }
   function add(block){
@@ -934,8 +972,8 @@
   const officialProductGallery=()=>officialProductContext()&&gates.app_product_gallery===true&&
    draft.blocks.filter(productDraft).every(b=>Array.isArray(b.product_media)&&b.product_media.length<=12&&
     b.product_media.every(p=>p?.source==='gallery'&&typeof p.path==='string'&&p.path.length>0));
-  const officialProductReady=()=>officialProductGallery()&&draft.app_settings?.popup_enabled!==false&&
-   draft.app_settings?.push_requested!==true&&field('push')?.checked!==true;
+  const officialProductReady=()=>officialProductGallery()&&(gates.app_official_push===true || (draft.app_settings?.popup_enabled!==false&&
+   draft.app_settings?.push_requested!==true&&field('push')?.checked!==true));
   function dispatchIssues(scheduled){
    const issues=[],add=(key,label,pane,severity='warning')=>issues.push({key,label,pane,severity});
    if(publication?.paused)add('paused','Campanha desligada: reative na Central','settings','blocked');
@@ -953,7 +991,7 @@
    if(channel==='whatsapp'&&(!gates.whatsapp_rich?.ready&&richMode()))add('connect','Confira conexão e autorização','groups','blocked');
    if(testApp&&draft.app_settings?.popup_enabled===false)add('popup','Ative a exibição no App','audience');
    if(channel==='app'){
-    if(!testApp&&(draft.app_settings?.push_requested===true||field('push')?.checked===true||draft.app_settings?.popup_enabled===false))add('app_popup_only','Neste canal oficial, ative o pop-up e desative o push da publicação. Os avisos operacionais do Connect são independentes.','audience','blocked');
+    if(!testApp&&gates.app_official_push!==true&&(draft.app_settings?.push_requested===true||field('push')?.checked===true||draft.app_settings?.popup_enabled===false))add('app_popup_only','Neste canal oficial, ative o pop-up e desative o push da publicação. Os avisos operacionais do Connect são independentes.','audience','blocked');
     if(testApp?!(testGate.enabled&&testGate.destinations>0&&testGate.destinations<=30&&testGate.audience_key):gates.app_enabled!==true)add('app_gate',testApp?'Homologação App não liberada ou sem contas autorizadas':'Publicação App desativada no servidor','schedule','blocked');
     const richApp=testApp?testGate.rich_popup===true:gates.app_rich_popup===true;
     if(!richApp&&draft.blocks.some(b=>b.type!=='text'))add('app_media','O canal ainda não aceita este conteúdo','menu','blocked');
@@ -1011,7 +1049,14 @@
   }
   async function refreshGate(){
    if(testApp){
-    try{const result=await cloud.campaignTest?.('diagnostics');if(current())testGate=result||{};}
+    try{
+     const selected=draft.app_settings?.audience==='users'?draft.app_settings.targets:null;
+     const key=selected?.join(',')||'';
+     const result=await cloud.campaignTest?.('diagnostics',selected?{users:selected}:{});
+     const nowSelected=draft.app_settings?.audience==='users'?draft.app_settings.targets:null;
+     if(!current()||key!==(nowSelected?.join(',')||''))return;
+     testGate=selected&&result?.destinations!==selected.length?{}:result||{};
+    }
     catch{if(current())testGate={};}
     if(current())showGate();
     return;
@@ -1077,12 +1122,20 @@
   }
   function dispatchSummary(scheduled){
    const names=draft.groups.map(id=>groups.find(group=>group.id===id)?.name||'Grupo indisponível');
-   const destinations=testApp?'Somente '+(testGate.destinations||0)+' conta(s) de homologação · sem push':channel==='app'?('Público: '+(draft.app_settings?(draft.app_settings.audience==='all'?'Todos':draft.app_settings.targets.join(', '))+' · '+(draft.app_settings.popup_enabled?'Pop-up':'Sem pop-up')+(draft.app_settings.push_requested?' · Push':''):({all:'Todos',free:'Free',premium:'Premium'}[draft.audience]||'Todos'))):`${names.length} grupo(s)${names.length?' · '+names.join(', '):''}`;
+   const destinations=testApp?'Somente '+(testGate.destinations||0)+' conta(s) de homologação · sem push':channel==='app'?('Público: '+(draft.app_settings?(draft.app_settings.audience==='all'?'Todos':(draft.app_settings.audience==='users'?draft.app_settings.targets.length+' usuário(s) selecionado(s)':draft.app_settings.targets.join(', ')))+' · '+(draft.app_settings.popup_enabled?'Pop-up':'Sem pop-up')+(draft.app_settings.push_requested?' · Push':''):({all:'Todos',free:'Free',premium:'Premium'}[draft.audience]||'Todos'))):`${names.length} grupo(s)${names.length?' · '+names.join(', '):''}`;
    const when=scheduled&&draft.planned_local?draft.planned_local.replace('T',' ')+' (São Paulo)':'Agora';
    const description=draft.blocks.map(block=>labels[block.type]||block.type).join(', ')||'Sem conteúdo';
    const photos=draft.blocks.filter(block=>block.type==='image').length;
    const sequential=channel==='whatsapp'&&photos>1&&!hasNativeAlbum(draft.blocks)?`${photos} fotos em mensagens separadas, na ordem da conversa`:'';
-   return [destinations,when,`${draft.blocks.length} bloco(s): ${description}`,sequential].filter(Boolean).join(' · ');
+   const settings=draft.app_settings;
+   let rules='';
+   if(channel==='app'&&settings){
+    const popup=settings.popup_enabled?`Até ${settings.max_views} exibição(ões) por conta${settings.max_views>1?', com intervalo mínimo de '+settings.frequency_hours+' h':''}.`:'Sem pop-up.';
+    const expiry=settings.ends_local?' Disponível até '+settings.ends_local.replace('T',' ')+' (São Paulo).':'';
+    const push=settings.push_requested?(testApp?' Push em revisão, sem envio em Teste.':' Push solicitado para dispositivos autorizados, sujeito à capacidade do ambiente.'):'';
+    rules=popup+expiry+push;
+   }
+   return [destinations,when,`${draft.blocks.length} bloco(s): ${description}`,sequential,rules].filter(Boolean).join(' · ');
   }
   function productAppIntent(scheduled,replacesBatch=null){
    if(!testApp||!current()||publication?.paused||!state.productRemote||!sameDraft(state.productSavedDraft,draft)
@@ -1095,6 +1148,7 @@
   }
   const replacesOfficialApp=()=>channel==='app'&&Boolean(publication?.replaceBatch)&&!state.productRemote;
   async function requestDispatch(scheduled,trigger,replacesBatch=null){
+   if(pendingGeneralCaptions.size||productPhotoEditing){tell('Salve a legenda em edição antes de continuar.');return;}
    if(saving||dispatching||!current())return;
    if(publication&&state.dispatchConfirmed){tell('Esta publicação já foi registrada. Volte à Central para editar e republicar.');return;}
    productAppConfirmation=null;productWAConfirmation=null;checkDispatch=true;checkScheduled=scheduled;paintIssues();
@@ -1196,6 +1250,11 @@
    $('[data-confirm-content]').textContent=draft.blocks.map(block=>block.text||block.label||block.name||'').filter(Boolean).join('\n\n');
    openPane('confirmation',trigger);
   }
+  function dispatchCentral(action,intent,scheduled){
+   const value=scheduled?field('wait_minutes')?.value:null;
+   if(channel!=='whatsapp'||!value)return cloud.campaignCentral(action,intent);
+   return cloud.campaignScheduleWithDeadline(action,intent,Number(value));
+  }
   async function dispatch(scheduled){
    if(dispatching||saving||!current()||state.dispatchConfirmed&&publication)return;
    if(replacesOfficialApp()){if(scheduled)await saveRemote(true);return;}
@@ -1205,10 +1264,10 @@
     if(!intent||confirmation.localFingerprint!==stableDraft(draft)||intent.revision!==state.revision||intent.scheduled!==scheduled||!sameDraft(state.productSavedDraft,draft)||editing||message.value.trim()){
      tell('A revisão mudou. Confira novamente antes de confirmar.');return;
     }
-    const key=JSON.stringify(intent),request=state.dispatchAttempt?.fingerprint===key?state.dispatchAttempt:{fingerprint:key,id:uuid()};
+    const key=JSON.stringify([intent,scheduled?field('wait_minutes')?.value:null]),request=state.dispatchAttempt?.fingerprint===key?state.dispatchAttempt:{fingerprint:key,id:uuid()};
     state.dispatchAttempt=request;saveLocal();dispatching=true;
     try{
-     const result=await cloud.campaignCentral(intent.batch_id?'product_replace':'product_publish',{...intent,request_id:request.id});
+     const result=await dispatchCentral(intent.batch_id?'product_replace':'product_publish',{...intent,request_id:request.id},scheduled);
      if(!current())return;
      if(!result?.batch_id)throw Error('publication unconfirmed');
      state.dispatchConfirmed=true;state.dispatchAttempt=null;const persisted=saveLocal();
@@ -1227,7 +1286,7 @@
     if(!confirmation||!intent||confirmation.fingerprint!==stableDraft(draft)||JSON.stringify(confirmation.intent)!==JSON.stringify(intent)){
      tell('A revisão ou os destinos mudaram. Confirme novamente.');return;
     }
-    const fingerprint=JSON.stringify(intent);
+    const fingerprint=JSON.stringify([intent,scheduled?field('wait_minutes')?.value:null]);
     const request=state.dispatchAttempt?.fingerprint===fingerprint?state.dispatchAttempt:{fingerprint,id:uuid()};
     state.dispatchAttempt=request;saveLocal();dispatching=true;
     try{
@@ -1252,7 +1311,7 @@
    const request=state.dispatchAttempt?.fingerprint===fingerprint?state.dispatchAttempt:{fingerprint,id:uuid()};
    state.dispatchAttempt=request;saveLocal();dispatching=true;
    try{
-    const result=publication?await cloud.campaignCentral(scheduled?'schedule':'publish',{...intent,request_id:request.id,campaign_id:publication.campaignId,publication_id:publication.id}):testApp?await cloud.campaignTest('publish',{...intent,request_id:request.id}):
+    const result=publication?await dispatchCentral(scheduled?'schedule':'publish',{...intent,request_id:request.id,campaign_id:publication.campaignId,publication_id:publication.id},scheduled):testApp?await cloud.campaignTest('publish',{...intent,request_id:request.id}):
      rich?await cloud.campaignRich('publish',{...intent,request_id:request.id}):
      await cloud.campaignDispatch(action,{...intent,request_id:request.id});
     if(!current())return;
@@ -1455,35 +1514,35 @@
    finally{saving=false;if(current())showGate();}
   }
   const viewport=window.visualViewport;
-  // Preserve the layout of the preview; translate only the composer.
-  let frameHeight=viewport?.height||window.innerHeight,frameWidth=document.documentElement.clientWidth;
+  let viewportFrame=null,viewportSize='';
   const resize=()=>{
-   const visible=viewport?.height||window.innerHeight,width=document.documentElement.clientWidth;
-   const layout=Math.max(document.documentElement.clientHeight,window.innerHeight,visible);
-   if(width!==frameWidth){frameWidth=width;frameHeight=layout;}
-   const focused=dialog.contains(document.activeElement)&&document.activeElement?.matches('textarea,input:not([type=checkbox]):not([type=radio]):not([type=button]),[contenteditable=true]');
-   const full=Math.max(frameHeight,layout);
-   const keyboard=!readOnly&&Math.abs((viewport?.scale||1)-1)<.02&&(full-visible>120)&&(focused||dialog.classList.contains('structured-keyboard-open'));
-   if(!keyboard)frameHeight=visible;
-   dialog.classList.toggle('structured-keyboard-open',keyboard);
-   dialog.style.setProperty('--structured-height',Math.round(visible)+'px');
-   dialog.style.setProperty('--structured-frame-height',Math.round(frameHeight)+'px');
-   dialog.style.setProperty('--structured-top',Math.round(keyboard?(viewport?.offsetTop||0):0)+'px');
-   dialog.style.setProperty('--structured-keyboard',Math.round(keyboard?Math.max(0,frameHeight-visible):0)+'px');
+   if(viewportFrame!==null)return;
+   viewportFrame=requestAnimationFrame(()=>{
+    viewportFrame=null;
+    if(!active||!dialog.open||Math.abs((viewport?.scale||1)-1)>.02)return;
+    const height=Math.round(viewport?.height||window.innerHeight);
+    const top=Math.max(0,Math.round(viewport?.offsetTop||0));
+    const size=height+':'+top;
+    if(size===viewportSize)return;
+    viewportSize=size;
+    dialog.style.setProperty('--structured-height',height+'px');
+    dialog.style.setProperty('--structured-top',top+'px');
+   });
   };
-  viewport?.addEventListener('resize',resize);viewport?.addEventListener('scroll',resize);window.addEventListener('resize',resize);dialog.addEventListener('focusin',resize);resize();
+  viewport?.addEventListener('resize',resize);viewport?.addEventListener('scroll',resize);window.addEventListener('resize',resize);
   let campaignConnectMonitor=null;
   function finish(){
    if(!active)return;
    campaignConnectMonitor?.stop();
    if(stopOpen===stop)stopOpen=null;
-   viewport?.removeEventListener('resize',resize);viewport?.removeEventListener('scroll',resize);window.removeEventListener('resize',resize);dialog.removeEventListener('focusin',resize);
+   viewport?.removeEventListener('resize',resize);viewport?.removeEventListener('scroll',resize);window.removeEventListener('resize',resize);if(viewportFrame!==null)cancelAnimationFrame(viewportFrame);document.documentElement.classList.remove('neo-campaign-editor-open');
    active=false;cancelCatalog();previewAbort.abort();if(openedReference)window.NeoLibraryFiles?.close();clearTimeout(pending);clearTimeout(noticeTimer);window.removeEventListener('pagehide',saveLocal);
    for(const url of objectUrls)URL.revokeObjectURL(url);
    localMedia.clear();dialog.remove();onClosed?.();if(trigger?.isConnected&&!isTyping(trigger))trigger.focus({preventScroll:true});
   }
   function close(){
    dismissKeyboard();
+   if((pendingGeneralCaptions.size||productPhotoEditing)&&!window.confirm('Sair sem salvar a legenda em edição?'))return false;
    if(saving||dispatching||mediaSelectionBusy){tell('Aguarde a confirmação do registro ou a preparação das fotos.');return false;}
    if(!saveLocal()&&!window.confirm('O rascunho não foi salvo. Sair mesmo assim?'))return false;
    dialog.close();return true;
@@ -1493,18 +1552,76 @@
   dialog.addEventListener('close',finish,{once:true});
   dialog.addEventListener('cancel',event=>{event.preventDefault();if(dialog.classList.contains('structured-visual-review-mode'))visualReview(false);else if(sheet&&!sheet.hidden)closeSheet();else close();});
   window.addEventListener('pagehide',saveLocal);
+  const appUsers=new Map((settingsApp().audience==='users'?settingsApp().targets:[]).map(id=>[id,null]));
+  let appUsersOffset=0,appUsersQuery='',appUsersSequence=0,appUsersResults=[],appUsersReady=false;
+  function renderAppUsers(){
+   const label=row=>row?.name||'Conta selecionada';
+   $('[data-app-user-count]').textContent=appUsers.size+' de 20 contas selecionadas';
+   $('[data-app-user-selected]').innerHTML=[...appUsers].map(([id,row])=>`<span>${e(label(row))} <button type="button" class="text-btn" data-editor="app_user_remove" data-id="${e(id)}">Remover</button></span>`).join('');
+   $('[data-app-user-results]').innerHTML=appUsersResults.slice(0,25).map(row=>`<button type="button" class="secondary" data-editor="app_user_add" data-id="${e(row.id)}" ${appUsers.has(row.id)||appUsers.size>=20?'disabled':''}>${e(label(row))}${row.email?' · '+e(row.email):''}</button>`).join('');
+   $('[data-editor=app_user_more]').hidden=appUsersResults.length<26;
+  }
+  async function searchAppUsers(more=false,hydrate=false){
+   if(!appUsersReady)return;
+   const term=field('app_user_search').value.trim();
+   if(!hydrate&&term.length<2){tell('Digite pelo menos dois caracteres.');return;}
+   const offset=more&&term===appUsersQuery?appUsersOffset+25:0;
+   const seq=++appUsersSequence;
+   try{
+    const rows=await cloud.campaignAppReport('users',hydrate?{selected:[...appUsers.keys()]}:{search:term,offset});
+    if(!current()||seq!==appUsersSequence||!Array.isArray(rows))return;
+    if(hydrate){for(const row of rows)if(appUsers.has(row.id))appUsers.set(row.id,row);}
+    else{appUsersResults=rows;appUsersOffset=offset;appUsersQuery=term;if(!rows.length)tell('Nenhuma conta encontrada.');}
+    renderAppUsers();
+   }catch{if(current()&&seq===appUsersSequence)tell('Busca de usuários indisponível.');}
+  }
+  async function loadAppUserCapability(){
+   if(!advancedApp||typeof cloud.campaignAppReport!=='function')return;
+   try{const enabled=await cloud.campaignAppReport('selected_users_ready');if(!current()||enabled!==true||appUsersReady)return;
+    appUsersReady=true;
+    const option=document.createElement('option');option.value='users';option.textContent='Usuários selecionados';field('app_audience').append(option);
+    if(settingsApp().audience==='users')field('app_audience').value='users';
+    syncAppSettingsFields();renderAppUsers();
+    if(appUsers.size)void searchAppUsers(false,true);
+   }catch{}
+  }
+  function syncAppSettingsFields(){
+   const audience=field('app_audience').value;
+   $('[data-app-plans]').hidden=audience!=='plan';
+   $('[data-app-segments]').hidden=audience!=='segment';
+   $('[data-app-users]').hidden=audience!=='users';
+   $('[data-app-popup-rules]').hidden=!field('app_popup').checked;
+   $('[data-app-frequency]').hidden=Number(field('app_views').value)<=1;
+   $('[data-app-frequency-custom]').hidden=field('app_frequency_choice').value!=='custom';
+  }
+  let appPlansLoading=false;
+  async function loadAppPlans(){
+   if(!advancedApp||appPlansLoading)return;
+   appPlansLoading=true;
+   const list=$('[data-app-plan-options]'),status=$('[data-app-plan-status]');
+   let plans=[];
+   try{plans=await cloud.campaignAppReport('plans');}
+   catch{if(current())status.textContent='Não foi possível consultar os planos cadastrados.';appPlansLoading=false;}
+   if(!current())return;
+   if(!Array.isArray(plans))plans=[];
+   const a=settingsApp(),selected=a.audience==='plan'?a.targets:[];
+   const rows=[...new Set([...plans,...selected])].filter(code=>typeof code==='string'&&/^[a-z0-9_-]{1,40}$/.test(code));
+   list.innerHTML=rows.map(code=>`<label class="check"><input type="checkbox" name="app_plan" value="${e(code)}" ${selected.includes(code)?'checked':''}> ${e(code)}</label>`).join('');
+   if(!rows.length&&!status.textContent)status.textContent='Nenhum plano atribuído foi encontrado.';
+  }
+  if(advancedApp){syncAppSettingsFields();void loadAppUserCapability();}
   dialog.addEventListener('input',event=>{
    const name=event.target.name;
    if(name==='group_search'){renderGroups();return;}
-   if(advancedApp&&name.startsWith('app_')){
+   if(advancedApp&&name.startsWith('app_')&&name!=='app_user_search'){
     const audience=field('app_audience').value;
     const checked=key=>[...dialog.querySelectorAll('[name="'+key+'"]:checked')].map(x=>x.value);
-    dialog.querySelector('[data-app-plans]').hidden=audience!=='plan';dialog.querySelector('[data-app-segments]').hidden=audience!=='segment';
-    draft.app_settings={audience,targets:audience==='plan'?[...new Set(field('app_targets').value.split(',').map(x=>x.trim()).filter(Boolean))]:audience==='segment'?checked('app_segment'):[],popup_enabled:field('app_popup').checked,push_requested:field('app_push').checked,frequency_hours:Number(field('app_frequency').value),max_views:Number(field('app_views').value),priority:Number(field('app_priority').value),weekdays:checked('app_day').map(Number),opens_at:field('app_open').value,closes_at:field('app_close').value||'24:00',ends_local:field('app_end').value};
-    changed();return;
+    syncAppSettingsFields();
+    draft.app_settings={audience,targets:audience==='plan'?($('[data-app-plan-options]').children.length?checked('app_plan'):(settingsApp().audience==='plan'?settingsApp().targets:[])):audience==='segment'?checked('app_segment'):audience==='users'?[...appUsers.keys()]:[],popup_enabled:field('app_popup').checked,push_requested:field('app_push').checked,frequency_hours:Number(field('app_frequency_choice').value==='custom'?field('app_frequency').value:field('app_frequency_choice').value),max_views:Number(field('app_views').value),priority:Number(field('app_priority').value),weekdays:checked('app_day').map(Number),opens_at:field('app_open').value,closes_at:field('app_close').value||'24:00',ends_local:field('app_end').value};
+    changed();if(testApp&&name==='app_audience')void refreshGate();return;
    }
    if(['title','planned_local','audience'].includes(name)){draft[name]=event.target.value;if(name==='title')$('[data-campaign-name]').textContent=draft.title;changed();}
-   if(name==='message'){changed();paintLive(!dialog.classList.contains('structured-keyboard-open'));}
+   if(name==='message')changed();
    if(['weekly_count','push','photo_quality'].includes(name))changed();
   });
   dialog.addEventListener('change',async event=>{
@@ -1561,7 +1678,7 @@
       await storeMedia('readwrite',store=>{for(const image of prepared)store.delete(mediaKey(image.id));}).catch(()=>{});
       return;
      }
-     const photos=prepared.map(({id})=>({source:'custom',id}));
+     const photos=prepared.map(({id})=>({source:'custom',id,...(original?.caption?{caption:original.caption}:{})}));
      if(slot===null)block.product_media.push(...photos);else block.product_media.splice(slot,1,...photos);
      render();changed();saveLocal();
     }catch{if(current())tell('Falha ao guardar as imagens. O bloco anterior foi preservado.');}
@@ -1573,14 +1690,14 @@
    if(!file||mediaSelectionBusy)return;
    if(pickingAlbum){
     const files=Array.from(input.files||[]);input.value='';input.multiple=false;pickingAlbum=false;
-    if(channel!=='whatsapp'||editing||message.value.trim()||files.length<2||files.length>4||draft.blocks.length+files.length>32||files.some(f=>!f.size||f.size>50*1024*1024||!(/^image\/(jpeg|png|webp|heic|heif|avif)$/.test(f.type)||/\.(heic|heif)$/i.test(f.name)))){tell('Conclua a edição e escolha de 2 a 4 fotos válidas, dentro do limite de 32 blocos.');return;}
+    if(editing||message.value.trim()||files.length<2||files.length>4||draft.blocks.length+files.length>32||files.some(f=>!f.size||f.size>50*1024*1024||!(/^image\/(jpeg|png|webp|heic|heif|avif)$/.test(f.type)||/\.(heic|heif)$/i.test(f.name)))){tell('Conclua a edição e escolha de 2 a 4 fotos válidas, dentro do limite de 32 blocos.');return;}
     mediaSelectionBusy=true;const prepared=[];
     try{
      for(const file of files){const image=await prepareImage(file,field('photo_quality').value);if(!current())return;const jpeg=await jpegForDispatch(image);if(!current())return;prepared.push({id:uuid(),jpeg,name:String(file.name||'Foto').slice(0,120)});}
      if(!current()||draft.blocks.length+prepared.length>32)return;
      await storeMedia('readwrite',store=>{for(const row of prepared)store.put(row.jpeg,mediaKey(row.id));});
      if(!current()||draft.blocks.length+prepared.length>32){await storeMedia('readwrite',store=>{for(const row of prepared)store.delete(mediaKey(row.id));}).catch(()=>{});return;}
-     draft.blocks.push(...prepared.map(row=>({id:row.id,type:'image',name:row.name,layout:'caption',text:''})));captionTarget=prepared[0].id;composeAction();closeSheet();render();changed();saveLocal();tell('Fotos preparadas na ordem da conversa. Cada foto terá sua própria mensagem.');
+     draft.blocks.push(...prepared.map(row=>({id:row.id,type:'image',name:row.name,layout:'caption',text:''})));captionTarget=null;composeAction();closeSheet();render();changed();saveLocal();tell(channel==='whatsapp'?'Fotos preparadas na ordem da conversa. Cada foto terá sua própria mensagem.':'Fotos adicionadas na ordem da publicação.');
     }catch{if(current())tell('Não foi possível preparar todas as fotos. O rascunho anterior foi mantido.');}
     finally{mediaSelectionBusy=false;}
     return;
@@ -1612,6 +1729,7 @@
      const next={...replacement,id,name:String(file.name||'Foto').slice(0,120)};
      delete next.media_path;
      draft.blocks[slot]=next;
+     if(pendingGeneralCaptions.has(replacement.id)){pendingGeneralCaptions.set(id,pendingGeneralCaptions.get(replacement.id));pendingGeneralCaptions.delete(replacement.id);}
      if(captionTarget===replacement.id)captionTarget=id;
      if(editing===replacement.id)editing=id;
      closeSheet();render();composeAction();changed();return;
@@ -1620,7 +1738,7 @@
     if(videoPick){localMedia.clear();localMedia.set(id,asset);}
     draft.blocks.push({id,type:image?'image':'file',name:(image?file.name:file.name.replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g,'_')).slice(0,120),layout,text:''});
     if(image||['application/pdf','video/mp4','video/quicktime'].includes(file.type)){captionTarget=id;if(layout==='caption'&&!message.value.trim()&&!editing)editing=id;composeAction();}
-    closeSheet();render();changed();if(videoPick){tell('Vídeo anexado. Confira a prévia na conversa.');preview.querySelector('[data-block-id="'+CSS.escape(id)+'"]')?.scrollIntoView({block:'nearest'});}
+    closeSheet();render();changed();if(videoPick){tell('Vídeo anexado. Confira a prévia na conversa.');}
    }catch(error){if(current())tell('Não foi possível guardar o arquivo neste dispositivo: '+(error?.message||'tente novamente.'));}
   });
   function cancelCatalog(){catalogController?.abort();catalogController=null;catalogToken++;catalogGenerating=false;catalogReady=false;}
@@ -1631,6 +1749,7 @@
    if(catalogKind==='community'){button.hidden=true;status.textContent='';return;}
    const missing=catalogRows.filter(row=>row.thumbSource&&!row.thumb).length;
    button.hidden=!catalogReady||!missing;button.disabled=catalogGenerating;
+   if(catalogKind==='product'&&!catalogReady){status.textContent='';return;}
    status.textContent=catalogGenerating?'Preparando miniaturas faltantes…':!catalogReady?'Miniaturas serão disponibilizadas após a atualização do armazenamento.':missing?missing+' miniatura(s) ainda não preparadas.':'';
   }
   function showCatalogThumb(box,row,i,token,signal){if(!catalogCurrent(token,signal)||!row.thumb)return;const holder=box.querySelector('[data-catalog-thumb="'+i+'"]');if(!holder)return;
@@ -1772,7 +1891,7 @@
      if(!valid()||!productOffer(item)){
       await storeMedia('readwrite',store=>store.delete(mediaKey(id))).catch(()=>{});return;
      }
-     block.product_media[slot]={source:'custom',id,offer_snapshot:{price_cents:offer.sale,original_price_cents:Number(item.price_cents),valid_until:offer.validUntil}};render();changed();saveLocal();
+     block.product_media[slot]={source:'custom',id,...(photo.caption?{caption:photo.caption}:{}),offer_snapshot:{price_cents:offer.sale,original_price_cents:Number(item.price_cents),valid_until:offer.validUntil}};render();changed();saveLocal();
     }catch(error){if(current())tell(error.message||'Não foi possível preparar o selo.');}
     finally{mediaSelectionBusy=false;}
   }
@@ -1949,7 +2068,8 @@
      .slice(0,30).map(row=>({id:row.id,label:[row.alias,row.created_at&&new Date(row.created_at).toLocaleDateString('pt-BR'),row.body?.slice(0,120)].filter(Boolean).join(' · ')||'Publicação',photoPath:row.photo_path})):
      await endpoint(cloud,'catalog',{kind:action,search});
     if(!valid())return;
-    catalogRows=results.map(row=>({...row,kind:action}));
+    if(!Array.isArray(results))throw Object.assign(Error('Formato do catálogo'),{code:'CATALOG_SHAPE'});
+    catalogRows=results.filter(row=>row&&typeof row.id==='string'&&typeof row.label==='string').map(row=>({...row,kind:action}));
     box.classList.add('structured-catalog-grid');
     box.innerHTML=catalogRows.map((row,i)=>{
      const offer=productOffer(row);
@@ -1989,13 +2109,21 @@
       const label=box.querySelector('[data-catalog-kind="'+i+'"]');if(label)label.textContent=kind;
       if(file?.path&&(mime==='application/pdf'||mime.startsWith('video/')||mime.startsWith('image/')))row.thumbSource={kind:'library',path:file.path,file};
      }
-     if(!valid()||!catalogReady||!row.thumbSource)return;
-     row.thumb=await cloud.campaignThumbnailURL(row.thumbSource.kind,row.thumbSource.path);
+     if(!valid()||!row.thumbSource)return;
+     const {kind,path}=row.thumbSource;
+     if(catalogReady)row.thumb=await cloud.campaignThumbnailURL(kind,path).catch(()=>null);
+     if(!row.thumb&&valid()&&kind==='shop'&&typeof cloud.shopPhotoURL==='function')row.thumb=await cloud.shopPhotoURL(path);
      if(valid())showCatalogThumb(box,row,i,token,signal);
     },valid);
     if(valid())catalogStatus();
-   }catch{if(valid())box.textContent='Catálogo indisponível.';}
+   }catch(error){
+    if(!valid())return;
+    const code=String(error?.code||'');
+    const category=/^(PGRST[0-9]{3}|[0-9A-Z]{5}|CATALOG_SHAPE)$/.test(code)?code:'CATALOG_REQUEST';
+    box.textContent='Catálogo indisponível. Código: '+category+'.';
+   }
   }
+  dialog.addEventListener('input',event=>{if(event.target.dataset.generalCaption)pendingGeneralCaptions.set(event.target.dataset.generalCaption,event.target.value);});
   dialog.addEventListener('keydown',event=>{
    if(event.key==='Enter'&&event.target.name==='catalog_search'){event.preventDefault();void searchCatalog();return;}
    if(['Enter',' '].includes(event.key)&&event.target.matches('[data-editor-image]')){
@@ -2036,7 +2164,7 @@
    if(target){
     if(target==='compose'){closeSheet(false);return;}
     if(['product','product_gallery','document','community'].includes(target)){
-     catalogGallery=target==='product'||target==='product_gallery';catalogKind=catalogGallery?'product':target;field('catalog_search').value='';openPane('catalog',control);void searchCatalog();return;
+     catalogGallery=target==='product'||target==='product_gallery';catalogKind=catalogGallery?'product':target;field('catalog_search').value='';const catalogPane=$('[data-editor-pane=catalog]');const label=catalogGallery?'Produtos':'Referências';catalogPane.querySelector('h3').textContent=label;catalogPane.setAttribute('aria-label',label);openPane('catalog',control);void searchCatalog();return;
     }
     if(sheet&&!sheet.hidden&&target==='menu'&&control===sheetTrigger){closeSheet();return;}
     openPane(target,control);return;
@@ -2045,6 +2173,17 @@
    if(format){toggleFormat(format);return;}
    const action=control.dataset.editor,index=Number(control.dataset.index),block=draft.blocks[index];
    if(action)dismissKeyboard();
+   if(action==='app_user_search'||action==='app_user_more'){void searchAppUsers(action==='app_user_more');return;}
+   if(action==='app_user_add'||action==='app_user_remove'){
+    if(!appUsersReady||field('app_audience')?.value!=='users')return;
+    const id=control.dataset.id;
+    if(action==='app_user_remove')appUsers.delete(id);
+    else if(appUsers.size<20){
+     const row=appUsersResults.find(item=>item.id===id);if(row)appUsers.set(id,row);
+    }
+    draft.app_settings={...settingsApp(),audience:'users',targets:[...appUsers.keys()]};renderAppUsers();changed();if(testApp)void refreshGate();
+    return;
+   }
    if(action==='close')close();
    if(action==='sheet_close')closeSheet();
    if(action==='open_reference'){
@@ -2054,7 +2193,7 @@
    if(readOnly){if(action==='edit_preview'&&close())onEdit?.();return;}
    if(action==='choose_image'||action==='choose_album'||action==='choose_document'||action==='choose_video'){
     if(mediaSelectionBusy)return;
-    replacingImage=null;pickingVideo=action==='choose_video';pickingAlbum=action==='choose_album'&&channel==='whatsapp';
+    replacingImage=null;pickingVideo=action==='choose_video';pickingAlbum=action==='choose_album';
     field('media').multiple=pickingAlbum;
     field('media').accept=(action==='choose_image'||pickingAlbum)?'image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif,.heic,.heif':pickingVideo?'video/mp4,video/quicktime,.mp4,.mov,.m4v':'application/pdf,text/plain';
     field('media').click();return;
@@ -2073,6 +2212,7 @@
     quality.value=modes[(modes.indexOf(quality.value)+1)%modes.length];changed();return;
    }
    if(action==='caption'){
+    if(productPhotoEditing){tell('A legenda da foto selecionada já está no compositor.');return;}
     const selected=draft.blocks.find(row=>row.id===captionTarget);
     if(!selected)return;
     if(editing===selected.id){
@@ -2090,7 +2230,7 @@
     message.setSelectionRange(...selection);return;
    }
    if(action==='connect'&&close())onConnect?.();
-   if(action==='save'&&!dialog.classList.contains('structured-visual-review-mode'))void saveRemote();
+   if(action==='save'&&!dialog.classList.contains('structured-visual-review-mode')){if(pendingGeneralCaptions.size||productPhotoEditing){tell('Salve a legenda geral antes de registrar a publicação.');return;}void saveRemote();}
    if(action==='fresh'){
     if(!state.remoteId&&!window.confirm('Iniciar outro rascunho e substituir a cópia local ao editar?'))return;
     if(close())open({cloud,channel,trigger,onSaved,onConnect,fresh:true});
@@ -2158,16 +2298,24 @@
     }catch(error){if(current())tell(error.message||'Não foi possível abrir a imagem.');}
     return;
    }
-   if(action==='product_photo_badge'&&productDraft(block)){await applyProductBadge(block,Number(control.dataset.slot));return;}
+   if(action==='product_photo_badge'&&productDraft(block)){if(productPhotoEditing){tell('Salve a legenda da foto primeiro.');return;}await applyProductBadge(block,Number(control.dataset.slot));return;}
+   if(action==='product_photo_caption'&&productDraft(block)){
+    if(!productPhotoCaptionsReady||editing||message.value.trim()&&!productPhotoEditing){tell('Conclua a edição atual.');return;}
+    const photo=block.product_media[Number(control.dataset.slot)];
+    if(!photo)return;
+    if(productPhotoEditing&&message.value!==(productPhotoEditing.photo.caption||'')){tell('Salve a legenda da foto atual antes de trocar.');return;}
+    productPhotoEditing={block,photo};captionTarget=block.id;message.value=photo.caption||'';render();return;
+   }
    if(action?.startsWith('product_')&&productDraft(block)){
     if(readOnly||mediaSelectionBusy)return;
+    if(productPhotoEditing){tell('Salve a legenda da foto antes de alterar a galeria.');return;}
     const slot=Number(control.dataset.slot),media=block.product_media;
     if(action==='product_photo_remove'&&media[slot])media.splice(slot,1);
     if(action==='product_clear')block.product_media=[];
     if(action==='product_photo_original'&&media[slot]?.offer_snapshot){
      const path=draftProducts.get(block.ref)?.gallery?.[0];
      if(!path){tell('A foto principal está indisponível. Atualize o produto ou substitua a imagem.');return;}
-     media[slot]={source:'gallery',path};
+     media[slot]={source:'gallery',path,...(media[slot].caption?{caption:media[slot].caption}:{})};
     }
     if(action==='product_photo_up'||action==='product_photo_down'){
      const to=slot+(action==='product_photo_up'?-1:1);
@@ -2180,7 +2328,7 @@
       if(!current()||!draft.blocks.includes(block))return;
       if(!item||!Array.isArray(item.gallery)){draftProducts.delete(block.ref);render();throw Error('Produto indisponível.');}
       draftProducts.set(block.ref,item);
-      if(action==='product_restore')block.product_media=item.gallery.map(path=>({source:'gallery',path}));
+      if(action==='product_restore')block.product_media=item.gallery.map(path=>{const previous=media.find(photo=>photo.path===path);return {source:'gallery',path,...(previous?.caption?{caption:previous.caption}:{})};});
      }catch(error){if(current())tell(error.message||'Não foi possível atualizar o produto.');return;}
      finally{mediaSelectionBusy=false;}
     }
@@ -2195,6 +2343,13 @@
     if(action==='library_permission_apply'){await applyLibrarySharePermission();return;}
    if(action?.startsWith('library_share_')){await addLibraryFile(action.slice('library_share_'.length));return;}
    if(action==='text'){
+    if(productPhotoEditing){
+     const {block,photo}=productPhotoEditing,text=message.value.trim();
+     if(text.length>1000||/(https?:\/\/|www\.|\/storage\/v1\/|[?&](token|signature|apikey)=)/i.test(text)){tell('Use até 1.000 caracteres e mantenha o link comercial gerado pelo NeoPep.');return;}
+     if(!draft.blocks.includes(block)||!block.product_media.includes(photo)){tell('A foto foi substituída. Selecione uma foto para editar a legenda.');productPhotoEditing=null;message.value='';render();return;}
+     if(text)photo.caption=text;else delete photo.caption;
+     productPhotoEditing=null;message.value='';render();changed();saveLocal();return;
+    }
     const text=message.value.trim();
     if(editing){
      const activeBlock=draft.blocks.find(row=>row.id===editing);
@@ -2212,6 +2367,17 @@
     }else if(!add({type:'text',text}))return;
     message.value='';paintLive();
    }
+   if(action==='save_general_caption'&&block){
+    const input=control.parentElement.querySelector('[data-general-caption]');
+    const value=input.value.trim(),next=draft.blocks[index+1],existing=isGeneralCaption(next);
+    if(editing===next?.id&&editing){tell('Conclua o texto em edição no compositor.');return;}
+    if(value&&!existing&&draft.blocks.length>=32){tell('Limite de 32 blocos por rascunho.');return;}
+    if(existing&&value)next.text=value;
+    else if(existing)draft.blocks.splice(index+1,1);
+    else if(value)draft.blocks.splice(index+1,0,{id:generalCaptionPrefix+uuid().slice(9),type:'text',text:value});
+    pendingGeneralCaptions.delete(block.id);
+    render();changed();saveLocal();return;
+   }
    if(action==='replace_image'&&block?.type==='image'){
     if(mediaSelectionBusy)return;
     pickingVideo=false;pickingAlbum=false;replacingImage=block;
@@ -2221,6 +2387,7 @@
    }
    if(action==='disband_album'&&block?.album_id){if(!window.confirm('Converter este álbum em fotos individuais? O envio futuro será separado.'))return;const group=block.album_id;for(const b of draft.blocks)if(b.album_id===group)delete b.album_id;render();changed();return;}
    if(['caption_split','caption_join'].includes(action)&&block){
+    if(isGeneralCaption(draft.blocks[index+1])){tell('Edite a legenda geral no campo abaixo das fotos.');return;}
     if(block.album_id){tell('Álbuns preservam legendas por foto. Adicione texto separado antes ou depois do álbum.');return;}
     if(editing||message.value.trim()){tell('Confirme o texto ou a legenda em edição antes de mudar o modo.');return;}
     const problem=mediaCaptionMode(draft.blocks,index,action==='caption_split'?'separate':'join',uuid);
@@ -2228,7 +2395,7 @@
     captionTarget=block.id;render();changed();return;
    }
    if(action==='edit'&&block){
-    if(captionTypes.includes(block.type)){selectCaption(block);return;}
+    if(captionTypes.includes(block.type)){captionTarget=block.id;selectCaption(block);return;}
     if(editing!==block.id&&message.value.trim()){tell('Conclua o texto em edição antes de trocar de bloco.');return;}
     editing=block.id;message.value=block.text||'';
     composeAction();changed();
@@ -2249,14 +2416,19 @@
    }
    if(['up','down'].includes(action)&&block){
     const to=index+(action==='up'?-1:1);
+    if(pendingGeneralCaptions.size){tell('Salve a legenda geral antes de reordenar.');return;}
+    if(isGeneralCaption(block)||isGeneralCaption(draft.blocks[to])||productDraft(block)&&isGeneralCaption(draft.blocks[index+1])||productDraft(draft.blocks[to])&&isGeneralCaption(draft.blocks[to+1])){
+     tell('A legenda geral acompanha as fotos. Reordene as imagens dentro do conjunto.');return;
+    }
     if(to>=0&&to<draft.blocks.length){const next=moveAlbumBlock(draft.blocks,index,action==='up'?-1:1);if(next){draft.blocks=next;render();changed();}}
    }
-   if(action==='delete'&&block){if(block.album_id&&draft.blocks.filter(b=>b.album_id===block.album_id).length<=2){tell('Álbum precisa de duas fotos. Converta em fotos individuais antes de remover.');return;}if(captionTarget===block.id){captionTarget=null;composeAction();}removed={block,index};draft.blocks.splice(index,1);if(editing===block.id){editing=null;message.value='';composeAction();}render();changed();}
+   if(action==='delete'&&block){pendingGeneralCaptions.delete(block.id);if(block.album_id&&draft.blocks.filter(b=>b.album_id===block.album_id).length<=2){tell('Álbum precisa de duas fotos. Converta em fotos individuais antes de remover.');return;}if(captionTarget===block.id){captionTarget=null;composeAction();}removed={block,index};draft.blocks.splice(index,1);if(editing===block.id){editing=null;message.value='';composeAction();}render();changed();}
    if(action==='revert'&&removed&&draft.blocks.length<32){const next=draft.blocks.slice();next.splice(removed.index,0,removed.block);if(albumDraftIssue(next)){tell('Não é possível restaurar nessa posição sem separar o álbum.');return;}draft.blocks=next;removed=null;render();changed();}
   });
   if(remote&&!state.savedDraft&&state.revision===remote.revision)state.savedDraft=JSON.stringify(remote.draft);
-  render();if(!readOnly)renderGroups();dialog.showModal();$('[data-editor=close]').focus();
+  render();if(!readOnly)renderGroups();document.documentElement.classList.add('neo-campaign-editor-open');dialog.showModal();resize();
   if(!readOnly&&!draft.title.trim())openPane('settings',$('[data-pane-open=settings]'));
+  if(!readOnly&&typeof cloud.campaignAppReport==='function')void cloud.campaignAppReport('product_photo_captions').then(ready=>{if(current()&&ready===true){productPhotoCaptionsReady=true;render();}}).catch(()=>{});
   if(!readOnly){if(channel==='whatsapp'){campaignConnectMonitor=mountCampaignConnectStatus({root:$('[data-editor-connect-status]'),cloud,active:current});void refreshGroups().then(refreshGate);}else void refreshGate();}
   return stop;
  }

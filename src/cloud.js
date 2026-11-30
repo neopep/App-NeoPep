@@ -120,9 +120,31 @@ const api={configured,connectTestEnabled:connectEnabled,
   if(version!==identityVersion)throw Error('A conta mudou.');
   return result;
  },
+ async campaignScheduleWithDeadline(action,data,minutes){
+  const version=identityVersion;
+  const result=ok(await need().rpc('neo_campaign_wa_schedule_with_deadline_v1',{p_action:action,p_data:data,p_minutes:minutes}));
+  if(version!==identityVersion)throw Error('A conta mudou.');
+  return result;
+ },
  async campaignCentral(action,data={}){
   const version=identityVersion;
   const result=ok(await need().rpc('neo_campaign_central_v1',{p_action:action,p_data:data}));
+  if(version===identityVersion&&action==='get'&&data.channel!=='app'&&Array.isArray(result?.publications)){
+   const batches=result.publications.flatMap(row=>row.batches||[]);
+   const ids=batches.map(row=>row.id).filter(id=>typeof id==='string');
+   if(ids.length&&ids.length<=100){
+    const [status,preparation]=await Promise.all([
+     need().rpc('neo_campaign_wa_deadline_status_v1',{p_batches:ids}),
+     need().rpc('neo_campaign_wa_preparation_status_v1',{p_batches:ids})
+    ]);
+    if(version!==identityVersion)throw Error('A conta mudou.');
+    for(const batch of batches){
+     if(!status?.error&&status?.data&&Object.hasOwn(status.data,batch.id))batch.deadline_reached=true;
+     if(!preparation?.error&&preparation?.data&&Object.hasOwn(preparation.data,batch.id))
+      batch.preparation_state=preparation.data[batch.id];
+    }
+   }
+  }
   if(version!==identityVersion)throw Error('A conta mudou.');
   return result;
  },
@@ -159,7 +181,10 @@ const api={configured,connectTestEnabled:connectEnabled,
   if(version!==identityVersion)throw Error('A conta mudou.');
   return result;
  },
- async campaignProductDraft(action,data={}){need();if(!isAdmin)throw Error('Autorização administrativa obrigatória.');const version=identityVersion;const result=ok(await client.rpc('neo_campaign_product_draft_v1',{p_action:action,p_data:data}));if(version!==identityVersion)throw Error('A conta mudou.');return result;},
+ async campaignProductDraft(action,data={}){const connection=need(),account=user?.id,version=identityVersion;if(!account)throw Error('Sessão administrativa obrigatória.');const result=await connection.rpc('neo_campaign_product_draft_v1',{p_action:action,p_data:data});if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');return ok(result);},
+ async campaignAppReport(action,data={}){const connection=need(),version=identityVersion;const result=await connection.rpc('neo_campaign_app_report_014',{p_action:action,p_data:data});if(version!==identityVersion)throw Error('A conta mudou.');return ok(result);},
+ async campaignNoticePreferences(data={}){const connection=need(),version=identityVersion;const result=await connection.rpc('neo_campaign_admin_notice_preferences_014',{p_data:data});if(version!==identityVersion)throw Error('A conta mudou.');return ok(result);},
+ async campaignPushOpen(id){const connection=need(),version=identityVersion;const result=await connection.rpc('neo_campaign_official_push_open_014',{p_campaign:id});if(version!==identityVersion)throw Error('A conta mudou.');return ok(result);},
  async campaignRich(action,data={}){
   const version=identityVersion;
   const result=ok(await need().rpc('neo_campaign_rich_admin_v1',{p_action:action,p_data:data}));

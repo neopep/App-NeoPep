@@ -1,0 +1,18 @@
+--- a/index.mjs
++++ b/index.mjs
+@@ -125,6 +125,15 @@
+             return;
+           }
+         }
++        if (job.kind === "campaign" && job.official_campaign_id) {
++          const checked = await client.rpc("neo_campaign_official_push_check_014", { p_id: job.id });
++          if (checked.error || checked.data !== true) return;
++          payload.campaign_id = job.official_campaign_id;
++        }
++        if (job.kind === "campaign_admin" && job.campaign_id && ["app", "wa"].includes(job.campaign_channel)) {
++          payload.campaign_id = job.campaign_id;
++          payload.campaign_channel = job.campaign_channel;
++        }
+         let ttl = 300;
+         if (job.kind === "shop") {
+           const checked = await client.rpc("neo_shop_notice_push_check_v1", {

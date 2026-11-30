@@ -220,3 +220,12 @@ dialog[data-campaign-edit] .neo-campaign-editor-head{position:sticky;top:0;z-ind
  position:absolute;inset:.25rem .25rem auto auto;z-index:1;
  min-width:44px;min-height:44px;border-radius:50%;background:var(--solid);color:var(--ink);
 }
+
+.structured-general-caption{grid-column:1/-1;display:grid;gap:.25rem;min-width:0}
+.structured-general-caption textarea{width:100%;resize:vertical}
+.structured-general-caption .text-btn{justify-self:end}
+
+.campaign-field-help{display:inline-block;position:relative;margin:.125rem .25rem .35rem}
+.campaign-field-help summary{display:grid;place-items:center;min-width:2rem;min-height:2rem;cursor:pointer;color:var(--ink);list-style:none;border-radius:50%;background:var(--campaign-rail)}
+.campaign-field-help summary::-webkit-details-marker{display:none}
+.campaign-field-help p{padding:.35rem .65rem;max-width:22rem;margin:0;border-radius:.5rem;background:var(--campaign-rail);color:var(--ink)}

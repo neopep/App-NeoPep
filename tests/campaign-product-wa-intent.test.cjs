@@ -2,9 +2,9 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const source=fs.readFileSync(path.join(__dirname,'../dist/admin/campaign-editor.js'),'utf8');
 const body=source.slice(source.indexOf('  const replacesOfficialApp='),source.indexOf('  async function jpegForDispatch('));
 const create=new Function('env','with(env){'+body+';return {requestDispatch,dispatch};}');
-function fixture({enabled=true,replace=null}={}){
+function fixture({enabled=true,replace=null,wait=null}={}){
  const calls=[],nodes={},draft={title:'Fixture',groups:['g'],blocks:[{type:'product_draft'}],planned_local:'2099-01-01T12:00'},state={revision:2,productRemote:true,productSavedDraft:JSON.stringify(draft)};
- const env={draft,state,publication:{id:'pub',campaignId:'camp',replaceBatch:replace},channel:'whatsapp',message:{value:''},saving:false,dispatching:false,editing:false,productAppConfirmation:null,productWAConfirmation:null,checkDispatch:false,checkScheduled:false,pendingDispatch:null,current:()=>true,paintIssues:()=>{},openPane:pane=>calls.push(['pane',pane]),tell:v=>calls.push(['tell',v]),$:k=>nodes[k]??(nodes[k]={}),productWAContext:()=>true,sameDraft:(a,b)=>a===JSON.stringify(b),stableDraft:JSON.stringify,dispatchSummary:()=>'fixture',uuid:()=>'req',saveLocal:()=>true,draftIsClean:()=>true,dialog:{close:()=>calls.push(['close'])},onSaved:()=>{},cloud:{campaignCentral:async(a,p)=>{calls.push([a,p]);if(a==='product_preview')return {preview_valid:true,publish_enabled:enabled,confirmation_fingerprint:'a'.repeat(64),message_count_per_group:1,preview:{messages:[{kind:'text',body:'fixture'}]}};return {batch_id:'b'};}}};
+ const env={draft,state,field:()=>wait===null?null:{value:wait},pendingGeneralCaptions:new Map(),productPhotoEditing:null,publication:{id:'pub',campaignId:'camp',replaceBatch:replace},channel:'whatsapp',message:{value:''},saving:false,dispatching:false,editing:false,productAppConfirmation:null,productWAConfirmation:null,checkDispatch:false,checkScheduled:false,pendingDispatch:null,current:()=>true,paintIssues:()=>{},openPane:pane=>calls.push(['pane',pane]),tell:v=>calls.push(['tell',v]),$:k=>nodes[k]??(nodes[k]={}),productWAContext:()=>true,sameDraft:(a,b)=>a===JSON.stringify(b),stableDraft:JSON.stringify,dispatchSummary:()=>'fixture',uuid:()=>'req',saveLocal:()=>true,draftIsClean:()=>true,dialog:{close:()=>calls.push(['close'])},onSaved:()=>{},cloud:{campaignScheduleWithDeadline:async(a,p,minutes)=>{calls.push(['with_deadline',a,p,minutes]);return {batch_id:'b'};},campaignCentral:async(a,p)=>{calls.push([a,p]);if(a==='product_preview')return {preview_valid:true,publish_enabled:enabled,confirmation_fingerprint:'a'.repeat(64),message_count_per_group:1,preview:{messages:[{kind:'text',body:'fixture'}]}};return {batch_id:'b'};}}};
  return {calls,env,api:create(env)};
 }
 test('WA gallery disabled gate never confirms or dispatches',async()=>{
@@ -31,4 +31,12 @@ test('edição futura App abre confirmação sem salvar nem cancelar o lote ante
  assert.deepEqual(changes,[]);
  await t.api.dispatch(true);
  assert.deepEqual(changes,[true]);
+});
+
+test('scheduled WhatsApp product publication sends its explicit deadline to the transactional RPC',async()=>{
+ const t=fixture({wait:'0'});
+ await t.api.requestDispatch(true,null);
+ await t.api.dispatch(true);
+ assert.ok(t.calls.some(row=>row[0]==='with_deadline'&&row[1]==='product_publish'&&row[3]===0));
+ assert.ok(!t.calls.some(row=>row[0]==='product_publish'));
 });

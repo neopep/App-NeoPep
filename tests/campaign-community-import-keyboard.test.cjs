@@ -8,9 +8,21 @@ async function verify(source,css){
  const between=(a,b)=>{const start=source.indexOf(a),end=source.indexOf(b,start+1);ok(start>=0&&end>start,'source anchors');return source.slice(start,end);};
  new Function(source);
  const keyboard=between("  const viewport=window.visualViewport;","  viewport?.addEventListener('resize',resize);");
- const props={},classes=new Set(),viewport={height:800,offsetTop:0,scale:1},win={visualViewport:viewport,innerHeight:844},doc={documentElement:{clientHeight:844,clientWidth:390},activeElement:{matches:()=>true}},dialog={contains:()=>true,style:{setProperty:(k,v)=>props[k]=v},classList:{contains:k=>classes.has(k),toggle:(k,on)=>on?classes.add(k):classes.delete(k)}};
- const resize=new Function('window','document','dialog','readOnly',keyboard+'\nreturn resize;')(win,doc,dialog,false);
- resize();eq(props['--structured-frame-height'],'800px','closed frame');viewport.height=460;viewport.offsetTop=30;resize();eq(props['--structured-frame-height'],'800px','preview remains stable');eq(props['--structured-keyboard'],'340px','composer shift');eq(props['--structured-top'],'30px','viewport offset compensation');viewport.height=800;viewport.offsetTop=0;resize();eq(props['--structured-frame-height'],'800px','frame restored');eq(props['--structured-keyboard'],'0px','composer restored');ok(css.includes('margin-bottom:0;transform:translateY(calc(-1 * var(--structured-keyboard,0px)))'),'footer must move independently');
+ const props={},viewport={height:800,offsetTop:0,scale:1},win={visualViewport:viewport,innerHeight:844};
+ let frame=null,writes=0;
+ const dialog={open:true,style:{setProperty:(key,value)=>{props[key]=value;writes++;}}};
+ const resize=new Function('window','dialog','active','requestAnimationFrame',keyboard+'\nreturn resize;')(win,dialog,true,callback=>{frame=callback;return 1;});
+ const draw=()=>{const callback=frame;frame=null;callback();};
+ resize();const scheduled=frame;resize();eq(frame,scheduled,'coalesced viewport events');draw();
+ eq(props['--structured-height'],'800px','closed viewport');
+ viewport.height=460;viewport.offsetTop=30;resize();draw();
+ eq(props['--structured-height'],'460px','visible height with keyboard');
+ eq(props['--structured-top'],'30px','single viewport offset');
+ const before=writes;resize();draw();eq(writes,before,'same bounds do not write CSS');
+ viewport.height=800;viewport.offsetTop=0;resize();draw();
+ eq(props['--structured-height'],'800px','viewport restored');
+ ok(!css.includes('translateY(calc(-1 * var(--structured-keyboard'),'footer must not shift twice');
+ ok(css.includes('html.neo-campaign-editor-open body > :is(#app,.ambient){visibility:hidden}'),'admin stays hidden');
  const origin='https://example.supabase.co';let fetches=0;
  class MockURL{constructor(s){const m=/^(https?):\/\/([^/]+)(\/[^?]*)(?:\?.*)?$/.exec(s);if(!m)throw Error('invalid URL');this.protocol=m[1]+':';this.origin=m[1]+'://'+m[2];this.pathname=m[3];this.href=s;this.username='';this.password='';}}
  const image={type:'image/jpeg',size:20};

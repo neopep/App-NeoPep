@@ -1,0 +1,13 @@
+--- a/index.mjs
++++ b/index.mjs
+@@ -119,6 +119,10 @@
+           'campaign',
+           'campaign_admin'
+         ].includes(job.kind || '')) payload.kind = job.kind;
++        if (job.kind === 'campaign_admin' && job.campaign_id && ['app', 'wa'].includes(job.campaign_channel)) {
++          payload.campaign_id = job.campaign_id;
++          payload.campaign_channel = job.campaign_channel;
++        }
+         await webpush.sendNotification({
+           endpoint: job.endpoint,
+           keys: job.keys

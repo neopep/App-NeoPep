@@ -24,14 +24,14 @@ test('push de campanha usa texto local e abre somente o Início',async()=>{
 test('PWA serve a revisão exata da ficha offline sem aceitar parâmetros arbitrários',async()=>{
  const handlers={},cached=new Response('bundle offline'),scope='https://app.test/neo/';
  const ctx={URL,Response,Request,Set,self:{location:{origin:'https://app.test'},registration:{scope},addEventListener:(type,fn)=>handlers[type]=fn},
-  caches:{open:async()=>({match:async request=>[scope+'shop.js?v=tema-escuro-azul-4',scope+'style.css?v=campanhas-finalizacao-014-1'].includes(request.url)?cached.clone():null})},
+  caches:{open:async()=>({match:async request=>[scope+'shop.js?v=tema-escuro-azul-4',scope+'style.css?v=campanhas-finalizacao-014-3'].includes(request.url)?cached.clone():null})},
   fetch:async()=>{throw Error('offline');}};
  vm.runInNewContext(fs.readFileSync('dist/sw.js','utf8'),ctx);
  let response;
  handlers.fetch({request:new Request(scope+'shop.js?v=tema-escuro-azul-4'),respondWith:value=>response=value});
  assert.equal(await (await response).text(),'bundle offline');
  response=null;
- handlers.fetch({request:new Request(scope+'style.css?v=campanhas-finalizacao-014-1'),respondWith:value=>response=value});
+ handlers.fetch({request:new Request(scope+'style.css?v=campanhas-finalizacao-014-3'),respondWith:value=>response=value});
  assert.equal(await (await response).text(),'bundle offline');
  response=null;
  handlers.fetch({request:new Request(scope+'shop.js?v=tema-escuro-azul-4&code=private'),respondWith:value=>response=value});
@@ -46,8 +46,34 @@ test('fundo molecular do tema claro mantém paleta, camada decorativa e cache pr
 });
 
 
+test('moléculas claras usam sombreamento radial, ligações volumétricas e planos estáticos',()=>{
+ const svg=fs.readFileSync('dist/assets/background-light.svg','utf8');
+ assert.match(svg,/<radialGradient id="sphere"/);assert.match(svg,/<linearGradient id="bond"/);assert.match(svg,/fill="url\(#sphereBlue\)"/);assert.match(svg,/fill="url\(#shadow\)"/);assert.doesNotMatch(svg,/<(?:animate|script|image|foreignObject)\b/);
+});
+
+
 test('fundos claro e escuro compartilham geometria e ondas, com paletas próprias',()=>{
  const light=fs.readFileSync('dist/assets/background-light.svg','utf8'),dark=fs.readFileSync('dist/assets/background-blue.svg','utf8');
  for(const svg of [light,dark]){assert.match(svg,/<linearGradient id="waveFill"/);assert.match(svg,/<linearGradient id="waveEdge"/);assert.match(svg,/<radialGradient id="glimmer"/);assert.match(svg,/scale\(0\.968\)/);assert.match(svg,/<linearGradient id="bond"/);assert.doesNotMatch(svg,/<(?:animate|script|image|foreignObject)\b/);}
  assert.deepEqual(light.match(/ d="[^"]+"/g),dark.match(/ d="[^"]+"/g));assert.match(dark,/#6EA6D8/);assert.match(light,/#a8b4cc/);
+});
+
+test('push administrativo de campanha mostra apenas o resumo autorizado; outros pushes mantêm privacidade',async()=>{
+ const handlers={},shown=[];
+ const ctx={URL,self:{registration:{scope:'https://app.test/',showNotification:async(...args)=>shown.push(args)},addEventListener:(name,fn)=>handlers[name]=fn}};
+ vm.createContext(ctx);vm.runInContext(fs.readFileSync('dist/sw.js','utf8'),ctx);
+ const id='00000000-0000-4000-8000-000000000001';
+ for(const data of [
+  {kind:'campaign_admin',campaign_id:id,campaign_channel:'wa',title:'Envio WhatsApp retomado',body:'Campanha fictícia · publicação fictícia'},
+  {kind:'campaign_admin',title:'NÃO EXIBIR',body:'DADO PRIVADO'},
+  {kind:'campaign',title:'NÃO EXIBIR',body:'DADO PRIVADO'},
+  {kind:'support',title:'Conversa',body:'Mensagem'}
+ ]){
+  let pending;handlers.push({data:{json:()=>data},waitUntil:p=>pending=p});await pending;
+ }
+ assert.equal(shown[0][0],'Envio WhatsApp retomado');
+ assert.equal(shown[0][1].body,'Campanha fictícia · publicação fictícia');
+ assert.equal(shown[1][0],'NeoPep');assert.equal(shown[2][0],'NeoPep');
+ assert.notEqual(shown[1][1].body,'DADO PRIVADO');assert.notEqual(shown[2][1].body,'DADO PRIVADO');
+ assert.equal(shown[3][0],'Conversa');
 });
