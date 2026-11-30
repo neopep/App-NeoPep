@@ -23,3 +23,7 @@ A fixture compara alturas dentro da mesma fileira e entre fileiras, verifica fot
 ## Balão compacto de parcelamento
 
 Ajuste incremental sobre `cd89b4a`: o balão acompanha a largura do acionador entre 180 e 220 px, limitado à área útil, e volta ao teto de 300 px ou 45% da altura visível. Preserva a abertura acima/abaixo, rolagem, seleção e alvos de toque de 44 px. O espaçamento e a tipografia compactos foram restaurados somente dentro do balão. A matriz de regressão passa a exigir os tetos de largura e altura; a execução em navegador deve ser repetida antes da homologação. O cache do shell foi versionado como `loja-responsiva-3`.
+
+## Controles após atualização silenciosa
+
+A leitura de fundo não desabilita os botões renderizados. Um clique pode interromper apenas a leitura de fundo ainda não confirmada; se os dados já foram confirmados, conserva uma única intenção e a atende somente se o mesmo DOM, conta e destino continuarem válidos. Caso a página mude, pede novo toque. A chave de renderização considera o bloqueio real e as leituras de catálogo, fotos, pedidos, cotação e política têm prazo limitado. Nenhuma operação de gravação ou pagamento recebe cancelamento automático. Cache `loja-responsiva-4`. Regressões acrescentadas para a compra durante leitura atrasada e clique duplicado durante finalização; execução da suíte ainda pendente.
