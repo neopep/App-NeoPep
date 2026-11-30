@@ -1235,7 +1235,7 @@
     startPreparation(true,needsSave);explain('');
     if(needsSave)await saveRemote();
     if(!current())return;
-    if(!state.productRemote||!sameDraft(state.productSavedDraft,draft)){explain(lastSaveError||'Não foi possível preparar a campanha. Tente novamente.');return;}
+    if(lastSaveError&&needsSave||!state.productRemote||!sameDraft(state.productSavedDraft,draft)||draft.blocks.some(b=>b.product_media?.some(p=>p.source==='custom'&&!p.wa_copy_ready))){explain(lastSaveError||'Não foi possível preparar a campanha. Tente novamente.');return;}
     if(scheduled&&Date.parse(draft.planned_local+'-03:00')<=Date.now()){explain('O horário escolhido passou durante a preparação. Escolha um novo horário. As imagens já preparadas serão aproveitadas.');return;}
     preparationView('Conferindo conteúdo e grupos…');
     const revision=state.revision,localFingerprint=stableDraft(draft);
