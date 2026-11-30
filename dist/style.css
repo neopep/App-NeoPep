@@ -1594,3 +1594,9 @@ body.auth-screen .auth-card,
 
 /* Dispensa diária discreta, com área de toque acessível. */
 .daily-record-prompt .daily-hide-today{display:block;margin:0 auto;padding:0 .75rem;min-height:44px;font-size:.78rem;color:var(--muted);text-decoration:underline;text-underline-offset:2px}
+
+/* Ações do histórico de aplicações junto da lista. */
+.application-history-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.4rem;flex-shrink:0;max-width:100%}
+.application-history-actions .application-add{width:44px;height:44px;min-height:44px;padding:0;flex:none}
+.application-history-actions .text-btn{padding-inline:.25rem}
+@media(max-width:480px){.application-history-actions{gap:.25rem}.application-history-actions .text-btn{font-size:.7rem}.application-history-actions .application-add{width:44px}}

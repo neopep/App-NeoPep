@@ -47,3 +47,7 @@ O diálogo de registros pendentes ganha o link discreto Ocultar hoje. A escolha 
 ## Profundidade do tema claro
 
 Substituída a regra de fundo sólido por camadas estáticas de luz azul-acinzentada, degradê neutro e um SVG local decorativo com traços moleculares, seguindo a linguagem gráfica do fundo escuro. A camada existente não captura cliques, não possui animação e não muda dimensões de componentes. Mantidos os tokens de cor, a translucidez dos cards e o tema escuro. O novo SVG integra o cache offline `loja-responsiva-9`. Teste de integridade acrescentado; inspeção visual em navegador pendente.
+
+## Adicionar aplicação no histórico
+
+O botão + da tela Aplicações foi movido do cabeçalho geral para o cabeçalho da lista Histórico de aplicações. O fluxo abre o formulário original de aplicação mesmo quando não existe frasco ativo; nesse caso oferece um botão explícito Adicionar frasco. A exigência de vínculo e saldo para salvar novas aplicações, a edição de registros anteriores, os protocolos e o cálculo de saldo permanecem inalterados. Cache `loja-responsiva-10`. Teste acrescentado, execução pendente.
