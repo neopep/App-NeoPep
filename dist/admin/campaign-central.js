@@ -96,8 +96,9 @@
    const color=state==='delivered'?'accepted':['send_error','refused','uncertain','partial','paused_previous_421','video_conversion_failed'].includes(state)?'refused':state==='cancelled'?'cancelled':'waiting';
    const info=[r.video_conversion_count?'Confira o conversor no NeoPep Connect':'',r.blocked_count?'Pausa local: rejeição anterior':'',r.delivery_count?Number(r.delivery_count)+' de '+Number(r.message_count)+' mensagem(ns) com entrega confirmada':'',r.send_error_codes?.length?'Código '+r.send_error_codes.join(', '):'',r.delivered_at?'Entrega: '+date(r.delivered_at):'',r.failed_at?'Falha: '+date(r.failed_at):''].filter(Boolean).join(' · ');
    const alreadyRetried=pub?.batches?.some(b=>b.retry_of===batch.id&&b.group_results?.some(g=>g.destination===r.destination));
-   const retry=allowRetry&&pub?.id&&!batch.retry_of&&!batch.cancelled_at&&!alreadyRetried&&r.destination&&Number(r.blocked_count||0)+Number(r.video_conversion_count||0)>0
-    ?'<button type="button" class="secondary" data-central="retry_group" data-id="'+escape(pub.id)+'" data-batch="'+escape(batch.id)+'" data-destination="'+escape(r.destination)+'">Revisar reenvio deste grupo</button>':'';
+   const expiredPartial=batch.deadline_reached===true&&Array.isArray(r.states)&&r.states.includes('waiting')&&r.states.includes('accepted')&&r.states.every(s=>s==='waiting'||s==='accepted')&&Number(r.delivery_count||0)>0;
+   const retry=allowRetry&&pub?.id&&!batch.retry_of&&!batch.cancelled_at&&!alreadyRetried&&r.destination&&(Number(r.blocked_count||0)+Number(r.video_conversion_count||0)>0||expiredPartial)
+    ?'<button type="button" class="secondary" data-central="retry_group" data-id="'+escape(pub.id)+'" data-batch="'+escape(batch.id)+'" data-destination="'+escape(r.destination)+'">'+(expiredPartial?'Recuperar mensagens pendentes':'Revisar reenvio deste grupo')+'</button>':'';
    return '<div class="central-group-result"><strong>'+escape(r.name||'Grupo sem nome registrado')+'</strong><span class="campaign-state central-status-'+color+'">'+escape(waLabels[state]||waLabels.unknown)+'</span>'+(info?'<small class="sub">'+escape(info)+'</small>':'')+retry+'</div>';
   }).join('')+'</div>';
  }
