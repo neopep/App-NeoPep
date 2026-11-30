@@ -105,7 +105,8 @@
       "homologacao/fluxo-cadastro-compra-simulado-20261129": false,
       "fix/loja-responsividade-teste": false,
       "fix/campanhas-recuperacao-parcial-01430-teste": false,
-      "fix/campanhas-progresso-legendas-01431-teste": false
+      "fix/campanhas-progresso-legendas-01431-teste": false,
+      "fix/campanhas-legenda-conjunto-01432-teste": false
     }
   },
   "ignoreCommand": "exit 1"
