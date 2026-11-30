@@ -45,3 +45,5 @@ O teste visual compara o tema claro com a base e o fundo molecular escuro com a 
 ## Transparência dos cards
 
 Cards e painéis do tema escuro passam a usar a base `rgba(105,119,137,.72)` e a sombra `rgba(86,101,121,.78)`, com desfoque de 20 px e saturação de 115%. Textos principais e secundários usam #FFFFFF e #E6EEF7. Bordas e divisores usam #D8E6F5 com 18% e 14% de opacidade. Campos e áreas menores mantêm superfícies mais densas para legibilidade. O fundo e a folha de estilos do tema claro permanecem como na revisão anterior.
+
+A revisão concilia a base #697789 introduzida em `20238de` com a transparência solicitada, incluindo as superfícies de campanha e de resultado. A revisão opaca permanece disponível naquele commit. O cache desta integração usa `tema-escuro-azul-4`.
