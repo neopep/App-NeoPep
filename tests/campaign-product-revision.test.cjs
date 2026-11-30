@@ -23,10 +23,11 @@ test('private revisions preserve art order, isolate owners and reject stale writ
    insert into storage.objects values ('neo-campaign-draft-art','${path}');
    create function auth.uid() returns uuid language sql as $$select current_setting('fixture.actor')::uuid$$;
    create function neo_private.campaign_admin_allowed() returns boolean language sql as $$select current_setting('fixture.allowed')='yes'$$;
-   create function public.neo_campaign_product_draft_v1(text,jsonb) returns jsonb language sql as $$select '{"gallery":["original.jpg"]}'::jsonb$$;
+   create function public.neo_campaign_product_draft_v1(text,jsonb) returns jsonb language sql as $$select '{"gallery":["original.jpg"],"visibility":"public","hidden":false,"active":true,"stock":1,"price_cents":1000}'::jsonb$$;
    select set_config('fixture.actor','${owner}',false),set_config('fixture.allowed','yes',false);
   `);
   await db.exec(fs.readFileSync('release/campanhas-bloco-produto/rascunhos.candidate.sql','utf8'));
+  await db.exec(fs.readFileSync('release/campanhas-bloco-produto/publicacao-preflight.candidate.sql','utf8'));
   await db.exec('set role authenticated');
   const rpc=async(action,payload={})=>(await db.query('select public.neo_campaign_product_revision_v1($1,$2) v',[action,payload])).rows[0].v;
   const block={type:'product_draft',product_version:1,ref:id(5),text:'Legenda fictícia',
@@ -35,6 +36,9 @@ test('private revisions preserve art order, isolate owners and reject stale writ
    draft:{title:'Campanha fictícia',groups:['fixture'],planned_local:'2026-12-01T12:00',blocks:[block]}};
   assert.equal((await db.query('select name from storage.objects')).rows[0].name,path);
   const saved=await rpc('save',first);
+  const verify=async revision=>(await db.query('select public.neo_campaign_product_publication_check_v1($1,$2) v',[editor,revision])).rows[0].v;
+  assert.deepEqual(await verify(1),{ready:false,reason:'media_revalidation_required'});
+  await assert.rejects(verify(2),{code:'40001'});
   assert.equal(saved.revision,1);
   assert.deepEqual(await rpc('save',first),saved);
   assert.deepEqual((await rpc('load',{editor_id:editor})).draft,first.draft);
@@ -44,6 +48,7 @@ test('private revisions preserve art order, isolate owners and reject stale writ
    blocks:[{...block,product_media:[{source:'custom',id:art,path:other+'/'+art+'.jpg'}]}]}}),{code:'22023'});
   await db.query("select set_config('fixture.actor',$1,false)",[other]);
   assert.equal(await rpc('load',{editor_id:editor}),null);
+  await assert.rejects(verify(1),{code:'40001'});
   assert.equal((await db.query('select name from storage.objects')).rows.length,0);
   await assert.rejects(db.query("insert into storage.objects values ('neo-campaign-draft-art',$1)",[path]),{code:'42501'});
   await assert.rejects(rpc('save',{...first,request_id:id(7),revision:1}),{code:'42501'});

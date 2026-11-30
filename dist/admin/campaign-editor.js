@@ -249,7 +249,7 @@
   const local=fresh||readOnly?null:recovered();
   const state=local&&(!remote||local.revision>=remote.revision)?local:{
    editorId:remote?.editor_id||publication?.id||uuid(),revision:remote?.revision||0,remoteId:remote?.campaign_id||null,
-   draft:remote?.draft||initial,productRemote:remote?.productRemote===true
+   draft:remote?.draft||initial,productRemote:remote?.productRemote===true,productSavedDraft:remote?.productRemote?remote.draft:null
   };
   const draft=state.draft;
   if(readOnly&&previewBlocks.length)draft.blocks=previewBlocks;
@@ -988,7 +988,23 @@
    if(channel==='whatsapp'&&!draft.groups.length){explain('Selecione pelo menos um grupo sincronizado.');return;}
    if(editing||message.value.trim()){explain('Confirme o texto ou a legenda com a seta antes de continuar.');return;}
    if(!draft.blocks.length){explain('Adicione conteúdo antes de continuar.');return;}
-   if(state.productRemote||hasProductDraft(draft.blocks)){explain(productHold);return;}
+   if(state.productRemote||hasProductDraft(draft.blocks)){
+    if(!state.productRemote||!sameDraft(state.productSavedDraft,draft)){
+     explain('Salve a revisão atual antes de verificar a publicação.');return;
+    }
+    if(typeof cloud.campaignProductPublicationCheck!=='function'){explain(productHold);return;}
+    const revision=state.revision,fingerprint=stableDraft(draft);
+    explain('Verificando a revisão no servidor…');
+    try{
+     const result=await cloud.campaignProductPublicationCheck(state.editorId,revision);
+     if(!current()||state.revision!==revision||stableDraft(draft)!==fingerprint)return;
+     explain(({product_unavailable:'Produto indisponível ou sem acesso para divulgação.',
+      offer_expired:'Oferta vencida. Atualize o produto antes de continuar.',
+      media_revalidation_required:'Uma mídia precisa de autorização para entrega.'})[result?.reason]||
+      'A publicação deste formato aguarda autorização de entrega no servidor.');
+    }catch{if(current()&&state.revision===revision&&stableDraft(draft)===fingerprint)explain('Não foi possível verificar a revisão. Reabra o rascunho e tente novamente.');}
+    return;
+   }
    if(hasNativeAlbum(draft.blocks)){explain('Álbum nativo ainda em homologação. Salve o rascunho; não haverá envio ou conversão automática.');return;}
    if(testApp&&draft.app_settings?.popup_enabled===false){explain('Em Teste, somente o pop-up está disponível. Marque a exibição interna para homologar.');return;}
    if(draft.blocks.some(b=>b.type==='file')&&!libraryOriginalReady()){explain('Envio de arquivo original desativado no servidor. O rascunho foi preservado; use Capa + link quando disponível.');return;}
@@ -1141,7 +1157,7 @@
      const result=await cloud.campaignProductRevision('save',{editor_id:state.editorId,request_id:attempt.id,
       revision:state.productRemote?state.revision:0,channel,draft:snapshot});
      if(!current())return;
-     state.productRemote=true;state.revision=result.revision;state.productAttempt=null;
+     state.productRemote=true;state.revision=result.revision;state.productAttempt=null;state.productSavedDraft=fingerprint;
      saveLocal();tell('Rascunho privado registrado · versão '+result.revision+'.');onSaved?.(result);
     }catch(err){if(current())tell(err.code==='40001'?'A versão mudou. Reabra o rascunho remoto para revisar.':'O registro remoto não foi confirmado. Seu rascunho local foi preservado.');}
     finally{saving=false;if(current())showGate();}

@@ -147,6 +147,12 @@ const api={configured,connectTestEnabled:connectEnabled,
   if(version!==identityVersion||user?.id!==owner)throw Error('A conta mudou.');
   return value;
  },
+ async campaignProductPublicationCheck(editorId,revision){
+  const version=identityVersion;
+  const result=ok(await need().rpc('neo_campaign_product_publication_check_v1',{p_editor:editorId,p_revision:revision}));
+  if(version!==identityVersion)throw Error('A conta mudou.');
+  return result;
+ },
  async campaignProductRevision(action,data={}){
   const version=identityVersion;
   const result=ok(await need().rpc('neo_campaign_product_revision_v1',{p_action:action,p_data:data}));
