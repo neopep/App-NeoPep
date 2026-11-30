@@ -68,11 +68,13 @@ sealed partial class WhatsApp : Form {
         if(deliveryReceipts.TryGetValue(key,out latest)&&Object.ReferenceEquals(latest,row))deliveryReceipts.Remove(key);
     }
     Dictionary<string,object> localVault;
-    readonly JavaScriptSerializer json=new JavaScriptSerializer { MaxJsonLength=40*1024*1024 };
+    readonly JavaScriptSerializer json=new JavaScriptSerializer { MaxJsonLength=70*1024*1024 };
     Process process;
     StreamWriter pipe;
     bool closing,forgetting,ready,shutdownRequested,restartPending;
     DateTime lastBridgeResponse;
+    string boundAccountNumber="";
+    bool accountConfirmed,accountRevoked;
     int generation;
 
     public WhatsApp(string profile,bool showGroups=false,Func<Guid,long,object[],Task<long>> saveSelection=null,Func<Guid,string,Task> reportStatus=null,Func<bool> canPublish=null,Func<string,string,Task<Dictionary<string,object>[]>> loadSources=null,bool showComposer=false,Func<string,string,Task<byte[]>> loadImage=null) : this(profile,showGroups,saveSelection,reportStatus,canPublish,loadSources,showComposer,loadImage,ConnectProfile.Teste,null) {}
@@ -84,10 +86,10 @@ sealed partial class WhatsApp : Form {
         bool waHeartbeatBusy=false;
         waHeartbeat.Tick+=async delegate{
             if(process!=null&&!forgetting){
-                if(DateTime.UtcNow-lastBridgeResponse>=TimeSpan.FromSeconds(60)){RecoverBridge();return;}
+                if(DateTime.UtcNow-lastBridgeResponse>=TimeSpan.FromSeconds(60)&&!HasActiveSend){RecoverBridge();return;}
                 Send("ping",null);
             }
-            if(!ready||waHeartbeatBusy)return;
+            if(!ready||!accountConfirmed||waHeartbeatBusy)return;
             waHeartbeatBusy=true;
             try{await ReportStatus("connected");}finally{waHeartbeatBusy=false;}
         };
@@ -150,6 +152,7 @@ sealed partial class WhatsApp : Form {
         };
     }
     internal void ShutdownSession(){shutdownRequested=true;Close();}
+    bool HasActiveSend { get { return sendingText||pendingSend!=Guid.Empty||automatedSend!=null; } }
     async void RecoverBridge(){
         if(closing||shutdownRequested||forgetting||restartPending)return;
         StopBridge();
@@ -217,7 +220,7 @@ sealed partial class WhatsApp : Form {
 
     DateTime? groupReadAt;
     void RefreshGroups(){
-        if(ready&&!syncing){groupReadAt=null;sync.Enabled=false;Send("groups",null);}
+        if(ready&&accountConfirmed&&!syncing){groupReadAt=null;sync.Enabled=false;Send("groups",null);}
         else groupStatus.Text="Conecte o WhatsApp para consultar grupos.";
     }
     void ShowGroupStatus(){
@@ -337,7 +340,7 @@ sealed partial class WhatsApp : Form {
     // Never discard credentials, create a QR pairing or interrupt a send.
     internal bool RemoteReconnectReady(Guid expected){
         return expected!=Guid.Empty&&connectionId==expected&&!closing&&!shutdownRequested&&!forgetting
-            &&ready&&pipe!=null&&process!=null&&DateTime.UtcNow-lastBridgeResponse<TimeSpan.FromSeconds(30);
+            &&ready&&accountConfirmed&&pipe!=null&&process!=null&&DateTime.UtcNow-lastBridgeResponse<TimeSpan.FromSeconds(30);
     }
     internal string RequestRemoteReconnect(Guid expected){
         if(expected==Guid.Empty||connectionId!=expected)return "connection_changed";
@@ -348,9 +351,27 @@ sealed partial class WhatsApp : Form {
         else RecoverBridge();
         return "attempting";
     }
+    Guid groupRefreshRequest;
+    TaskCompletionSource<object[]> groupRefreshReply;
+    internal async Task<object[]> ReadRemoteGroups(Guid expected,Guid request){
+        if(!RemoteReconnectReady(expected)||HasActiveSend||syncing||groupRefreshReply!=null)return null;
+        var reply=new TaskCompletionSource<object[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        groupRefreshRequest=request;groupRefreshReply=reply;
+        int startedGeneration=generation;
+        try{
+            pipe.WriteLine(json.Serialize(new {action="refresh_groups",request_id=request}));
+            if(await Task.WhenAny(reply.Task,Task.Delay(20000))!=reply.Task)return null;
+            if(startedGeneration!=generation||!RemoteReconnectReady(expected))return null;
+            return await reply.Task;
+        }finally{groupRefreshReply=null;groupRefreshRequest=Guid.Empty;}
+    }
+    internal void ApplyRemoteGroupRevision(Guid expected,long revision){
+        if(connectionId!=expected||localVault==null||revision<selectionRevision)return;
+        selectionRevision=revision;SaveVault();
+    }
     public Guid CampaignConnection { get { return connectionId; } }
     public bool CampaignSessionReady {
-        get { return !closing&&!forgetting&&ready&&pipe!=null&&process!=null
+        get { return !closing&&!forgetting&&ready&&accountConfirmed&&pipe!=null&&process!=null
             &&connectionId!=Guid.Empty&&groupReadAt.HasValue&&DateTime.Now-groupReadAt.Value<TimeSpan.FromHours(24); }
     }
     public async Task<Tuple<string,string>> DispatchCampaignTextAsync(Guid request,string group,string text,bool trackDelivery=false) {
@@ -384,7 +405,7 @@ sealed partial class WhatsApp : Form {
     // Candidate transport; no production or unapproved destination can reach this method.
     public async Task<Tuple<string,string>> DispatchCampaignFileAsync(Guid request,string group,string caption,byte[] bytes,string mime,string name) {
         if(!CampaignSessionReady||pendingSend!=Guid.Empty||automatedSend!=null||!selected.Contains(group)
-            ||caption==null||caption.Length>1000||bytes==null||bytes.Length<8||bytes.Length>(mime=="application/pdf"?5:25)*1024*1024
+            ||caption==null||caption.Length>1000||bytes==null||bytes.Length<8||bytes.Length>(mime=="application/pdf"?5:50)*1024*1024
             ||request==Guid.Empty||String.IsNullOrWhiteSpace(name)||name.Length>160
             ||name.IndexOfAny(System.IO.Path.GetInvalidFileNameChars())>=0
             ||(mime!="application/pdf"&&mime!="video/mp4"&&mime!="video/quicktime")
@@ -410,7 +431,7 @@ sealed partial class WhatsApp : Form {
         RefreshComposerGroups();
     }
     async Task SyncSelection(){
-        if(!ready||syncing||!groupReadAt.HasValue||saveSelection==null||localVault==null)return;
+        if(!ready||!accountConfirmed||syncing||groupRefreshReply!=null||!groupReadAt.HasValue||saveSelection==null||localVault==null)return;
         if(MessageBox.Show("Enviar esta seleção completa? Grupos desmarcados serão removidos da lista web desta conexão.",
             "Sincronizar grupos",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
         var rows=new List<object>();
@@ -444,8 +465,9 @@ sealed partial class WhatsApp : Form {
         if(selectionRevision==0||reportStatus==null||target==Guid.Empty)return;
         await waStatusGate.WaitAsync();
         try{
-            if(status=="connected"&&(!ready||connectionId!=target||forgetting||closing))return;
+            if(status=="connected"&&(!ready||!accountConfirmed||accountRevoked||connectionId!=target||forgetting||closing))return;
             await reportStatus(target,status);
+            if(status=="revoked"&&connectionId==target){accountRevoked=true;if(localVault!=null)SaveVault();}
         }catch{}finally{waStatusGate.Release();}
     }
     void ClearQr(){var previous=qr.Image;qr.Image=null;if(previous!=null)previous.Dispose();}
@@ -455,13 +477,15 @@ sealed partial class WhatsApp : Form {
         localVault=json.Deserialize<Dictionary<string,object>>(text);
         if(!Guid.TryParse(TextValue(localVault,"neo_connection"),out connectionId))connectionId=Guid.NewGuid();
         if(!Int64.TryParse(TextValue(localVault,"neo_revision"),out selectionRevision))selectionRevision=0;
+        boundAccountNumber=TextValue(localVault,"neo_account_number");
+        Boolean.TryParse(TextValue(localVault,"neo_account_revoked"),out accountRevoked);
         var saved=localVault.ContainsKey("neo_selected")?localVault["neo_selected"] as IEnumerable:null;
         selected.Clear();
         if(saved!=null)foreach(object id in saved)if(id is string)selected.Add((string)id);
         return text;
     }
     void WriteVault(string value){
-        if(value==null){localVault=null;connectionId=Guid.Empty;selectionRevision=0;File.Delete(vault);File.Delete(vault+".new");return;}
+        if(value==null){localVault=null;connectionId=Guid.Empty;selectionRevision=0;boundAccountNumber="";accountRevoked=false;File.Delete(vault);File.Delete(vault+".new");return;}
         localVault=json.Deserialize<Dictionary<string,object>>(value);
         if(connectionId==Guid.Empty)connectionId=Guid.NewGuid();
         SaveVault();
@@ -469,6 +493,8 @@ sealed partial class WhatsApp : Form {
     void SaveVault(){
         localVault["neo_connection"]=connectionId.ToString();
         localVault["neo_revision"]=selectionRevision;
+        localVault["neo_account_number"]=boundAccountNumber;
+        localVault["neo_account_revoked"]=accountRevoked;
         localVault["neo_selected"]=new List<string>(selected).ToArray();
         File.WriteAllBytes(vault+".new",ProtectedData.Protect(Utf8.GetBytes(json.Serialize(localVault)),entropy,DataProtectionScope.CurrentUser));
         if(File.Exists(vault))File.Replace(vault+".new",vault,null);else File.Move(vault+".new",vault);
@@ -514,10 +540,24 @@ sealed partial class WhatsApp : Form {
         try{pipe.WriteLine(json.Serialize(new {action=action,vault=credential}));}
         catch{RecoverBridge();}
     }
-    void Disconnect(){
+    async void Disconnect(){
         if(forgetting)return;
-        ObserveStatus(ReportStatus("revoked"));
-        forgetting=true;ready=false;ClearQr();ClearGroups();
+        if(HasActiveSend){Notify("Aguarde a conclusão do envio antes de desconectar.");return;}
+        if(syncing||groupRefreshReply!=null){Notify("Aguarde a atualização dos grupos antes de desconectar.");return;}
+        forgetting=true;
+        if(selectionRevision>0&&connectionId!=Guid.Empty&&reportStatus!=null&&!accountRevoked){
+            try{
+                await waStatusGate.WaitAsync();
+                try{if(!accountRevoked){await reportStatus(connectionId,"revoked");accountRevoked=true;}}
+                finally{waStatusGate.Release();}
+            }catch{
+                forgetting=false;
+                Notify("Não foi possível desativar os grupos no NeoPep. Confira a conexão e tente novamente.");
+                return;
+            }
+        }
+        if(closing||shutdownRequested)return;
+        ready=false;ClearQr();ClearGroups();
         try{
             WriteVault(null);
             if(process==null){forgetting=false;Notify("Sessão local removida. Se houver vínculo remoto, remova-o em Dispositivos conectados no telefone.");return;}
@@ -544,13 +584,14 @@ sealed partial class WhatsApp : Form {
                 if(wasReady&&!ready)ObserveStatus(ReportStatus(value=="revogado"?"revoked":"disconnected"));
                 if(value!="aguardando_qr")ClearQr();
                 if(!ready){
+                    accountConfirmed=false;
                     if(value=="conectando"||value=="reconectando"){sync.Enabled=false;groupReadAt=null;groups.Items.Clear();}
                     else ClearGroups();
                 }
                 switch(value){
                     case "conectando": Notify("Conectando…");break;
                     case "aguardando_qr": Notify("Escaneie o QR Code no telefone de teste.");break;
-                    case "conectado": Notify("WhatsApp conectado. Consulte os grupos na aba Grupos.");RefreshGroups();ObserveStatus(ReportStatus("connected"));break;
+                    case "conectado": Notify("WhatsApp conectado. Consulte os grupos na aba Grupos.");break;
                     case "reconectando": Notify("Rede interrompida. Reconectando…");break;
                     case "desconectando": break;
                     case "desconectado": StopBridge();Notify("Sessão desconectada e removida.");break;
@@ -572,10 +613,34 @@ sealed partial class WhatsApp : Form {
                     accountStatus.Text=(name+(number.Length==0?"":" +"+number)).Trim();
                     string cleanName=System.Text.RegularExpressions.Regex.Replace(name,@"[\p{Cc}\p{Cf}]+"," ").Trim();
                     if(!System.Text.RegularExpressions.Regex.IsMatch(number,@"\A[0-9]{6,15}\z"))number="";
+                    if(accountRevoked||(boundAccountNumber.Length>0&&number!=boundAccountNumber)){
+                        accountConfirmed=false;ClearGroups();
+                        if(!accountRevoked)ObserveStatus(ReportStatus(number.Length>0?"revoked":"disconnected"));
+                        Notify("A conta da sessão mudou ou não pôde ser confirmada. Confira o vínculo no telefone.");
+                        return;
+                    }
+                    accountConfirmed=true;
+                    if(number.Length>0&&boundAccountNumber!=number){
+                        boundAccountNumber=number;
+                        if(localVault!=null)SaveVault();
+                    }
                     string suffix=number.Length==0?"":" (+"+number+")";
                     if(cleanName.Length==0)cleanName="WhatsApp";
                     if(cleanName.Length>80-suffix.Length)cleanName=cleanName.Substring(0,80-suffix.Length);
                     accountLabel=cleanName+suffix;groupAccount.Text="Conta conectada: "+accountLabel;
+                    RefreshGroups();ObserveStatus(ReportStatus("connected"));
+                }
+            }else if(type=="groups_refresh_result"&&groupRefreshReply!=null){
+                var response=message["value"] as Dictionary<string,object>;
+                if(response!=null&&TextValue(response,"request_id")==groupRefreshRequest.ToString()){
+                    var rows=response["rows"] as IEnumerable;
+                    if(rows==null)groupRefreshReply.TrySetResult(null);
+                    else{
+                        var snapshot=new List<object>();
+                        foreach(Dictionary<string,object> row in rows)
+                            snapshot.Add(new {group_jid=TextValue(row,"id"),display_name=TextValue(row,"name"),participant_count=row["members"]});
+                        groupRefreshReply.TrySetResult(snapshot.ToArray());
+                    }
                 }
             }else if(type=="groups_loading"&&ready){
                 phase="GRUPOS_ESPERA";
@@ -636,7 +701,8 @@ sealed partial class WhatsApp : Form {
     }
     void StopBridge(){
         if(ready)ObserveStatus(ReportStatus("disconnected"));
-        ++generation;ready=false;forgetting=false;deliveryReceipts.Clear();
+        ++generation;ready=false;accountConfirmed=false;forgetting=false;deliveryReceipts.Clear();
+        if(groupRefreshReply!=null)groupRefreshReply.TrySetResult(null);
         if(automatedSend!=null)automatedSend.TrySetResult(Tuple.Create("uncertain",(string)null));
         if(pendingSend!=Guid.Empty){
             AuditSend("uncertain");

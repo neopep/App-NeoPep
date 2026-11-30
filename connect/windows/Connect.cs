@@ -295,7 +295,7 @@ sealed partial class Connect : Form {
     }
 
     async Task SetWhatsAppStatus(Guid connection,string status){
-        if(!SessionReady()||!deviceApproved)return;
+        if(!SessionReady()||!deviceApproved)throw new InvalidOperationException();
         await Post("/rest/v1/rpc/neo_connect_wa_set_status",new {
             p_device=Value(local,"device"),p_secret=Value(local,"secret"),p_connection=connection,p_status=status
         },true);
@@ -463,7 +463,7 @@ sealed partial class Connect : Form {
             client.Headers["Authorization"]="Bearer "+access;
             client.Headers["apikey"]=profile.PublishableKey;
             var data=await client.DownloadDataTaskAsync(profile.Endpoint("/storage/v1/object/authenticated/"+bucket+"/"+path));
-            if(data==null||data.Length<8||data.Length>(mime=="application/pdf"?5:25)*1024*1024)throw new InvalidOperationException();
+            if(data==null||data.Length<8||data.Length>(mime=="application/pdf"?5:50)*1024*1024)throw new InvalidOperationException();
             return data;
         }
     }
@@ -504,6 +504,7 @@ sealed partial class Connect : Form {
     }
     Dictionary<string,object> remoteReconnect;
     string remoteReconnectOutcome;
+    object[] remoteGroupRows;
     DateTimeOffset remoteReconnectDeadline;
     Guid remoteReconnectOwner;
     string remoteReconnectDevice;
@@ -513,7 +514,7 @@ sealed partial class Connect : Form {
         var device=Value(local,"device");
         if(remoteReconnect!=null&&(remoteReconnectOwner!=sessionOwner||remoteReconnectDevice!=device||
             DateTimeOffset.UtcNow>=remoteReconnectDeadline)){
-            remoteReconnect=null;remoteReconnectOutcome=null;
+            remoteReconnect=null;remoteReconnectOutcome=null;remoteGroupRows=null;
         }
         try{
             if(remoteReconnect==null){
@@ -529,7 +530,12 @@ sealed partial class Connect : Form {
                 remoteReconnect=claimed;remoteReconnectDeadline=deadline;
                 remoteReconnectOwner=owner;remoteReconnectDevice=device;
                 try{
-                    remoteReconnectOutcome=whatsapp==window?window.RequestRemoteReconnect(expected):"connection_changed";
+                    if(Value(claimed,"command")=="sync_groups"){
+                        Guid request;
+                        remoteGroupRows=whatsapp==window&&Guid.TryParse(Value(claimed,"id"),out request)
+                            ?await window.ReadRemoteGroups(expected,request):null;
+                        remoteReconnectOutcome=remoteGroupRows==null?"busy":"groups_synced";
+                    }else remoteReconnectOutcome=whatsapp==window?window.RequestRemoteReconnect(expected):"connection_changed";
                 }catch(Exception){remoteReconnectOutcome="local_error";}
             }
             var current=remoteReconnect;
@@ -537,6 +543,7 @@ sealed partial class Connect : Form {
             Guid linked;
             if(!Guid.TryParse(Value(current,"connection_id"),out linked))return;
             var result=remoteReconnectOutcome;
+            if(result=="groups_synced"&&(window==null||whatsapp!=window||!window.RemoteReconnectReady(linked)))result="connection_changed";
             if(result=="attempting"){
                 if(window==null||whatsapp!=window||window.CampaignConnection!=linked)result="connection_changed";
                 else if(!window.RemoteReconnectReady(linked))return;
@@ -549,10 +556,14 @@ sealed partial class Connect : Form {
             }
             if(DateTimeOffset.UtcNow>=remoteReconnectDeadline||sessionOwner!=remoteReconnectOwner||
                 Value(local,"device")!=remoteReconnectDevice||!deviceApproved||!SessionReady())return;
-            var response=await RPC("wa_reconnect_finish",new {id=Value(current,"id"),fence=Value(current,"fence"),
-                connection_id=linked,result=result});
+            var response=result=="groups_synced"?
+                await RPC("wa_reconnect_finish",new {id=Value(current,"id"),fence=Value(current,"fence"),connection_id=linked,result=result,groups=remoteGroupRows}):
+                await RPC("wa_reconnect_finish",new {id=Value(current,"id"),fence=Value(current,"fence"),connection_id=linked,result=result});
             if(response!=null&&response.ContainsKey("ok")&&Convert.ToBoolean(response["ok"])){
-                remoteReconnect=null;remoteReconnectOutcome=null;
+                long revision;
+                if(whatsapp==window&&window!=null&&Int64.TryParse(Value(response,"revision"),out revision))
+                    window.ApplyRemoteGroupRevision(linked,revision);
+                remoteReconnect=null;remoteReconnectOutcome=null;remoteGroupRows=null;
             }
         }catch(Exception){
             // Older servers may not implement remote reconnect. Keep normal dispatch working.

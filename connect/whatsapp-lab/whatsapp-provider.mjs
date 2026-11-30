@@ -1,8 +1,8 @@
 // Adaptador experimental, restrito a pareamento e metadados de grupos.
 const loadModules=()=>Promise.all([import('@whiskeysockets/baileys'),import('pino')]);
 
-// 25 MiB MP4/MOV, 5 MiB PDF; base64 and JSON fit the 40 MiB Windows IPC envelope.
-export const CAMPAIGN_FILE_MAX=25*1024*1024;
+// 50 MiB MP4/MOV and 5 MiB PDF. The Windows IPC envelope includes base64 overhead.
+export const CAMPAIGN_FILE_MAX=50*1024*1024;
 export function validCampaignFile(bytes,mime,name){
  if(!Buffer.isBuffer(bytes)||bytes.length<8||bytes.length>(mime==='application/pdf'?5*1024*1024:CAMPAIGN_FILE_MAX)||typeof name!=='string'||!name.trim()||name.length>160||/[\\/:*?"<>|\x00-\x1f\x7f]/.test(name))return false;
  if(mime==='application/pdf')return /\.pdf$/i.test(name)&&bytes.subarray(0,5).toString('ascii')==='%PDF-'&&bytes.subarray(Math.max(0,bytes.length-1024)).includes(Buffer.from('%%EOF'));

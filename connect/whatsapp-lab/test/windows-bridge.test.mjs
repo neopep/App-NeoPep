@@ -253,3 +253,54 @@ test('bridge health reply is independent of a pending provider operation',async(
  await bridge.receive({action:'ping'});
  assert.equal(messages.length,count);
 });
+
+test('atualização remota usa resposta correlacionada e mantém seleção fora da bridge',async()=>{
+ const events=[];
+ const id='00000000-0000-4000-8000-000000000001';
+ let read,release;
+ const bridge=createBridge({emit:event=>events.push(event),providerFactory:async hooks=>({
+  start(){hooks.onState('conectado');},close(){},
+  async listGroups(){return new Promise(resolve=>{read=true;release=resolve;});}
+ })});
+ await bridge.receive({action:'connect'});
+ const pending=bridge.receive({action:'refresh_groups',request_id:id});
+ assert.equal(read,true);
+ await bridge.receive({action:'refresh_groups',request_id:'00000000-0000-4000-8000-000000000002'});
+ assert.equal(events.at(-1).value.rows,null);
+ release([{id:'7@g.us',name:'Grupo fictício',members:4,participants:['privado']}]);
+ await pending;
+ assert.equal(events.at(-1).type,'groups_refresh_result');
+ assert.equal(events.at(-1).value.request_id,id);
+ assert.equal(events.at(-1).value.rows[0].id,'7@g.us');
+ assert.equal(Object.hasOwn(events.at(-1).value.rows[0],'participants'),false);
+ await bridge.close();
+});
+
+test('imagens individuais preservam ordem, legendas e recibos',async()=>{
+ const events=[],captions=[];
+ const bridge=createBridge({emit:event=>events.push(event),providerFactory:async hooks=>({
+  start(){hooks.onState('conectado');},close(){},
+  async sendImage(group,caption){captions.push(caption);return {messageId:'image-'+captions.length};}
+ })});
+ await bridge.receive({action:'connect'});
+ for(let index=1;index<=3;index++){
+  await bridge.receive({action:'send_image',group_jid:'7@g.us',text:'Legenda '+index,
+   image:'/9j/2Q==',request_id:'00000000-0000-4000-8000-00000000000'+index});
+ }
+ assert.deepEqual(captions,['Legenda 1','Legenda 2','Legenda 3']);
+ assert.deepEqual(events.filter(e=>e.type==='send_result').map(e=>[e.value.status,e.value.message_id]),
+  [['accepted','image-1'],['accepted','image-2'],['accepted','image-3']]);
+ await bridge.close();
+});
+
+test('validação dos originais aceita 50 MiB para MP4 e MOV e mantém o limite PDF',async()=>{
+ const {validCampaignFile,CAMPAIGN_FILE_MAX}=await import('../whatsapp-provider.mjs');
+ assert.equal(CAMPAIGN_FILE_MAX,50*1024*1024);
+ const bytes=Buffer.alloc(CAMPAIGN_FILE_MAX+1);
+ bytes.writeUInt32BE(16);
+ bytes.write('ftypqt  ',4);
+ assert.equal(validCampaignFile(bytes.subarray(0,-1),'video/mp4','fixture.mp4'),true);
+ assert.equal(validCampaignFile(bytes.subarray(0,-1),'video/quicktime','fixture.mov'),true);
+ assert.equal(validCampaignFile(bytes,'video/mp4','fixture.mp4'),false);
+ assert.equal(validCampaignFile(bytes.subarray(0,-1),'application/pdf','fixture.pdf'),false);
+});
