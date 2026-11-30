@@ -285,7 +285,7 @@ window.NeoShop=(()=>{
   const placeAbove=below<240&&above>below;
   bubble.style.setProperty('--shop-bubble-left',(left-anchor.left)+'px');
   bubble.style.setProperty('--shop-bubble-width',width+'px');
-  bubble.style.setProperty('--shop-bubble-height',Math.max(64,Math.min(360,placeAbove?above:below))+'px');
+  bubble.style.setProperty('--shop-bubble-height',Math.max(0,placeAbove?above:below)+'px');
   bubble.classList.toggle('shop-bubble-above',placeAbove);
  }
  document.addEventListener('toggle',event=>{
@@ -1398,7 +1398,21 @@ window.NeoShop=(()=>{
   dialog.className='shop-payment-settings-dialog';
   dialog.setAttribute('aria-label','Configurações da loja e do Mercado Pago');
   dialog.innerHTML='<form method="dialog"><button type="submit" class="icon-btn" aria-label="Fechar configurações">×</button></form><iframe src="/admin/?admin=shop-payments" title="Configurações da loja e do Mercado Pago"></iframe>';
-  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  const frame=dialog.querySelector('iframe');
+  const controls=dialog.querySelector('form');
+  let resize;
+  frame.addEventListener('load',()=>{
+   resize?.disconnect();
+   const app=frame.contentDocument?.querySelector('.shop-payment-settings-page #app');
+   if(!app)return;
+   const fit=()=>dialog.style.setProperty('--shop-settings-height',(app.offsetHeight+controls.offsetHeight+18)+'px');
+   fit();
+   if(typeof ResizeObserver==='function'){
+    resize=new ResizeObserver(fit);
+    resize.observe(app);
+   }
+  });
+  dialog.addEventListener('close',()=>{resize?.disconnect();dialog.remove();},{once:true});
   document.body.append(dialog);
   dialog.showModal();
  }

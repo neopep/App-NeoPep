@@ -11,3 +11,11 @@ Executar `tests/shop-responsive-browser.cjs` com Playwright e Chromium disponív
 Os testes usam Chromium real com perfis emulados de dispositivos e agentes de navegador. Incluem iPhone X em retrato e paisagem, largura de iPhone SE com fonte a 125%, tablet, Android com viewport reduzida e foco no formulário, desktop e perfis complementares de iPhone recente, Edge e WhatsApp. O teclado e o navegador do WhatsApp foram simulados. O cache offline foi exercitado com o service worker em teste automatizado. Os downloads do Firefox e WebKit retornaram HTTP 403. Firefox, Safari, Chrome/Edge nativos separados do Chromium, navegador interno do WhatsApp e PWA instalada ainda dependem de homologação em dispositivo.
 
 A candidata preserva as integrações e o banco. A publicação consiste no pacote web, sem migração ou deploy de Edge Functions.
+
+## Altura dos componentes
+
+Cada fileira do catálogo usa a altura natural do seu maior card. A grade interna mantém imagem, informações e ações na ordem de leitura, sem empurrar botões para o fim do espaço sobrando. O recorte da miniatura fica restrito à área da imagem. Na ficha, a galeria segue a proporção da foto e limita imagens altas à área visível, com fallback em `vh` antes de `dvh`.
+
+O balão de parcelas usa a altura disponível acima ou abaixo do acionador e permite rolar até a última opção. A engrenagem mede o conteúdo carregado no formulário quando possível e limita a altura à viewport e às áreas seguras. Checkout, carrinho e retorno comercial mantêm rolagem na área acessível em telas baixas.
+
+A fixture compara alturas dentro da mesma fileira e entre fileiras, verifica fotos horizontais e verticais e exercita a última parcela em viewport reduzida. A matriz inclui perfis de navegador convencional, agente do WhatsApp e modo standalone simulado. As diferenças de interface do Safari, WhatsApp e PWA instalada precisam ser verificadas nos respectivos dispositivos.

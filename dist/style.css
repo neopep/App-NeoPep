@@ -1274,11 +1274,11 @@ dialog.neo-structured-editor::backdrop{background:#192720}
 
 /* Candidate: aligned shop rows and compact management controls. */
 .shop-products{align-items:stretch;grid-auto-rows:auto}
-.shop-products>.shop-product{display:flex;flex-direction:column;min-width:0;height:auto;align-self:stretch}
-.shop-products .shop-product-visual{flex:0 0 auto;aspect-ratio:1/1;min-width:0;width:100%}
-.shop-products .shop-product-copy{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}
+.shop-products>.shop-product{display:grid;grid-template-rows:auto 1fr;min-width:0;height:auto;align-self:stretch}
+.shop-products .shop-product-visual{aspect-ratio:1/1;min-width:0;width:100%;height:auto;align-self:start}
+.shop-products .shop-product-copy{min-width:0;display:grid;align-content:start;grid-auto-rows:auto}
 .shop-products .shop-product-copy h3{overflow-wrap:anywhere}
-.shop-products .shop-product-actions{margin-top:auto;padding-top:4px;display:grid;grid-template-columns:1fr;gap:6px}
+.shop-products .shop-product-actions{margin-top:.25rem;display:grid;grid-template-columns:1fr;gap:6px}
 .shop-products .shop-product-actions button{width:100%;min-width:0;min-height:44px}
 .shop-offer-badge{top:6px;left:6px;width:clamp(43px,12vw,60px);height:clamp(43px,12vw,60px);border-width:1.5px;padding:2px;gap:1px;font-size:clamp(7px,1.8vw,9px)}
 .shop-offer-badge b{font-size:clamp(10px,2.8vw,15px)}
@@ -1484,8 +1484,29 @@ dialog.shop-payment-settings-dialog {
 .shop-page input:not([type=checkbox]):not([type=radio]),
 .shop-page select,
 .shop-page textarea { min-width: 0; max-width: 100%; }
-.shop-detail { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); }
-.shop-gallery-thumbnails { max-width: 100%; }
+.shop-detail {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  align-items: start;
+}
+.shop-detail-photo { aspect-ratio: auto; }
+.shop-detail-photo img {
+  width: 100%;
+  height: auto;
+  max-height: min(36rem, 65vh);
+  max-height: min(36rem, 65dvh);
+}
+.shop-detail-photo > svg { margin: 1rem 0; }
+.shop-products .shop-product-image { position: absolute; top: 0; left: 0; }
+@supports not (aspect-ratio: 1 / 1) {
+ .shop-products .shop-product-visual::before {
+  content: "";
+  width: 100%;
+  padding-top: 100%;
+  grid-area: 1 / 1;
+ }
+ .shop-products .shop-product-visual > svg { grid-area: 1 / 1; }
+}
+.shop-gallery-thumbnails { max-width: 100%; align-items: start; }
 .shop-installment-bubble {
   left: var(--shop-bubble-left, 0px);
   right: auto;
@@ -1515,8 +1536,8 @@ dialog.shop-payment-settings-dialog {
 dialog.shop-payment-settings-dialog {
   inset: max(.75rem, env(safe-area-inset-top)) max(.75rem, env(safe-area-inset-right))
          max(.75rem, env(safe-area-inset-bottom)) max(.75rem, env(safe-area-inset-left));
-  height: min(48rem, calc(100vh - 2rem));
-  height: min(48rem, calc(100dvh - max(1rem, env(safe-area-inset-top)) - max(1rem, env(safe-area-inset-bottom))));
+  height: min(var(--shop-settings-height, 48rem), calc(100vh - 2rem));
+  height: min(var(--shop-settings-height, 48rem), calc(100dvh - max(1rem, env(safe-area-inset-top)) - max(1rem, env(safe-area-inset-bottom))));
   width: min(56rem, calc(100% - 2rem));
   width: min(56rem, calc(100% - max(1rem, env(safe-area-inset-left)) - max(1rem, env(safe-area-inset-right))));
 }

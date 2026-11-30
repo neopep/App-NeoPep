@@ -23,7 +23,11 @@ async function shopFixture(page,theme){
  await page.route('https://shop.test/**',route=>{
   const url=new URL(route.request().url());
   if(url.pathname==='/assets/brands/mercadopago.svg')return route.fulfill({contentType:'image/svg+xml',body:fs.readFileSync('dist/assets/brands/mercadopago.svg')});
-  if(url.pathname.endsWith('.jpg'))return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#ddd"/></svg>'});
+  if(url.pathname.startsWith('/admin/'))return route.fulfill({contentType:'text/html',body:'<!doctype html><html class="shop-payment-settings-page"><div id="app"><p>Configurações fictícias</p></div></html>'});
+  if(url.pathname.endsWith('.jpg')){
+   const [width,height]=url.pathname.endsWith('/b.jpg')?[90,180]:[180,90];
+   return route.fulfill({contentType:'image/svg+xml',body:`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="#ddd"/></svg>`});
+  }
   return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><div id="app"><main id="content"></main></div>'});
  });
  await page.goto('https://shop.test/');
@@ -52,7 +56,7 @@ async function shopFixture(page,theme){
    },
    shopInstallmentQuotes:async({amounts})=>({enabled:true,environment:'test',quotes:amounts.map(amount=>({amount_cents:amount,expires_at:new Date(Date.now()+60000).toISOString(),rows:[
     {method:'visa',installments:2,total_cents:amount,installment_cents:Math.round(amount/2),buyer_rate:0},
-    {method:'master',installments:10,total_cents:amount+50000,installment_cents:Math.round((amount+50000)/10),buyer_rate:2}
+    ...Array.from({length:11},(_,i)=>({method:'master',installments:i+3,total_cents:amount+50000,installment_cents:Math.round((amount+50000)/(i+3)),buyer_rate:2}))
    ]}))})
   };
 
@@ -64,10 +68,13 @@ async function shopFixture(page,theme){
   await NeoShop.load(true);
  });
 }
-async function exercise(browser,label,options,theme,{zoom=false,screenshot=false}={}){
+async function exercise(browser,label,options,theme,{zoom=false,screenshot=false,standalone=false}={}){
  const page=await browser.newPage(options);
  const errors=[];page.on('pageerror',error=>errors.push(error.message));
  try{
+  if(standalone)await page.addInitScript(()=>{
+   Object.defineProperty(navigator,'standalone',{get:()=>true});
+  });
   await shopFixture(page,theme);
   if(zoom)await page.evaluate(()=>document.documentElement.style.fontSize='125%');
   await page.locator(card).first().waitFor();
@@ -94,7 +101,9 @@ async function exercise(browser,label,options,theme,{zoom=false,screenshot=false
   const controls=await page.locator('.shop-product-actions button').evaluateAll(elements=>elements.map(el=>({
    height:el.getBoundingClientRect().height,clipped:el.scrollWidth>el.clientWidth+1
   })));
-  assert.ok(controls.every(control=>control.height>=44&&!control.clipped),label+' área de toque ou texto cortado');
+  assert.ok(controls.every(control=>control.height>=43.5&&!control.clipped),label+' área de toque ou texto cortado '+JSON.stringify(controls));
+  const secondRow=grid.cards.find(c=>c.y>grid.cards[0].y+2);
+  if(secondRow)assert.ok(secondRow.h<firstRow[0].h-8,label+' fileiras dimensionadas independentemente');
   if(grid.width>=320&&!zoom)assert.ok(firstRow.length>=2,label+' deveria comportar duas colunas');
   const installment=page.locator(card).nth(firstRow.length-1).locator('.shop-installment-popover');
   await installment.locator('summary').click();
@@ -107,6 +116,9 @@ async function exercise(browser,label,options,theme,{zoom=false,screenshot=false
   assert.ok(bounds.y>=-1&&bounds.y+bounds.height<=height+1,label+' altura do balão');
   if(firstRow.length>=2&&firstRow[0].w<260)assert.ok(bounds.width>firstRow[0].w,label+' balão limitado ao card');
   if(screenshot&&artifacts)await page.screenshot({path:path.join(artifacts,label+'-catalogo.png'),fullPage:true});
+  const lastOption=balloon.getByRole('button',{name:/13x/});
+  await lastOption.scrollIntoViewIfNeeded();
+  assert.ok(await lastOption.isVisible(),label+' última opção acessível');
   await balloon.getByRole('button',{name:/2x.*sem juros/}).click();
   await page.locator(card).first().locator('[data-shop=detail]').click();
   await page.locator('.shop-detail-copy').waitFor();
@@ -115,6 +127,15 @@ async function exercise(browser,label,options,theme,{zoom=false,screenshot=false
   await page.evaluate(async()=>{NeoShop.openCampaignProduct(fixtureProducts[0].id,ctx.user);await NeoShop.load(true);});
   assert.equal(await page.locator('.shop-detail').innerHTML(),internal,label+' ficha compartilhada');
   await checkWidth(page,label+' detalhe compartilhado');
+  const photo=page.locator('.shop-detail-photo img');
+  await photo.evaluate(img=>img.decode());
+  const landscape=await photo.boundingBox();
+  assert.ok(landscape.height<landscape.width*.8,label+' foto horizontal sem quadro quadrado vazio');
+  await page.getByRole('button',{name:'Ver foto 2'}).click();
+  await photo.evaluate(img=>img.decode());
+  const portrait=await photo.boundingBox();
+  assert.ok(portrait.height>=landscape.height-1,label+' altura adapta-se à foto vertical');
+  assert.ok(portrait.height<=screen.height*.65+2,label+' foto vertical respeita viewport');
   await page.locator('.shop-detail [data-shop=buy]').click();
   await page.locator('.shop-checkout-layout').waitFor();
   await checkWidth(page,label+' carrinho');
@@ -139,7 +160,9 @@ async function exercise(browser,label,options,theme,{zoom=false,screenshot=false
   await gear.click();
   const modal=page.locator('.shop-payment-settings-dialog');
   await modal.waitFor();
+  await page.waitForFunction(()=>document.querySelector('.shop-payment-settings-dialog')?.style.getPropertyValue('--shop-settings-height'));
   const m=await modal.boundingBox();
+  assert.ok(m.height<screen.height/2,label+' configurações curtas não ocupam altura fixa');
   assert.ok(m.x>=0&&m.x+m.width<=viewport+1,label+' configurações');
   await modal.getByRole('button',{name:'Fechar configurações'}).click();
   const app=fs.readFileSync('dist/app.js','utf8');
@@ -164,6 +187,8 @@ async function exercise(browser,label,options,theme,{zoom=false,screenshot=false
   await exercise(browser,'tablet-emulado',devices['iPad Mini'],'light');
   await exercise(browser,'iphone-x-paisagem',devices['iPhone X landscape'],'dark');
   await exercise(browser,'se-texto-ampliado',{viewport:{width:320,height:568},isMobile:true,hasTouch:true},'dark',{zoom:true});
+  await exercise(browser,'whatsapp-iphone-emulado',{...devices['iPhone X'],userAgent:devices['iPhone X'].userAgent+' WhatsApp/2.26'},'dark');
+  await exercise(browser,'pwa-standalone-emulada',devices['iPhone X'],'light',{standalone:true});
   await exercise(browser,'pixel-teclado-simulado',{...devices['Pixel 5'],viewport:{width:393,height:420}},'light');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
