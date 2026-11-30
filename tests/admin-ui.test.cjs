@@ -382,3 +382,15 @@ test('grupo sincronizado recupera seleção e exclui duplicata ou conexão indis
  assert.equal(duplicate.checked,false);
  assert.deepEqual(Array.from(picker.values()),['one:group@g.us']);
 });
+
+
+test('Configurações inicia com cinco seções recolhidas, expansão independente e controles preservados',async()=>{
+ const a=app({users_total:0,signups_daily:[],app_errors_7d:[]});a.cloud.platform=async()=>({config:{},shop:{}});
+ await a.select('settings');const folds=[...a.document.querySelectorAll('[data-admin-settings-fold]')];
+ assert.deepEqual(folds.map(f=>f.dataset.adminSettingsFold),['review','auth','general','agent','delivery']);
+ assert.ok(folds.every(f=>!f.hasAttribute('open')&&f.querySelector('summary')));
+ folds[1].setAttribute('open','');folds[4].setAttribute('open','');assert.equal(folds[0].hasAttribute('open'),false);
+ assert.ok(folds[1].querySelector('#authSettingsForm'));assert.ok(folds[4].querySelector('#adminShopForm'));assert.ok(folds[2].querySelector('#platformForm'));
+ await a.refresh();assert.equal(a.document.querySelectorAll('[data-admin-settings-fold][open]').length,2);
+ await a.select('overview');await a.select('settings');assert.equal(a.document.querySelectorAll('[data-admin-settings-fold][open]').length,0);
+});

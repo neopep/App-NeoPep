@@ -51,3 +51,7 @@ Substituída a regra de fundo sólido por camadas estáticas de luz azul-acinzen
 ## Adicionar aplicação no histórico
 
 O botão + da tela Aplicações foi movido do cabeçalho geral para o cabeçalho da lista Histórico de aplicações. O fluxo abre o formulário original de aplicação mesmo quando não existe frasco ativo; nesse caso oferece um botão explícito Adicionar frasco. A exigência de vínculo e saldo para salvar novas aplicações, a edição de registros anteriores, os protocolos e o cálculo de saldo permanecem inalterados. Cache `loja-responsiva-10`. Teste acrescentado, execução pendente.
+
+## Configurações do Admin recolhidas
+
+As cinco seções existentes da aba Configurações passam a usar details/summary independentes, fechadas ao entrar e com os títulos sempre visíveis. As expansões são preservadas em atualizações da mesma aba, mas não ao retornar de outra aba. Os formulários, seus IDs, hierarquias internas, autorização e integrações permanecem. A tela exclusiva de pagamento e Connect AI não são alterados. Cache `loja-responsiva-11`. Teste acrescentado; execução pendente.
