@@ -59,6 +59,7 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "fix/loja-responsividade": false,
       "fix/loja-detalhe-link-completo": false,
       "fix/loja-sincronizacao-parcelas-lotes": false,
       "fix/loja-prazo-cotacao-parcelas": false,

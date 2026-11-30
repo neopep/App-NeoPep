@@ -269,6 +269,33 @@ window.NeoShop=(()=>{
   const current=event.target.closest?.('.shop-installment-popover');
   for(const open of document.querySelectorAll('.shop-installment-popover[open]'))if(open!==current)open.open=false;
  });
+ function alignInstallmentBubble(popover){
+  const bubble=popover.querySelector('.shop-installment-bubble');
+  const card=popover.closest('.shop-product');
+  card?.classList.toggle('shop-quote-open',popover.open);
+  if(!bubble||!popover.open)return;
+  const anchor=popover.getBoundingClientRect(),page=popover.closest('[data-shop-root]').getBoundingClientRect();
+  const viewport=window.visualViewport;
+  const leftEdge=Math.max(page.left,(viewport?.offsetLeft||0)+12);
+  const rightEdge=Math.min(page.right,(viewport?.offsetLeft||0)+(viewport?.width||document.documentElement.clientWidth)-12);
+  const width=Math.max(0,Math.min(352,rightEdge-leftEdge));
+  const left=Math.max(leftEdge,Math.min(anchor.left,rightEdge-width));
+  const top=viewport?.offsetTop||0,height=viewport?.height||window.innerHeight;
+  const below=top+height-anchor.bottom-16,above=anchor.top-top-16;
+  const placeAbove=below<240&&above>below;
+  bubble.style.setProperty('--shop-bubble-left',(left-anchor.left)+'px');
+  bubble.style.setProperty('--shop-bubble-width',width+'px');
+  bubble.style.setProperty('--shop-bubble-height',Math.max(64,Math.min(360,placeAbove?above:below))+'px');
+  bubble.classList.toggle('shop-bubble-above',placeAbove);
+ }
+ document.addEventListener('toggle',event=>{
+  if(event.target.matches?.('.shop-installment-popover'))alignInstallmentBubble(event.target);
+ },true);
+ function resizeOpenInstallments(){
+  for(const popover of document.querySelectorAll('.shop-installment-popover[open]'))alignInstallmentBubble(popover);
+ }
+ window.addEventListener?.('resize',resizeOpenInstallments);
+ window.visualViewport?.addEventListener('resize',resizeOpenInstallments);
  document.addEventListener('keydown',event=>{
   if(event.key!=='Escape')return;
   const open=document.querySelector('.shop-installment-popover[open]');

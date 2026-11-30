@@ -1,0 +1,13 @@
+# Responsividade da Loja
+
+Base de Produção confirmada na Vercel: `9589311`. A revisão substitui as colunas fixas do catálogo por uma grade dimensionada pela área disponível. Catálogo e carrinho lateral compartilham a linha apenas enquanto há espaço para ambos. O formulário de entrega e seu resumo usam o mesmo critério. Os preços, rótulos longos e controles podem quebrar linha, com área mínima de toque nos controles principais.
+
+O balão mantém o componente de seleção existente. Sua largura e abertura para cima ou para baixo respeitam o espaço da Loja e da viewport visual. A regra principal não depende de `:has()`. O selo de oferta tem fonte de fallback sem `cqi`, os diálogos têm limites em `vh` antes de `dvh`, e os layouts mais estreitos caem para uma coluna quando necessário. Os scripts e o CSS da Loja foram versionados com o cache da PWA.
+
+## Verificação
+
+Executar `tests/shop-responsive-browser.cjs` com Playwright e Chromium disponíveis. Para gerar capturas, definir `NEO_SHOP_SCREENSHOTS` como um diretório de saída. A fixture usa preços altos, desconto por unidade, nomes longos, imagens fictícias e cotações com e sem juros. A matriz verifica 320, 360, 375, 390, 393, 414, 428, 430, 768, 820, 1024, 1280, 1440 e 1920 px, altura alinhada dos cards, controles de toque, balão e ausência de overflow horizontal. Ela cobre ficha pelo catálogo e pelo link, carrinho, formulário de entrega, revisão do pagamento, pedidos, gerenciamento, engrenagem, aviso de compra segura e os componentes de termos e retorno comercial.
+
+Os testes usam Chromium real com perfis emulados de dispositivos e agentes de navegador. Incluem iPhone X em retrato e paisagem, largura de iPhone SE com fonte a 125%, tablet, Android com viewport reduzida e foco no formulário, desktop e perfis complementares de iPhone recente, Edge e WhatsApp. O teclado e o navegador do WhatsApp foram simulados. O cache offline foi exercitado com o service worker em teste automatizado. Os downloads do Firefox e WebKit retornaram HTTP 403. Firefox, Safari, Chrome/Edge nativos separados do Chromium, navegador interno do WhatsApp e PWA instalada ainda dependem de homologação em dispositivo.
+
+A candidata preserva as integrações e o banco. A publicação consiste no pacote web, sem migração ou deploy de Edge Functions.
