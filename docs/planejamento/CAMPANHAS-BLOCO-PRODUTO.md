@@ -69,3 +69,11 @@ O contrato foi ensaiado em PGlite com dados fictícios. A suíte direcionada rep
 No projeto `neopep-staging` (`qnuluspqfazdppciermw`), foram aplicadas as migrações `20261130134620 campaign_product_catalog_stage` e `20261130134628 campaign_product_revisions_stage`. O pós-teste confirmou RPC autenticada, bloqueio anônimo, tabela sem SELECT direto, RLS, bucket privado e as duas policies de Storage. Um ensaio transacional real confirmou gravação e leitura de um rascunho fictício, repetição idempotente e rejeição de revisão desatualizada. O ensaio fez rollback. Upload autenticado real e reabertura em outro dispositivo ainda não foram homologados.
 
 A retomada de upload de arte verifica a igualdade dos bytes quando o Storage responde 409. A listagem de rascunhos privados continua disponível se as consultas legadas da Central falharem. A sequência e a reversão acima permanecem aplicáveis. O backend de Produção não foi alterado.
+
+### Renderer interno — 30/11/2026
+
+A referência de Produção `0e450cbf4f704cc9d7c764be8b8ffc76f3df7f77` foi encontrada no GitHub. O CSS servido pelo domínio público coincide byte a byte com o CSS desse commit. Na consolidação, aplicar os deltas de campanha sobre a versão publicada, preservando o CSS e os tokens de aparência. A consulta ao domínio não confirma os metadados internos do deployment Vercel.
+
+O renderer existente aceita `product_draft` v1 em um payload de campanha. Ele consulta uma vez por diálogo o catálogo da sessão destinatária. Exibe informação comercial atual e apenas as fotos de galeria ainda autorizadas, na ordem selecionada. Produtos ausentes, ocultos, inativos ou indisponíveis não revelam legenda, preço ou fotos. Artes privadas ficam restritas ao editor até existir um contrato de entrega autorizado. O novo formato permanece fora do despacho legado.
+
+Os testes dirigidos usam apenas um guia fictício. São testes da projeção do catálogo, sem publicação, agendamento ou transporte real. Faltam a autorização por publicação no servidor, revisão comercial antes da fila, publicação e agendamento do novo formato e confirmação por grupo. Nenhuma migração adicional foi aplicada.
