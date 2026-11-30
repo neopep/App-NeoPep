@@ -26,6 +26,7 @@ export function createBridge({emit,providerFactory=createBaileysProvider,renderQ
   async receive(message){
    if(closed)return;
    try{
+    if(message.action==='ping'){output('pong',null);return;}
     if(message.action==='connect'){
      const revision=++generation;tracked.clear();earlyReceipts.clear();
      await current?.close();current=null;update('conectando');
@@ -134,6 +135,8 @@ if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
  let pending=Promise.resolve();
  lines.on('line',line=>{
   if(line.length>40*1024*1024)return;
-  pending=pending.then(async()=>{try{await bridge.receive(JSON.parse(line));}catch{}});
+  let message;try{message=JSON.parse(line);}catch{return;}
+  if(message?.action==='ping'){void bridge.receive(message);return;}
+  pending=pending.then(()=>bridge.receive(message)).catch(()=>{});
  });
 }

@@ -236,3 +236,20 @@ test('watchdog recovers a silent socket and stops after intentional close',async
  retry.fn();
  assert.equal(sockets.length,1);
 });
+
+test('bridge health reply is independent of a pending provider operation',async()=>{
+ const messages=[];
+ let finish;
+ const wait=new Promise(resolve=>{finish=resolve;});
+ const bridge=createBridge({emit:message=>messages.push(message),providerFactory:async()=>({start:()=>wait,close(){}})});
+ const connect=bridge.receive({action:'connect'});
+ await new Promise(setImmediate);
+ await bridge.receive({action:'ping'});
+ assert.deepEqual(messages.at(-1),{type:'pong',value:null});
+ finish();
+ await connect;
+ await bridge.close();
+ const count=messages.length;
+ await bridge.receive({action:'ping'});
+ assert.equal(messages.length,count);
+});

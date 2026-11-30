@@ -199,7 +199,7 @@ sealed partial class Connect : Form {
         tray.ContextMenuStrip=menu;tray.DoubleClick+=delegate {Show();Activate();};
         FormClosing+=delegate(object sender,FormClosingEventArgs e) {
             if(!exiting&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();return;}
-            timer.Stop();tray.Dispose();
+            timer.Stop();if(whatsapp!=null)whatsapp.ShutdownSession();tray.Dispose();
         };
         state.Text=String.IsNullOrEmpty(Value(local,"refresh_token"))?"Entre para registrar este computador.":"Aguardando estado do computador.";
         timer.Interval=12000;timer.Tick+=async delegate {CheckCampaignReview();await Tick();};timer.Start();
@@ -235,8 +235,8 @@ sealed partial class Connect : Form {
 
     void ExitBoth(){
         exiting=true;
-        if(sibling!=null){sibling.exiting=true;if(sibling.whatsapp!=null)sibling.whatsapp.Close();sibling.Close();}
-        if(whatsapp!=null)whatsapp.Close();Close();
+        if(sibling!=null){sibling.exiting=true;if(sibling.whatsapp!=null)sibling.whatsapp.ShutdownSession();sibling.Close();}
+        if(whatsapp!=null)whatsapp.ShutdownSession();Close();
     }
 
     string WhatsAppFolder(){
@@ -277,7 +277,7 @@ sealed partial class Connect : Form {
                 try{await Post("/auth/v1/logout?scope=local",new {},true);}catch{}
             }
             access=null;expires=DateTime.MinValue;sessionOwner=Guid.Empty;deviceApproved=false;
-            if(whatsapp!=null)whatsapp.Close();offer=null;updateInstall.Enabled=false;updateDetails.Text="";
+            if(whatsapp!=null)whatsapp.ShutdownSession();offer=null;updateInstall.Enabled=false;updateDetails.Text="";
             foreach(var key in new[]{"refresh_token","device","secret","account","owner","campaign_review_notified"})local.Remove(key);
             accounts.Items.Clear();email.Clear();password.Clear();Save();
             state.Text="Sessão local encerrada neste ambiente.";
@@ -566,7 +566,7 @@ sealed partial class Connect : Form {
                 await Register();
             }
         } catch(Exception error) {
-            local=previous;access=null;sessionOwner=Guid.Empty;deviceApproved=false;if(whatsapp!=null)whatsapp.Close();
+            local=previous;access=null;sessionOwner=Guid.Empty;deviceApproved=false;if(whatsapp!=null)whatsapp.ShutdownSession();
             string code=LoginErrorCode(error);
             state.Text=PasswordGrant.Error(code,deviceStage);
             Record("login_"+code);

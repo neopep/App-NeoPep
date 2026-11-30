@@ -71,7 +71,8 @@ sealed partial class WhatsApp : Form {
     readonly JavaScriptSerializer json=new JavaScriptSerializer { MaxJsonLength=40*1024*1024 };
     Process process;
     StreamWriter pipe;
-    bool closing,forgetting,ready;
+    bool closing,forgetting,ready,shutdownRequested,restartPending;
+    DateTime lastBridgeResponse;
     int generation;
 
     public WhatsApp(string profile,bool showGroups=false,Func<Guid,long,object[],Task<long>> saveSelection=null,Func<Guid,string,Task> reportStatus=null,Func<bool> canPublish=null,Func<string,string,Task<Dictionary<string,object>[]>> loadSources=null,bool showComposer=false,Func<string,string,Task<byte[]>> loadImage=null) : this(profile,showGroups,saveSelection,reportStatus,canPublish,loadSources,showComposer,loadImage,ConnectProfile.Teste,null) {}
@@ -82,6 +83,10 @@ sealed partial class WhatsApp : Form {
         var waHeartbeat=new Timer{Interval=15000};
         bool waHeartbeatBusy=false;
         waHeartbeat.Tick+=async delegate{
+            if(process!=null&&!forgetting){
+                if(DateTime.UtcNow-lastBridgeResponse>=TimeSpan.FromSeconds(60)){RecoverBridge();return;}
+                Send("ping",null);
+            }
             if(!ready||waHeartbeatBusy)return;
             waHeartbeatBusy=true;
             try{await ReportStatus("connected");}finally{waHeartbeatBusy=false;}
@@ -139,7 +144,28 @@ sealed partial class WhatsApp : Form {
         if(environment.IsProduction)sendStatus.Text="Produção: envio manual bloqueado; campanhas exigem opt-in e aprovação no servidor oficial.";
         if(showComposer)tabs.SelectedTab=compose;else if(showGroups)tabs.SelectedTab=listing;
         Shown+=delegate{ResumeSavedSession();};
-        FormClosing+=delegate{if(ready)ObserveStatus(ReportStatus("disconnected"));closing=true;StopBridge();ClearQr();};
+        FormClosing+=delegate(object sender,FormClosingEventArgs args){
+            if(!shutdownRequested&&args.CloseReason==CloseReason.UserClosing){args.Cancel=true;Hide();return;}
+            if(ready)ObserveStatus(ReportStatus("disconnected"));
+            closing=true;StopBridge();ClearQr();
+        };
+    }
+    internal void ShutdownSession(){shutdownRequested=true;Close();}
+    async void RecoverBridge(){
+        if(closing||shutdownRequested||forgetting||restartPending)return;
+        if(ready)ObserveStatus(ReportStatus("disconnected"));
+        StopBridge();
+        if(!File.Exists(vault))return;
+        restartPending=true;
+        int stoppedGeneration=generation;
+        Notify("A bridge foi interrompida. Recuperando a sessão salva…");
+        try{
+            await Task.Delay(5000);
+            if(!closing&&!shutdownRequested&&!forgetting&&generation==stoppedGeneration&&File.Exists(vault)){
+                restartPending=false;
+                ConnectSession();
+            }
+        }finally{restartPending=false;}
     }
     bool sessionInitialized;
     internal void ResumeSavedSession(){
@@ -429,7 +455,7 @@ sealed partial class WhatsApp : Form {
         if(File.Exists(vault))File.Replace(vault+".new",vault,null);else File.Move(vault+".new",vault);
     }
     void ConnectSession(){
-        if(forgetting||ready||process!=null)return;
+        if(closing||shutdownRequested||restartPending||forgetting||ready||process!=null)return;
         string phase="LEITURA";
         try{
             string existing=OpenVault();
@@ -446,8 +472,9 @@ sealed partial class WhatsApp : Form {
             };
             child.ErrorDataReceived+=delegate {}; // stderr descartado, inclusive dados da biblioteca.
             child.Exited+=delegate{Dispatch(delegate{
-                if(revision==generation){StopBridge();Notify("A conexão local foi interrompida. Tente conectar novamente.");}
+                if(revision==generation)RecoverBridge();
             });};
+            lastBridgeResponse=DateTime.UtcNow;
             process=child;
             if(!child.Start())throw new InvalidOperationException();
             pipe=new StreamWriter(child.StandardInput.BaseStream,Utf8){AutoFlush=true};
@@ -466,7 +493,7 @@ sealed partial class WhatsApp : Form {
     }
     void Send(string action,string credential){
         try{pipe.WriteLine(json.Serialize(new {action=action,vault=credential}));}
-        catch{StopBridge();Notify("A conexão local foi interrompida. Tente novamente.");}
+        catch{RecoverBridge();}
     }
     void Disconnect(){
         if(forgetting)return;
@@ -486,6 +513,7 @@ sealed partial class WhatsApp : Form {
             var message=json.Deserialize<Dictionary<string,object>>(line);
             if(message==null)throw new InvalidOperationException();
             string type=TextValue(message,"type"),value=TextValue(message,"value");
+            if(type=="pong"){lastBridgeResponse=DateTime.UtcNow;return;}
             if(type=="vault"){
                 phase="CREDENCIAL";
                 if(message["value"]==null){if(!forgetting)ObserveStatus(ReportStatus("revoked"));WriteVault(null);}
