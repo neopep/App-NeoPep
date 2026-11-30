@@ -27,3 +27,7 @@ Ajuste incremental sobre `cd89b4a`: o balão acompanha a largura do acionador en
 ## Controles após atualização silenciosa
 
 A leitura de fundo não desabilita os botões renderizados. Um clique pode interromper apenas a leitura de fundo ainda não confirmada; se os dados já foram confirmados, conserva uma única intenção e a atende somente se o mesmo DOM, conta e destino continuarem válidos. Caso a página mude, pede novo toque. A chave de renderização considera o bloqueio real e as leituras de catálogo, fotos, pedidos, cotação e política têm prazo limitado. Nenhuma operação de gravação ou pagamento recebe cancelamento automático. Cache `loja-responsiva-4`. Regressões acrescentadas para a compra durante leitura atrasada e clique duplicado durante finalização; execução da suíte ainda pendente.
+
+## Rodapé alinhado dos cards
+
+Estoque, Comprar e Carrinho formam um rodapé único no catálogo. O conteúdo superior conserva sua altura natural e a margem automática posiciona o rodapé na base do card, sem impor altura fixa à fileira nem esticar os elementos internos. A matriz visual passa a comparar as coordenadas inferiores dos três controles entre cards da mesma fileira. Cache `loja-responsiva-5`. Validação em navegador pendente.

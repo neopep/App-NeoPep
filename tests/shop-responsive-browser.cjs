@@ -89,7 +89,9 @@ async function exercise(browser,label,options,theme,{zoom=false,screenshot=false
   await checkWidth(page,label+' catálogo');
   const grid=await page.locator('.shop-products').evaluate(el=>{
    const cards=[...el.children].filter(c=>c.matches('.shop-product')).map(c=>{
-    const r=c.getBoundingClientRect();return {x:r.x,y:r.y,h:r.height,w:r.width};
+    const r=c.getBoundingClientRect();
+    const bottom=selector=>c.querySelector(selector).getBoundingClientRect().bottom;
+    return {x:r.x,y:r.y,h:r.height,w:r.width,stock:bottom('.shop-product-stock'),buy:bottom('[data-shop=buy]'),add:bottom('[data-shop=add]')};
    });
    return {width:el.clientWidth,cards};
   });
@@ -97,6 +99,7 @@ async function exercise(browser,label,options,theme,{zoom=false,screenshot=false
   for(const c of grid.cards){
    const row=grid.cards.filter(other=>Math.abs(other.y-c.y)<2);
    assert.ok(row.every(other=>Math.abs(other.h-c.h)<2),label+' altura dos cards');
+   for(const key of ['stock','buy','add'])assert.ok(row.every(other=>Math.abs(other[key]-c[key])<2),label+' rodapé alinhado: '+key);
   }
   const controls=await page.locator('.shop-product-actions button').evaluateAll(elements=>elements.map(el=>({
    height:el.getBoundingClientRect().height,clipped:el.scrollWidth>el.clientWidth+1
