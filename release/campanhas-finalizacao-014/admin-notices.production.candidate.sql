@@ -189,6 +189,8 @@ begin
  where j.outcome is null and j.attempts<3 and coalesce(j.lease_until,'-infinity')<now() and n.created_at>=now()-interval '5 minutes' and n.read_at is null and neo_private.campaign_notice_push_allowed_014(n.owner_id,n.event_key,n.kind) order by n.created_at,j.id limit 20 for update of j skip locked),
  claimed as (update neo_private.campaign_admin_notice_delivery j set attempts=attempts+1,lease_until=now()+interval '5 minutes' from chosen c where j.id=c.id returning j.id,j.device_id)
  select coalesce(jsonb_agg(jsonb_build_object('id',c.id,'endpoint',d.endpoint,'keys',d.keys,'kind','campaign_admin',
+  'title',case when split_part(notice.event_key,':',1) in ('app','app-push','wa') then left(notice.title,100) end,
+  'body',case when split_part(notice.event_key,':',1) in ('app','app-push','wa') then left(notice.body,280) end,
   'campaign_id',case when split_part(notice.event_key,':',1) in ('app','app-push','wa') then split_part(notice.event_key,':',2) end,
   'campaign_channel',case when split_part(notice.event_key,':',1) in ('app','app-push','wa') then case when notice.event_key like 'app-push:%' then 'app' else split_part(notice.event_key,':',1) end end)),'[]'::jsonb)
  into result from claimed c join neo_private.push_devices d on d.id=c.device_id
