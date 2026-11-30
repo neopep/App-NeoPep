@@ -331,8 +331,8 @@
   const recovered=()=>{try{return JSON.parse(localStorage.getItem(key));}catch{return null;}};
   const local=fresh||readOnly?null:recovered();
   const state=local&&(!remote||local.revision>=remote.revision)?local:{
-   editorId:remote?.editor_id||publication?.id||uuid(),revision:remote?.revision||0,remoteId:remote?.campaign_id||null,
-   draft:remote?.draft||initial,productRemote:remote?.productRemote===true,productSavedDraft:remote?.productRemote?remote.draft:null
+   editorId:remote?.editor_id||publication?.id||uuid(),revision:remote?.revision||0,remoteId:remote?.productRemote&&publication?publication.id:remote?.campaign_id||null,
+   draft:remote?.draft||initial,productRemote:remote?.productRemote===true,productSavedDraft:remote?.productRemote?JSON.stringify(remote.draft):null
   };
   const draft=state.draft;
   if(readOnly&&previewBlocks.length)draft.blocks=previewBlocks;
@@ -618,7 +618,7 @@
     ${readOnly?'':`<div class="inline-actions"><label class="secondary">+ Imagem<input hidden type="file" data-product-upload="${e(block.id)}" multiple accept="image/*,.heic,.heif" ${media.length>=productMediaLimit?'disabled':''}></label>
     ${controls('product_restore','Restaurar fotos',0)}${controls('product_clear','Remover fotos',0,media.length===0)}${controls('product_refresh','Atualizar',0)}</div>`}
     <small class="sub">Prévia privada · aguardando autorização de divulgação e link.</small>
-    ${channel==='whatsapp'&&media.length>1?'<small class="sub">Álbum indisponível para envio. Para preparar uma única imagem, selecione uma foto ou carregue uma composição.</small>':''}
+    ${channel==='whatsapp'&&media.length>1?'<small class="sub">As fotos são preparadas em sequência, sem depender do álbum nativo. A confirmação do servidor é obrigatória.</small>':''}
    </section>`;
   }
   function refreshDraftProduct(block){
@@ -919,7 +919,8 @@
   }
   const richMode=()=>testWA&&(Boolean(publication)||draft.blocks.length!==1||draft.blocks.some(block=>block.type!=='text'||/(https?:\/\/|www\.)/i.test(block.text||''))||
    draft.blocks.map(block=>block.text||'').join('\n\n').trim().length>160);
-  let checkDispatch=false,checkScheduled=false,productAppConfirmation=null;
+  let checkDispatch=false,checkScheduled=false,productAppConfirmation=null,productWAConfirmation=null;
+  const productWAContext=()=>channel==='whatsapp'&&Boolean(publication)&&(officialWA||staging)&&(state.productRemote||hasProductDraft(draft.blocks));
   const officialProductContext=()=>channel==='app'&&!testApp&&Boolean(publication)&&!state.productRemote;
   const officialProductGallery=()=>officialProductContext()&&gates.app_product_gallery===true&&
    draft.blocks.filter(productDraft).every(b=>Array.isArray(b.product_media)&&b.product_media.length<=12&&
@@ -934,10 +935,11 @@
    if(scheduled&&!draft.planned_local)add('time','Defina data e horário','schedule');
    if(editing||message.value.trim())add('text','Confirme o texto ou legenda','compose');
    if(!draft.blocks.length)add('content','Adicione conteúdo','menu');
-   if((state.productRemote||hasProductDraft(draft.blocks))&&!testApp&&!officialProductReady())add('product_draft',officialProductGallery()?'Para este formato, ative o pop-up e desative o push.':productHold,'menu','blocked');
+   if((state.productRemote||hasProductDraft(draft.blocks))&&!testApp&&!officialProductReady()&&!productWAContext())add('product_draft',officialProductGallery()?'Para este formato, ative o pop-up e desative o push.':productHold,'menu','blocked');
    if(testApp&&(state.productRemote||hasProductDraft(draft.blocks))&&(!state.productRemote||!sameDraft(state.productSavedDraft,draft)))add('product_save','Salve a revisão privada antes de publicar','menu');
    if(hasNativeAlbum(draft.blocks))add('album','Álbum nativo ainda não homologado; envio e agendamento bloqueados','photo','blocked');
-   if(channel==='whatsapp'&&draft.blocks.length>6)add('limit','Limite de 6 blocos por grupo','menu');
+   if(channel==='whatsapp'&&!productWAContext()&&draft.blocks.length>6)add('limit','Limite de 6 blocos por grupo','menu');
+   if(productWAContext()&&draft.blocks.some(b=>!['text','link','image','file','product_draft'].includes(b.type)))add('gallery_media','Confira os tipos de bloco aceitos pela galeria neste ambiente.','menu','blocked');
    if(draft.blocks.some(b=>b.type==='file')&&!libraryOriginalReady())add('file','Envio de arquivos bloqueado neste canal','file_help','blocked');
    if(channel==='whatsapp'&&(!gates.whatsapp_rich?.ready&&richMode()))add('connect','Confira conexão e autorização','groups','blocked');
    if(testApp&&draft.app_settings?.popup_enabled===false)add('popup','Ative a exibição no App','audience');
@@ -988,7 +990,7 @@
    $('[data-editor=publish]').disabled=dispatching||saving;
    $('[data-editor=schedule]').disabled=dispatching||saving;
    $('[data-editor-summary]').textContent=dispatchSummary(Boolean(draft.planned_local));
-   $('[data-dispatch-gate]').textContent=testApp?
+   $('[data-dispatch-gate]').textContent=productWAContext()?'Galeria WhatsApp: confira a prévia, as permissões e o horário no servidor antes de confirmar.':testApp?
     (enabled?'Homologação App · '+testGate.destinations+' conta(s) autorizada(s) · somente no aplicativo, sem push.':'Homologação App indisponível. Use a simulação enquanto a lista e a ativação aguardam aprovação.'):
     testWA?(enabled?(rich?(officialWA?'Produção · até 6 blocos por grupo. Somente os destinos selecionados e sincronizados serão considerados. ':'Homologação rica · até 6 blocos: texto, imagem JPEG, produto, Biblioteca, Comunidade e link HTTPS, com legendas editáveis, somente no grupo autorizado. '):
      'Homologação WhatsApp · somente o grupo autorizado e texto sem links de até 160 caracteres. ')+
@@ -1082,7 +1084,7 @@
   async function requestDispatch(scheduled,trigger,replacesBatch=null){
    if(saving||dispatching||!current())return;
    if(publication&&state.dispatchConfirmed){tell('Esta publicação já foi registrada. Volte à Central para editar e republicar.');return;}
-   productAppConfirmation=null;checkDispatch=true;checkScheduled=scheduled;paintIssues();
+   productAppConfirmation=null;productWAConfirmation=null;checkDispatch=true;checkScheduled=scheduled;paintIssues();
    openPane('schedule',trigger);
    const explain=text=>{$('[data-editor-simulation]').textContent=text;tell(text);};
    if(publication?.paused){explain('Campanha desligada. Volte à Central e reative antes de publicar.');return;}
@@ -1091,6 +1093,36 @@
    if(channel==='whatsapp'&&!draft.groups.length){explain('Selecione pelo menos um grupo sincronizado.');return;}
    if(editing||message.value.trim()){explain('Confirme o texto ou a legenda com a seta antes de continuar.');return;}
    if(!draft.blocks.length){explain('Adicione conteúdo antes de continuar.');return;}
+   if(productWAContext()){
+    if(publication.replaceBatch&&!scheduled){explain('Este agendamento será substituído somente por outro horário futuro.');return;}
+    if(!state.productRemote||!sameDraft(state.productSavedDraft,draft)||draft.blocks.some(b=>b.product_media?.some(p=>p.source==='custom'&&!p.wa_copy_ready))){
+     explain('Salvando a revisão privada antes da conferência.');
+     await saveRemote();
+    }
+    if(!current())return;
+    if(!state.productRemote||!sameDraft(state.productSavedDraft,draft)){explain('Salve a revisão atual antes de continuar.');return;}
+    const revision=state.revision,localFingerprint=stableDraft(draft);
+    try{
+     const args={campaign_id:publication.campaignId,publication_id:publication.id,revision,scheduled};
+     const preview=await cloud.campaignCentral('product_preview',args);
+     if(!current()||state.revision!==revision||stableDraft(draft)!==localFingerprint)return;
+     if(preview?.preview_valid!==true){explain(({product_unavailable:'Produto indisponível.',offer_revalidation_required:'Oferta inválida ou vencida para o horário.',destination_not_authorized:'Um destino perdeu a autorização.',media_revalidation_required:'Imagem não autorizada ou indisponível.',media_version_missing:'Imagem sem versão verificável.',transport_limit:staging?'Limite de seis mensagens no grupo autorizado de Teste.':'Limite de 12 mensagens por grupo e 180 por lote.',mixed_blocks_not_supported_yet:'Este tipo de bloco ainda não foi autorizado junto à galeria.',custom_art_copy_required:'A cópia privada da arte não coincide com a original. Reabra e salve novamente.',offer_art_changed:'A oferta da arte mudou. Gere o selo novamente.',original_unavailable:'Arquivo original ou capacidade do Connect indisponível.',native_album_unavailable:'Álbum nativo não habilitado. Utilize as imagens em sequência.',caption_too_long:'A legenda completa ultrapassa o limite.',invalid_schedule:'Confira a data e horário.'})[preview?.reason]||'O servidor não autorizou a composição.');return;}
+     if(preview.publish_enabled!==true){
+      const details=(preview.preview?.messages||[]).map((m,i)=>String(i+1)+'. '+(m.kind==='image'?'Imagem':m.kind==='file'?'Arquivo · '+(m.original_name||''):m.kind==='link'?'Link':'Texto')+(m.body?' · '+m.body:'')).join('\n\n');
+      explain('Prévia conferida: '+preview.message_count_per_group+' mensagem(ns) por grupo. Envio do novo formato ainda desativado no servidor.\n\n'+details);return;
+     }
+     const fp=preview.confirmation_fingerprint;
+     if(typeof fp!=='string'||!/^[0-9a-f]{64}$/.test(fp))throw Error('invalid confirmation');
+     const intent={...args,fingerprint:fp,confirmed:true,...(publication.replaceBatch?{batch_id:publication.replaceBatch}:{})};
+     productWAConfirmation={localFingerprint,intent};
+     pendingDispatch=scheduled;
+     $('[data-confirm-question]').textContent=publication.replaceBatch?'Substituir o agendamento anterior?':scheduled?'Confirmar o agendamento da galeria?':'Autorizar o envio externo da galeria agora?';
+     $('[data-confirm-summary]').textContent=draft.title+' · '+dispatchSummary(scheduled)+' · '+preview.message_count_per_group+' mensagem(ns) por grupo. Confirme que estes conteúdos podem ser divulgados aos destinos.';
+     $('[data-confirm-content]').textContent=(preview.preview?.messages||[]).map((m,i)=>String(i+1)+'. '+(m.kind==='image'?'Imagem':m.kind==='file'?'Arquivo · '+(m.original_name||''):m.kind==='link'?'Link':'Texto')+(m.body?' · '+m.body:'')).join('\n\n');
+     openPane('confirmation',trigger);return;
+    }catch{if(current())explain('Não foi possível conferir a galeria no servidor. Nenhum envio foi iniciado.');}
+    return;
+   }
    if(hasProductDraft(draft.blocks)&&officialProductContext()&&!officialProductReady()){
     explain('Publicação oficial deste bloco exige galeria autorizada, pop-up ativo, push desativado e servidor compatível.');return;
    }
@@ -1144,6 +1176,25 @@
   }
   async function dispatch(scheduled){
    if(dispatching||saving||!current()||state.dispatchConfirmed&&publication)return;
+   if(productWAContext()){
+    const confirmation=productWAConfirmation;productWAConfirmation=null;
+    const intent=confirmation?.intent;
+    if(!intent||confirmation.localFingerprint!==stableDraft(draft)||intent.revision!==state.revision||intent.scheduled!==scheduled||!sameDraft(state.productSavedDraft,draft)||editing||message.value.trim()){
+     tell('A revisão mudou. Confira novamente antes de confirmar.');return;
+    }
+    const key=JSON.stringify(intent),request=state.dispatchAttempt?.fingerprint===key?state.dispatchAttempt:{fingerprint:key,id:uuid()};
+    state.dispatchAttempt=request;saveLocal();dispatching=true;
+    try{
+     const result=await cloud.campaignCentral(intent.batch_id?'product_replace':'product_publish',{...intent,request_id:request.id});
+     if(!current())return;
+     if(!result?.batch_id)throw Error('publication unconfirmed');
+     state.dispatchConfirmed=true;state.dispatchAttempt=null;const persisted=saveLocal();
+     tell('Publicação registrada. Confira o histórico por grupo.');onSaved?.();
+     if(persisted&&draftIsClean())dialog.close();
+    }catch(error){if(current())tell(error?.code==='40001'?'Conteúdo ou preço mudou. Confira a prévia novamente.':'Operação não confirmada. Confira o histórico e repita com a mesma revisão.');}
+    finally{dispatching=false;}
+    return;
+   }
    if(hasProductDraft(draft.blocks)&&officialProductContext()&&!officialProductReady()){
     tell('Autorização do bloco de produto não confirmada.');return;
    }
@@ -1207,9 +1258,9 @@
     throw Error('Imagem acima do limite de 1 MB após otimização.');
    }finally{URL.revokeObjectURL(url);}
   }
-  async function uploadRichImages(){
+  async function uploadRichImages(types=['image','document']){
    for(const block of draft.blocks){
-    if(!['image','document'].includes(block.type)||block.media_path)continue;
+    if(!types.includes(block.type)||block.media_path)continue;
     const reference=block.type==='document'?contentPreviews.get(block.ref):null;
     let localImage;
     if(block.type==='document'){
@@ -1253,6 +1304,28 @@
     block.media_path=stored;saveLocal();
    }
   }
+  async function readGalleryJPEG(url,bucket,path){
+   const parsed=new URL(url);
+   if(parsed.protocol!=='https:'||parsed.origin!==new URL(window.NEO_CONFIG.supabaseUrl).origin||parsed.username||parsed.password||
+     parsed.pathname!=='/storage/v1/object/sign/'+bucket+'/'+path)throw Error('Origem da arte não autorizada.');
+   const response=await fetch(parsed.href,{signal:previewAbort.signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});
+   if(!response.ok||Number(response.headers.get('content-length'))>1048576)throw Error('Arte privada indisponível.');
+   const blob=await response.blob();
+   if(blob.type!=='image/jpeg'||blob.size<4||blob.size>1048576)throw Error('Arte JPEG inválida.');
+   return blob;
+  }
+  async function prepareGalleryArtCopy(photo){
+   const path=account+'/'+photo.id+'.jpg';
+   if(photo.path!==path||typeof cloud.campaignMediaUpload!=='function'||typeof cloud.campaignImageURL!=='function')throw Error('Cópia privada da arte indisponível.');
+   const source=await readGalleryJPEG(await cloud.campaignDraftArt(path),'neo-campaign-draft-art',path);
+   if(!current())throw Error('Editor fechado.');
+   try{const stored=await cloud.campaignMediaUpload(path,source);if(stored!==path)throw Error('Caminho divergente.');}
+   catch{/* An interrupted or repeated upload may already have stored the same bytes. Verify below, never overwrite. */}
+   const copy=await readGalleryJPEG(await cloud.campaignImageURL(path),'neo-campaign-images',path);
+   const expected=new Uint8Array(await source.arrayBuffer()),actual=new Uint8Array(await copy.arrayBuffer());
+   if(!current()||actual.length!==expected.length||!expected.every((byte,i)=>byte===actual[i]))throw Error('A cópia privada da arte não coincide com a original.');
+   photo.wa_copy_ready=true;saveLocal();
+  }
   let lastSaveError='';
   async function saveRemote(){
    if(saving||dispatching||mediaSelectionBusy||!current())return;
@@ -1270,31 +1343,40 @@
    if(!draft.title.trim()){tell('Informe o título do rascunho.');return;}
    if(state.productRemote||(hasProductDraft(draft.blocks)&&!officialProductGallery())){
     if(typeof cloud.campaignProductRevision!=='function'){if(saveLocal())tell(productHold);return;}
-    if(draft.blocks.some(block=>['image','file'].includes(block.type)&&!block.media_path)){
+    if(!productWAContext()&&draft.blocks.some(block=>['image','file'].includes(block.type)&&!block.media_path)){
      if(saveLocal())tell('Este rascunho inclui anexos locais. Conserve a cópia neste dispositivo até registrar os anexos no servidor.');
      return;
     }
     saving=true;saveLocal();tell('Registrando rascunho privado…');
     try{
+     if(productWAContext()){
+      if(draft.blocks.some(b=>b.type==='image'&&!b.media_path))await uploadRichImages(['image']);
+      if(draft.blocks.some(b=>b.type==='file'&&!b.media_path))await uploadOriginalFiles();
+      if(draft.blocks.some(b=>['image','file'].includes(b.type)&&!b.media_path))throw Error('Anexo sem formato autorizado para envio.');
+     }
      for(const block of draft.blocks.filter(productDraft)){
       for(const photo of block.product_media){
-       if(photo.source!=='custom'||photo.path)continue;
-       const blob=await readDraftMedia(photo.id);
-       if(!blob||!current())throw Error('Arte local indisponível.');
-       const path=account+'/'+photo.id+'.jpg';
-       const stored=await cloud.campaignDraftArt(path,blob);
-       if(!current()||stored!==path)throw Error('Caminho privado não confirmado.');
-       photo.path=stored;saveLocal();
+       if(photo.source!=='custom')continue;
+       if(!photo.path){
+        const blob=await readDraftMedia(photo.id);
+        if(!blob||!current())throw Error('Arte local indisponível.');
+        const path=account+'/'+photo.id+'.jpg';
+        const stored=await cloud.campaignDraftArt(path,blob);
+        if(!current()||stored!==path)throw Error('Caminho privado não confirmado.');
+        photo.path=stored;saveLocal();
+       }
+       if(productWAContext()&&!photo.wa_copy_ready)await prepareGalleryArtCopy(photo);
       }
      }
      if(!current())return;
      const snapshot=JSON.parse(JSON.stringify(draft)),fingerprint=JSON.stringify(snapshot);
      const attempt=state.productAttempt?.fingerprint===fingerprint?state.productAttempt:{fingerprint,id:uuid()};
      state.productAttempt=attempt;saveLocal();
-     const result=await cloud.campaignProductRevision('save',{editor_id:state.editorId,request_id:attempt.id,
-      revision:state.productRemote?state.revision:0,channel,draft:snapshot});
+     const payload={editor_id:state.editorId,request_id:attempt.id,revision:state.productRemote?state.revision:0,channel,draft:snapshot};
+     const result=productWAContext()?await cloud.campaignCentral('product_save',{...payload,campaign_id:publication.campaignId,publication_id:publication.id}):await cloud.campaignProductRevision('save',payload);
      if(!current())return;
      state.productRemote=true;state.revision=result.revision;state.productAttempt=null;state.productSavedDraft=fingerprint;
+     if(productWAContext()){state.remoteId=publication.id;state.savedDraft=fingerprint;}
      saveLocal();tell('Rascunho privado registrado · versão '+result.revision+'.');onSaved?.(result);
     }catch(err){if(current())tell(err.code==='40001'?'A versão mudou. Reabra o rascunho remoto para revisar.':'O registro remoto não foi confirmado. Seu rascunho local foi preservado.');}
     finally{saving=false;if(current())showGate();}
@@ -1938,7 +2020,7 @@
    if(action==='rich_cancel_batch'){
     if(!window.confirm('Cancelar as mensagens ricas ainda aguardando envio?'))return;
     try{
-     if(publication)await cloud.campaignCentral('cancel',{campaign_id:publication.campaignId,publication_id:publication.id,batch_id:control.dataset.batch});
+     if(publication)await cloud.campaignCentral(productWAContext()?'product_cancel':'cancel',{campaign_id:publication.campaignId,publication_id:publication.id,batch_id:control.dataset.batch,...(productWAContext()?{confirmed:true}:{})});
      else await cloud.campaignRich('cancel',{batch_id:control.dataset.batch});
      if(current()){void showDispatch();onSaved?.();}
     }
@@ -2006,7 +2088,7 @@
      if(!valid()||!productOffer(item)){
       await storeMedia('readwrite',store=>store.delete(mediaKey(id))).catch(()=>{});return;
      }
-     block.product_media[slot]={source:'custom',id};render();changed();saveLocal();
+     block.product_media[slot]={source:'custom',id,offer_snapshot:{price_cents:offer.sale,original_price_cents:Number(item.price_cents),valid_until:offer.validUntil}};render();changed();saveLocal();
     }catch(error){if(current())tell(error.message||'Não foi possível preparar o selo.');}
     finally{mediaSelectionBusy=false;}
     return;
