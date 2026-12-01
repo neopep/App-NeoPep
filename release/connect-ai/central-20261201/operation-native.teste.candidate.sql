@@ -55,6 +55,13 @@ declare
  destinations jsonb;
  snapshot jsonb;
  media_snapshot jsonb:='[]'::jsonb;
+ effective_blocks jsonb;
+ block_ordinal bigint;
+ album_diagnostics jsonb;
+ expected_albums jsonb;
+ actual_albums jsonb;
+ validation_batch uuid;
+ validation_group text;
  reviewed_blocks jsonb:='[]'::jsonb;
  block jsonb;
  receipt jsonb;
@@ -239,15 +246,39 @@ begin
     or jsonb_typeof(b->'text') is distinct from 'string'
     or (b->>'type'='text' and nullif(btrim(b->>'text'),'') is null)
     or (b->>'type'='link' and coalesce(b->>'url','') !~ '^https://[^/@[:space:]?#]+([/?#][^[:space:]]*)?$')
-    or nullif(b->>'album_id','') is not null
-    or (b->>'type'='text' and b->>'id' ~ '^(01432001|01432002)-'))
+    or (b ? 'album_id' and (b->>'type'<>'image' or
+     coalesce(b->>'album_id','') !~ '^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$')))
   or (op='schedule' and (coalesce(draft->>'planned_local','') !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$'
    or (draft->>'planned_local')::timestamp at time zone 'America/Sao_Paulo'<=clock_timestamp()))) then
   raise exception 'campaign_operation_content_unavailable' using errcode='55000'; end if;
  -- The existing native publisher remains responsible for rendering and dispatch.
  -- The receipt binds the approved hash to the exact Storage version created by upload.
  if op in ('schedule','publish','recurrence','replace_schedule') then
-  for block in select value from jsonb_array_elements(draft->'blocks') loop
+  effective_blocks:=draft->'blocks';
+  if exists(select 1 from jsonb_array_elements(effective_blocks) b where b->>'type'='text' and b->>'id' ~ '^(01432001|01432002)-') then
+   if to_regprocedure('neo_private.campaign_caption_attach_01432(jsonb)') is null then
+    raise exception 'campaign_operation_caption_unavailable' using errcode='55000';end if;
+   effective_blocks:=neo_private.campaign_caption_attach_01432(effective_blocks);
+  end if;
+  if exists(select 1 from jsonb_array_elements(effective_blocks) b where b ? 'album_id') then
+   if not exists(select 1 from pg_attribute where attrelid='neo_private.campaign_wa_rich_messages'::regclass
+    and attname='album_items' and not attisdropped) then
+    raise exception 'campaign_operation_album_unavailable' using errcode='55000';end if;
+   if exists(select 1 from jsonb_array_elements(effective_blocks) with ordinality as x(b,n)
+    where b ? 'album_id' group by b->>'album_id'
+    having count(*) not between 2 and 4 or count(*)<>max(n)-min(n)+1 or
+     count(distinct b->>'id')<>count(*) or count(distinct b->>'media_path')<>count(*)) then
+    raise exception 'campaign_operation_album_invalid' using errcode='22023';end if;
+   select jsonb_agg(items order by first_position) into expected_albums from (
+    select min(n) first_position,jsonb_agg(jsonb_build_object('path',b->>'media_path','text',b->>'text') order by n) items
+    from jsonb_array_elements(effective_blocks) with ordinality as x(b,n)
+    where b ? 'album_id' group by b->>'album_id'
+   ) albums;
+   album_diagnostics:=public.neo_campaign_rich_admin_v1('diagnostics','{}'::jsonb);
+   if album_diagnostics->'album_ready' is distinct from 'true'::jsonb then
+    raise exception 'campaign_operation_album_unavailable' using errcode='55000';end if;
+  end if;
+  for block,block_ordinal in select value,ordinality from jsonb_array_elements(effective_blocks) with ordinality loop
    if block->>'type' in ('image','file') then
     if to_regclass('neo_private.connect_ai_media_tickets') is null then
      raise exception 'campaign_operation_media_unavailable' using errcode='55000';end if;
@@ -275,9 +306,9 @@ begin
       )
      for share of t,o;
     if not found then raise exception 'campaign_operation_media_unavailable' using errcode='55000';end if;
-    media_snapshot:=media_snapshot||jsonb_build_array(receipt);
+    media_snapshot:=media_snapshot||jsonb_build_array(receipt||jsonb_build_object('block',block->>'id','ordinal',block_ordinal,'album',block->>'album_id'));
     reviewed_blocks:=reviewed_blocks||jsonb_build_array(
-     '['||(receipt->>'mime')||' · SHA-256 '||(receipt->>'sha256')||'] '||
+     '['||(receipt->>'mime')||case when block ? 'album_id' then ' · Álbum · foto '||block_ordinal::text else '' end||' · SHA-256 '||(receipt->>'sha256')||'] '||
      concat_ws(' ',case when block->>'type'='file' then block->>'name' end,block->>'text'));
    elsif block->>'type'='link' then
     reviewed_blocks:=reviewed_blocks||jsonb_build_array((block->>'text')||' '||(block->>'url'));
@@ -408,7 +439,7 @@ begin
  snapshot:=jsonb_build_object('environment','test','owner',actor,'intent',intent,
   'editor_id',saved->'editor_id','revision',revision,'draft',case when op<>'cancel' then draft end,'destinations',destinations,'batch_due',batch_due,'pending_count',pending_count,'batch_messages',batch_snapshot,'weekly_dates',weekly_dates,'retry_fingerprint',retry_plan->>'fingerprint','paused_at',parent->>'paused_at');
  if media_snapshot<>'[]'::jsonb then
-  snapshot:=snapshot||jsonb_build_object('media',media_snapshot);
+  snapshot:=snapshot||jsonb_build_object('media',media_snapshot,'effective_blocks',effective_blocks);
  end if;
  digest:=encode(sha256(convert_to(snapshot::text,'UTF8')),'hex');
  if p_phase='review' and proposed.fingerprint is distinct from digest then
@@ -486,6 +517,26 @@ begin
   if nullif(response->>'batch_id','') is null then
    raise exception 'campaign_operation_result_unavailable' using errcode='55000';end if;
   response:=jsonb_build_object('batch_id',(response->>'batch_id')::uuid,'state','registered');
+ end if;
+ -- A successful native response is not enough: preserve the approved album grouping
+ -- and caption order in every occurrence and destination or roll back the operation.
+ if expected_albums is not null then
+  for validation_batch in
+   select (response->>'batch_id')::uuid where response ? 'batch_id'
+   union all select (item->>'batch_id')::uuid from jsonb_array_elements(coalesce(response->'publications','[]'::jsonb)) item
+  loop
+   for validation_group in select value from jsonb_array_elements_text(native_ids) loop
+    select jsonb_agg(items order by seq) into actual_albums from (
+     select m.sequence seq,(select jsonb_agg(jsonb_build_object('path',item->>'media_path',
+      'text',coalesce(item->>'text','')) order by n)
+      from jsonb_array_elements(to_jsonb(m)->'album_items') with ordinality x(item,n)) items
+     from neo_private.campaign_wa_rich_messages m where m.batch_id=validation_batch and m.kind='album'
+      and m.connection_id::text||':'||m.group_jid=validation_group
+    ) albums;
+    if actual_albums is distinct from expected_albums then
+     raise exception 'campaign_operation_album_queue_changed' using errcode='40001';end if;
+   end loop;
+  end loop;
  end if;
  update neo_private.connect_campaign_operation_previews set result=response where id=proposed.id;
  return response;

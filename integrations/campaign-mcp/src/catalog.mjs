@@ -94,7 +94,7 @@ const weeklyRule={...object({start:{type:'string',format:'date'},end:{type:'stri
   {required:['days','day_times'],properties:{frequency:{const:'weekly'}},not:{anyOf:[{required:['time']},{required:['times']}]}}],
  anyOf:[{required:['days']},{required:['frequency'],properties:{frequency:{const:'daily'}}}]};
 campaignTools.push(
- {name:'prepare_operation_handoff',description:'Prepara revisão no editor de Teste para publicação, agenda, substituição, pausa, retomada ou recuperação por destino. A publicação rica aceita apenas mídia vinculada a um ticket validado, conforme o gate nativo.',
+ {name:'prepare_operation_handoff',description:'Prepara revisão no editor de Teste para publicação, agenda, substituição, pausa, retomada ou recuperação por destino. A publicação rica aceita arquivos e álbuns JPEG vinculados a tickets validados, conforme a disponibilidade nativa.',
  annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false},
  inputSchema:{...object({channel:{enum:['whatsapp']},campaign_id:operationId,publication_id:operationId,
   publication_ids:{type:'array',items:operationId,uniqueItems:true,minItems:2,maxItems:30},

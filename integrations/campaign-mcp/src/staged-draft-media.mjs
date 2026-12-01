@@ -9,7 +9,7 @@ export async function prepareStagedDraftAddition(principal,input,resolve){
    if(Object.hasOwn(b,'albumId'))throw Error('INVALID_DRAFT'); // never mix legacy media references with staged tickets
    return b;
   }
-  if(!uuid(b.mediaTicketId)||typeof b.text!=='string'||b.text.length>1000||Object.keys(b).some(k=>!['id','text','mediaTicketId','albumId'].includes(k)))throw Error('INVALID_DRAFT');
+  if(!uuid(b.mediaTicketId)||(b.albumId!==undefined&&b.mediaTicketId!==b.id)||typeof b.text!=='string'||b.text.length>1000||Object.keys(b).some(k=>!['id','text','mediaTicketId','albumId'].includes(k)))throw Error('INVALID_DRAFT');
   return {id:b.id,text:'Media'};
  });
  const native=prepareDraftAddition({...input,blocks:proxies,ownerId:principal.ownerId});

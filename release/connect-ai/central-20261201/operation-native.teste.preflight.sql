@@ -41,3 +41,19 @@ order by table_schema;
 select to_regprocedure('neo_private.campaign_original_valid(uuid,jsonb)') as native_original_validator,
        exists(select 1 from pg_attribute where attrelid=to_regclass('neo_private.campaign_wa_rich_control')
         and attname='originals_enabled' and not attisdropped) as native_originals_gate_column;
+
+-- Album readiness is checked per actor by the existing diagnostics, not by this preflight.
+select to_regprocedure('neo_private.campaign_caption_attach_01432(jsonb)') as native_caption_fold,
+       exists(select 1 from pg_attribute where attrelid=to_regclass('neo_private.campaign_wa_rich_messages')
+        and attname='album_items' and not attisdropped) as native_album_queue;
+
+select p.oid::regprocedure as album_contract
+from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+where n.nspname='neo_private' and p.proname in ('campaign_album_items_valid_v1','campaign_album_device_ok_v1')
+order by 1;
+
+-- The draft-only 011 blocker must have been superseded by the native publisher.
+select t.tgname, t.tgenabled
+from pg_trigger t
+where t.tgrelid=to_regclass('neo_private.campaign_wa_rich_batches')
+  and t.tgname='campaign_block_album_dispatch' and not t.tgisinternal;

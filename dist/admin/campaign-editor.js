@@ -908,7 +908,9 @@
    checkDispatch=true;checkScheduled=scheduled;paintIssues();
    openPane('schedule',trigger);
    const explain=text=>{$('[data-editor-simulation]').textContent=text;tell(text);};
-   if(draft.blocks.some(b=>b.album_id)){explain('O álbum está disponível apenas na prévia local.');return;}
+   if(draft.blocks.some(b=>b.album_id)&&(!browserConfirmation()||gates.whatsapp_rich?.album_ready!==true)){
+    explain('O álbum aguarda confirmação nativa da disponibilidade do Connect.');return;
+   }
    if(publication?.paused){explain('Campanha desligada. Volte à Central e reative antes de publicar.');return;}
    if(!draft.title.trim()){explain('Informe o nome da publicação em Ajustes.');return;}
    if(scheduled&&!draft.planned_local){explain('Selecione a data e o horário do agendamento.');return;}
