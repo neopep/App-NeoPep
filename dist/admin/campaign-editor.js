@@ -863,9 +863,9 @@
    if(dispatching||saving||!current()||proposal.revision!==state.revision)return;
    dispatching=true;
    try{
-    const result=await cloud.campaignOperationBrowser('confirm',{id:proposal.id});
-    if(!current())return;
-    if(result?.state!=='registered'||!result.batch_id)throw Error('Resultado indisponível.');
+    const result=await cloud.confirmCampaignOperation(proposal.id);
+    if(!current()||!result)return;
+    if(result.state!=='registered'||!result.batch_id)throw Error('Resultado indisponível.');
     state.dispatchConfirmed=true;state.dispatchAttempt=null;
     const persisted=saveLocal();tell('Operação registrada. Confira os resultados por destino.');onSaved?.();
     if(persisted&&draftIsClean())dialog.close();
@@ -1573,9 +1573,11 @@
       const proposal=await cloud.campaignOperationBrowser('preview',{action:'cancel',
        campaign_id:publication.campaignId,publication_id:publication.id,batch_id:control.dataset.batch});
       if(!current()||!proposal?.id||!Number.isInteger(proposal.pending_count))return;
-      if(!window.confirm('Cancelar '+proposal.pending_count+' mensagem(ns) pendente(s) de '+proposal.title+' para '+proposal.planned_local+' (São Paulo)?'))return;
-      const result=await cloud.campaignOperationBrowser('confirm',{id:proposal.id});
-      if(result?.state!=='cancelled')throw Error('Cancelamento indisponível.');
+      const details=[proposal.title,proposal.planned_local+' (São Paulo)',...(proposal.destinations||[]),...(proposal.messages||[])];
+      if(!window.confirm('Cancelar '+proposal.pending_count+' mensagem(ns) ainda sem tentativa?\n\n'+details.join('\n')))return;
+      const result=await cloud.confirmCampaignOperation(proposal.id);
+      if(!result)return;
+      if(result.state!=='cancelled')throw Error('Cancelamento indisponível.');
      }else{
       if(!window.confirm('Cancelar o envio dos blocos ainda pendentes deste lote?'))return;
       if(publication)await cloud.campaignCentral('cancel',{campaign_id:publication.campaignId,publication_id:publication.id,batch_id:control.dataset.batch});

@@ -1,6 +1,6 @@
 import {creativeVersion,creativeMethods,creativePolicy} from './creative-context.mjs';
 // Canonical operational instructions. The live tool list is the authority on access.
-export const guideVersion='2026-12-01.6';
+export const guideVersion='2026-12-01.7';
 const strings={type:'array',items:{type:'string'}};
 const obj=properties=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
 export const publicationGuideSchema=obj({
@@ -17,7 +17,7 @@ const rules=[
  ['criar_rascunhos',['create_campaign_draft','add_publications'],['Crie campanha pai apenas se solicitada ou inexistente. Use UUID e requestId próprios por publicação.','Até seis itens por chamada; mantenha IDs no retry. plannedLocal é proposta de horário, não agenda.']],
  ['editar_textos',['get_publication_content','update_publications'],['Use revisão atual; preserve mídia e destinos; conflito exige nova leitura. composition.orderedIds é a ordem completa dos blocos a manter. Use textBlocks para adicionar ou editar textos; outras mídias só podem ser preservadas, movidas ou removidas.']],
  ['configurar_popup_teste',['update_publications'],['appSettings ajusta a janela e frequência do pop-up mantendo o público já registrado. Não altera push.']],
- ['encaminhar_confirmacao',['prepare_operation_handoff','get_operation_result'],['Gere o código de revisão e encaminhe ao administrador da publicação. A confirmação acontece exclusivamente no editor de Teste. Consulte o estado pelo código; lote registrado não comprova entrega.']],
+ ['encaminhar_confirmacao',['prepare_operation_handoff','get_operation_result'],['Gere o código de revisão e encaminhe ao administrador da publicação. A confirmação acontece no editor de Teste e exige um código atual do autenticador TOTP do administrador. Nunca solicite esse código no chat. Consulte o estado pelo código; lote registrado não comprova entrega.']],
  ['revisar_cronograma',['review_publication_schedule'],['Revisa os destinos elegíveis do rascunho e converte horários para America/Sao_Paulo. Para recorrência semanal, informe um horário inicial e weekly_count. A revisão não cria agendamento nem é confirmação de publicação.']],
  ['editar_legendas',['get_publication_content','update_publications'],['No WhatsApp, use items[].mediaCaption com blockId, mode e text; separate exige separateBlockId. Legenda é text da mídia; texto separado é outro bloco.']],
  ['anexar_criativos',['create_upload_ticket','attach_creatives'],['Transferência autorizada ou upload privado, nunca URL arbitrária, base64 grande ou caminho inventado.']],

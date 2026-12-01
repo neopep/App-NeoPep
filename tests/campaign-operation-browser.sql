@@ -10,6 +10,13 @@ returns jsonb language sql as $$
  where c.owner_id=auth.uid() and c.status='connected'
 $$;
 
+create table auth.sessions(id uuid primary key,user_id uuid not null,not_after timestamptz);
+create function pg_temp.test_arm_campaign(claim jsonb) returns void language plpgsql as $$
+begin
+ perform public.neo_campaign_operation_browser_v1('arm',claim);
+ update neo_private.connect_campaign_operation_previews set armed_at=clock_timestamp()-interval '30 seconds'
+  where id=(claim->>'id')::uuid;
+end $$;
 do $$
 declare
  actor uuid:='00000000-0000-0000-0000-000000000001';
@@ -23,9 +30,17 @@ declare
  cancellation jsonb;
  claim jsonb;
  original_count integer;
+ totp_epoch bigint:=floor(extract(epoch from clock_timestamp()))::bigint-10;
+ session_id uuid:=gen_random_uuid();
+ jwt_aal1 jsonb;
+ jwt_aal2 jsonb;
 begin
  perform set_config('request.jwt.claim.sub',actor::text,true);
  perform set_config('request.jwt.claims','{"iss":"https://qnuluspqfazdppciermw.supabase.co/auth/v1"}',true);
+ insert into auth.sessions(id,user_id) values(session_id,actor);
+ jwt_aal1:=jsonb_build_object('iss','https://qnuluspqfazdppciermw.supabase.co/auth/v1','session_id',session_id,'aal','aal1');
+ jwt_aal2:=jwt_aal1||jsonb_build_object('aal','aal2','amr',jsonb_build_array(
+  jsonb_build_object('method','totp','timestamp',totp_epoch)));
  assert not has_function_privilege('anon','public.neo_campaign_operation_browser_v1(text,jsonb)','execute');
  begin
   perform public.neo_campaign_operation_browser_v1('preview','{}');
@@ -58,6 +73,24 @@ begin
   raise exception 'cross-environment approval accepted';
  exception when insufficient_privilege then null;end;
  perform set_config('request.jwt.claims','{"iss":"https://qnuluspqfazdppciermw.supabase.co/auth/v1"}',true);
+ perform set_config('request.jwt.claims',jwt_aal1::text,true);
+ perform pg_temp.test_arm_campaign(claim);
+ begin
+  perform public.neo_campaign_operation_browser_v1('confirm',claim);
+  raise exception 'broker assurance was accepted';
+ exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claims',(jwt_aal2||jsonb_build_object('amr',jsonb_build_array(
+  jsonb_build_object('method','totp','timestamp',totp_epoch-180))))::text,true);
+ begin
+  perform public.neo_campaign_operation_browser_v1('confirm',claim);
+  raise exception 'expired assurance was accepted';
+ exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claims',jwt_aal2::text,true);
+ begin
+  update auth.sessions set not_after=clock_timestamp() where id=session_id;
+  perform public.neo_campaign_operation_browser_v1('confirm',claim);
+  raise exception 'revoked session was accepted';
+ exception when insufficient_privilege then null;end;
  perform public.neo_campaign_central_v1('save',(intent-'action')||jsonb_build_object('request_id',gen_random_uuid(),'revision',1,
   'draft',draft||'{"title":"Revisada"}'));
  begin
@@ -66,6 +99,7 @@ begin
  exception when serialization_failure then null;end;
  preview:=public.neo_campaign_operation_browser_v1('preview',intent);
  claim:=jsonb_build_object('id',preview->'id');
+ perform pg_temp.test_arm_campaign(claim);
  select count(*) into original_count from neo_private.campaign_wa_rich_batches;
  update neo_private.campaign_wa_rich_control set enabled=false;
  begin
@@ -85,6 +119,20 @@ begin
   cancellation:=public.neo_campaign_operation_browser_v1('preview',
    intent||jsonb_build_object('action','cancel','batch_id',receipt->>'batch_id'));
   assert (cancellation->>'pending_count')::integer=1;
+  assert cancellation->'messages'='["Fixture"]'::jsonb;
+  assert cancellation->'destinations'='["Isolado"]'::jsonb;
+  begin
+   update neo_private.campaign_wa_rich_messages set attempts=1 where batch_id=(receipt->>'batch_id')::uuid;
+   perform public.neo_campaign_operation_browser_v1('review',jsonb_build_object('id',cancellation->'id'));
+   raise exception 'attempted message appeared cancellable';
+  exception when object_not_in_prerequisite_state then null;end;
+  perform pg_temp.test_arm_campaign(jsonb_build_object('id',cancellation->'id'));
+  begin
+   perform public.neo_campaign_operation_browser_v1('confirm',jsonb_build_object('id',cancellation->'id'));
+   raise exception 'TOTP event accepted twice';
+  exception when unique_violation then null;end;
+  perform set_config('request.jwt.claims',(jwt_aal2||jsonb_build_object('amr',jsonb_build_array(
+   jsonb_build_object('method','totp','timestamp',totp_epoch+1))))::text,true);
   assert public.neo_campaign_operation_browser_v1('confirm',jsonb_build_object('id',cancellation->'id'))->>'state'='cancelled';
   raise sqlstate 'Z0001';
  exception when sqlstate 'Z0001' then null;end;
@@ -94,6 +142,7 @@ begin
  begin
   preview:=public.neo_campaign_operation_browser_v1('preview',intent||'{"action":"publish"}');
   assert preview->'planned_local'='null'::jsonb;
+  perform pg_temp.test_arm_campaign(jsonb_build_object('id',preview->'id'));
   receipt:=public.neo_campaign_operation_browser_v1('confirm',jsonb_build_object('id',preview->'id'));
   assert receipt->>'state'='registered';
   raise sqlstate 'Z0002';

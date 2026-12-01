@@ -1,6 +1,7 @@
 -- Read-only compatibility inspection. Review the native definitions locally
 -- before any installation or enabling an owner on the private gate.
-select to_regprocedure('public.neo_campaign_central_v1(text,jsonb)') as native_central,
+select to_regclass('auth.sessions') as live_auth_sessions,
+       to_regprocedure('public.neo_campaign_central_v1(text,jsonb)') as native_central,
        to_regprocedure('public.neo_campaign_wa_sync(text,uuid,jsonb)') as native_destination_catalog,
        to_regprocedure('neo_private.campaign_admin_allowed()') as admin_check,
        to_regprocedure('neo_private.connect_campaign_consume_confirmation(uuid,uuid,text,uuid,uuid,integer,text,text)') as confirmation_consumer,
@@ -10,3 +11,9 @@ select to_regprocedure('public.neo_campaign_central_v1(text,jsonb)') as native_c
 
 select md5(pg_get_functiondef(to_regprocedure('public.neo_campaign_central_v1(text,jsonb)'))) as central_definition,
        md5(pg_get_functiondef(to_regprocedure('public.neo_campaign_wa_sync(text,uuid,jsonb)'))) as catalog_definition;
+
+select attname, format_type(atttypid,atttypmod) as data_type
+from pg_attribute
+where attrelid=to_regclass('auth.sessions') and attnum>0 and not attisdropped
+  and attname in ('id','user_id','not_after')
+order by attname;

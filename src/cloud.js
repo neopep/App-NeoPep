@@ -129,12 +129,28 @@ const api={configured,connectTestEnabled:connectEnabled,
   return result;
  },
  async campaignOperationBrowser(phase,data){
-  if(window.NEO_CONFIG?.campaignOperationConfirmation!==true||!['preview','review','confirm'].includes(phase))
+  if(window.NEO_CONFIG?.campaignOperationConfirmation!==true||!['preview','review','arm','confirm'].includes(phase))
    throw Error('Confirmação de homologação indisponível.');
   const version=identityVersion;
   const result=ok(await need().rpc('neo_campaign_operation_browser_v1',{p_phase:phase,p_data:data}));
   if(version!==identityVersion)throw Error('A conta mudou.');
   return result;
+ },
+ async confirmCampaignOperation(id){
+  if(window.NEO_CONFIG?.campaignOperationConfirmation!==true)throw Error('Confirmação indisponível.');
+  const sdk=need(),version=identityVersion,account=user?.id;
+  const current=()=>version===identityVersion&&user?.id===account;
+  const factors=ok(await sdk.auth.mfa.listFactors());
+  const factor=factors.totp.find(item=>item.status==='verified');
+  if(!factor)throw Error('É necessário um autenticador TOTP verificado nesta conta.');
+  if(!current())throw Error('A conta mudou.');
+  await api.campaignOperationBrowser('arm',{id});
+  const code=window.prompt('Digite o código atual do seu aplicativo autenticador.')?.trim();
+  if(!code)return null;
+  if(!current()||!/^\d{6}$/.test(code))throw Error('Código inválido ou sessão alterada.');
+  ok(await sdk.auth.mfa.challengeAndVerify({factorId:factor.id,code}));
+  if(!current())throw Error('A conta mudou.');
+  return api.campaignOperationBrowser('confirm',{id});
  },
  async campaignEditor(action,data){const version=identityVersion;const result=ok(await need().rpc('neo_campaign_editor_v1',{p_action:action,p_data:data}));if(version!==identityVersion)throw Error('A conta mudou.');return result;},
  async campaignRich(action,data={}){

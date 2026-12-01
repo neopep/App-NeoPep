@@ -8,6 +8,10 @@ import {createNeoSession} from './neo-session.mjs';
 const encoder=new TextEncoder(),decoder=new TextDecoder();
 const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
 const unhex=value=>Uint8Array.from(value.match(/../g),byte=>parseInt(byte,16));
+function containsStepUp(token){
+ const {aal,amr}=decodeJwt(token);
+ return aal==='aal2'||(Array.isArray(amr)&&amr.some(entry=>['totp','mfa/totp'].includes(entry?.method)));
+}
 const liveConnection=row=>row&&!row.revoked_at&&Date.parse(row.expires_at)>Date.now();
 
 export async function openSessionBroker(env,request=fetch,connect=postgres,profile=testProfile){
@@ -38,7 +42,8 @@ export async function openSessionBroker(env,request=fetch,connect=postgres,profi
    where s.connection_id=${id} and c.owner_id=${ownerId} and c.revoked_at is null
    and s.expires_at>now() and c.expires_at>now()`;
   if(!row)return null;
-  return decoder.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unhex(row.iv),additionalData:aad(id,ownerId)},key,unhex(row.ciphertext)));
+  const token=decoder.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unhex(row.iv),additionalData:aad(id,ownerId)},key,unhex(row.ciphertext)));
+  return profile.name==='test'&&containsStepUp(token)?null:token;
  }
  async function authorizedDraftConnection(id,ownerId){
   if(profile.name!=='test'||!await draftsAllowed())return false;
@@ -69,6 +74,7 @@ export async function openSessionBroker(env,request=fetch,connect=postgres,profi
      values (${digest},now()+interval '2 minutes') on conflict do nothing returning proof`;
     result=rows.length===1;
    }else if(p==='/session/bind'){
+    if(profile.name==='test'&&containsStepUp(d.token))return Response.json(false);
     const expiry=new Date(decodeJwt(d.token).exp*1000);
     const iv=crypto.getRandomValues(new Uint8Array(12));
     const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(d.id,d.ownerId)},key,encoder.encode(d.token));

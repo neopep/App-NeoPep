@@ -12,8 +12,14 @@ create table neo_private.connect_campaign_operation_previews (
  intent jsonb not null,
  fingerprint text not null,
  expires_at timestamptz not null,
- result jsonb
+ result jsonb,
+ browser_session uuid,
+ armed_at timestamptz,
+ confirmed_totp_at bigint
 );
+create unique index connect_campaign_operation_totp_once
+ on neo_private.connect_campaign_operation_previews(browser_session,confirmed_totp_at)
+ where confirmed_totp_at is not null;
 alter table neo_private.connect_campaign_operation_gate enable row level security;
 alter table neo_private.connect_campaign_operation_previews enable row level security;
 revoke all on neo_private.connect_campaign_operation_gate,neo_private.connect_campaign_operation_previews
@@ -43,6 +49,9 @@ declare
  revision integer;
  issued timestamptz;
  response jsonb;
+ session_id uuid;
+ totp_at bigint;
+ batch_snapshot jsonb;
 begin
  if actor is null or neo_private.campaign_admin_allowed() is distinct from true
   or rtrim(coalesce(auth.jwt()->>'iss',''),'/')<>'https://qnuluspqfazdppciermw.supabase.co/auth/v1'
@@ -52,7 +61,7 @@ begin
  perform 1 from neo_private.connect_campaign_operation_gate
   where singleton and enabled and owner_id=actor for share;
  if not found then raise exception 'campaign_operation_unavailable' using errcode='42501';end if;
- if p_phase in ('confirm','review','status') then
+ if p_phase in ('confirm','review','status','arm') then
   if jsonb_typeof(p_data) is distinct from 'object' or (p_data-'id')<>'{}'::jsonb then
    raise exception 'campaign_operation_invalid' using errcode='22023'; end if;
   select * into proposed from neo_private.connect_campaign_operation_previews
@@ -61,12 +70,35 @@ begin
   if p_phase='status' then
    return coalesce(proposed.result,jsonb_build_object('state',case when proposed.expires_at<=clock_timestamp() then 'expired' else 'pending' end));
   end if;
+  if p_phase in ('arm','confirm') then
+   session_id:=nullif(auth.jwt()->>'session_id','')::uuid;
+   perform 1 from auth.sessions s where s.id=session_id and s.user_id=actor
+    and (s.not_after is null or s.not_after>clock_timestamp()) for share;
+   if not found then raise exception 'campaign_operation_browser_session_required' using errcode='42501';end if;
+   if p_phase='confirm' then
+    if auth.jwt()->>'aal' is distinct from 'aal2' or proposed.browser_session is distinct from session_id
+     or proposed.armed_at is null then
+     raise exception 'campaign_operation_totp_required' using errcode='42501';end if;
+    select max((entry->>'timestamp')::bigint) into totp_at
+    from jsonb_array_elements(case when jsonb_typeof(auth.jwt()->'amr')='array' then auth.jwt()->'amr' else '[]'::jsonb end) entry
+    where entry->>'method' in ('totp','mfa/totp') and entry->>'timestamp'~'^[0-9]{1,12}$';
+    if totp_at is null or totp_at<=floor(extract(epoch from proposed.armed_at))
+     or totp_at>floor(extract(epoch from clock_timestamp())) or
+     totp_at<floor(extract(epoch from clock_timestamp()))-120 then
+     raise exception 'campaign_operation_totp_required' using errcode='42501';end if;
+   end if;
+  end if;
   if proposed.result is not null then
    if p_phase='confirm' then return proposed.result;end if;
    raise exception 'campaign_operation_already_recorded' using errcode='55000';
   end if;
   if proposed.expires_at<=clock_timestamp() then
    raise exception 'campaign_operation_expired' using errcode='55000';end if;
+  if p_phase='arm' then
+   update neo_private.connect_campaign_operation_previews set browser_session=session_id,armed_at=clock_timestamp()
+    where id=proposed.id;
+   return jsonb_build_object('state','armed');
+  end if;
   intent:=proposed.intent;
  elsif p_phase='preview' then
   intent:=p_data;
@@ -90,29 +122,37 @@ begin
  revision:=(saved->>'revision')::int;
  native_ids:=draft->'groups';
  if saved->>'channel' is distinct from 'whatsapp' or revision is null or revision<1
-  or jsonb_typeof(draft->'blocks') is distinct from 'array'
-  or jsonb_typeof(native_ids) is distinct from 'array' then
+  or (op<>'cancel' and (jsonb_typeof(draft->'blocks') is distinct from 'array'
+  or jsonb_typeof(native_ids) is distinct from 'array')) then
   raise exception 'campaign_operation_draft_unavailable' using errcode='55000'; end if;
- if jsonb_array_length(draft->'blocks') not between 1 and 6
+ if op<>'cancel' and (jsonb_array_length(draft->'blocks') not between 1 and 6
   or jsonb_array_length(native_ids) not between 1 and 30
   or (select count(distinct id) from jsonb_array_elements_text(native_ids) as ids(id))<>jsonb_array_length(native_ids)
   or exists(select 1 from jsonb_array_elements(draft->'blocks') b
    where b->>'type' is distinct from 'text' or jsonb_typeof(b->'text') is distinct from 'string'
     or nullif(btrim(b->>'text'),'') is null)
   or (op='schedule' and (coalesce(draft->>'planned_local','') !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$'
-   or (draft->>'planned_local')::timestamp at time zone 'America/Sao_Paulo'<=clock_timestamp())) then
+   or (draft->>'planned_local')::timestamp at time zone 'America/Sao_Paulo'<=clock_timestamp()))) then
   raise exception 'campaign_operation_content_unavailable' using errcode='55000'; end if;
  if op='cancel' then
   batch:=(intent->>'batch_id')::uuid;
-  select b.due_at into batch_due from neo_private.campaign_wa_rich_batches b
+  select b.due_at,b.revision into batch_due,revision from neo_private.campaign_wa_rich_batches b
    where b.id=batch and b.owner_id=actor and b.editor_id=(saved->>'editor_id')::uuid and b.cancelled_at is null for update;
   if not found then raise exception 'campaign_operation_batch_unavailable' using errcode='42501';end if;
   perform 1 from neo_private.campaign_wa_rich_messages m where m.batch_id=batch order by m.id for update;
   select count(*) into pending_count from neo_private.campaign_wa_rich_messages m
-   where m.batch_id=batch and m.state='waiting';
+   where m.batch_id=batch and m.state='waiting' and m.attempts=0;
   if pending_count=0 or exists(select 1 from neo_private.campaign_wa_rich_messages m
-   where m.batch_id=batch and m.state<>'waiting') then
+   where m.batch_id=batch and (m.state<>'waiting' or m.attempts<>0)) then
    raise exception 'campaign_operation_batch_not_pending' using errcode='55000';end if;
+  select jsonb_agg(jsonb_build_object('id',m.id,'text',m.body,'kind',m.kind,'sequence',m.sequence,
+    'connection',m.connection_id,'group',m.group_jid,'due_at',m.due_at,'bucket',m.media_bucket,'path',m.media_path) order by m.sequence,m.id)
+   into batch_snapshot from neo_private.campaign_wa_rich_messages m where m.batch_id=batch;
+  select jsonb_agg(jsonb_build_object('name',name) order by name)
+   into destinations from (select distinct coalesce(g.display_name,'Grupo do lote') as name
+     from neo_private.campaign_wa_rich_messages m
+     left join neo_private.connect_wa_selected_groups g on g.connection_id=m.connection_id and g.group_jid=m.group_jid
+     where m.batch_id=batch) names;
  else
  catalog:=public.neo_campaign_wa_sync('catalog',null,'{}'::jsonb);
  select jsonb_agg(jsonb_build_object('selector',chosen.id,'name',entry.value->>'name') order by chosen.position)
@@ -124,7 +164,7 @@ begin
   raise exception 'campaign_operation_destination_unavailable' using errcode='42501';end if;
  end if;
  snapshot:=jsonb_build_object('environment','test','owner',actor,'intent',intent,
-  'editor_id',saved->'editor_id','revision',revision,'draft',draft,'destinations',destinations,'batch_due',batch_due,'pending_count',pending_count);
+  'editor_id',saved->'editor_id','revision',revision,'draft',case when op<>'cancel' then draft end,'destinations',destinations,'batch_due',batch_due,'pending_count',pending_count,'batch_messages',batch_snapshot);
  digest:=encode(sha256(convert_to(snapshot::text,'UTF8')),'hex');
  if p_phase='review' and proposed.fingerprint is distinct from digest then
   raise exception 'campaign_operation_preview_changed' using errcode='40001';end if;
@@ -138,13 +178,15 @@ begin
     when op='cancel' then to_char(batch_due at time zone 'America/Sao_Paulo','YYYY-MM-DD"T"HH24:MI') end,
    'pending_count',pending_count,
    'destinations',(select jsonb_agg(d->'name') from jsonb_array_elements(destinations) d),
-   'messages',(select jsonb_agg(b->'text') from jsonb_array_elements(draft->'blocks') b));
+   'messages',case when op='cancel' then (select jsonb_agg(b->'text') from jsonb_array_elements(batch_snapshot) b)
+    else (select jsonb_agg(b->'text') from jsonb_array_elements(draft->'blocks') b) end);
  end if;
  if proposed.fingerprint is distinct from digest then
   raise exception 'campaign_operation_preview_changed' using errcode='40001';end if;
  issued:=clock_timestamp();
  if proposed.expires_at<=issued then
   raise exception 'campaign_operation_expired' using errcode='55000';end if;
+ update neo_private.connect_campaign_operation_previews set confirmed_totp_at=totp_at where id=proposed.id;
  insert into neo_private.connect_campaign_operation_confirmations
   (id,owner_id,environment,campaign_id,publication_id,revision,action,fingerprint,confirmed_at,expires_at)
   values(proposed.id,actor,'test',campaign,publication,revision,op,digest,issued,proposed.expires_at);
