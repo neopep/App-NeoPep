@@ -666,7 +666,7 @@
   }
   const generalCaptionPrefix=generalCaptionPrefixes.separate;
   const generalCaptionPositions=new Map(Object.entries(state.generalCaptionPositions||{}).filter(([id,mode])=>draft.blocks.some(b=>b.id===id)&&['first','last','separate'].includes(mode)));
-  const captionPosition=(id,next)=>channel==='whatsapp'?(generalCaptionPositions.get(id)||generalCaptionMode(next)||'last'):'separate';
+  const captionPosition=(id,next)=>channel==='whatsapp'&&(draft.blocks.find(b=>b.id===id)?.type==='image'||draft.blocks.find(b=>b.id===id)?.product_media?.length)?'first':'separate';
   const pendingGeneralCaptions=new Map(Object.entries(state.pendingGeneralCaptions||{}).filter(([id,value])=>draft.blocks.some(b=>b.id===id)&&typeof value==='string'));
   function applyGeneralCaption(id,value){
    const index=draft.blocks.findIndex(b=>b.id===id);
@@ -698,6 +698,12 @@
    if(readOnly||!current())return true;
    if(composing)return false;
    let dirty=false,valid=true;
+   if(channel==='whatsapp')for(let i=1;i<draft.blocks.length;i++){
+    const marker=draft.blocks[i],prior=draft.blocks[i-1];
+    if(generalCaptionMode(marker)==='last'&&(prior.type==='image'||prior.product_media?.length)){
+     if(!pendingGeneralCaptions.has(prior.id))pendingGeneralCaptions.set(prior.id,marker.text||'');
+    }
+   }
    for(const [id,value] of [...pendingGeneralCaptions]){
     if(applyGeneralCaption(id,value))dirty=true;else valid=false;
    }
@@ -728,10 +734,10 @@
    const next=draft.blocks[index+1],id=draft.blocks[index].id;
    const text=pendingGeneralCaptions.get(id)??(isGeneralCaption(next)?next.text:''),mode=captionPosition(id,next);
    const canAttach=channel==='whatsapp'&&(draft.blocks[index]?.type==='image'||draft.blocks[index]?.product_media?.length);
-   const choices=canAttach?`<label class="structured-caption-position">Exibir junto à foto<select data-general-caption-position="${e(id)}">${[['first','Primeira foto'],['last','Última foto'],...(mode==='separate'?[['separate','Mensagem separada (anterior)']]:[])].map(([v,label])=>`<option value="${v}" ${mode===v?'selected':''}>${label}</option>`).join('')}</select></label>`:'';
+
    return `<div class="structured-general-caption"><div class="structured-caption-header"><strong>Legenda geral</strong><small class="sub">Salvamento automático</small></div>
-    ${choices}<textarea rows="2" maxlength="${mode==='separate'?4000:1000}" aria-label="Legenda geral do conjunto" data-general-caption="${e(id)}" placeholder="Escreva uma legenda para o conjunto…">${e(text||'')}</textarea>
-    <small class="sub">${canAttach&&mode!=='separate'?'Enviada uma única vez na '+(mode==='first'?'primeira':'última')+' foto, junto da legenda individual.':channel==='whatsapp'?'Enviada como mensagem separada.':'Exibida uma vez após as fotos.'}</small>
+    <textarea rows="2" maxlength="${mode==='separate'?4000:1000}" aria-label="Legenda geral do conjunto" data-general-caption="${e(id)}" placeholder="Escreva uma legenda para o conjunto…">${e(text||'')}</textarea>
+    <small class="sub">${canAttach&&mode!=='separate'?'Enviada na primeira foto do conjunto, junto da legenda individual.':channel==='whatsapp'?'Enviada como mensagem separada.':'Exibida uma vez após as fotos.'}</small>
     </div>`;
   }
   function productDraftCard(block,index,attachedCaptions=new Map()){
