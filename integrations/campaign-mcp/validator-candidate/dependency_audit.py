@@ -39,8 +39,8 @@ def fetch(url, limit, payload=None):
     return json.loads(raw),hashlib.sha256(raw).hexdigest()
 
 
-def source_packages(image):
-    args=['docker','run','--rm','--pull=never','--network=none','--read-only',
+def source_packages(image, context=None):
+    args=['docker',*(['--context',context] if context else []),'run','--rm','--pull=never','--network=none','--read-only',
           '--cap-drop=ALL','--security-opt=no-new-privileges','--user=65532:65532',
           '--memory=256m','--memory-swap=256m','--cpus=1','--pids-limit=64',
           '--log-driver=none','--entrypoint','/usr/bin/dpkg-query',image,'-W',
