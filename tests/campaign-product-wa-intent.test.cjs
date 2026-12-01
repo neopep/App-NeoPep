@@ -41,4 +41,4 @@ test('scheduled WhatsApp product publication sends its explicit deadline to the 
  assert.ok(!t.calls.some(row=>row[0]==='product_publish'));
 });
 
-test('native album cannot bypass the product gallery confirmation path',async()=>{const t=fixture();t.env.draft.blocks.push({type:'image',album_id:'album'});await t.api.requestDispatch(false,null);await t.api.dispatch(false);assert.ok(!t.calls.some(x=>x[0]==='product_preview'||x[0]==='product_publish'));});
+test('native album with gallery uses the server confirmation path',async()=>{const t=fixture();t.env.draft.blocks.push({type:'image',album_id:'album'});t.env.state.productSavedDraft=JSON.stringify(t.env.draft);await t.api.requestDispatch(false,null);assert.ok(t.calls.some(x=>x[0]==='product_preview'));assert.ok(!t.calls.some(x=>x[0]==='product_publish'));await t.api.dispatch(false);assert.ok(t.calls.some(x=>x[0]==='product_publish'));});
