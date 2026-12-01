@@ -76,6 +76,7 @@ window.NeoPush=(()=>{
    const sub=existing||await timeout(reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes}),20000,'O aparelho não concluiu a assinatura. Feche e abra o aplicativo pelo ícone e tente novamente.');
    if(window.NeoCloud.user?.id!==account)throw Error('A sessão foi atualizada durante a ativação. Tente novamente.');
    try{await register(sub)}catch(err){if(!existing)await sub.unsubscribe().catch(()=>{});throw err}
+   if(window.NeoCloud.user?.id!==account)throw Error('A conta mudou.');
    await timeout(window.NeoCloud.campaignPushPreference(true),10000,'Não foi possível habilitar os avisos de campanhas.');
    active=true;lastStatus='Tudo certo. Este dispositivo receberá os avisos habilitados.';paint('Notificações ativadas e registradas neste dispositivo.');message(lastStatus);document.querySelector('[data-push-invite]')?.remove();document.dispatchEvent(new CustomEvent('neo:push-state',{detail:{active:true}}));return true;
   })().finally(()=>{busy=false;activationTask=null;paint()});
