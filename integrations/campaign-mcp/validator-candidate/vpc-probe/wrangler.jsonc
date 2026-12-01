@@ -1,0 +1,14 @@
+{
+  "name": "neopep-validator-vpc-probe-local",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-11-26",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vpc_services": [
+    {
+      "binding": "PRIVATE_VALIDATOR",
+      "service_id": "01a231b5-5497-7140-95fd-48ff44a87898",
+      "remote": true
+    }
+  ]
+}
