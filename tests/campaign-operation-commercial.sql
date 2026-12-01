@@ -17,10 +17,13 @@ begin
   end if;
   perform set_config('neo_test.commercial_published',data->>'request_id',true);
   return jsonb_build_object('batch_id',data->'request_id');
+ elsif action in ('cancel','product_cancel') and data->>'publication_id'=any(string_to_array(current_setting('neo_test.commercial_publication',true),',')) then
+  assert action='product_cancel' and data->'confirmed'='true'::jsonb;
+  return public.test_campaign_central_native('cancel',data);
  end if;
  saved:=public.test_campaign_central_native(action,data);
  if action='load' and data->>'publication_id'=any(string_to_array(current_setting('neo_test.commercial_publication',true),',')) then
-  saved:=jsonb_set(saved,'{draft,blocks,0,type}','"product_draft"'::jsonb);
+  saved:=jsonb_set(saved,'{draft,blocks,0,type}','"product_draft"'::jsonb)||jsonb_build_object('productRemote',true);
  end if;
  return saved;
 end;
@@ -34,6 +37,9 @@ declare
  args jsonb;
  second_publication uuid:=gen_random_uuid();
  batch_claim jsonb;
+ cancellation jsonb;
+ cancellation_claim jsonb;
+ queued jsonb;
  fixture_draft jsonb;
  asset_ticket uuid:=gen_random_uuid();
  asset_block uuid:=gen_random_uuid();
@@ -128,6 +134,18 @@ begin
  assert result->>'batch_id'=claim->>'id';
  assert current_setting('neo_test.commercial_published',true)=claim->>'id';
  update neo_private.connect_campaign_operation_gate set media_execution_verified=false where singleton;
+ -- A genuine isolated pending batch backs the commercial cancellation double.
+ queued:=public.test_campaign_central_native('schedule',args||jsonb_build_object(
+  'publication_id',second_publication,'request_id',gen_random_uuid(),'revision',1,
+  'local_time',fixture_draft->>'planned_local','confirmed',true));
+ cancellation:=public.neo_campaign_operation_browser_v1('preview',args||jsonb_build_object(
+  'action','cancel','publication_id',second_publication,'batch_id',queued->'batch_id'));
+ cancellation_claim:=jsonb_build_object('id',cancellation->'id');
+ perform pg_temp.test_arm_campaign(cancellation_claim);
+ result:=public.neo_campaign_operation_browser_v1('confirm',cancellation_claim);
+ assert result->>'state'='cancelled' and result->>'batch_id'=queued->>'batch_id';
+ assert exists(select 1 from neo_private.campaign_wa_rich_batches where id=(queued->>'batch_id')::uuid and cancelled_at is not null);
+ assert result=public.neo_campaign_operation_browser_v1('confirm',cancellation_claim);
 end;
 $$;
 
