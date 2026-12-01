@@ -16,3 +16,9 @@ A base web publicada é `6c063de98b6ee923c5b3422d3edad9cad38a0c59` (Vercel `dpl_
 3. Instalar 0.2.35 em uma máquina de Teste com sessão previamente vinculada e conversor oficial provisionado. Exercitar prévia curta e vídeo completo, MP4 e MOV, fonte de até 50 MiB, legenda e link subsequente, imagem, álbum, PDF, envios imediato e agendado, reconexão, sincronização remota, atualização e tentativa repetida. Usar exclusivamente destinos de homologação.
 4. Após aceite e autorização de publicação futura, repetir a conferência de fingerprint em Produção, aplicar seu SQL e distribuir o instalador assinado pelo canal oficial. As publicações canceladas do incidente ficam fora da homologação.
 5. Para reverter, suspender a distribuição da 0.2.35 e voltar à candidata anterior assinada pelo procedimento do atualizador. Depois de retirar os trabalhadores 0.2.35, aplicar o rollback SQL do respectivo ambiente. Não reprocessar automaticamente envios com resultado incerto.
+
+## Evidências
+
+- Windows CI [46704333650](https://github.com/neopep/App-NeoPep/actions/runs/46704333650) concluiu a compilação do commit `31ca346868bdc813242dab0d79ad3dc3900fec06`, validou o manifesto e reteve o [artefato de Teste](https://github.com/neopep/App-NeoPep/actions/runs/46704333650/artifacts/15516179244). SHA-256 do ZIP informado pelo GitHub `8f2fd8e01c903f70f8e51347c81142c41f923b40652fde67bee435f3fee85d83`.
+- 23 contratos Windows, 22 casos da bridge e conversor e 5 contratos adicionais de álbum e protocolo passaram localmente. Também passaram 15 testes direcionados da janela unificada e dos limites de arquivo. O FFmpeg local converteu um MOV sintético completo com áudio. Os testes de envio usam destinos e recebimentos simulados.
+- O inventário SQL foi lido nos dois projetos. Aplicação e reversão repetidas passaram em PostgreSQL descartável com assinaturas e fingerprints de fixtures. Nenhuma migração remota foi executada.
