@@ -34,3 +34,7 @@ O Chromium executou o componente real com o adaptador de persistência simulado.
 O conjunto também inclui capturas do [painel e diário](evidence/painel-e-diario.png), [histórico](evidence/historico.png), [planejamento](evidence/planejamento.png), [receitas](evidence/receitas.png), [compras](evidence/compras.png), [alimentos](evidence/alimentos.png) e [preferências](evidence/preferencias.png) no mesmo ambiente isolado.
 
 O ensaio inclui o card da Home nos temas [claro](evidence/home-claro.png) e [escuro](evidence/home-escuro.png), o [estado vazio](evidence/estado-vazio.png) e o [estado de erro](evidence/estado-erro.png) com falha simulada.
+
+## Continuação da etapa 004
+
+A versão complementar oferece listas nomeadas e arquiváveis, ajuste culinário de porções, exportação JSON agrupada com lotes de fotos, recuperação na sessão e limpeza autorizada de órfãos. As notas anteriores descrevem a primeira entrega. Consulte o [roteiro vigente para Teste](HOMOLOGACAO.md), a [análise das fontes nutricionais](FONTES.md) e as [capturas complementares](evidence-complemento/).

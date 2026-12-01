@@ -219,3 +219,7 @@ O agente responsável por **cada entrega real** registra a atualização documen
 ### 2026-12-01 · 004.01 a 004.06 · Minha alimentação
 
 Implementação em `desenvolvimento/ajuste-004-minha-alimentacao`, a partir de `db313cf5be06a89f98dcef54d9e3ac09f929e43c`. Diário, água, histórico, planejamento, receitas, compras e preferências estão no pacote local. Aceite e publicação aguardam decisão. Consulte [entrega da etapa 004](../../release/nutrition/README.md) para implantação autorizada, reversão e lacunas.
+
+### 2026-12-01 · Continuação da etapa 004
+
+Listas de compras nomeadas, porções culinárias, exportação agrupada e recuperação de fotos implementadas na branch dedicada. Esquema de Teste consultado em modo somente leitura. Ativação depende da candidata SQL e do build de Teste autorizado. [Roteiro e auditoria](../../release/nutrition/HOMOLOGACAO.md)

@@ -26,6 +26,7 @@ async function prepare() {
     ...base,
     appDisplayName: 'NeoPep Teste',
     campaignTestEnabled: true,
+    nutritionEnabled: process.env.NEO_STAGING_NUTRITION_ENABLED === '1',
     campaignPublicOrigin: 'https://teste.app.neopep.com.br',
     legacyPushScope: '/neo/',
     stagingGeoEnabled: process.env.NEO_STAGING_GEO_ENABLED === '1' && !!process.env.NEO_STAGING_SERVER_SUPABASE_KEY,
@@ -77,7 +78,7 @@ html[data-theme=light] body::before{color:#142743;background:#edf0f4;border-colo
     .replace(/^(?:const CACHE_PREFIX=.*;\n)?const CACHE=.*;$/m,
       "const CACHE_PREFIX='staging-neopeptideos-shell-'+(new URL(self.registration.scope).pathname==='/neo/'?'legacy-':'root-');\nconst CACHE=CACHE_PREFIX+'pwa-v44';")
     .replace(/key\.startsWith\((?:'[^']+'|CACHE_PREFIX)\)/, 'key.startsWith(CACHE_PREFIX)');
-  fs.writeFileSync(serviceWorker, worker);
+  fs.writeFileSync(serviceWorker, config.nutritionEnabled ? worker.replace('pwa-v44','pwa-v44-nutrition-004') : worker);
 }
 
 prepare().catch(error => {

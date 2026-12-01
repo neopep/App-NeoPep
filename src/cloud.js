@@ -191,6 +191,14 @@ const api={configured,connectTestEnabled:connectEnabled,
  async uploadLibraryFile(file,allowDownload=true){need();if(!['image/jpeg','application/pdf','text/plain','video/mp4','video/webm','video/quicktime'].includes(file.type)||!file.size||file.size>(file.type.startsWith('video/')?52428800:10485760))throw Error('Use foto, PDF ou TXT de até 10 MB; vídeo até 50 MB.');const version=identityVersion;const reserved=await api.library('reserve',{name:file.name.slice(0,120),mime:file.type,size:file.size,allow_download:allowDownload});if(version!==identityVersion)throw Error('A conta mudou.');ok(await client.storage.from('neo-library').upload(reserved.path,file,{contentType:file.type,upsert:false}));if(version!==identityVersion)throw Error('A conta mudou.');return reserved.path},
  async libraryMediaURL(file,download=false){need();const version=identityVersion;if(download&&file.allow_download===false)throw Error('O download deste arquivo não foi disponibilizado.');if(typeof file.allow_download==='boolean')await api.library('media_access',{path:file.path,download});if(version!==identityVersion)throw Error('A conta mudou.');const data=ok(await client.storage.from('neo-library').createSignedUrl(file.path,file.mime?.startsWith('video/')||file.mime==='application/pdf'?1800:60,download?{download:file.name}:{}));if(version!==identityVersion)throw Error('A conta mudou.');return data.signedUrl},
  async library(action='read',payload={}){need();const version=identityVersion;const data=ok(await client.rpc('neo_library',{p_action:action,p_payload:payload}));if(version!==identityVersion)throw Error('A conta mudou. Reabra a biblioteca.');return data},
+ async nutritionCleanPhotos(){
+  const sdk=need(),account=user.id,version=identityVersion;
+  const paths=ok(await sdk.rpc('neo_nutrition_claim_orphans'));
+  if(version!==identityVersion||account!==user?.id) throw Error('A conta mudou.');
+  if(paths.length) ok(await sdk.storage.from('neo-private').remove(paths));
+  if(version!==identityVersion||account!==user?.id) throw Error('A conta mudou.');
+  return paths.length;
+ },
  async nutritionPhoto(action,id,blob){
   const sdk=need(),account=user.id,version=identityVersion;
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) throw Error('Identificador inválido.');
@@ -200,12 +208,26 @@ const api={configured,connectTestEnabled:connectEnabled,
    needsHealth();
    if(!api.hasConsent('photos')||blob?.type!=='image/jpeg'||!blob.size||blob.size>1048576)
     throw Error('Imagem ou autorização inválida.');
-   result=await bucket.upload(path,blob,{contentType:'image/jpeg',upsert:false});
+   try{
+    result=await bucket.upload(path,blob,{contentType:'image/jpeg',upsert:false});
+    if(!result.error){
+     if(version!==identityVersion||account!==user?.id) throw Error('A conta mudou.');
+     return ok(result);
+    }
+   }catch(error){result={error};}
+   if(version!==identityVersion||account!==user?.id) throw Error('A conta mudou.');
+   // A lost response or duplicate is accepted only after byte verification.
+   const stored=await bucket.download(path);
+   if(!stored.error&&stored.data?.size===blob.size){
+    const [expected,actual]=await Promise.all([blob.arrayBuffer(),stored.data.arrayBuffer()]);
+    if(version!==identityVersion||account!==user?.id) throw Error('A conta mudou.');
+    const bytes=new Uint8Array(actual);
+    if(new Uint8Array(expected).every((value,index)=>value===bytes[index])) return {path};
+   }
   }else if(action==='open'){
    if(!api.hasConsent('photos')) throw Error('Autorização de fotografia necessária.');
    result=await bucket.download(path);
-  }else if(action==='remove') result=await bucket.remove([path]);
-  else throw Error('Operação inválida.');
+  }else throw Error('Operação inválida.');
   if(version!==identityVersion||account!==user?.id) throw Error('A conta mudou.');
   return ok(result);
  },

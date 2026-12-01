@@ -11,6 +11,10 @@
  function session(id) {
   if (id === account) return;
   closePhoto?.();
+  shoppingList = '';
+  listEditing = null;
+  portions.clear();
+  recovery = null;
   account = id;
   records = null;
   revision = 0;
@@ -116,6 +120,40 @@
  const field = (name,label,value='',type='text',extra='') => `<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
  const notes = (name,label,value='') => `<label>${label}<textarea name="${name}" maxlength="2000">${esc(value)}</textarea></label>`;
 
+ let shoppingList = '', listEditing = null, recovery = null;
+ const portions = new Map();
+ function activeList() {
+  const lists = records.filter(row => row.kind === 'list');
+  return lists.find(row => row.id === shoppingList);
+ }
+
+ function listControls() {
+  const lists = records.filter(row => row.kind === 'list');
+  const list = activeList();
+  return `<section class="card nutrition-form"><h3>Listas de compras</h3>
+   <label>Lista atual<select data-n-lists><option value="">Lista original</option>
+   ${lists.map(row => `<option value="${esc(row.id)}" ${row === list ? 'selected' : ''}>${esc(row.title)}${row.flag ? ' (arquivada)' : ''}</option>`).join('')}</select></label>
+   <div class="nutrition-actions">${button('list-new','Nova lista')}${list ? button('list-edit','Renomear')+button('list-copy','Duplicar lista')+button('list-archive',list.flag ? 'Restaurar' : 'Arquivar') : ''}</div>
+   ${listEditing !== null ? `<form class="nutrition-list-form">${field('title','Nome da lista',listEditing === 'new' ? '' : list?.title,'text','maxlength="160" required')}<button class="primary">Salvar lista</button></form>` : ''}</section>`;
+ }
+
+ function scaledIngredients(row) {
+  const target = portions.get(row.id);
+  if (!target || !row.servings || target === row.servings) return row.ingredients;
+  return (row.ingredients || '').split('\n').map(line => {
+   const match = line.match(/^(\s*)(\d+(?:[.,]\d+)?(?:\s+\d+\/\d+|\/\d+)?)(?=\s|$)/);
+   if (!match) return line;
+   const parts = match[2].split(/\s+/);
+   const value = parts.reduce((sum,part) => {
+    const [number,denominator] = part.replace(',','.').split('/').map(Number);
+    return sum+(denominator === undefined ? number : number/denominator);
+   },0);
+   if (!Number.isFinite(value)) return line;
+   const scaled = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:3}).format(value*target/row.servings);
+   return match[1]+scaled+line.slice(match[0].length);
+  }).join('\n');
+ }
+
  function form(row) {
   const prefs = records.find(item => item.kind === 'prefs') || {};
   const type = row.type || prefs.type || mealTypes[0];
@@ -129,7 +167,7 @@
    plan: field('type','Tipo de refeição',type,'text','maxlength="60"') + notes('ingredients','Ingredientes (um por linha)',row.ingredients) + notes('detail','Observações',row.detail),
    recipe: field('category','Categoria',row.category,'text','maxlength="80"') +
     field('servings','Porções',row.servings,'number','min="1" max="999"') + field('minutes','Tempo de preparo (min)',row.minutes,'number','min="1" max="999"') +
-    notes('ingredients','Ingredientes e quantidades (um por linha)',row.ingredients) + notes('detail','Modo de preparo e observações',row.detail) + field('allergens','Alergênicos informados',row.allergens,'text','maxlength="160"'),
+    notes('ingredients','Ingredientes (um por linha, com quantidade no início)',row.ingredients) + notes('detail','Modo de preparo e observações',row.detail) + field('allergens','Alergênicos informados',row.allergens,'text','maxlength="160"'),
    shop: field('category','Categoria',row.category,'text','maxlength="80"') + field('quantity','Quantidade e unidade',row.quantity,'text','maxlength="80"'),
    food: field('category','Categoria',row.category,'text','maxlength="80"') + field('aliases','Outros nomes',row.aliases,'text','maxlength="160"') + field('quantity','Porção usual',row.quantity,'text','maxlength="80"'),
    prefs: field('type','Tipo de refeição preferido',row.type,'text','maxlength="60"') + field('volume','Copo padrão (mL)',row.volume || 250,'number','min="1" max="5000" required') +
@@ -148,7 +186,7 @@
   const id = esc(row.id);
   const info = [row.type,row.time,row.category,row.quantity,row.servings && row.servings+' porções',row.minutes && row.minutes+' min',row.allergens && 'Alergênicos: '+row.allergens].filter(Boolean);
   return `<article class="card nutrition-entry"><h3>${esc(row.kind === 'water' ? row.volume+' mL' : row.title)}</h3>
-   <p class="sub">${esc(info.join(' · '))}</p>${row.ingredients ? `<p>${esc(row.ingredients)}</p>` : ''}
+   <p class="sub">${esc(info.join(' · '))}</p>${row.servings && row.kind === 'recipe' ? `<label>Ajustar porções<input type="number" min="1" max="999" value="${portions.get(row.id) || row.servings}" data-n-portions="${id}"></label>` : ''}${row.ingredients ? `<p data-n-ingredients>${esc(scaledIngredients(row))}</p>` : ''}
    ${row.detail ? `<p>${esc(row.detail)}</p>` : ''}<div class="nutrition-actions">
    ${row.photo && cloud.hasConsent('photos') ? button('photo:'+id,'Abrir foto') : ''}
    ${button('edit:'+id,'Editar')}${button('delete:'+id,'Excluir')}
@@ -199,7 +237,10 @@
   const allowed = cloud.hasConsent('health') && cloud.hasConsent('terms');
   const days = week(day);
   const items = records.filter(row => row.kind === tab && (!['plan','meal','water'].includes(tab) || row.day === day));
-  if (tab === 'shop') items.sort((a,b) => (a.category || '').localeCompare(b.category || '','pt-BR'));
+  if (tab === 'shop') {
+   items.splice(0,items.length,...items.filter(row => (row.listId || '') === shoppingList));
+   items.sort((a,b) => (a.category || '').localeCompare(b.category || '','pt-BR'));
+  }
   if (['food','recipe'].includes(tab)) items.sort((a,b) => Number(Boolean(b.flag))-Number(Boolean(a.flag)));
   const bought = items.filter(row => row.flag).length;
   const filter = ['food','recipe'].includes(tab) ? '<label>Buscar<input type="search" data-n-search></label>' : '';
@@ -211,12 +252,13 @@
    + (['meal','water','plan','history'].includes(tab) ? `<div class="nutrition-actions">${button('prev','Semana anterior')}${field('day','Dia',day,'date')}${button('next','Próxima semana')}${button('today','Hoje')}</div>${selectDays(days)}` : '')
    + (tab === 'meal' ? daySummary() + hydration(records.filter(row => row.kind === 'water' && row.day === day)) : '')
    + (tab === 'water' ? hydration(items) : '')
-   + (tab === 'history' ? history() : (editing ? form(records.find(row => row.id === editing) || {}) : button('add',tab === 'prefs' ? 'Editar preferências' : 'Adicionar'))
+   + (tab === 'shop' ? listControls() : '')
+   + (tab === 'history' ? history() : (editing ? form(records.find(row => row.id === editing) || {}) : tab === 'shop' && activeList()?.flag ? '' : button('add',tab === 'prefs' ? 'Editar preferências' : 'Adicionar'))
       + (tab === 'plan' ? button('week-shop','Gerar lista de compras') + button('copy-day','Copiar dia para amanhã') + button('copy-week','Copiar para próxima semana') : '')
       + (tab === 'shop' ? `<p>${bought} de ${items.length} itens comprados</p><progress max="${Math.max(1,items.length)}" value="${bought}"></progress>` : '')
       + filter + (tab === 'prefs' ? '' : `<div data-n-list>${items.map(listing).join('') || '<p class="sub">Nenhum registro nesta seção.</p>'}</div>`))
    + '</fieldset></section>'
-   + `<details><summary>Meus dados de alimentação</summary><div class="nutrition-actions">${button('export','Exportar registros')}${button('erase','Excluir todos os registros')}</div></details>`;
+   + `<details><summary>Meus dados de alimentação</summary><div class="nutrition-actions">${button('export','Exportar registros')}${photoExportButtons()}${button('clean-photos','Limpar fotos sem registro')}${recovery ? button('retry-photo','Retomar envio da foto') : ''}${button('erase','Excluir todos os registros')}</div></details>`;
  }
 
  async function run(action, next, media = {}) {
@@ -228,26 +270,35 @@
   error = '';
   render(document.querySelector('#nutrition'));
   try {
-   if (media.file) {
-    const blob = await encodePhoto(media.file,{maxBytes:8*1024*1024,edge:1024,quality:.78});
+   if (media.file || media.blob) {
+    const blob = media.blob || await encodePhoto(media.file,{maxBytes:8*1024*1024,edge:1024,quality:.78});
     if (owner !== account || pending !== lock) return;
+    recovery = {next,media:{...media,file:null,blob},revision,generation};
     await cloud.nutritionPhoto('upload',media.id,blob);
     if (owner !== account || pending !== lock) return;
    }
-   const result = await cloud.nutrition(action,next,revision,generation);
-   if (owner !== account || pending !== lock) return;
-   if (media.remove?.length) {
-    const removed = await Promise.allSettled(media.remove.map(id => cloud.nutritionPhoto('remove',id)));
-    if (owner !== account || pending !== lock) return;
-    if (removed.some(result => result.status === 'rejected')) error = 'Registro confirmado. Não foi possível confirmar a remoção de todas as fotos.';
+   let result;
+   try {
+    result = await cloud.nutrition(action,next,revision,generation);
+   } catch (failure) {
+    if (!media.blob && !media.file) throw failure;
+    const checked = await cloud.nutrition('read');
+    if (!checked?.records?.some(item => item.photo === media.id)) throw failure;
+    next = checked.records;
+    result = checked;
    }
+   if (owner !== account || pending !== lock) return;
    if (action === 'read') {
     records = result?.records || [];
+    if (shoppingList && !activeList()) shoppingList = '';
     editing = '';
     revision = result?.revision || 0;
     generation = result?.generation || null;
    } else if (action === 'save') {
     records = next;
+    recovery = null;
+    listEditing = null;
+    if (shoppingList && !activeList()) shoppingList = '';
     recentWater = media.waterId || '';
     revision = result.revision;
     generation = result.generation;
@@ -259,8 +310,7 @@
     editing = '';
    }
   } catch (failure) {
-   if (owner === account && pending === lock && media.file && /^Os dados mudaram/.test(failure.message))
-    await cloud.nutritionPhoto('remove',media.id).catch(() => {});
+   if (owner === account && pending === lock && /^Os dados mudaram/.test(failure.message)) recovery = null;
    if (owner === account && pending === lock)
     error = /^Os dados mudaram/.test(failure.message) ? failure.message : 'Não foi possível confirmar a operação. Confira a conexão e atualize os registros.';
   } finally {
@@ -286,28 +336,93 @@
  }
 
  function ingredients(rows) {
-  const existing = new Set(records.filter(row => row.kind === 'shop').map(row => row.title.toLocaleLowerCase('pt-BR')));
+  const existing = new Set(records.filter(row => row.kind === 'shop' && (row.listId || '') === shoppingList).map(row => row.title.toLocaleLowerCase('pt-BR')));
   const additions = [];
   for (const row of rows) {
-   for (const line of (row.ingredients || '').split('\n')) {
+   for (const line of (scaledIngredients(row) || '').split('\n')) {
     const title = line.trim().slice(0,160);
     const key = title.toLocaleLowerCase('pt-BR');
     if (title && !existing.has(key)) {
      existing.add(key);
-     additions.push(newRow('shop',{title,source:row.id}));
+     additions.push(newRow('shop',{title,source:row.id,listId:shoppingList}));
     }
    }
   }
   return additions;
  }
 
- function exportRecords() {
+ const photoBatchSize = 20;
+ function photoExportButtons() {
+  const count = records.filter(row => row.photo).length;
+  return Array.from({length:Math.ceil(count/photoBatchSize)},(_,index) =>
+   button('export-photos:'+index, count <= photoBatchSize ? 'Exportar com fotos' : 'Fotos • lote '+(index+1))).join('');
+ }
+
+ function downloadExport(data, suffix='') {
   const link = document.createElement('a');
-  const url = URL.createObjectURL(new Blob([JSON.stringify(records,null,2)],{type:'application/json'}));
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
   link.href = url;
-  link.download = 'neopep-alimentacao.json';
+  link.download = 'neopep-alimentacao'+suffix+'.json';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url),1000);
+ }
+
+ async function exportRecords(includePhotos,batch=0) {
+  if (pending || !records) return;
+  const grouped = Object.fromEntries([...Object.keys(labels).filter(kind => kind !== 'history'),'list']
+   .map(kind => [kind,records.filter(row => row.kind === kind)]));
+  const data = {version:2,exportedAt:new Date().toISOString(),records:grouped};
+  if (!includePhotos) return downloadExport(data);
+  const owner = account;
+  const lock = {};
+  pending = lock;
+  render(document.querySelector('#nutrition'));
+  try {
+   const photos = records.filter(item => item.photo);
+   data.batch = {number:batch+1,total:Math.ceil(photos.length/photoBatchSize)};
+   data.photos = {};
+   data.unavailablePhotos = [];
+   for (const row of photos.slice(batch*photoBatchSize,(batch+1)*photoBatchSize)) {
+    try {
+     const blob = await cloud.nutritionPhoto('open',row.photo);
+     if (owner !== account || pending !== lock) return;
+     const bytes = new Uint8Array(await blob.arrayBuffer());
+     let binary = '';
+     for (let offset=0; offset<bytes.length; offset+=8192)
+      binary += String.fromCharCode(...bytes.subarray(offset,offset+8192));
+     data.photos[row.photo] = {mime:'image/jpeg',base64:btoa(binary)};
+    } catch {
+     data.unavailablePhotos.push(row.photo);
+    }
+    if (owner !== account || pending !== lock) return;
+   }
+   downloadExport(data,'-fotos-lote-'+(batch+1));
+  } finally {
+   if (owner === account && pending === lock) {
+    pending = null;
+    render(document.querySelector('#nutrition'));
+   }
+  }
+ }
+
+ async function cleanPhotos(root) {
+  const owner = account;
+  const lock = {};
+  pending = lock;
+  render(root);
+  try {
+   const count = await cloud.nutritionCleanPhotos();
+   if (owner === account && pending === lock) error = count
+    ? 'Limpeza solicitada para '+count+' fotografias sem registro.'
+    : 'Nenhuma fotografia sem registro apta para limpeza.';
+  } catch {
+   if (owner === account && pending === lock) error = 'Não foi possível confirmar a limpeza.';
+  } finally {
+   if (owner === account && pending === lock) {
+    pending = null;
+    render(document.querySelector('#nutrition'));
+   }
+  }
  }
 
  async function openPhoto(row, root) {
@@ -339,22 +454,47 @@
   if (!navigator.onLine && !['add','cancel','edit','export','prev','next'].includes(action)) return;
   const row = records?.find(item => item.id === id);
   if (action === 'reload') return run('read');
-  if (action === 'export') return exportRecords();
-  if (action === 'erase' && confirm('Excluir todos os seus registros de alimentação?')) return run('erase',null,{remove:records.flatMap(row => row.photo ? [row.photo] : [])});
+  if (action === 'export' || action === 'export-photos') return exportRecords(action === 'export-photos',Number(id)||0);
+  if (action === 'clean-photos') return cleanPhotos(root);
+  if (action === 'retry-photo' && recovery) {
+   if (revision === recovery.revision && generation === recovery.generation)
+    return run('save',recovery.next,recovery.media);
+   recovery = null;
+   error = 'Os registros mudaram. Selecione novamente a fotografia.';
+   return render(root);
+  }
+  if (action === 'erase' && confirm('Excluir todos os seus registros de alimentação?')) return run('erase');
+  const list = activeList();
+  if (action === 'list-new' || action === 'list-edit') {
+   editing = '';
+   listEditing = action === 'list-new' ? 'new' : list?.id || null;
+   return change(root);
+  }
+  if (action === 'list-archive' && list) {
+   editing = '';
+   return run('save',records.map(item => item === list ? {...list,flag:!list.flag} : item));
+  }
+  if (action === 'list-copy' && list) {
+   const copy = newRow('list',{title:('Cópia de '+list.title).slice(0,160)});
+   const items = records.filter(item => item.kind === 'shop' && item.listId === list.id)
+    .map(item => ({...item,id:crypto.randomUUID(),listId:copy.id,flag:false}));
+   return run('save',[...records,copy,...items]);
+  }
+  if (tab === 'shop' && list?.flag && ['add','edit','delete','flag'].includes(action)) return;
   if (action === 'add') editing = records.find(row => tab === 'prefs' && row.kind === tab)?.id || 'new';
   if (action === 'cancel') editing = '';
   if (action === 'edit' && row) editing = row.id;
   if (action === 'today') day = core.today();
   if (action === 'next' || action === 'prev') day = moveDate(day, action === 'next' ? 7 : -7);
-  if (action === 'delete' && row && confirm('Excluir este registro?')) return run('save',records.filter(item => item !== row),{remove:row.photo?[row.photo]:[]});
+  if (action === 'delete' && row && confirm('Excluir este registro?')) return run('save',records.filter(item => item !== row));
   if (action === 'photo' && row?.photo) return openPhoto(row,root);
   if (action === 'flag' && row) return run('save',records.map(item => item === row ? {...row,flag:!row.flag} : item));
   if (action === 'copy' && row) return run('save',[...records,{...row,id:crypto.randomUUID(),day,source:'',photo:undefined}]);
   if (action === 'meal' && row && confirm('Copiar para o diário no dia selecionado?')) {
    if (records.some(item => item.kind === 'meal' && item.source === id && item.day === day)) return;
-   return run('save',[...records,newRow('meal',{title:row.title,ingredients:row.ingredients,type:row.type,source:id})]);
+   return run('save',[...records,newRow('meal',{title:row.title,ingredients:scaledIngredients(row),type:row.type,source:id})]);
   }
-  if (action === 'plan' && row) return run('save',[...records,newRow('plan',{title:row.title,ingredients:row.ingredients,source:id})]);
+  if (action === 'plan' && row) return run('save',[...records,newRow('plan',{title:row.title,ingredients:scaledIngredients(row),source:id})]);
   if (action === 'copy-day' || action === 'copy-week') {
    const dates = action === 'copy-day' ? [day] : week(day);
    const offset = action === 'copy-day' ? 1 : 7;
@@ -364,6 +504,10 @@
    if (additions.length) return run('save',[...records,...additions]);
   }
   if (action === 'week-shop' || (action === 'ingredients' && row)) {
+   if (activeList()?.flag) {
+    error = 'Selecione uma lista ativa em Compras.';
+    return render(root);
+   }
    const dates = week(day);
    const items = ingredients(row ? [row] : records.filter(item => item.kind === 'plan' && dates.includes(item.day)));
    if (items.length) return run('save',[...records,...items]);
@@ -406,6 +550,20 @@
    } else if (control.dataset.nAction) act(control.dataset.nAction,root);
   };
   root.onchange = event => {
+   if (event.target.matches('[data-n-lists]')) {
+    shoppingList = event.target.value;
+    editing = '';
+    listEditing = null;
+    return change(root);
+   }
+   if (event.target.matches('[data-n-portions]') && event.target.validity.valid && event.target.value) {
+    const row = records.find(item => item.id === event.target.dataset.nPortions);
+    if (!row) return;
+    portions.set(row.id,Number(event.target.value));
+    const ingredients = event.target.closest('article').querySelector('[data-n-ingredients]');
+    if (ingredients) ingredients.textContent = scaledIngredients(row);
+    return;
+   }
    if (event.target.name === 'photo') {
     const file = event.target.files[0], preview = root.querySelector('[data-n-preview]');
     preview.hidden = true;
@@ -430,6 +588,16 @@
    root.querySelector('[data-n-list]').innerHTML = items.map(listing).join('') || '<p>Nenhum resultado.</p>';
   };
   root.onsubmit = event => {
+   if (event.target.matches('.nutrition-list-form')) {
+    event.preventDefault();
+    if (pending) return;
+    const title = String(new FormData(event.target).get('title') || '').trim();
+    if (!title) return;
+    const list = activeList();
+    return run('save',listEditing === 'new'
+     ? [...records,newRow('list',{title})]
+     : records.map(item => item === list ? {...list,title} : item));
+   }
    if (!event.target.matches('.nutrition-form')) return;
    event.preventDefault();
    if (pending) return;
@@ -452,15 +620,16 @@
    }
    for (const key of ['volume','bottle','minutes','servings']) if (data[key]) data[key] = Number(data[key]);
    const row = current ? {...current,...data,day} : newRow(tab,data);
+   if (tab === 'shop') row.listId = shoppingList;
    if (photo?.size) row.photo = crypto.randomUUID();
    else if (removePhoto) delete row.photo;
-   const remove = current?.photo && current.photo !== row.photo ? [current.photo] : [];
    void run('save',current ? records.map(item => item === current ? row : item) : [...records,row],
-    {file:photo?.size ? photo : null,id:row.photo,remove,waterId:tab === 'water' ? row.id : ''});
+    {file:photo?.size ? photo : null,id:row.photo,waterId:tab === 'water' ? row.id : ''});
   };
   if (!records && !pending && !error) void run('read');
  }
 
- const api = {get enabled(){ return window.NEO_CONFIG?.nutritionEnabled === true; },session,home,view,mount};
+ const api = {get enabled(){ return window.NEO_CONFIG?.nutritionEnabled === true &&
+   (!window.NEO_CONFIG.supabaseUrl || window.NEO_CONFIG.supabaseUrl === 'https://qnuluspqfazdppciermw.supabase.co'); },session,home,view,mount};
  window.NeoNutrition = api;
 })();
