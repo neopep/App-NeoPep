@@ -121,9 +121,9 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
   const publications=data.publications.filter(row=>uuid(row?.id)&&!row.deleted_at);
   if(report){
    if(input.publication_id&&!publications.some(p=>p.id===input.publication_id))throw Error('NOT_FOUND_OR_FORBIDDEN');
-   const response=await request(profile.supabaseOrigin+'/rest/v1/rpc/neo_campaign_app_report_014',{
+   const response=await request(profile.supabaseOrigin+'/rest/v1/rpc/neo_campaign_app_summary_mcp_v1',{
     ...options,signal:AbortSignal.timeout(5000),method:'POST',headers:{...headers,'Content-Type':'application/json'},
-    body:JSON.stringify({p_action:'results',p_data:{campaign_id:input.campaign_id,publication_id:input.publication_id??null,offset:10000}})
+    body:JSON.stringify({p_data:{campaign_id:input.campaign_id,publication_id:input.publication_id??null}})
    });
    if(response.status===403||response.status===404)throw Error('NOT_FOUND_OR_FORBIDDEN');
    if(!response.ok)throw Error('UPSTREAM_UNAVAILABLE');
