@@ -5,6 +5,8 @@ import json
 import os
 from pathlib import Path
 import runpy
+import re
+import tempfile
 import secrets
 import signal
 import socket
@@ -77,22 +79,27 @@ def main():
     thread=threading.Thread(target=server.serve_forever,daemon=True)
     thread.start()
     proc=None
+    log=tempfile.TemporaryFile(mode='w+b')
+    last_ready='not_attempted'
     try:
         env=dict(os.environ,CI='true')
         env['PATH']=str(Path.home()/'.local/node/node-v24.23.0-linux-x64/bin')+':'+env.get('PATH','')
         command=['npx','--yes','wrangler@4.170.0','dev','--config',str(ROOT/'vpc-binary-probe/wrangler.jsonc'),
                  '--ip','127.0.0.1','--port',str(DEV_PORT),'--show-interactive-dev-session=false']
         proc=subprocess.Popen(command,cwd=ROOT,env=env,stdin=subprocess.DEVNULL,
-                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+                              stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
         print('VPC_BINARY_PROBE_START (synthetic only; isolated port)',flush=True)
         deadline=time.monotonic()+120
         while time.monotonic()<deadline:
             require(proc.poll() is None,'Wrangler exited; check local authentication and dependencies')
             try:
-                if request(DEV_PORT,'GET','/probe',timeout=3)[0]==403:
+                status,body=request(DEV_PORT,'GET','/ready',timeout=5)
+                last_ready='HTTP_'+str(status)
+                if status==200 and body=={'ready':'neo-vpc-binary-probe-v2'}:
+                    print('VPC_BINARY_WRANGLER_READY',flush=True)
                     break
-            except (OSError,ValueError,http.client.HTTPException):
-                pass
+            except (OSError,ValueError,http.client.HTTPException) as exc:
+                last_ready=type(exc).__name__
             time.sleep(2)
         else:
             raise RuntimeError('Wrangler not ready')
@@ -110,6 +117,9 @@ def main():
                 raise RuntimeError('binary validation failed')
             print('VPC_BINARY_OK',mime,len(data),'bytes',round(time.monotonic()-start,3),'seconds',flush=True)
         print('PRIVATE_VPC_BINARY_OK (no storage, no real uploads)',flush=True)
+    except Exception:
+        print('VPC_BINARY_LAST_READINESS',last_ready,flush=True)
+        raise
     finally:
         if proc is not None:
             try:
@@ -121,6 +131,24 @@ def main():
                 try: os.killpg(proc.pid,signal.SIGKILL)
                 except ProcessLookupError: pass
                 proc.wait(timeout=5)
+        # Inspect only fixed classifications; never display raw Wrangler output.
+        log.seek(0,os.SEEK_END)
+        log.seek(max(0,log.tell()-131072))
+        diagnostics=log.read().decode('utf-8',errors='replace')
+        log.close()
+        patterns={
+            'binding_listed':r'PRIVATE_VALIDATOR',
+            'remote_connecting':r'Establishing remote connection',
+            'local_starting':r'Starting local server',
+            'local_ready':r'Ready on http',
+            'auth_error':r'not authenticated|authentication error|login required|invalid access token|unauthorized',
+            'bundle_error':r'Could not resolve|Build failed|No matching export|Unexpected token',
+            'port_conflict':r'EADDRINUSE|address already in use',
+            'remote_proxy_error':r'remote proxy|remote binding.*error|remote connection.*failed',
+            'network_error':r'ECONNREFUSED|ENOTFOUND|ETIMEDOUT|fetch failed|connection timeout',
+            'runtime_error':r'\bERROR\b|Error:|exception',
+        }
+        print('VPC_BINARY_WRANGLER_DIAGNOSTICS',json.dumps({k:bool(re.search(v,diagnostics,re.I)) for k,v in patterns.items()}),flush=True)
         server.shutdown()
         server.server_close()
         thread.join(5)
