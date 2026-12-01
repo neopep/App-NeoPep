@@ -1,0 +1,17 @@
+# Candidate for dependency remediation only; no live deployment.
+# Build for the reviewed host: Linux amd64, CPython 3.13.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE} AS wheels
+RUN apt-get update && apt-get install -y --no-install-recommends python3-venv ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN python3 -m venv /opt/build-venv && printf '%s\n' \
+ 'Pillow==13.0.0 --hash=sha256:5f56499c1a74d2b862beb0c33b8016f99d095858455df9d21583bbbc1c15b582' \
+ 'pypdf==7.2.0 --hash=sha256:5edb9b033dd55cecead9303370e6854c1a3b979669bde1c46024cde0228405b1' \
+ > /tmp/requirements.txt && /opt/build-venv/bin/pip install --no-cache-dir --only-binary=:all: --require-hashes --no-deps --target /opt/neo-deps -r /tmp/requirements.txt
+FROM ${BASE_IMAGE}
+RUN apt-get update && apt-get install -y --no-install-recommends python3 ffmpeg && rm -rf /var/lib/apt/lists/*
+COPY --from=wheels /opt/neo-deps /opt/neo-deps
+ENV PYTHONPATH=/opt/neo-deps
+WORKDIR /opt/neo
+COPY validator.py ./
+USER 65532:65532
+ENTRYPOINT ["/usr/bin/python3","/opt/neo/validator.py"]
