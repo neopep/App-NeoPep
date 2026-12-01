@@ -118,7 +118,7 @@ Deno.serve(async (request: Request) => {
 
     // Biblioteca e atualizações de pedidos.
     // Optional customer payment reminders share the existing one-minute dispatch.
-    await client.rpc('neo_shop_notice_sweep_v1').catch(()=>null);
+    await Promise.resolve(client.rpc('neo_shop_notice_sweep_v1')).catch(()=>null);
     const events = await client.rpc(
       "neo_event_push_claim",
     );
