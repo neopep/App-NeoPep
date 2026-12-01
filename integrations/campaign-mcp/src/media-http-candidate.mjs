@@ -43,6 +43,8 @@ export function createMediaHttpCandidate({environment,enabled=false,authorize,tr
     const {guideVersion:version,guideReceipt,...plan}=input;
     if(version!==guideVersion||typeof guideReceipt!=='string'||!await guideReceipts.verify(p,guideReceipt))return error('GUIDE_REFRESH_REQUIRED',403);
     if(!channels.includes(plan.channel))return error('FORBIDDEN',403);
+    // Only new publication drafts are supported by the current staged writer.
+    if(plan.revision!==0)return error('INVALID_MEDIA',400);
     return response(await transfer.issue(p,plan),201);
    }
    const id=match[1];

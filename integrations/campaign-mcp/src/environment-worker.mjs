@@ -1,5 +1,7 @@
 import {createPrivateMediaTransfer} from './media-validator.mjs';
 import {createFreshMediaAuthorization} from './media-authorization.mjs';
+import {withMediaTransport} from './media-http-router.mjs';
+import {guideVersion} from './publication-guide.mjs';
 import {createDraftJobService} from './draft-job-service.mjs';
 import {createDraftJobBrokerClient} from './draft-job-broker.mjs';
 import {createGuideReceipts} from './guide-receipts.mjs';
@@ -84,7 +86,9 @@ export async function environmentHandler(profile,env,request=fetch){
  const readChannels=env.NEO_CONNECT_AI_READ_APP==='1'?['whatsapp','app']:['whatsapp'];
  const mediaAuthorization=createFreshMediaAuthorization({call,verify,resource});
  const mediaTransfer=createPrivateMediaTransfer({profile,env,enableDrafts,call,...mediaAuthorization,request});
- const nativeWriter=enableDrafts?createDraftWriter({publishableKey:env.NEO_CONNECT_AI_SUPABASE_PUBLISHABLE_KEY,sessionFor:activeSession,request,profile,enabled:true,resolveMedia:mediaTransfer?.resolve}):undefined;
+ const mediaHttpEnabled=profile.name==='test'&&env.NEO_CONNECT_AI_MEDIA_HTTP==='1'&&Boolean(mediaTransfer);
+ const guideReceipts=enableDrafts?createGuideReceipts(csrfKey):undefined;
+ const nativeWriter=enableDrafts?createDraftWriter({publishableKey:env.NEO_CONNECT_AI_SUPABASE_PUBLISHABLE_KEY,sessionFor:activeSession,request,profile,enabled:true,resolveMedia:mediaHttpEnabled?mediaTransfer.resolve:undefined}):undefined;
  const writeDraft=nativeWriter?async(...args)=>{
   if(await call('environment/drafts',{})!==true)throw Error('FORBIDDEN');
   return nativeWriter(...args);
@@ -94,9 +98,10 @@ export async function environmentHandler(profile,env,request=fetch){
   const c=await call('connection/read',{id:p.id});
   return c?.ownerId===p.ownerId&&c.scopes?.includes('campaigns:drafts')===true&&Boolean(await activeSession(p.id,p.ownerId));
  }}):undefined;
- return createHandler({environment:profile.name,oauth,consent,authorize,readChannels,writeDraft,runJob,guideReceipts:enableDrafts?createGuideReceipts(csrfKey):undefined,readCampaign:createCampaignReader({
+ const handler=createHandler({environment:profile.name,oauth,consent,authorize,readChannels,writeDraft,runJob,guideReceipts,readCampaign:createCampaignReader({
   publishableKey:env.NEO_CONNECT_AI_SUPABASE_PUBLISHABLE_KEY,sessionFor:activeSession,request,profile,channels:readChannels,appRecurrences:readChannels.includes('app')
  })});
+ return withMediaTransport(handler,{environment:profile.name,enabled:mediaHttpEnabled,authorize,transfer:mediaTransfer,guideReceipts,guideVersion,authorizeCurrent:mediaAuthorization.authorizeCurrent});
 }
 
 export function environmentWorker(profile){return {async fetch(request,env){
