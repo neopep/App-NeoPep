@@ -5,7 +5,8 @@ const obj=(properties,required=Object.keys(properties))=>({type:'object',propert
 const item=properties=>({type:'array',minItems:1,maxItems:6,items:obj(properties)});
 const batch=items=>({type:'array',minItems:1,maxItems:6,items});
 const captionText={type:'string',maxLength:1000};
-const additionBlocks=mediaHttp=>batch({oneOf:[obj({id,text}),obj({id,albumId:id,text:captionText}),
+const referenceSelector=obj({id,type:{enum:['product','document']},search:{type:'string',minLength:1,maxLength:100}});
+const additionBlocks=mediaHttp=>batch({oneOf:[obj({id,text}),obj({id,albumId:id,text:captionText}),obj({id,text:captionText,reference:referenceSelector}),
  ...(mediaHttp?[obj({id,mediaTicketId:id,text:captionText,albumId:id},['id','mediaTicketId','text'])]:[])]});
 const result=obj({publicationId:id,status:{enum:['draft_saved_or_reused','not_confirmed']},revision:{type:'integer'},error:{type:'string'}},['publicationId','status']);
 const outputs=obj({campaignId:id,channel,results:{type:'array',items:result}});
@@ -30,7 +31,7 @@ const updateItem={oneOf:[obj({...revisionItem,edits:item({id,text})}),obj({...re
 const annotations={readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false};
 export const buildDraftTools=(mediaHttp=false)=>[
  {name:'create_campaign_draft',description:'Cria campanha em rascunho exclusivamente no Teste. Não envia nem agenda. Reutilize requestId em tentativas.',inputSchema:obj({channel,title,requestId:id,guideVersion:guideField,guideReceipt:receiptField}),outputSchema:obj({campaignId:id,channel,status:{const:'draft_created_or_reused'}}),annotations},
- {name:'add_publications',description:'Adiciona até seis publicações em rascunho. Álbum WhatsApp usa IDs de JPEGs privados já existentes e validados pelo servidor. plannedLocal é sugestão de horário, não agenda. Retorna resultado individual; reutilize IDs em tentativas.',inputSchema:obj({channel,campaignId:id,guideVersion:guideField,guideReceipt:receiptField,items:batch(obj({publicationId:id,requestId:id,title,blocks:additionBlocks(mediaHttp),plannedLocal:{type:'string',maxLength:16}},['publicationId','requestId','title','blocks']))}),outputSchema:outputs,annotations},
+ {name:'add_publications',description:'Adiciona até seis publicações em rascunho. Referências WhatsApp usam IDs do catálogo autorizado para produto ou capa + link da Biblioteca, sem anexar o original. Álbum WhatsApp usa IDs de JPEGs privados já existentes e validados pelo servidor. plannedLocal é sugestão de horário, não agenda. Retorna resultado individual; reutilize IDs em tentativas.',inputSchema:obj({channel,campaignId:id,guideVersion:guideField,guideReceipt:receiptField,items:batch(obj({publicationId:id,requestId:id,title,blocks:additionBlocks(mediaHttp),plannedLocal:{type:'string',maxLength:16}},['publicationId','requestId','title','blocks']))}),outputSchema:outputs,annotations},
  {name:'update_publications',description:'Edita texto, ordem e composição de rascunho; no WhatsApp, também edita legendas. Exige revisão atual e ID de bloco; preserva outros campos. Conflitos exigem nova leitura.',inputSchema:obj({channel,campaignId:id,guideVersion:guideField,guideReceipt:receiptField,items:batch(updateItem)}),outputSchema:outputs,annotations}
 ];
 

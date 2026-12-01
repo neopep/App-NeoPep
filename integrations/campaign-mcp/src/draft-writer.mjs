@@ -1,5 +1,5 @@
 import {destinationSelector} from './destination-catalog.mjs';
-import {reviewEditorialReferences} from './editorial-reference-plan.mjs';
+import {splitReferenceAddition,resolveReferenceBlock,bindReferenceAddition} from './draft-reference-blocks.mjs';
 import {reviewAppSettings} from './app-settings-plan.mjs';
 import {prepareStagedDraftAddition} from './staged-draft-media.mjs';
 import {testProfile} from './environments.mjs';
@@ -37,6 +37,12 @@ export function createDraftWriter({publishableKey,sessionFor,request=fetch,profi
    }
    return res.json();
   };
+  const referenceRpc=async(endpoint,body)=>{
+   const response=await request(profile.supabaseOrigin+'/rest/v1/rpc/'+endpoint,{method:'POST',headers:{...headers,'Content-Type':'application/json'},redirect:'manual',signal:AbortSignal.timeout(5000),body:JSON.stringify(body)});
+   if(response.status===403||response.status===404)throw Error('REFERENCE_UNAVAILABLE');
+   if(!response.ok)throw Error('UPSTREAM_UNAVAILABLE');
+   return response.json();
+  };
   if(operation==='create_campaign_draft'){
    const op=prepareDraftCreation(input),created=await rpc(op.p_action,op.p_data);
    if(!uuid(created?.campaign_id))throw Error('UPSTREAM_UNAVAILABLE');
@@ -50,11 +56,12 @@ export function createDraftWriter({publishableKey,sessionFor,request=fetch,profi
    if(!uuid(item.publicationId)||!uuid(item.requestId)||ids.has(item.publicationId)||requests.has(item.requestId))throw Error('INVALID_DRAFT');
    ids.add(item.publicationId);requests.add(item.requestId);
    if(operation==='add_publications'){
-    if(Array.isArray(item.blocks)&&item.blocks.some(b=>b&&Object.hasOwn(b,'mediaTicketId'))){
+    const {input:planned,references}=splitReferenceAddition({channel,campaignId,...item,ownerId:principal.ownerId});
+    if(planned.blocks.some(b=>Object.hasOwn(b,'mediaTicketId'))){
      if(typeof resolveMedia!=='function')throw Error('INVALID_DRAFT');
-     return {item,staged:true};
+     return {item,planned,references,staged:true};
     }
-    return {item,op:prepareDraftAddition({channel,campaignId,...item,ownerId:principal.ownerId})};
+    return {item,references,op:prepareDraftAddition(planned)};
    }
    if(!Number.isSafeInteger(item.revision)||item.revision<1)throw Error('INVALID_DRAFT');
    if(Object.hasOwn(item,'productGallery')){
@@ -85,9 +92,10 @@ export function createDraftWriter({publishableKey,sessionFor,request=fetch,profi
   const detail=await rpc(prefix+'get',{campaign_id:campaignId});
   if(detail?.campaign_id!==campaignId||!Array.isArray(detail.publications)||detail.archived_at||!Object.hasOwn(detail,'deleted_at')||detail.deleted_at)throw Error('DRAFT_LOCKED');
   const results=[];
-  for(const {item,op:preparedOp,staged} of prepared){
+  for(const {item,op:preparedOp,staged,planned,references} of prepared){
    try{
-    let op=staged?await prepareStagedDraftAddition(principal,{channel,campaignId,...item},resolveMedia):preparedOp;
+    let op=staged?await prepareStagedDraftAddition(principal,planned,resolveMedia):preparedOp;
+    if(references?.length)op=await bindReferenceAddition(op,references,referenceRpc);
     if(operation==='update_publications'){
      const current=detail.publications.find(row=>row.id===item.publicationId&&!row.deleted_at);
      if(!current||current.legacy_dispatch||!Array.isArray(current.batches)||current.batches.length)throw Error('DRAFT_LOCKED');
@@ -223,25 +231,7 @@ export function createDraftWriter({publishableKey,sessionFor,request=fetch,profi
         !Array.isArray(composition.orderedIds)||!composition.orderedIds.includes(reference.blockId)||
         (Array.isArray(composition.textBlocks)&&composition.textBlocks.some(block=>block?.id===reference.blockId))||
         loaded.draft?.blocks?.some(block=>block.id===reference.blockId)||resolved.has(reference.blockId))throw Error('INVALID_DRAFT');
-       const caption=reference.caption??'';
-       if(typeof caption!=='string'||caption.trim().length>1000||
-        /\/storage\/v1\/|[?&](token|signature|apikey|x-amz-[^=]*)=/i.test(caption))throw Error('INVALID_CAPTION');
-       let label;
-       const [review]=await reviewEditorialReferences([reference],async ({type,id})=>{
-        const response=await request(profile.supabaseOrigin+'/rest/v1/rpc/neo_campaign_editor_v1',{
-         method:'POST',headers:{...headers,'Content-Type':'application/json'},redirect:'manual',signal:AbortSignal.timeout(5000),
-         body:JSON.stringify({p_action:'catalog',p_data:{kind:type,search:reference.search.trim()}})
-        });
-        if(!response.ok)throw Error('UPSTREAM_UNAVAILABLE');
-        const rows=await response.json();
-        if(!Array.isArray(rows))throw Error('UPSTREAM_UNAVAILABLE');
-        const row=rows.find(row=>row?.id===id&&typeof row.label==='string'&&row.label.trim());
-        if(!row)return null;
-        label=row.label.slice(0,200);
-        return {id,type};
-       });
-       if(review.status!=='available')throw Error('REFERENCE_UNAVAILABLE');
-       resolved.set(reference.blockId,{id:reference.blockId,type:reference.type,ref:reference.id,label,text:caption.trim()});
+       resolved.set(reference.blockId,await resolveReferenceBlock(reference,referenceRpc));
       }
       const current={...currentDraft,draft:{...loaded.draft,blocks:[...loaded.draft.blocks,...resolved.values()]}};
       const {draft}=prepareCompositionEdit({...composition,revision:item.revision,current});

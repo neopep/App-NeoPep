@@ -1,6 +1,6 @@
 import {creativeVersion,creativeMethods,creativePolicy} from './creative-context.mjs';
 // Canonical operational instructions. The live tool list is the authority on access.
-export const guideVersion='2026-12-01.19';
+export const guideVersion='2026-12-01.20';
 const strings={type:'array',items:{type:'string'}};
 const obj=properties=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
 export const publicationGuideSchema=obj({
@@ -23,7 +23,8 @@ const rules=[
  ['revisar_cronograma',['review_publication_schedule'],['Revisa os destinos elegíveis do rascunho e converte horários para America/Sao_Paulo. Para recorrência semanal, informe um horário inicial e weekly_count. A revisão não cria agendamento nem é confirmação de publicação.']],
  ['editar_legendas',['get_publication_content','update_publications'],['No WhatsApp, use items[].mediaCaption com blockId, mode e text; separate exige separateBlockId. Legenda é text da mídia; texto separado é outro bloco.']],
  ['anexar_criativos',['create_upload_ticket','attach_creatives'],['Transferência autorizada ou upload privado, nunca URL arbitrária, base64 grande ou caminho inventado.']],
- ['referencias',['list_authorized_assets','attach_reference'],['Somente ativos autorizados e revalidados.']],
+ ['referencias',['list_authorized_assets','add_publications'],['No candidato WhatsApp, use blocks[].reference com id, type product ou document e search do catálogo, junto ao id do bloco e text da legenda. O servidor resolve rótulo e acesso novamente. document representa capa + link, não arquivo original. Para composição existente, use update_publications com composition.references e revisão atual. Não insira preço, link privado ou promoção não verificada.']],
+ ['revisar_biblioteca',['review_library_material'],['Consulte as permissões de compartilhamento nativas. authorization_only não confirma prévia pronta, transferência validada ou despacho. Não modifique download ou autorização.']],
  ['destinos',['list_destinations','update_publications'],['Use apenas os seletores opacos retornados para grupos elegíveis em items[].destinations. O servidor revalida a lista; a gravação altera somente o rascunho.']],
  ['galeria_produto',['update_publications'],['No rascunho WhatsApp de Teste, productGallery usa índices das fotos do catálogo nativo e legendas individuais sem links. Ofertas válidas podem ser gravadas como galeria e conferidas em review_commercial_publication. existingIndex mantém arte já preparada na mesma galeria. generalCaption usa o marcador nativo. A geração e o preparo de novas artes continuam no editor nativo.']],
  ['publico_app',['configure_app_audience'],['Público, pop-up, push e frequência conforme regras nativas.']],

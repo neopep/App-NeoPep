@@ -2,6 +2,7 @@
 import {planDraftJob} from './draft-job.mjs';
 import {validateStagedDraftAddition} from './staged-draft-media.mjs';
 import {prepareDraftAddition} from './draft-plan.mjs';
+import {splitReferenceAddition} from './draft-reference-blocks.mjs';
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[0-9a-f]{12}$/i.test(v);
 const bytes=v=>new TextEncoder().encode(JSON.stringify(v)).length;
 const assertPrincipal=p=>{
@@ -13,8 +14,8 @@ export function validateJobPayload(principal,input,{mediaHttp=false}={}){
  const job=planDraftJob(input);
  for(const item of input.items){
   if(Object.keys(item).some(k=>!['publicationId','requestId','title','blocks','plannedLocal'].includes(k))||bytes(item)>15000)throw Error('INVALID_JOB');
-  const payload={channel:job.channel,campaignId:job.campaignId,...item,ownerId:principal.ownerId};
-  if(Array.isArray(item.blocks)&&item.blocks.some(block=>block&&Object.hasOwn(block,'mediaTicketId'))){
+  const {input:payload}=splitReferenceAddition({channel:job.channel,campaignId:job.campaignId,...item,ownerId:principal.ownerId});
+  if(payload.blocks.some(block=>Object.hasOwn(block,'mediaTicketId'))){
    if(!mediaHttp)throw Error('INVALID_JOB');
    validateStagedDraftAddition(principal,payload);
   }else prepareDraftAddition(payload);

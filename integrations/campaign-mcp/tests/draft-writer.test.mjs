@@ -74,6 +74,7 @@ test('composition with an authorized reference saves through the native revision
   if(url.endsWith('/neo_campaign_editor_v1')){
    assert.equal(q.p_data.kind,'document');return Response.json(authorized?[{id:ref,label:'Material fictício',media_path:'private/path'}]:[]);
   }
+  if(url.endsWith('/neo_library'))return Response.json(authorized?{material:{id:ref}}:{});
   if(q.p_action==='get')return Response.json({campaign_id:id,deleted_at:null,publications:[{id:pub,revision:1,batches:[]}]});
   if(q.p_action==='load')return Response.json({editor_id:pub,channel:'whatsapp',revision:1,draft});
   assert.equal(q.p_action,'save');saves++;

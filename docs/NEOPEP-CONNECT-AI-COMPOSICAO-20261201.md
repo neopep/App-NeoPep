@@ -1,0 +1,5 @@
+# Composição de referências — 01/12/2026
+
+Base d1b33c8. Nova seleção blocks[].reference para WhatsApp, produto ou documento (capa + link), com resolução nativa antes de gravar. O rótulo é do catálogo autorizado; documento exige get atual da Biblioteca. Proxies servem apenas à validação e são substituídos antes do save. O fluxo de edição utiliza o mesmo resolvedor; mídia validada por ticket continua no caminho próprio. O lote valida o formato e mantém o payload original; o writer resolve durante execução. Guia 2026-12-01.20 descreve a ferramenta real em vez de attach_reference inexistente. Não há autorização para originais, prévias, envio ou agendamento por esta alteração.
+
+Dez verificações isoladas executadas com funções reais e RPC fictício; testes adicionais de integração writer/lotes preparados, não executados. A compatibilidade do broker SQL e os gates de escrita ampliada ainda dependem de homologação. O piloto textual live não foi ampliado. Nenhum banco, Worker, painel, Windows ou campanha real alterado. Referências criativas preservadas.
