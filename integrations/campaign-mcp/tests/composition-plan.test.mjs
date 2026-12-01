@@ -22,3 +22,28 @@ test('reject stale revisions, split albums and editing an image as text',()=>{
   assert.throws(()=>prepareCompositionEdit({current,revision:3,...edit}));
  }
 });
+
+test('caption validation matches the native editor for standalone, duplicate and product cases',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {runInNewContext}=await import('node:vm');
+ const source=readFileSync(new URL('./fixtures/production-general-caption.js.txt',import.meta.url),'utf8');
+ const native=runInNewContext(source+'\ngeneralCaptionPlan');
+ const {reviewGeneralCaptions}=await import('../src/draft-plan.mjs');
+ const caption=(marker,text)=>({id:id(marker),type:'text',text});
+ const photo=image(first,'  Individual   ');
+ const product={type:'product_draft',id:second,product_media:[{caption:' Individual '}]};
+ for(const blocks of [
+  [caption('01421000',' Separada ')],
+  [photo,caption('01432001',' Geral ')],
+  [photo,caption('01432001','Geral'),caption('01432002','Duplicada')],
+  [photo,caption('01432001','   ')],
+  [photo,caption('01432001','x'.repeat(1000))],
+  [product,caption('01432001','www.fixture.invalid')],
+  [product,caption('01432001',' Geral ')]
+ ]){
+  const expected=native(blocks);
+  if(expected.error)assert.throws(()=>reviewGeneralCaptions(blocks),/INVALID_CAPTION/);
+  else assert.deepEqual(reviewGeneralCaptions(blocks).filter(c=>c.targetId).map(c=>c.text),
+   Array.from(expected.attachments.values(),c=>c.combined));
+ }
+});

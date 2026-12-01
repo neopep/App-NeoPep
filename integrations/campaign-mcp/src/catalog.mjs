@@ -66,3 +66,14 @@ campaignTools.push(
  inputSchema:{type:'object',additionalProperties:false,required:['channel'],properties:{channel:{enum:['whatsapp']}}},
  outputSchema:object({items:{type:'array',items:object({name:{type:'string'},state:{enum:['eligible','stale']}})},selection_limit:{const:30}})}
 );
+
+campaignTools.push({
+ name:'review_publication_schedule',
+ description:'Revisa horários e grupos já selecionados de um rascunho WhatsApp autorizado. Gera fingerprint sem confirmar, publicar ou criar agendamentos. Use datas UTC em YYYY-MM-DDTHH:mm:ssZ; a prévia é em America/Sao_Paulo.',
+ annotations:readAnnotation,
+ inputSchema:object({channel:{enum:['whatsapp']},campaign_id:{type:'string',format:'uuid'},
+  publication_id:{type:'string',format:'uuid'},scheduled_at:{type:'array',maxItems:60,items:{type:'string'}}}),
+ outputSchema:object({fingerprint:{type:'string'},timezone:{const:'America/Sao_Paulo'},revision:{type:'integer'},
+  channel:{const:'whatsapp'},destination_count:{type:'integer'},schedule:strings,
+  mode:{enum:['scheduled','immediate']},status:{const:'proposal_only'}})
+});

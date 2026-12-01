@@ -143,3 +143,27 @@ test('App report validates campaign and publication before aggregate projection'
  await assert.rejects(read(principal,'get_app_campaign_report',{...input,history_user_id:id}),/INVALID_INPUT/);
  await assert.rejects(read({...principal,environment:'production'},'get_app_campaign_report',input),/FORBIDDEN/);assert.equal(reports,1);
 });
+
+test('schedule proposal verifies live group eligibility and only calls read actions',async()=>{
+ const id='11111111-1111-4111-8111-111111111111';
+ const principal={id,ownerId:id,environment:'test',campaignAdmin:true,scopes:['campaigns:read']};
+ let state='eligible';const actions=[];
+ const read=createCampaignReader({publishableKey:'fixture',sessionFor:async()=> 'session',request:async(url,options)=>{
+  if(url.endsWith('/user'))return Response.json({id});
+  const {p_action}=JSON.parse(options.body);actions.push(p_action);
+  if(p_action==='get')return Response.json({campaign_id:id,deleted_at:null,publications:[{id,revision:1,batches:[]}]});
+  if(p_action==='load')return Response.json({channel:'whatsapp',editor_id:id,revision:1,draft:{
+   groups:['private-group'],blocks:[{type:'text',text:'fixture'}]
+  }});
+  assert.equal(p_action,'catalog');
+  return Response.json([{id:'private-group',state}]);
+ }});
+ const scheduled=new Date(Date.now()+24*3600*1000).toISOString().replace(/\.\d{3}Z$/,'Z');
+ const args={channel:'whatsapp',campaign_id:id,publication_id:id,scheduled_at:[scheduled]};
+ const result=await read(principal,'review_publication_schedule',args);
+ assert.equal(result.status,'proposal_only');assert.equal(result.destination_count,1);
+ assert.equal(JSON.stringify(result).includes('private-group'),false);
+ assert.deepEqual(actions,['get','load','catalog']);
+ state='stale';
+ await assert.rejects(read(principal,'review_publication_schedule',args),/CAPABILITY_UNAVAILABLE/);
+});

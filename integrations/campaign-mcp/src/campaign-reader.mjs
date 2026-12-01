@@ -1,3 +1,4 @@
+import {preparePublicationProposal} from './publication-proposal.mjs';
 import {campaignStatus,projectWhatsAppResult} from './campaign-status.mjs';
 import {projectAppReport} from './app-report.mjs';
 import {projectEditorialDraft} from './editorial-projection.mjs';
@@ -59,8 +60,10 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
    !principal.scopes?.includes('campaigns:read')||!uuid(principal.ownerId))
    throw Error('FORBIDDEN');
   const channel=input.channel;
-  if(!['app','whatsapp'].includes(channel)||!channels.includes(channel)||!['list_campaigns','get_campaign','get_publication_content','list_authorized_assets','list_destinations','get_app_campaign_report'].includes(operation))
+  if(!['app','whatsapp'].includes(channel)||!channels.includes(channel)||!['list_campaigns','get_campaign','get_publication_content','list_authorized_assets','list_destinations','get_app_campaign_report','review_publication_schedule'].includes(operation))
    throw Error('CAPABILITY_UNAVAILABLE');
+  const proposal=operation==='review_publication_schedule';
+  if(proposal&&(channel!=='whatsapp'||!uuid(input.publication_id)||!Array.isArray(input.scheduled_at)||input.scheduled_at.length>60))throw Error('INVALID_INPUT');
   const report=operation==='get_app_campaign_report';
   if(report&&channel!=='app')throw Error('CAPABILITY_UNAVAILABLE');
   if(report&&(Object.keys(input).some(k=>!['channel','campaign_id','publication_id'].includes(k))||(input.publication_id!==undefined&&!uuid(input.publication_id))))throw Error('INVALID_INPUT');
@@ -129,14 +132,39 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
    if(!response.ok)throw Error('UPSTREAM_UNAVAILABLE');
    return projectAppReport(await response.json(),profile.name,input.campaign_id,input.publication_id??null);
   }
-  if(content){
+  if(content||proposal){
    // New operation is fail-closed until the native deleted_at marker is present.
    if(!Object.hasOwn(data,'deleted_at'))throw Error('CAPABILITY_UNAVAILABLE');
    const pub=publications.find(row=>row.id===input.publication_id);
    if(!pub)throw Error('NOT_FOUND_OR_FORBIDDEN');
    const value=await rpc(prefix+'load',{campaign_id:input.campaign_id,publication_id:pub.id});
    if(value?.channel!==channel||value.editor_id!==(pub.editor_id??pub.id)||value.revision!==pub.revision||!Array.isArray(value.draft?.blocks))throw Error('UPSTREAM_UNAVAILABLE');
-   const draft=value.draft,projection=projectEditorialDraft(draft,channel);
+   const draft=value.draft;
+   if(proposal){
+    if(data.archived_at||data.paused_at||pub.legacy_dispatch||!Array.isArray(pub.batches)||pub.batches.length)
+     throw Error('CAPABILITY_UNAVAILABLE');
+    const groups=await request(profile.supabaseOrigin+'/rest/v1/rpc/neo_campaign_wa_sync',{
+     ...options,signal:AbortSignal.timeout(5000),method:'POST',headers:{...headers,'Content-Type':'application/json'},
+     body:JSON.stringify({p_action:'catalog',p_id:null,p_data:{}})
+    });
+    if(!groups.ok)throw Error('UPSTREAM_UNAVAILABLE');
+    const rows=await groups.json();
+    if(!Array.isArray(rows)||!Array.isArray(draft.groups)||!draft.groups.length||
+     !draft.groups.every(id=>typeof id==='string'&&rows.some(row=>row?.id===id&&row.state==='eligible')))
+     throw Error('CAPABILITY_UNAVAILABLE');
+    const scheduledAt=input.scheduled_at.map(value=>typeof value==='string'&&
+     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value)&&
+     instant(value)===value.replace(/Z$/,'.000Z')?Date.parse(value):NaN);
+    try{
+     const result=await preparePublicationProposal({environment:profile.name,actorId:principal.ownerId,
+      publicationId:pub.id,channel,revision:value.revision,draft,destinationIds:draft.groups,scheduledAt,status:'draft'});
+     return {...result,status:'proposal_only'};
+    }catch(error){
+     if(error.message==='INVALID_PROPOSAL')throw Error('INVALID_INPUT');
+     throw error;
+    }
+   }
+   const projection=projectEditorialDraft(draft,channel);
    const field=(v,max)=>typeof v==='string'?v.slice(0,max):null;
    return {campaign_id:input.campaign_id,publication_id:pub.id,channel,revision:value.revision,title:label(draft.title),
     planned_local:field(draft.planned_local,32),timezone:field(draft.timezone,64),

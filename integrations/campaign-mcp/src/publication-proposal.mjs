@@ -14,7 +14,7 @@ function canonical(value){
 
 export async function preparePublicationProposal(snapshot,now=Date.now()){
  const {environment,actorId,publicationId,channel,revision,draft,destinationIds,scheduledAt=[]}=snapshot;
- if(!['teste','production'].includes(environment)||!actorId||!publicationId||
+ if(!['test','production'].includes(environment)||!actorId||!publicationId||
   !['app','whatsapp'].includes(channel)||!Number.isSafeInteger(revision)||revision<1||
   snapshot.status!=='draft'||!Array.isArray(draft?.blocks)||!draft.blocks.length||
   !Array.isArray(destinationIds)||!destinationIds.length||new Set(destinationIds).size!==destinationIds.length||

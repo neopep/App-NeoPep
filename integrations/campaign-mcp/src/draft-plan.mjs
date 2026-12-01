@@ -134,27 +134,34 @@ function validateComposition(blocks){
 
 // Preserve the editor's marker in the persisted draft. Validate the projected caption length.
 export function reviewGeneralCaptions(blocks){
- const captions=[];
- blocks.forEach((block,index)=>{
+ const captions=[],out=[],attached=new Set();
+ for(const block of blocks){
   const mode=block.type==='text'?captionPrefixes[block.id.slice(0,8)]:null;
-  if(!mode)return;
-  let target=index-1;
-  if(!['image','product_draft'].includes(blocks[target]?.type))throw Error('INVALID_CAPTION');
-  if(mode==='separate'){captions.push({id:block.id,mode});return;}
-  if(mode==='first'&&blocks[target].type==='image'){
-   const album=blocks[target].album_id||null;
-   while(blocks[target-1]?.type==='image'&&(blocks[target-1].album_id||null)===album)target--;
+  if(!mode||mode==='separate'){
+   out.push(block);
+   if(mode)captions.push({id:block.id,mode});
+   continue;
   }
-  const media=blocks[target];
-  const photo=media.type==='product_draft'?(mode==='first'?0:media.product_media?.length-1):null;
-  const previous=photo===null?media.text:media.product_media?.[photo]?.caption;
-  if(photo!==null&&!media.product_media?.[photo])throw Error('INVALID_CAPTION');
-  const existing=captions.find(c=>c.targetId===media.id&&c.photo===photo);
-  const text=[existing?.text||previous,block.text].filter(Boolean).join('\n\n');
-  if(text.length>1000)throw Error('INVALID_CAPTION');
-  if(existing)existing.text=text;
-  else captions.push({id:block.id,mode,targetId:media.id,photo,text});
- });
+  let index=out.length-1,media=out[index],photo=null;
+  if(media?.type==='image'&&mode==='first'){
+   const album=media.album_id||null;
+   while(out[index-1]?.type==='image'&&(out[index-1].album_id||null)===album)index--;
+   media=out[index];
+  }
+  if(media?.type==='product_draft'){
+   if(!media.product_media?.length)throw Error('INVALID_CAPTION');
+   photo=mode==='first'?0:media.product_media.length-1;
+  }else if(media?.type!=='image')throw Error('INVALID_CAPTION');
+  const key=photo===null?media.id:media.id+':'+photo;
+  const previous=photo===null?media.text:media.product_media[photo]?.caption;
+  const caption=String(block.text||'').trim();
+  const text=[String(previous||'').trim(),caption].filter(Boolean).join('\n\n');
+  if(attached.has(key)||!caption||text.length>1000||
+   (photo!==null&&/(https?:\/\/|www\.|\/storage\/v1\/|[?&](token|signature|apikey)=)/i.test(text)))
+   throw Error('INVALID_CAPTION');
+  attached.add(key);
+  captions.push({id:block.id,mode,targetId:media.id,photo,text});
+ }
  return captions;
 }
 

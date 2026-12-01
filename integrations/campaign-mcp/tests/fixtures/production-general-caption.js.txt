@@ -1,0 +1,33 @@
+// dist/admin/campaign-editor.js @ 6c063de98b6ee923c5b3422d3edad9cad38a0c59
+ const generalCaptionPrefixes={separate:'01421000-',first:'01432001-',last:'01432002-'};
+ const generalCaptionMode=block=>block?.type==='text'?Object.keys(generalCaptionPrefixes).find(mode=>String(block.id).startsWith(generalCaptionPrefixes[mode]))||null:null;
+ const isGeneralCaption=block=>Boolean(generalCaptionMode(block));
+ function generalCaptionPlan(blocks){
+  const out=[],attachments=new Map(),attached=new Set();
+  let error='';
+  for(const block of blocks){
+   const mode=generalCaptionMode(block);
+   if(!mode||mode==='separate'){out.push(block);continue;}
+   let pos=out.length-1,target=out[pos],slot=null;
+   const caption=String(block.text||'').trim();
+   if(target?.type==='product_draft'){
+    const n=target.product_media?.length||0;if(n)slot=mode==='first'?0:n-1;
+    else target=null;
+   }else if(target?.type==='image'){
+    if(mode==='first')while(pos>0&&out[pos-1]?.type==='image'&&(out[pos-1].album_id||null)===(target.album_id||null))pos--;
+    target=out[pos];
+   }else target=null;
+   const key=target&&(slot===null?target.id:target.id+':'+slot);
+   const individual=target?(slot===null?target.text:target.product_media[slot].caption):'';
+   const combined=[String(individual||'').trim(),caption].filter(Boolean).join('\n\n');
+   if(!key||attachments.has(key)||!caption||caption.length>1000||combined.length>1000||
+    slot!==null&&/(https?:\/\/|www\.|\/storage\/v1\/|[?&](token|signature|apikey)=)/i.test(combined)){
+    error='Confira a legenda geral: selecione uma foto válida, respeite o limite de 1.000 caracteres somados e não inclua links nas legendas do produto.';
+    out.push(block);continue;
+   }
+   attachments.set(key,{caption,mode,combined});attached.add(block.id);
+   if(slot===null)out[pos]={...target,text:combined,layout:'caption'};
+   else out[pos]={...target,product_media:target.product_media.map((p,i)=>i===slot?{...p,caption:combined}:p)};
+  }
+  return {blocks:out,attachments,attached,error};
+ }

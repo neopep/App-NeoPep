@@ -27,3 +27,13 @@ Aplicar apenas a variante do ambiente correspondente em `release/connect-ai/cent
 - Suíte completa: 70 aprovados e 11 falhas de carregamento. A instalação das dependências bloqueou em divergências de integridade dos tarballs do proxy npm. Reexecutar com as dependências travadas disponíveis.
 - Integrar B/C/E/F aos contratos nativos e ao catálogo MCP somente após verificar revisões concorrentes, permissões, idempotência, recorrência, cancelamento, falhas parciais e resultados incertos. O pacote D precisa comprovar a transferência e autorização de ativos privados antes de habilitar seleção de nova mídia privada.
 - Este trabalho não acionou deploy, SQL remoto, gates, Windows ou disparos reais.
+
+## Segunda execução
+
+Partida em `4b41a47de6dd20f7b585ec0b1a6a21f5fc3bc99d`, sem integrar a frente D. Esta revisão liga a composição ao `update_publications` existente. O writer Teste exige concessão de rascunhos, valida a identidade, carrega a versão nativa e grava com a revisão e o request ID. Composição permite ordenar, remover e editar blocos textuais. Referências de Loja e Biblioteca são resolvidas no catálogo nativo por sessão e identidade, e gravadas como referência simples. A revisão App permite ajustar opções do pop-up mantendo público e push existentes, desde que seja um rascunho de pop-up sem push. O novo `review_publication_schedule` lê a publicação e o catálogo de grupos autorizados e devolve uma proposta sem gravar no agendador.
+
+A etiqueta de ambiente da proposta agora é `test`. O ensaio comparativo usa trecho do editor publicado em `6c063de`, com casos de legenda separada, legendas duplicadas, limite combinado, espaços e links de produtos. O ensaio PGlite da RPC agregada executa a variante Teste com dados fictícios e verifica proprietário distinto, publicação fora da campanha, emissor incorreto e rollback. Esta execução não validou os esquemas completos.
+
+`npm ci --cache /tmp/neopep-connect-mcp-npm --ignore-scripts` recuperou as dependências travadas com verificação de integridade. A suíte completa MCP passou com 95 testes e `npm run check` passou. Os gates e contratos SQL candidatos permanecem como estavam. Para reversão de código, reverter o commit desta execução. Para a RPC A, continua disponível `app-summary.rollback.sql`.
+
+Pendências: criação de galerias comerciais e resolução da Comunidade no mesmo fluxo de escrita ainda exigem contrato com o controle de compartilhamento nativo; confirmação transacional, recorrência, cancelamento e publicação ainda precisam de integração com as ações nativas. O fingerprint de leitura não autoriza essas operações. Ferramentas de escrita permanecem condicionadas ao gate existente; nenhum ambiente publicado foi alterado.
