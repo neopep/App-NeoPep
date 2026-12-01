@@ -225,7 +225,9 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
    if(!Object.hasOwn(data,'deleted_at'))throw Error('CAPABILITY_UNAVAILABLE');
    const pub=publications.find(row=>row.id===input.publication_id);
    if(!pub)throw Error('NOT_FOUND_OR_FORBIDDEN');
-   const value=await rpc(prefix+'load',{campaign_id:input.campaign_id,publication_id:pub.id});
+   // The WhatsApp AI-only load is checked under the native parent/publication locks.
+   // Historical manual loads remain unchanged; no fallback on an unavailable RPC.
+   const value=await rpc(channel==='whatsapp'?'connect_ai_load':prefix+'load',{campaign_id:input.campaign_id,publication_id:pub.id});
    if(value?.channel!==channel||value.editor_id!==(pub.editor_id??pub.id)||value.revision!==pub.revision||!Array.isArray(value.draft?.blocks))throw Error('UPSTREAM_UNAVAILABLE');
    const draft=value.draft;
    if(proposal){

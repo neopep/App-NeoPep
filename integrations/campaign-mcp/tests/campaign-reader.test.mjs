@@ -85,17 +85,18 @@ test('WhatsApp: agenda, pausas, recibos e recorrências sem expor identificadore
 
 test('leitura editorial exclui referências brutas e protege publicação excluída',async()=>{
  const id='11111111-1111-4111-8111-111111111111',pid='22222222-2222-4222-8222-222222222222';
- const principal={id,ownerId:id,environment:'test',campaignAdmin:true,scopes:['campaigns:read']};let deleted=false,loadCalls=0;
+ const principal={id,ownerId:id,environment:'test',campaignAdmin:true,scopes:['campaigns:read']};let deleted=false,deletedDuringLoad=false,loadCalls=0;
  const read=createCampaignReader({publishableKey:'fixture',sessionFor:async()=> 'session',request:async(url,opts)=>{
   if(url.endsWith('/user'))return Response.json({id});const q=JSON.parse(opts.body);
   if(q.p_action==='get')return Response.json({campaign_id:id,deleted_at:null,publications:[{id:pid,editor_id:pid,revision:2,batches:[],deleted_at:deleted?'2026-01-01':null}]});
-  if(q.p_action==='load'){loadCalls++;return Response.json({editor_id:pid,channel:'whatsapp',revision:2,draft:{title:'Material',blocks:[{id:pid,type:'image',text:'Legenda',media_path:'secret/path',ref:'secret',url:'https://secret.invalid'}]}});}
+  if(q.p_action==='connect_ai_load'){loadCalls++;if(deletedDuringLoad)return Response.json({code:'55000'},{status:400});return Response.json({editor_id:pid,channel:'whatsapp',revision:2,draft:{title:'Material',blocks:[{id:pid,type:'image',text:'Legenda',media_path:'secret/path',ref:'secret',url:'https://secret.invalid'}]}});}
   throw Error('unexpected RPC');
  }});
  const input={channel:'whatsapp',campaign_id:id,publication_id:pid};
  const result=await read(principal,'get_publication_content',input);
  assert.equal(result.editable_draft,true);assert.equal(result.blocks[0].has_attachment,true);assert(!JSON.stringify(result).includes('secret'));
  deleted=true;await assert.rejects(read(principal,'get_publication_content',input),/NOT_FOUND_OR_FORBIDDEN/);assert.equal(loadCalls,1);
+ deleted=false;deletedDuringLoad=true;await assert.rejects(read(principal,'get_publication_content',input),/UPSTREAM_UNAVAILABLE/);assert.equal(loadCalls,2);
 });
 test('catálogos limitam a projeção e não revelam JID ou campos extras',async()=>{
  const id='11111111-1111-4111-8111-111111111111';
@@ -156,7 +157,7 @@ test('schedule proposal verifies live group eligibility and only calls read acti
   if(url.endsWith('/user'))return Response.json({id});
   const {p_action}=JSON.parse(options.body);actions.push(p_action);
   if(p_action==='get')return Response.json({campaign_id:id,deleted_at:null,publications:[{id,revision:1,batches:[]}]});
-  if(p_action==='load')return Response.json({channel:'whatsapp',editor_id:id,revision:1,draft:{
+  if(p_action==='connect_ai_load')return Response.json({channel:'whatsapp',editor_id:id,revision:1,draft:{
    groups:['private-group'],blocks:[{type:'text',text:'fixture'}]
   }});
   assert.equal(p_action,'catalog');
@@ -167,7 +168,7 @@ test('schedule proposal verifies live group eligibility and only calls read acti
  const result=await read(principal,'review_publication_schedule',args);
  assert.equal(result.status,'proposal_only');assert.equal(result.destination_count,1);
  assert.equal(JSON.stringify(result).includes('private-group'),false);
- assert.deepEqual(actions,['get','load','catalog']);
+ assert.deepEqual(actions,['get','connect_ai_load','catalog']);
  state='stale';
  await assert.rejects(read(principal,'review_publication_schedule',args),/CAPABILITY_UNAVAILABLE/);
 });
