@@ -37,3 +37,7 @@ where (table_schema,table_name,column_name) in (
  ('storage','objects','version'),('neo_private','connect_ai_media_tickets','storage_version')
 )
 order by table_schema;
+
+select to_regprocedure('neo_private.campaign_original_valid(uuid,jsonb)') as native_original_validator,
+       exists(select 1 from pg_attribute where attrelid=to_regclass('neo_private.campaign_wa_rich_control')
+        and attname='originals_enabled' and not attisdropped) as native_originals_gate_column;

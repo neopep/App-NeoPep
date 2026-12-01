@@ -39,6 +39,10 @@ test('central adota revisões, salva publicações separadas e protege os agenda
   await apply('tests/fixtures/connect/operation-edit-scheduled.sql');
   await apply('tests/campaign-operation-browser.sql');
   await apply('tests/campaign-operation-rich-media.sql');
+  const nativeOriginals=fs.readFileSync('release/pacote-final-20261125/campaign_official_app_popup_candidate.sql','utf8');
+  await db.exec(nativeOriginals.slice(nativeOriginals.indexOf('create function neo_private.campaign_original_valid'),
+   nativeOriginals.indexOf('create function neo_private.campaign_app_settings_valid')));
+  await apply('tests/campaign-operation-original-media.sql');
   await apply('release/connect-ai/central-20261201/operation-native.teste.rollback.sql');
   await apply('release/campaign-central/postflight.sql');
   await apply('release/campaign-central/rollback.sql');
