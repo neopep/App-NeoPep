@@ -22,3 +22,16 @@ A base web publicada é `6c063de98b6ee923c5b3422d3edad9cad38a0c59` (Vercel `dpl_
 - Windows CI [46704333650](https://github.com/neopep/App-NeoPep/actions/runs/46704333650) concluiu a compilação do commit `31ca346868bdc813242dab0d79ad3dc3900fec06`, validou o manifesto e reteve o [artefato de Teste](https://github.com/neopep/App-NeoPep/actions/runs/46704333650/artifacts/15516179244). SHA-256 do ZIP informado pelo GitHub `8f2fd8e01c903f70f8e51347c81142c41f923b40652fde67bee435f3fee85d83`.
 - 23 contratos Windows, 22 casos da bridge e conversor e 5 contratos adicionais de álbum e protocolo passaram localmente. Também passaram 15 testes direcionados da janela unificada e dos limites de arquivo. O FFmpeg local converteu um MOV sintético completo com áudio. Os testes de envio usam destinos e recebimentos simulados.
 - O inventário SQL foi lido nos dois projetos. Aplicação e reversão repetidas passaram em PostgreSQL descartável com assinaturas e fingerprints de fixtures. Nenhuma migração remota foi executada.
+
+## Preparação do canal Teste em 1/12/2026
+
+- Os sete fingerprints foram reconferidos antes da aplicação no Supabase Teste `qnuluspqfazdppciermw`. Migração registrada como `20261201174716`. A consulta posterior confirmou os sete contratos com 0.2.35 e hashes originais idênticos após retirar somente a nova versão.
+- O canal `staging/stable` ainda oferece 0.2.34 aprovada e com evidência. A 0.2.35 ainda não tem rascunho no canal. A credencial GitHub desta sessão recebe HTTP 404 para o repositório privado de build. O instalador da CI pública permanece uma candidata sem as evidências exigidas pelo atualizador.
+- Com a conta autorizada, execute o comando abaixo no checkout. O assinador oficial deve processar o build privado com a chave CNG local. Depois de aparecer **Pronto para aprovar**, use o painel NeoPep Teste para liberar o rascunho e confirme pelo botão **Verificar atualizações** no perfil Teste.
+
+```powershell
+./release/connect/queue-reviewed-release.ps1 -SourceSha ef3845a102b0048bff84e2a3ccb5fa4565abc0d9 -Version 0.2.35
+```
+
+- O instalador troca a pasta de runtime e preserva a pasta irmã `video-tools-9.0.2`. FFmpeg e FFprobe já instalados serão reaproveitados se o manifesto local estiver presente e os dois hashes coincidirem. O reaproveitamento na máquina deve ser confirmado após a atualização.
+- Produção mantém a candidata e a reversão próprias para depois da homologação. Nenhuma publicação, autorização ou configuração de Produção foi alterada.
