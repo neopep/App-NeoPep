@@ -533,8 +533,12 @@ sealed partial class Connect : Form {
     async Task TickRichCampaign(WhatsApp window,Guid connection) {
         // Em ambos os perfis, a fila rica exige opt-in local, JWT do ambiente e gate/allowlist do servidor.
         if(updateRequested||installingUpdate||Value(local,"campaign_worker_enabled")!="1"||!deviceApproved||!SessionReady()||!window.CampaignSessionReady)return;
+        // Give short preview polling a chance to finish; do not wait for a long conversion.
+        // Reserve across claim/start/finish so neither profile can steal the converter after claim.
+        var converterReserved=await videoConverterGate.WaitAsync(2000);
+        try {
         var runtime=Path.Combine(ConnectProfile.InstallFolder,ConnectVersion.Runtime);
-        var nativeVideoReady=!videoPreviewBusy&&!provisioningVideoTools&&(sibling==null||!sibling.videoPreviewBusy)
+        var nativeVideoReady=converterReserved&&!videoPreviewBusy&&!provisioningVideoTools&&(sibling==null||!sibling.videoPreviewBusy)
             &&await Task.Run(()=>PreviewToolReady(runtime));
         if(updateRequested||installingUpdate||whatsapp!=window||window.CampaignConnection!=connection||!deviceApproved||!SessionReady()||!window.CampaignSessionReady||Value(local,"campaign_worker_enabled")!="1")return;
         // Album capability is explicit; the server still checks owner, device, destination and media.
@@ -595,6 +599,7 @@ sealed partial class Connect : Form {
             else await RichCampaign("finish",new {id=id,fence=fence,outcome=outcome.Item1,receipt_id=outcome.Item2,album_receipt=albumReceipt});
         }
         catch(Exception){Record("rich_campaign_finalization_uncertain");}
+        }finally{if(converterReserved)videoConverterGate.Release();}
     }
     Dictionary<string,object> remoteReconnect;
     string remoteReconnectOutcome;
@@ -812,8 +817,9 @@ sealed partial class Connect : Form {
                 tray.BalloonTipText="Há divulgações manuais previstas. Consulte o painel.";
                 tray.ShowBalloonTip(5000);
             }
-            var previewTask=TickVideoPreview();
+            // Dispatch first: an empty preview poll must never block this profile\'s video claim.
             await TickCampaignDispatch();
+            var previewTask=TickVideoPreview();
             if(profile.IsProduction||updateRequested||installingUpdate)return;
             var job=await RPC("claim",new { });
             if(job==null)return;
