@@ -4,9 +4,32 @@ create function public.neo_campaign_central_v1(action text,data jsonb)
 returns jsonb language plpgsql as $$
 declare
  saved jsonb;
+ draft_copy jsonb;
+ proposed_local text:=nullif(current_setting('neo_test.replacement_local',true),'');
  fingerprint text:=current_setting('neo_test.commercial_fingerprint',true);
 begin
- if action='product_preview' then
+ if action='product_save' then
+  perform set_config('neo_test.replacement_local',data#>>'{draft,planned_local}',true);
+  return jsonb_build_object('revision',(data->>'revision')::int+1);
+ elsif action='product_replace' then
+  assert data->'scheduled'='true'::jsonb and data->'confirmed'='true'::jsonb;
+  assert proposed_local is not null and data->>'fingerprint'=encode(sha256(convert_to(fingerprint||proposed_local,'UTF8')),'hex');
+  saved:=public.test_campaign_central_native('load',data);
+  draft_copy:=saved->'draft'||jsonb_build_object('planned_local',proposed_local);
+  perform public.test_campaign_central_native('edit_scheduled',data||jsonb_build_object('revision',(saved->>'revision')::int));
+  if current_setting('neo_test.fail_commercial_replace',true)='yes' then
+   raise exception 'simulated_native_replace_failure' using errcode='55000';
+  end if;
+  perform public.test_campaign_central_native('save',data||jsonb_build_object('revision',(saved->>'revision')::int,'draft',draft_copy));
+  return public.test_campaign_central_native('schedule',data||jsonb_build_object('local_time',proposed_local));
+ elsif action='product_preview' and proposed_local is not null then
+  if current_setting('neo_test.expired_offer',true)='yes' then
+   return jsonb_build_object('preview_valid',false,'reason','offer_revalidation_required');
+  end if;
+  return jsonb_build_object('preview_valid',true,'publish_enabled',true,
+   'confirmation_fingerprint',encode(sha256(convert_to(fingerprint||proposed_local,'UTF8')),'hex'),
+   'preview',jsonb_build_object('local_time',proposed_local,'messages',jsonb_build_array(jsonb_build_object('kind','text','body','Oferta fictícia'))));
+ elsif action='product_preview' then
   return jsonb_build_object('preview_valid',true,'publish_enabled',true,'confirmation_fingerprint',fingerprint,
     'preview',jsonb_build_object('messages',jsonb_build_array(jsonb_build_object('kind','text','body','Oferta fictícia'))));
  elsif action='product_publish' then
@@ -39,6 +62,10 @@ declare
  batch_claim jsonb;
  cancellation jsonb;
  cancellation_claim jsonb;
+ replacement jsonb;
+ replacement_claim jsonb;
+ replacement_intent jsonb;
+ new_local text;
  queued jsonb;
  fixture_draft jsonb;
  asset_ticket uuid:=gen_random_uuid();
@@ -138,6 +165,52 @@ begin
  queued:=public.test_campaign_central_native('schedule',args||jsonb_build_object(
   'publication_id',second_publication,'request_id',gen_random_uuid(),'revision',1,
   'local_time',fixture_draft->>'planned_local','confirmed',true));
+ -- Replacement is previewed without persisting the private revision or cancelling the old batch.
+ begin
+  new_local:=to_char((now()+interval '4 days') at time zone 'America/Sao_Paulo','YYYY-MM-DD"T"HH24:MI');
+  replacement_intent:=args||jsonb_build_object('action','replace_schedule','publication_id',second_publication,'batch_id',queued->'batch_id','new_local',new_local);
+  perform set_config('neo_test.expired_offer','yes',true);
+  begin
+   perform public.neo_campaign_operation_browser_v1('preview',replacement_intent);
+   raise exception 'expired commercial offer accepted';
+  exception when sqlstate '55000' then assert sqlerrm='campaign_operation_commercial_unavailable';end;
+  perform set_config('neo_test.expired_offer','no',true);
+  replacement:=public.neo_campaign_operation_browser_v1('preview',replacement_intent);
+  assert replacement->'commercial'='true'::jsonb and replacement->>'new_local'=new_local;
+  assert replacement->'messages'->>0='text · Oferta fictícia';
+  assert nullif(current_setting('neo_test.replacement_local',true),'') is null;
+  assert (public.test_campaign_central_native('load',replacement_intent)->>'revision')::int=1;
+  replacement_claim:=jsonb_build_object('id',replacement->'id');
+  perform pg_temp.test_arm_campaign(replacement_claim);
+  begin
+   perform public.neo_campaign_operation_browser_v1('confirm',replacement_claim);
+   raise exception 'commercial replacement bypassed media gate';
+  exception when sqlstate '55000' then assert sqlerrm='campaign_operation_media_execution_unverified';end;
+  update neo_private.connect_campaign_operation_gate set media_execution_verified=true where singleton;
+  perform set_config('neo_test.commercial_fingerprint',repeat('b',64),true);
+  begin
+   perform public.neo_campaign_operation_browser_v1('confirm',replacement_claim);
+   raise exception 'changed commercial offer accepted';
+  exception when serialization_failure then assert sqlerrm='campaign_operation_preview_changed';end;
+  perform set_config('neo_test.commercial_fingerprint',repeat('a',64),true);
+  perform set_config('neo_test.fail_commercial_replace','yes',true);
+  begin
+   perform public.neo_campaign_operation_browser_v1('confirm',replacement_claim);
+   raise exception 'simulated failure was ignored';
+  exception when sqlstate '55000' then assert sqlerrm='simulated_native_replace_failure';end;
+  assert nullif(current_setting('neo_test.replacement_local',true),'') is null;
+  assert exists(select 1 from neo_private.campaign_wa_rich_batches where id=(queued->>'batch_id')::uuid and cancelled_at is null);
+  assert not exists(select 1 from neo_private.connect_campaign_operation_confirmations where id=(replacement_claim->>'id')::uuid);
+  assert (public.test_campaign_central_native('load',replacement_intent)->>'revision')::int=1;
+  perform set_config('neo_test.fail_commercial_replace','no',true);
+  result:=public.neo_campaign_operation_browser_v1('confirm',replacement_claim);
+  assert result->>'batch_id'=replacement_claim->>'id';
+  assert exists(select 1 from neo_private.campaign_wa_rich_batches where id=(queued->>'batch_id')::uuid and cancelled_at is not null);
+  assert exists(select 1 from neo_private.campaign_wa_rich_batches where id=(result->>'batch_id')::uuid and due_at=new_local::timestamp at time zone 'America/Sao_Paulo' and revision=2);
+  assert result=public.neo_campaign_operation_browser_v1('confirm',replacement_claim);
+  raise sqlstate 'Z0020';
+ exception when sqlstate 'Z0020' then null;
+ end;
  cancellation:=public.neo_campaign_operation_browser_v1('preview',args||jsonb_build_object(
   'action','cancel','publication_id',second_publication,'batch_id',queued->'batch_id'));
  cancellation_claim:=jsonb_build_object('id',cancellation->'id');
