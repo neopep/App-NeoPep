@@ -37,3 +37,10 @@ test('no new dispatch, reconnect or video claims while draining',()=>{
  assert.match(connect,/if\(updateRequested\|\|installingUpdate\|\|window==null/);
  assert.match(video,/exiting\|\|installingUpdate\|\|updateRequested\|\|!deviceApproved/);
 });
+
+test('workspace icon remains owned by the root until the tray and child forms are closed',()=>{
+ assert.match(connect,/using\(var workspaceIcon=Icon.ExtractAssociatedIcon\(Application.ExecutablePath\)\)/);
+ assert.doesNotMatch(connect,/host.Icon=production.Icon|sharedTray.Icon=production.Icon/);
+ assert.match(connect,/sharedTray.Visible=false;sharedTray.Icon=null;sharedTray.ContextMenuStrip=null;\s*production.CloseProfile\(\);test.CloseProfile\(\)/);
+ assert.match(connect,/finally\{sharedTray.Visible=false;sharedTray.Icon=null;sharedTray.ContextMenuStrip=null;menu.Dispose\(\);\}/);
+});

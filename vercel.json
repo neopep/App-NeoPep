@@ -106,7 +106,8 @@
       "fix/campanhas-bloco-produto": false,
       "fix/connect-album-native-01433-candidate": false,
       "fix/connect-0232-janela-unica-atualizador": false,
-      "fix/connect-0233-album-producao": false
+      "fix/connect-0233-album-producao": false,
+      "fix/connect-0234-icon-lifetime": false
     }
   },
   "ignoreCommand": "exit 1"

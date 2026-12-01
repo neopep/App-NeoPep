@@ -63,6 +63,7 @@ sealed partial class Connect : Form {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             bool background=Array.IndexOf(args,"--background")>=0;
+            using(var workspaceIcon=Icon.ExtractAssociatedIcon(Application.ExecutablePath))
             using(var host=new Form())
             using(var sharedTray=new NotifyIcon())
             using(var test=new Connect(ConnectProfile.Teste,sharedTray))
@@ -70,17 +71,18 @@ sealed partial class Connect : Form {
                 test.sibling=production;production.sibling=test;
                 host.Text="NeoPep Connect • "+Version;
                 host.Size=new Size(1160,780);host.MinimumSize=new Size(940,620);
-                host.StartPosition=FormStartPosition.CenterScreen;host.Icon=production.Icon;
+                host.StartPosition=FormStartPosition.CenterScreen;if(workspaceIcon!=null)host.Icon=workspaceIcon;
                 var environments=new TabControl{Dock=DockStyle.Fill,SizeMode=TabSizeMode.Fixed,ItemSize=new Size(180,38)};
                 host.Controls.Add(environments);
                 production.EmbedProfile(host,environments);test.EmbedProfile(host,environments);
                 environments.SelectedTab=production.workspacePage;
                 environments.SelectedIndexChanged+=delegate{
+                    if(production.exiting||test.exiting||host.IsDisposed||host.Disposing)return;
                     var active=environments.SelectedTab==test.workspacePage?test:production;
                     ConnectTheme.Select(Value(active.local,"theme"));ConnectTheme.Restyle(host);
                 };
                 ConnectTheme.Select(Value(production.local,"theme"));ConnectTheme.Restyle(host);
-                sharedTray.Icon=production.Icon;sharedTray.Text="NeoPep Connect";sharedTray.Visible=true;
+                sharedTray.Icon=workspaceIcon??SystemIcons.Application;sharedTray.Text="NeoPep Connect";sharedTray.Visible=true;
                 var menu=new ContextMenuStrip();
                 menu.Items.Add("Abrir Produção",null,delegate{production.ShowWorkspace();});
                 menu.Items.Add("Abrir Teste",null,delegate{test.ShowWorkspace();});
@@ -89,13 +91,16 @@ sealed partial class Connect : Form {
                 sharedTray.DoubleClick+=delegate{host.Show();host.Activate();};
                 host.FormClosing+=delegate(object sender,FormClosingEventArgs e){
                     if(!production.exiting&&!test.exiting&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;host.Hide();return;}
-                    production.CloseProfile();test.CloseProfile();sharedTray.Visible=false;
+                    // The tray and root own an icon independent of the embedded forms.
+                    sharedTray.Visible=false;sharedTray.Icon=null;sharedTray.ContextMenuStrip=null;
+                    production.CloseProfile();test.CloseProfile();
                 };
                 host.Shown+=async delegate{
                     if(background)host.Hide();
                     await Task.WhenAll(production.InitializeProfile(),test.InitializeProfile());
                 };
-                Application.Run(host);
+                try{Application.Run(host);}
+                finally{sharedTray.Visible=false;sharedTray.Icon=null;sharedTray.ContextMenuStrip=null;menu.Dispose();}
             }
         }
     }
