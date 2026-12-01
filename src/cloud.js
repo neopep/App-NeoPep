@@ -128,6 +128,14 @@ const api={configured,connectTestEnabled:connectEnabled,
   if(version!==identityVersion)throw Error('A conta mudou.');
   return result;
  },
+ async campaignOperationBrowser(phase,data){
+  if(window.NEO_CONFIG?.campaignOperationConfirmation!==true||!['preview','confirm'].includes(phase))
+   throw Error('Confirmação de homologação indisponível.');
+  const version=identityVersion;
+  const result=ok(await need().rpc('neo_campaign_operation_browser_v1',{p_phase:phase,p_data:data}));
+  if(version!==identityVersion)throw Error('A conta mudou.');
+  return result;
+ },
  async campaignEditor(action,data){const version=identityVersion;const result=ok(await need().rpc('neo_campaign_editor_v1',{p_action:action,p_data:data}));if(version!==identityVersion)throw Error('A conta mudou.');return result;},
  async campaignRich(action,data={}){
   const version=identityVersion;
