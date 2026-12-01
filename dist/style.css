@@ -1727,3 +1727,21 @@ dialog.shop-payment-settings-dialog { border: 0; background: var(--bg); color: v
 .neo-campaign-image-gallery{display:flex;overflow-x:auto;gap:.75rem;scroll-snap-type:x mandatory}
 .neo-campaign-image-gallery>figure{margin:0}.neo-campaign-image-gallery>figure img{width:100%;display:block}.neo-campaign-image-gallery>figure figcaption{padding:.35rem .15rem}
 .neo-campaign-image-gallery>*{flex:0 0 100%;min-width:0;scroll-snap-align:start}
+
+/* 01441: responsive recipient card; only campaign-specific surfaces. */
+.neo-campaign-dialog.neo-campaign-recipient{
+ position:fixed;inset:0;margin:auto;width:min(36rem,calc(100% - 1.5rem));height:fit-content;
+ overflow:auto;overscroll-behavior:contain;box-sizing:border-box;border-radius:20px;
+ background:var(--solid);color:var(--ink);border:1px solid var(--border);
+ padding:0 clamp(.75rem,3vw,1.15rem) 1rem;
+}
+.neo-campaign-recipient .neo-campaign-dismiss{padding:.35rem 0;min-height:44px;align-items:center}
+.neo-campaign-recipient [data-campaign-cover]:empty,.neo-campaign-recipient [data-campaign-blocks]:empty{display:none}
+.neo-campaign-recipient [data-campaign-blocks]{display:grid;gap:.7rem;min-width:0}
+.neo-campaign-recipient .neo-campaign-content-block{margin:0;gap:.5rem}
+.neo-campaign-recipient .neo-campaign-content-block p,.neo-campaign-recipient [data-campaign-blocks]>p{margin:.1rem 0;color:var(--ink);font-size:.94rem;line-height:1.5;overflow-wrap:anywhere}
+.neo-campaign-recipient .neo-campaign-content-block img,.neo-campaign-recipient [data-campaign-cover] img{max-height:56vh;max-height:56dvh;object-fit:contain}
+.neo-campaign-recipient .neo-campaign-content-block video{max-height:56vh;max-height:56dvh;object-fit:contain}
+.neo-campaign-recipient .neo-campaign-content-block button,.neo-campaign-recipient .neo-campaign-content-block a,.neo-campaign-recipient .neo-campaign-actions>a{min-height:44px;max-width:100%;overflow-wrap:anywhere}
+.neo-campaign-recipient .neo-campaign-image-gallery{padding-bottom:.3rem;scrollbar-width:thin}
+.neo-campaign-recipient .neo-campaign-image-gallery figcaption{font-size:.875rem;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
