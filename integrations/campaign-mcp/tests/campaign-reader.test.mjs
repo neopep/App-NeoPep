@@ -108,7 +108,11 @@ test('catálogos limitam a projeção e não revelam JID ou campos extras',async
   throw Error('unexpected RPC');
  }});
  assert.deepEqual(await read(principal,'list_authorized_assets',{channel:'whatsapp',kind:'document'}),{items:[{id,label:'Material',kind:'document'}],limit:30});
- assert.deepEqual(await read(principal,'list_destinations',{channel:'whatsapp'}),{items:[{name:'Grupo',state:'eligible'}],selection_limit:30});
+ const destinations=await read(principal,'list_destinations',{channel:'whatsapp'});
+ assert.equal(destinations.selection_limit,30);
+ assert.equal(destinations.items[0].name,'Grupo');
+ assert.equal(destinations.items[0].state,'eligible');
+ assert.match(destinations.items[0].selector,/^[a-f0-9]{64}$/);
 });
 test('App diferencia exibição e disponibilidade de envio WhatsApp',async()=>{
  const id='11111111-1111-4111-8111-111111111111';
@@ -136,10 +140,34 @@ test('App report validates campaign and publication before aggregate projection'
  const read=createCampaignReader({publishableKey:'fixture',sessionFor:async()=> 'session',channels:['app'],request:async(url,opts)=>{
  if(url.endsWith('/user'))return Response.json({id});const q=JSON.parse(opts.body);
  if(url.endsWith('neo_campaign_central_v1')){assert.equal(q.p_action,'app_get');return Response.json({campaign_id:id,publications:[{id:pid,deleted_at:null}]});}
- assert(url.endsWith('neo_campaign_app_report_014'));assert.equal(q.p_action,'results');assert.deepEqual(q.p_data,{campaign_id:id,publication_id:pid,offset:10000});reports++;return Response.json({"eligible":12,"not_viewed":5,"views":11,"viewers":8,"eligible_viewers":7,"clickers":3,"push_accepted":6,"push_failed":1,"push_unavailable":2,"push_unauthorized":4,"push_pending":3,"rows":[{"name":"PRIVATE","email":"PRIVATE","user_id":"PRIVATE"}],"timeline":[{"user_id":"PRIVATE"}]});
+ assert(url.endsWith('neo_campaign_app_summary_mcp_v1'));assert.equal(q.p_action,undefined);assert.deepEqual(q.p_data,{campaign_id:id,publication_id:pid});reports++;return Response.json({"eligible":12,"not_viewed":5,"views":11,"viewers":8,"eligible_viewers":7,"clickers":3,"push_accepted":6,"push_failed":1,"push_unavailable":2,"push_unauthorized":4,"push_pending":3,"rows":[{"name":"PRIVATE","email":"PRIVATE","user_id":"PRIVATE"}],"timeline":[{"user_id":"PRIVATE"}]});
  }});
  const input={channel:'app',campaign_id:id,publication_id:pid};const result=await read(principal,'get_app_campaign_report',input);assert.equal(result.views,11);assert.equal(result.push,null);assert(!JSON.stringify(result).includes('PRIVATE'));
  await assert.rejects(read(principal,'get_app_campaign_report',{...input,publication_id:id}),/NOT_FOUND_OR_FORBIDDEN/);
  await assert.rejects(read(principal,'get_app_campaign_report',{...input,history_user_id:id}),/INVALID_INPUT/);
  await assert.rejects(read({...principal,environment:'production'},'get_app_campaign_report',input),/FORBIDDEN/);assert.equal(reports,1);
+});
+
+test('schedule proposal verifies live group eligibility and only calls read actions',async()=>{
+ const id='11111111-1111-4111-8111-111111111111';
+ const principal={id,ownerId:id,environment:'test',campaignAdmin:true,scopes:['campaigns:read']};
+ let state='eligible';const actions=[];
+ const read=createCampaignReader({publishableKey:'fixture',sessionFor:async()=> 'session',request:async(url,options)=>{
+  if(url.endsWith('/user'))return Response.json({id});
+  const {p_action}=JSON.parse(options.body);actions.push(p_action);
+  if(p_action==='get')return Response.json({campaign_id:id,deleted_at:null,publications:[{id,revision:1,batches:[]}]});
+  if(p_action==='load')return Response.json({channel:'whatsapp',editor_id:id,revision:1,draft:{
+   groups:['private-group'],blocks:[{type:'text',text:'fixture'}]
+  }});
+  assert.equal(p_action,'catalog');
+  return Response.json([{id:'private-group',state}]);
+ }});
+ const scheduled=new Date(Date.now()+24*3600*1000).toISOString().replace(/\.\d{3}Z$/,'Z');
+ const args={channel:'whatsapp',campaign_id:id,publication_id:id,scheduled_at:[scheduled]};
+ const result=await read(principal,'review_publication_schedule',args);
+ assert.equal(result.status,'proposal_only');assert.equal(result.destination_count,1);
+ assert.equal(JSON.stringify(result).includes('private-group'),false);
+ assert.deepEqual(actions,['get','load','catalog']);
+ state='stale';
+ await assert.rejects(read(principal,'review_publication_schedule',args),/CAPABILITY_UNAVAILABLE/);
 });

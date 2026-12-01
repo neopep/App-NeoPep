@@ -1,0 +1,12 @@
+-- Read-only compatibility inspection. Review the native definitions locally
+-- before any installation or enabling an owner on the private gate.
+select to_regprocedure('public.neo_campaign_central_v1(text,jsonb)') as native_central,
+       to_regprocedure('public.neo_campaign_wa_sync(text,uuid,jsonb)') as native_destination_catalog,
+       to_regprocedure('neo_private.campaign_admin_allowed()') as admin_check,
+       to_regprocedure('neo_private.connect_campaign_consume_confirmation(uuid,uuid,text,uuid,uuid,integer,text,text)') as confirmation_consumer,
+       to_regclass('neo_private.campaign_wa_rich_batches') as native_batches,
+       to_regclass('neo_private.campaign_wa_rich_messages') as native_messages,
+       to_regclass('neo_private.connect_campaign_operation_confirmations') as confirmation_table;
+
+select md5(pg_get_functiondef(to_regprocedure('public.neo_campaign_central_v1(text,jsonb)'))) as central_definition,
+       md5(pg_get_functiondef(to_regprocedure('public.neo_campaign_wa_sync(text,uuid,jsonb)'))) as catalog_definition;
