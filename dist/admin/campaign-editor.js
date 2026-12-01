@@ -771,7 +771,7 @@
      ?`<p class="sub">De: ${e(catalogPrice(row))} · Por: ${e(catalogPrice({price_cents:offer.sale}))} · ${e(offer.percentage)}% de desconto</p>`
      :`<p class="sub">${e(catalogPrice(row))}</p>`):'<p class="sub">Dados atuais indisponíveis.</p>';
    return `<section class="structured-product">
-    <strong>${e(row?.label||'Produto em revisão')}</strong>${row?`<small>${e(productFlags(row))}</small>`:''}${pricing}
+    <strong>${e(row?.label||'Produto em revisão')}</strong>${row?`<small>${e(productFlags(row))}</small>`:''}
     ${offer?.validUntil?`<small>Validade: ${e(new Date(offer.validUntil).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}))}</small>`:''}
     <div class="structured-catalog-grid">${media.map((photo,slot)=>`<div class="structured-catalog-card structured-product-photo${productPhotoEditing?.photo===photo?' structured-caption-target':''}">
       ${controls('product_photo_remove','×',slot)}<button type="button" class="structured-catalog-thumb" data-editor="product_photo_view" data-index="${index}" data-slot="${slot}" aria-label="Ampliar imagem ${slot+1}"><img data-product-photo="${slot}" data-product-block="${e(block.id)}" hidden alt="" referrerpolicy="no-referrer"><small data-product-photo-error>Carregando…</small></button>
@@ -779,6 +779,7 @@
       ${attachedCaptions.has(block.id+':'+slot)?`<div class="structured-attached-caption"><small>Legenda geral</small><div>${formatted(attachedCaptions.get(block.id+':'+slot).caption)}</div></div>`:''}
       <div class="inline-actions">${productPhotoCaptionsReady?controls('product_photo_caption',(photo.caption?'Editar':'Adicionar')+' legenda · foto '+(slot+1),slot):''}${readOnly?'':`<label class="secondary">Substituir<input hidden type="file" data-product-upload="${e(block.id)}" data-product-replace="${slot}" accept="image/*,.heic,.heif"></label>`}${controls('product_photo_up','↑',slot,slot===0)}${controls('product_photo_down','↓',slot,slot===media.length-1)}${photo.offer_snapshot?controls('product_photo_original','Usar foto principal sem selo',slot):offer?controls('product_photo_badge','Aplicar selo',slot):''}</div>
      </div>`).join('')}</div>
+    ${pricing}
     ${channel==='whatsapp'&&media.length>1?`<div class="inline-actions"><small class="sub">${block.album_native===true?'Fotos agrupadas · álbum nativo':'Fotos em mensagens individuais'}</small>${controls('product_album_toggle',block.album_native===true?'Enviar separadamente':'Agrupar fotos em álbum',0)}</div>`:''}
     ${(media.length>0||isGeneralCaption(draft.blocks[index+1]))?generalCaptionControl(index):''}
     ${readOnly?'':`<div class="inline-actions"><label class="secondary">+ Imagem<input hidden type="file" data-product-upload="${e(block.id)}" multiple accept="image/*,.heic,.heif" ${media.length>=productMediaLimit?'disabled':''}></label>
