@@ -35,8 +35,14 @@ do $$
 declare
  actor uuid:='00000000-0000-0000-0000-000000000001';
  session_id uuid:=gen_random_uuid();
- publication uuid:=gen_random_uuid();
+ publication constant uuid:='a0000000-0000-0000-0000-000000001784';
  album_id uuid:=gen_random_uuid();
+ text_publication constant uuid:='00000000-0000-0000-0000-000000001783';
+ queued_count integer;
+ receipt_count integer;
+ automated_queue jsonb;
+ manual_queue jsonb;
+ comparison_batch uuid;
  ticket uuid;
  block_id uuid;
  path text;
@@ -112,4 +118,51 @@ begin
    raise sqlstate 'Z0015';
   exception when sqlstate 'Z0015' then null;end;
  end loop;
+ -- The text publication is first in native lock order. A later mismatch
+ -- must undo even its successful native schedule and the collective TOTP.
+ assert text_publication<publication;
+ perform public.neo_campaign_central_v1('save',args||jsonb_build_object(
+  'publication_id',text_publication,'request_id',gen_random_uuid(),'revision',0,
+  'draft',draft||'{"blocks":[{"type":"text","text":"Primeira publicação"}]}'));
+ preview:=public.neo_campaign_operation_browser_v1('preview',(args-'publication_id')||
+  jsonb_build_object('action','schedule_batch','publication_ids',jsonb_build_array(publication,text_publication)));
+ claim:=jsonb_build_object('id',preview->'id');
+ perform pg_temp.test_arm_campaign(claim);
+ update neo_private.connect_campaign_operation_gate set media_execution_verified=false where singleton;
+ begin
+  perform public.neo_campaign_operation_browser_v1('confirm',claim);
+  raise exception 'batch bypassed media execution guard';
+ exception when sqlstate '55000' then assert sqlerrm='campaign_operation_media_execution_unverified';end;
+ update neo_private.connect_campaign_operation_gate set media_execution_verified=true where singleton;
+ select count(*) into queued_count from neo_private.campaign_wa_rich_batches;
+ select count(*) into receipt_count from neo_private.connect_campaign_operation_confirmations;
+ begin
+  perform set_config('fixture.album_bad_queue','on',true);
+  perform public.neo_campaign_operation_browser_v1('confirm',claim);
+  raise exception 'batch album composition drift accepted';
+ exception when serialization_failure then assert sqlerrm='campaign_operation_album_queue_changed';end;
+ assert (select count(*) from neo_private.campaign_wa_rich_batches)=queued_count;
+ assert (select count(*) from neo_private.connect_campaign_operation_confirmations)=receipt_count;
+ assert (select p.confirmed_totp_at is null and p.result is null from neo_private.connect_campaign_operation_previews p where p.id=(claim->>'id')::uuid);
+ begin
+  result:=public.neo_campaign_operation_browser_v1('confirm',claim);
+  assert jsonb_array_length(result->'publications')=2;
+  assert (select count(*) from neo_private.campaign_wa_rich_batches)=queued_count+2;
+  assert (select count(*) from neo_private.connect_campaign_operation_confirmations)=receipt_count+1;
+  select (item->>'batch_id')::uuid into strict comparison_batch
+   from jsonb_array_elements(result->'publications') item where item->>'publication_id'=publication::text;
+  select jsonb_agg(to_jsonb(m)-array['id','batch_id'] order by m.sequence) into automated_queue
+   from neo_private.campaign_wa_rich_messages m where m.batch_id=comparison_batch;
+  raise sqlstate 'Z0016';
+ exception when sqlstate 'Z0016' then null;end;
+ -- Compare the AI approval with the manual editor's native schedule call against
+ -- the same fixture, excluding generated identities from the queue projection.
+ begin
+  result:=public.neo_campaign_central_v1('schedule',args||jsonb_build_object(
+   'request_id',gen_random_uuid(),'revision',revision,'local_time',draft->'planned_local','confirmed',true));
+  select jsonb_agg(to_jsonb(m)-array['id','batch_id'] order by m.sequence) into manual_queue
+   from neo_private.campaign_wa_rich_messages m where m.batch_id=(result->>'batch_id')::uuid;
+  assert manual_queue is not null and manual_queue=automated_queue;
+  raise sqlstate 'Z0017';
+ exception when sqlstate 'Z0017' then null;end;
 end $$;

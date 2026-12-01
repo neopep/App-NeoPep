@@ -49,6 +49,12 @@ begin
  claim:=jsonb_build_object('id',preview->'id');
  perform pg_temp.test_arm_campaign(claim);
  begin
+  perform public.neo_campaign_operation_browser_v1('confirm',claim);
+  raise exception 'unverified media execution was accepted';
+ exception when sqlstate '55000' then assert sqlerrm='campaign_operation_media_execution_unverified';end;
+ update neo_private.connect_campaign_operation_gate set media_execution_verified=true where singleton;
+
+ begin
   update storage.objects set version='replaced' where name=path;
   perform public.neo_campaign_operation_browser_v1('confirm',claim);
   raise exception 'replaced storage version accepted';
