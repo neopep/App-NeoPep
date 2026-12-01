@@ -47,7 +47,7 @@ window.NeoPush=(()=>{
  async function sync(cloud=window.NeoCloud?.user){
   if(!cloud||!configured()||!supports()||(ios()&&!installed())||Notification.permission==='denied'){active=false;paint(baseState(cloud));return false}
   if(busy)return activationTask;
-  try{const sub=await subscription();if(!sub){active=false;paint('Notificações desativadas neste dispositivo.');return false}await register(sub);active=true;message('');paint('Notificações ativadas e registradas neste dispositivo.');document.querySelector('[data-push-invite]')?.remove();return true}
+  try{const sub=await subscription();if(!sub){active=false;paint('Notificações desativadas neste dispositivo.');return false}await register(sub);active=true;message('');paint('Notificações ativadas e registradas neste dispositivo.');document.querySelector('[data-push-invite]:not([data-campaign-renew])')?.remove();return true}
   catch(err){active=false;paint('A permissão existe, mas falta concluir o cadastro deste dispositivo.');message(err.code==='PGRST202'?'Falta atualizar a estrutura de notificações no Supabase.':err.message||'Toque em Ativar para tentar novamente.');return false}
  }
  async function requestPermission(){
@@ -77,7 +77,7 @@ window.NeoPush=(()=>{
    if(window.NeoCloud.user?.id!==account)throw Error('A sessão foi atualizada durante a ativação. Tente novamente.');
    try{await register(sub)}catch(err){if(!existing)await sub.unsubscribe().catch(()=>{});throw err}
    if(window.NeoCloud.user?.id!==account)throw Error('A conta mudou.');
-   await timeout(window.NeoCloud.campaignPushPreference(true),10000,'Não foi possível habilitar os avisos de campanhas.');
+   await timeout(window.NeoCloud.campaignPushPreference(true),10000,'Não foi possível concluir a ativação dos avisos.');
    active=true;lastStatus='Tudo certo. Este dispositivo receberá os avisos habilitados.';paint('Notificações ativadas e registradas neste dispositivo.');message(lastStatus);document.querySelector('[data-push-invite]')?.remove();document.dispatchEvent(new CustomEvent('neo:push-state',{detail:{active:true}}));return true;
   })().finally(()=>{busy=false;activationTask=null;paint()});
   busy=true;paint();return activationTask;
@@ -90,7 +90,7 @@ window.NeoPush=(()=>{
  }
  function invite(renew=false){
   if(document.querySelector('[data-push-invite]')||(!renew&&active)||busy||prompted||(!renew&&localStorage.getItem(inviteKey)==='1')||!window.NeoCloud?.user||!configured()||!supports()||(ios()&&!installed())||Notification.permission==='denied'||document.querySelector('[data-arrival]'))return false;
-  prompted=true;const root=document.createElement('div');root.className='push-invite';root.dataset.pushInvite='';root.innerHTML='<section class="card push-invite-card" role="dialog" aria-modal="true" aria-labelledby="pushInviteTitle"><span class="push-invite-icon" aria-hidden="true">♢</span><p class="eyebrow">NÃO PERCA NENHUMA ATUALIZAÇÃO</p><h2 id="pushInviteTitle">Ative as notificações</h2><p class="sub">Receba lembretes e avisos importantes mesmo quando o NeoPep estiver fechado. Você pode desativar depois em Lembretes.</p><div class="push-invite-actions"><button class="primary full" type="button" data-push="enable">Ativar notificações</button><button class="text-btn full" type="button" data-push-invite-later>Agora não</button></div><p class="push-invite-status" data-push-invite-status role="status"></p></section>';if(renew){root.querySelector('.push-invite-card .sub').textContent='Receba também notificações de campanhas do NeoPep. Seus avisos atuais continuarão ativos.';root.dataset.campaignRenew=window.NeoCloud.user.id;}document.body.append(root);root.querySelector('[data-push="enable"]').focus();return true;
+  prompted=true;const root=document.createElement('div');root.className='push-invite';root.dataset.pushInvite='';root.innerHTML='<section class="card push-invite-card" role="dialog" aria-modal="true" aria-labelledby="pushInviteTitle"><span class="push-invite-icon" aria-hidden="true">♢</span><p class="eyebrow">NÃO PERCA NENHUMA ATUALIZAÇÃO</p><h2 id="pushInviteTitle">Ative as notificações</h2><p class="sub">Receba lembretes e avisos importantes mesmo quando o NeoPep estiver fechado. Você pode desativar depois em Lembretes.</p><div class="push-invite-actions"><button class="primary full" type="button" data-push="enable">Ativar notificações</button><button class="text-btn full" type="button" data-push-invite-later>Agora não</button></div><p class="push-invite-status" data-push-invite-status role="status"></p></section>';if(renew){root.dataset.campaignRenew=window.NeoCloud.user.id;}document.body.append(root);root.querySelector('[data-push="enable"]').focus();return true;
  }
  async function maybePrompt(){
   if(prompted||!supports()||document.querySelector('[data-arrival], #privacyPreferences')||!window.NeoCloud?.user||window.NeoCloud.onboardingComplete===false)return false;
