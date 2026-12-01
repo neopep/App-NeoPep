@@ -28,18 +28,31 @@
  }
 
  function home() {
-  return `<section class="card" aria-labelledby="homeNutritionTitle"><h2 id="homeNutritionTitle">Minha alimentação</h2>
-   <p class="sub">Acompanhe sua alimentação e hidratação.</p>
-   <p data-n-home-summary ${records ? '' : 'hidden'}>${summary()}</p>
-   <button class="primary" data-go="alimentacao">Acessar minha alimentação →</button></section>`;
+  return `<section class="card nutrition-home" aria-labelledby="homeNutritionTitle">
+   <div class="nutrition-home-content">
+    <h2 id="homeNutritionTitle">Minha alimentação</h2>
+    <p class="sub">Seu diário de refeições e hidratação.</p>
+    <dl class="nutrition-home-summary" data-n-home-summary>${summary()}</dl>
+   </div>
+   <div class="nutrition-home-art" aria-hidden="true">
+    <svg class="nutrition-home-plate" viewBox="0 0 96 96" focusable="false">
+     <circle cx="48" cy="48" r="43" fill="currentColor" fill-opacity=".07" stroke="currentColor" stroke-opacity=".33"/>
+     <circle cx="48" cy="48" r="34" fill="none" stroke="currentColor" stroke-opacity=".24"/>
+     <path d="M18 39a32 32 0 0 1 25-22" fill="none" stroke="currentColor" stroke-opacity=".28" stroke-linecap="round"/>
+    </svg>
+    ${glass('nutrition-home-glass',.77)}
+   </div>
+   <button class="primary nutrition-home-cta" data-go="alimentacao">Acessar minha alimentação <span aria-hidden="true">→</span></button>
+  </section>`;
  }
 
  function summary() {
-  if (!records) return '';
-  const today = records.filter(row => row.day === core.today());
-  const meals = today.filter(row => row.kind === 'meal').length;
-  const water = today.filter(row => row.kind === 'water').reduce((sum, row) => sum + row.volume, 0);
-  return `${meals} refeições · ${water} mL de água hoje`;
+  const today = records?.filter(row => row.day === core.today());
+  const meals = today?.filter(row => row.kind === 'meal').length;
+  const water = today?.filter(row => row.kind === 'water').reduce((sum, row) => sum + row.volume, 0);
+  const format = value => value === undefined ? '—' : value.toLocaleString('pt-BR');
+  return `<div><dt>Refeições</dt><dd>${format(meals)}</dd></div>
+   <div><dt>Hidratação</dt><dd>${water === undefined ? '—' : format(water)+' mL'}</dd></div>`;
  }
 
  function view() {
@@ -319,8 +332,7 @@
     render(document.querySelector('#nutrition'));
     const homeSummary = document.querySelector('[data-n-home-summary]');
     if (homeSummary && records) {
-     homeSummary.textContent = summary();
-     homeSummary.hidden = false;
+     homeSummary.innerHTML = summary();
     }
    }
   }

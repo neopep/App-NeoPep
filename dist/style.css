@@ -1795,3 +1795,25 @@ dialog.shop-payment-settings-dialog { border: 0; background: var(--bg); color: v
   .nutrition-actions > label { min-width:0; max-width:100%; }
   .nutrition-water-stepper { gap:.55rem; }
 }
+
+.nutrition-home {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) clamp(60px,22vw,106px);
+  align-items:center;
+  gap:.8rem clamp(.5rem,3vw,1.4rem);
+  --nutrition-glass-edge:#687f9c;
+  --nutrition-plate-edge:#687f9c;
+}
+:root[data-theme="dark"] .nutrition-home {
+  --nutrition-glass-edge:#a0b8d3;
+  --nutrition-plate-edge:#a0b8d3;
+}
+.nutrition-home h2 { margin:0 0 .25rem; }
+.nutrition-home .sub { margin:0; }
+.nutrition-home-summary { display:flex; flex-wrap:wrap; gap:.4rem 1rem; margin:.65rem 0 0; }
+.nutrition-home-summary dt { color:var(--muted); font-size:.8rem; }
+.nutrition-home-summary dd { margin:0; font-weight:650; font-variant-numeric:tabular-nums; }
+.nutrition-home-art { position:relative; aspect-ratio:1; color:var(--nutrition-plate-edge); }
+.nutrition-home-plate { position:absolute; inset:1% auto auto 0; width:84%; }
+.nutrition-home-art .nutrition-glass { position:absolute; right:1%; bottom:0; width:57%; }
+.nutrition-home-cta { grid-column:1/-1; justify-self:start; min-height:44px; }

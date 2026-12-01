@@ -108,6 +108,13 @@ test('hidratação usa apenas registros confirmados e limpa o estado na troca de
  assert.equal(root.querySelector('.nutrition-water-total strong').textContent,'250 mL');
  assert.ok(root.querySelector('.nutrition-liquid-rise'));
  assert.ok(root.querySelector('clipPath'));
+ const home = parseHTML(app.home()).document;
+ assert.equal(home.querySelector('.sub').textContent,'Seu diário de refeições e hidratação.');
+ assert.deepEqual(Array.from(home.querySelectorAll('dt'),node=>node.textContent),['Refeições','Hidratação']);
+ assert.deepEqual(Array.from(home.querySelectorAll('dd'),node=>node.textContent),['0','250 mL']);
+ assert.equal(home.querySelectorAll('.nutrition-home-art svg').length,2);
+ assert.equal(home.querySelector('.nutrition-home-cta').dataset.go,'alimentacao');
+
  app.session(B);
  app.mount();
  await tick();
