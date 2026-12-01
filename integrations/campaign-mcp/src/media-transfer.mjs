@@ -27,21 +27,27 @@ export function createMediaTransfer({broker,storage,authorizeCurrent,validateFul
   async issue(p,input){
    await gate(p);const plan=stagedPlan(p,input);
    const t=await broker.ticket(p,plan.requestId,'issue',{channel:plan.channel,campaignId:plan.campaignId,publicationId:plan.publicationId,blockId:plan.blockId,revision:plan.revision,mime:plan.mime,size:plan.size,name:plan.name});
-   verifiedPlan(p,t,plan.requestId);return publicTicket(t);
+   const issuedPlan=verifiedPlan(p,t,plan.requestId);
+   if(JSON.stringify(issuedPlan)!==JSON.stringify(plan))throw Error('MEDIA_NOT_VERIFIED');
+   return publicTicket(t);
   },
   async status(p,id){
    await gate(p);if(!uuid(id))throw Error('INVALID_MEDIA');
    const t=await broker.ticket(p,id,'inspect',{});verifiedPlan(p,t,id);return publicTicket(t);
   },
   async upload(p,id,bytes,mime){
+   // Snapshot synchronously, before any awaited authorization or broker call.
+   // Bound allocation before copying; the exact MIME and size are checked against the ticket.
+   if(!(bytes instanceof Uint8Array)||bytes.length<1||bytes.length>5242880)throw Error('INVALID_MEDIA');
+   const content=new Uint8Array(bytes);
    await gate(p);if(!uuid(id))throw Error('INVALID_MEDIA');
    const t=await broker.ticket(p,id,'inspect',{}),plan=verifiedPlan(p,t,id);
    if(t.state!=='issued')throw Error('TICKET_NOT_AVAILABLE');
-   const checked=await inspectUpload(plan,bytes,mime);
-   if(await validateFull(plan,bytes)!==true)throw Error('INVALID_MEDIA');
-   // Freeze the verified bytes, and reject mutation by an injected validator.
-   if(await hash(bytes)!==checked.sha256)throw Error('INVALID_MEDIA');
-   const content=new Uint8Array(bytes);
+   const checked=await inspectUpload(plan,content,mime);
+   // The validator receives a separate copy and cannot retain a reference to storage bytes.
+   const validationBytes=new Uint8Array(content);
+   if(await validateFull(Object.freeze({...plan}),validationBytes)!==true)throw Error('INVALID_MEDIA');
+   if(await hash(validationBytes)!==checked.sha256||await hash(content)!==checked.sha256)throw Error('INVALID_MEDIA');
    await gate(p);
    const claim=await broker.ticket(p,id,'claim',{});
    const claimedPlan=verifiedPlan(p,claim,id);

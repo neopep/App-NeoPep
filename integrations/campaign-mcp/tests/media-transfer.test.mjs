@@ -58,3 +58,19 @@ test('native adapter uses fixed private storage, no upsert, no redirects, and ve
 test('revocation during scan prevents storage',async()=>{let allowed=true;const f=fixture({authorizeCurrent:async()=>allowed,onValidate:()=>{allowed=false;}});await f.transfer.issue(p,input);await assert.rejects(f.transfer.upload(p,input.requestId,bytes,input.mime),/FORBIDDEN/);assert.equal(f.writes(),0);});
 test('revocation after storage write marks outcome uncertain and does not retry',async()=>{let allowed=true;const f=fixture({authorizeCurrent:async()=>allowed,onPut:()=>{allowed=false;}});await f.transfer.issue(p,input);await assert.rejects(f.transfer.upload(p,input.requestId,bytes,input.mime),/UPLOAD_UNCERTAIN/);allowed=true;await assert.rejects(f.transfer.upload(p,input.requestId,bytes,input.mime),/TICKET_NOT_AVAILABLE/);assert.equal(f.writes(),1);});
 test('revocation during readback prevents resolving ticket to draft',async()=>{let allowed=true,revokeOnRead=false;const f=fixture({authorizeCurrent:async()=>allowed,onRead:()=>{if(revokeOnRead)allowed=false;}});await f.transfer.issue(p,input);await f.transfer.upload(p,input.requestId,bytes,input.mime);revokeOnRead=true;await assert.rejects(f.transfer.resolve(p,input.requestId,input),/FORBIDDEN/);});
+
+
+test('upload snapshots caller bytes before authorization and isolates validator buffer',async()=>{
+ const inputBytes=new Uint8Array(bytes);
+ let changed=false;
+ const f=fixture({authorizeCurrent:async()=>{if(changed)inputBytes.fill(0);return true;},onValidate:()=>{}});
+ await f.transfer.issue(p,input);changed=true;
+ const result=await f.transfer.upload(p,input.requestId,inputBytes,input.mime);
+ assert.equal(result.state,'stored');assert.equal(f.writes(),1);assert.deepEqual(inputBytes,new Uint8Array(5));
+});
+test('issue rejects a reused ticket bound to another publication or size',async()=>{
+ for(const changed of [{publicationId:id(99)},{size:6},{name:'other.jpg'}]){
+  const transfer=createMediaTransfer({authorizeCurrent:async()=>true,validateFull:async()=>true,storage:{},broker:{ticket:async(_p,i,a,d)=>({...d,...changed,ticketId:i,requestId:i,ownerId:p.ownerId,connectionId:p.id,bucket:'neo-campaign-images',path:p.ownerId+'/'+i+'.jpg',blockType:'image',state:'issued',expiresAt:new Date(Date.now()+60000).toISOString()})}});
+  await assert.rejects(transfer.issue(p,input),/MEDIA_NOT_VERIFIED/);
+ }
+});
