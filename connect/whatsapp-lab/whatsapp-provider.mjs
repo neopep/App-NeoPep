@@ -92,12 +92,27 @@ export async function createBaileysProvider(
   onState('reconectando');
   reconnectTimer=schedule(()=>{
    reconnectPending=false;
-   try{start();}catch{retry();}
+   try{Promise.resolve(start()).catch(()=>retry());}catch{retry();}
   },Math.min(300000,Math.round(base*(0.9+0.2*random()))));
  }
+ let resolvingVersion=false;
  function start(){
+  if(closed||suspended||socket||reconnectPending||resolvingVersion)return;
+  if(typeof baileys.fetchLatestWaWebVersion!=='function')return openSocket();
+  resolvingVersion=true;
+  return (async()=>{
+   let version,deadline;
+   try{
+    const result=await Promise.race([baileys.fetchLatestWaWebVersion(),new Promise((_,reject)=>{deadline=setTimeout(()=>reject(Error('version_timeout')),10000);})]);
+    if(result?.isLatest&&Array.isArray(result.version)&&result.version.length===3&&result.version.every(v=>Number.isSafeInteger(v)&&v>=0))version=result.version;
+   }catch{}finally{clearTimeout(deadline);resolvingVersion=false;}
+   if(!closed&&!suspended&&!socket&&!reconnectPending)openSocket(version);
+  })();
+ }
+ function openSocket(version){
   if(closed||suspended||socket||reconnectPending)return;
   const current=baileys.default({
+   ...(version?{version}:{}),
    auth,logger:pino({level:'silent'}),markOnlineOnConnect:false,syncFullHistory:false,
    shouldSyncHistoryMessage:()=>false,defaultQueryTimeoutMs:15000
   });
