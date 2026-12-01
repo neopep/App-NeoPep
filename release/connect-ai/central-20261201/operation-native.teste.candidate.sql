@@ -35,6 +35,7 @@ revoke all on neo_private.connect_campaign_operation_gate,neo_private.connect_ca
 
 alter table neo_private.connect_campaign_operation_previews
  add column if not exists album_queue_expectation jsonb,
+ add column if not exists native_commercial_fingerprint text,
  add column if not exists requires_media_integrity boolean not null default false;
 
 create or replace function neo_private.connect_campaign_assert_album_queue(
@@ -115,6 +116,7 @@ declare
  item_previews jsonb:='[]'::jsonb;
  outcomes jsonb:='[]'::jsonb;
  item_fingerprint text;
+ item_commercial_fingerprint text;
  weekly_rule jsonb;
  weekday_times jsonb;
  recurrence_times jsonb;
@@ -192,8 +194,6 @@ begin
    for item_id in select id::uuid from jsonb_array_elements_text(intent->'publication_ids') as ids(id) order by 1 loop
     item_preview:=public.neo_campaign_operation_browser_v1('preview',jsonb_build_object(
      'action','schedule','campaign_id',campaign,'publication_id',item_id));
-    if item_preview->'commercial'='true'::jsonb then
-     raise exception 'campaign_operation_commercial_batch_unavailable' using errcode='55000';end if;
     select fingerprint into strict item_fingerprint from neo_private.connect_campaign_operation_previews
      where id=(item_preview->>'id')::uuid and owner_id=actor;
     members:=members||jsonb_build_array(jsonb_build_object('id',item_preview->>'id','fingerprint',item_fingerprint));
@@ -242,13 +242,23 @@ begin
   for item_preview,member in select a.value,b.value
    from jsonb_array_elements(item_previews) with ordinality a
    join jsonb_array_elements(members) with ordinality b using(ordinality) order by a.ordinality loop
-   response:=public.neo_campaign_central_v1('schedule',jsonb_build_object(
-    'campaign_id',campaign,'publication_id',item_preview->'publication_id','request_id',member->'id',
-    'revision',item_preview->'revision','confirmed',true,'local_time',item_preview->'planned_local'));
+   select p.album_queue_expectation,p.native_commercial_fingerprint into strict album_expectation,item_commercial_fingerprint
+   from neo_private.connect_campaign_operation_previews p where p.id=(member->>'id')::uuid and p.owner_id=actor;
+   if item_preview->'commercial'='true'::jsonb then
+    if item_preview->'commercial_publish_enabled' is distinct from 'true'::jsonb then
+     raise exception 'campaign_operation_commercial_unavailable' using errcode='55000';end if;
+    if coalesce(item_commercial_fingerprint,'') !~ '^[a-f0-9]{64}$' then
+     raise exception 'campaign_operation_preview_changed' using errcode='40001';end if;
+    response:=public.neo_campaign_central_v1('product_publish',jsonb_build_object(
+     'campaign_id',campaign,'publication_id',item_preview->'publication_id','request_id',member->'id',
+     'revision',item_preview->'revision','confirmed',true,'scheduled',true,'fingerprint',item_commercial_fingerprint));
+   else
+    response:=public.neo_campaign_central_v1('schedule',jsonb_build_object(
+     'campaign_id',campaign,'publication_id',item_preview->'publication_id','request_id',member->'id',
+     'revision',item_preview->'revision','confirmed',true,'local_time',item_preview->'planned_local'));
+   end if;
    if nullif(response->>'batch_id','') is null then
     raise exception 'campaign_operation_result_unavailable' using errcode='55000';end if;
-   select p.album_queue_expectation into strict album_expectation
-   from neo_private.connect_campaign_operation_previews p where p.id=(member->>'id')::uuid and p.owner_id=actor;
    if album_expectation is not null then
     perform neo_private.connect_campaign_assert_album_queue((response->>'batch_id')::uuid,
      album_expectation->'destinations',album_expectation->'albums');
@@ -526,15 +536,15 @@ begin
   raise exception 'campaign_operation_preview_changed' using errcode='40001';end if;
  if p_phase in ('preview','review') then
   if p_phase='preview' then
-  insert into neo_private.connect_campaign_operation_previews(owner_id,intent,fingerprint,expires_at,album_queue_expectation,requires_media_integrity)
+  insert into neo_private.connect_campaign_operation_previews(owner_id,intent,fingerprint,expires_at,album_queue_expectation,requires_media_integrity,native_commercial_fingerprint)
    values(actor,intent,digest,clock_timestamp()+interval '5 minutes',
-    case when expected_albums is not null then jsonb_build_object('destinations',native_ids,'albums',expected_albums) end,requires_media_integrity)
+    case when expected_albums is not null then jsonb_build_object('destinations',native_ids,'albums',expected_albums) end,requires_media_integrity,commercial_preview->>'confirmation_fingerprint')
    returning * into proposed;
   end if;
   return jsonb_build_object('id',proposed.id,'campaign_id',campaign,'publication_id',publication,'revision',revision,'action',op,'title',draft->>'title',
    'planned_local',case when op='schedule' then draft->>'planned_local'
     when op in ('cancel','replace_schedule') then to_char(batch_due at time zone 'America/Sao_Paulo','YYYY-MM-DD"T"HH24:MI') end,
-   'commercial',is_commercial,'pending_count',pending_count,'weekly_dates',weekly_dates,'new_local',new_local,
+   'commercial',is_commercial,'commercial_publish_enabled',commercial_preview->'publish_enabled','pending_count',pending_count,'weekly_dates',weekly_dates,'new_local',new_local,
    'destinations',(select jsonb_agg(d->'name') from jsonb_array_elements(destinations) d),
    'messages',case when op in ('pause','resume') then '[]'::jsonb
     when op='retry' then coalesce((select jsonb_agg(b->'body') from jsonb_array_elements(retry_plan->'messages') b),'[]'::jsonb)

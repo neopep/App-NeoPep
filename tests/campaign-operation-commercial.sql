@@ -15,7 +15,7 @@ begin
   return jsonb_build_object('batch_id',data->'request_id');
  end if;
  saved:=public.test_campaign_central_native(action,data);
- if action='load' and data->>'publication_id'=current_setting('neo_test.commercial_publication',true) then
+ if action='load' and data->>'publication_id'=any(string_to_array(current_setting('neo_test.commercial_publication',true),',')) then
   saved:=jsonb_set(saved,'{draft,blocks,0,type}','"product_draft"'::jsonb);
  end if;
  return saved;
@@ -28,6 +28,9 @@ declare
  session_key uuid:=gen_random_uuid();
  publication uuid:=gen_random_uuid();
  args jsonb;
+ second_publication uuid:=gen_random_uuid();
+ batch_claim jsonb;
+ fixture_draft jsonb;
  claim jsonb;
  preview jsonb;
  result jsonb;
@@ -40,13 +43,33 @@ begin
  update neo_private.connect_campaign_operation_gate set enabled=true,owner_id=actor,media_execution_verified=false where singleton;
  args:=public.neo_campaign_central_v1('create',jsonb_build_object('title','Galeria isolada','request_id',gen_random_uuid()))
   ||jsonb_build_object('publication_id',publication);
- perform public.neo_campaign_central_v1('save',args||jsonb_build_object('request_id',gen_random_uuid(),'revision',0,'draft',
-  jsonb_build_object('title','Galeria isolada','timezone','America/Sao_Paulo','audience','all',
-   'groups',jsonb_build_array('00000000-0000-0000-0000-000000000011:1@g.us'),
-   'planned_local',to_char((now()+interval '3 days') at time zone 'America/Sao_Paulo','YYYY-MM-DD"T"HH24:MI'),
-   'blocks',jsonb_build_array(jsonb_build_object('type','text','text','Fixture')))));
- perform set_config('neo_test.commercial_publication',publication::text,true);
+ fixture_draft:=jsonb_build_object('title','Galeria isolada','timezone','America/Sao_Paulo','audience','all',
+  'groups',jsonb_build_array('00000000-0000-0000-0000-000000000011:1@g.us'),
+  'planned_local',to_char((now()+interval '3 days') at time zone 'America/Sao_Paulo','YYYY-MM-DD"T"HH24:MI'),
+  'blocks',jsonb_build_array(jsonb_build_object('type','text','text','Fixture')));
+ perform public.neo_campaign_central_v1('save',args||jsonb_build_object('request_id',gen_random_uuid(),'revision',0,'draft',fixture_draft));
+ perform public.neo_campaign_central_v1('save',args||jsonb_build_object('publication_id',second_publication,
+  'request_id',gen_random_uuid(),'revision',0,'draft',fixture_draft));
+ perform set_config('neo_test.commercial_publication',publication::text||','||second_publication::text,true);
  perform set_config('neo_test.commercial_fingerprint',repeat('a',64),true);
+ begin
+  preview:=public.neo_campaign_operation_browser_v1('preview',jsonb_build_object('action','schedule_batch',
+   'campaign_id',args->'campaign_id','publication_ids',jsonb_build_array(publication,second_publication)));
+  assert jsonb_array_length(preview->'publications')=2;
+  batch_claim:=jsonb_build_object('id',preview->'id');
+  perform pg_temp.test_arm_campaign(batch_claim);
+  begin
+   perform public.neo_campaign_operation_browser_v1('confirm',batch_claim);
+   raise exception 'commercial batch bypassed media gate';
+  exception when sqlstate '55000' then assert sqlerrm='campaign_operation_media_execution_unverified';end;
+  assert not exists(select 1 from neo_private.connect_campaign_operation_confirmations where id=(batch_claim->>'id')::uuid);
+  update neo_private.connect_campaign_operation_gate set media_execution_verified=true where singleton;
+  result:=public.neo_campaign_operation_browser_v1('confirm',batch_claim);
+  assert jsonb_array_length(result->'publications')=2;
+  assert result=public.neo_campaign_operation_browser_v1('confirm',batch_claim);
+  raise sqlstate 'Z0017';
+ exception when sqlstate 'Z0017' then null;
+ end;
  preview:=public.neo_campaign_operation_browser_v1('preview',args||'{"action":"schedule"}');
  assert preview->'commercial'='true'::jsonb;
  assert preview->'messages'->>0='text · Oferta fictícia';
