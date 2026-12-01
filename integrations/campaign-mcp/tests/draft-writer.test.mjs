@@ -192,4 +192,13 @@ test('App draft switches audiences using the native plan catalog and supported s
   ['plan',['premium']],['segment',['community']],['all',[]],['users',[id]]
  ]);
  assert.ok(settings.every(x=>x.popup_enabled&&!x.push_requested));
+ draft.app_settings=settings.at(-1);
+ const updatePopup=async ()=>(await writer(principal,'update_publications',{channel:'app',campaignId:id,
+  items:[{publicationId:pub,requestId:req,revision:1,appSettings:{max_views:3}}]})).results[0];
+ assert.equal((await updatePopup()).revision,2);
+ assert.deepEqual(settings.at(-1).targets,[id]);
+ assert.equal(settings.at(-1).max_views,3);
+ selectedEnabled=false;
+ assert.equal((await updatePopup()).error,'INVALID_APP_SETTINGS');
+
 });

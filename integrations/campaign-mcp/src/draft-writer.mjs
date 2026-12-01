@@ -172,7 +172,7 @@ export function createDraftWriter({publishableKey,sessionFor,request=fetch,profi
      }else if(Object.hasOwn(item,'appSettings')){
       const existing=loaded.draft?.app_settings;
       if(existing&&(existing.push_requested!==false||existing.popup_enabled!==true||
-       !['all','plan','segment'].includes(existing.audience)||!Array.isArray(existing.targets)))throw Error('INVALID_APP_SETTINGS');
+       !['all','plan','segment','users'].includes(existing.audience)||!Array.isArray(existing.targets)))throw Error('INVALID_APP_SETTINGS');
       const settings={popup_enabled:true,push_requested:false,priority:0,frequency_hours:24,max_views:1,
        weekdays:[0,1,2,3,4,5,6],opens_at:'00:00',closes_at:'24:00',ends_local:'',
        audience:loaded.draft?.audience==='all'?'all':'plan',
@@ -185,19 +185,6 @@ export function createDraftWriter({publishableKey,sessionFor,request=fetch,profi
        if(!['all','plan','segment','users'].includes(settings.audience))throw Error('INVALID_APP_SETTINGS');
        if(settings.audience==='all')allowedTargets=[];
        if(settings.audience==='segment')allowedTargets=['recent','established','community'];
-       if(settings.audience==='users'){
-        if(!settings.targets.length||new Set(settings.targets).size!==settings.targets.length||
-         !settings.targets.every(target=>uuid(target)&&target===target.toLowerCase()))throw Error('INVALID_APP_SETTINGS');
-        const response=await request(profile.supabaseOrigin+'/rest/v1/rpc/neo_campaign_test_admin_v1',{
-         method:'POST',headers:{...headers,'Content-Type':'application/json'},redirect:'manual',signal:AbortSignal.timeout(5000),
-         body:JSON.stringify({p_action:'diagnostics',p_data:{users:settings.targets}})
-        });
-        if(!response.ok)throw Error('UPSTREAM_UNAVAILABLE');
-        const diagnostics=await response.json();
-        if(diagnostics?.destinations!==settings.targets.length||!/^[a-f0-9]{32}$/.test(diagnostics.audience_key??''))
-         throw Error('INVALID_APP_SETTINGS');
-        allowedTargets=settings.targets;
-       }
        if(settings.audience==='plan'){
         const response=await request(profile.supabaseOrigin+'/rest/v1/rpc/neo_campaign_app_report_014',{
          method:'POST',headers:{...headers,'Content-Type':'application/json'},redirect:'manual',signal:AbortSignal.timeout(5000),
@@ -208,6 +195,19 @@ export function createDraftWriter({publishableKey,sessionFor,request=fetch,profi
         if(!Array.isArray(plans))throw Error('UPSTREAM_UNAVAILABLE');
         allowedTargets=plans.filter(code=>typeof code==='string'&&/^[a-z0-9_-]{1,40}$/.test(code));
        }
+      }
+      if(settings.audience==='users'){
+       if(!settings.targets.length||new Set(settings.targets).size!==settings.targets.length||
+        !settings.targets.every(target=>uuid(target)&&target===target.toLowerCase()))throw Error('INVALID_APP_SETTINGS');
+       const response=await request(profile.supabaseOrigin+'/rest/v1/rpc/neo_campaign_test_admin_v1',{
+        method:'POST',headers:{...headers,'Content-Type':'application/json'},redirect:'manual',signal:AbortSignal.timeout(5000),
+        body:JSON.stringify({p_action:'diagnostics',p_data:{users:settings.targets}})
+       });
+       if(!response.ok)throw Error('UPSTREAM_UNAVAILABLE');
+       const diagnostics=await response.json();
+       if(diagnostics?.destinations!==settings.targets.length||!/^[a-f0-9]{32}$/.test(diagnostics.audience_key??''))
+        throw Error('INVALID_APP_SETTINGS');
+       allowedTargets=settings.targets;
       }
       reviewAppSettings(settings,new Set(allowedTargets));
       op={p_action:'app_save',p_data:{campaign_id:campaignId,publication_id:item.publicationId,
