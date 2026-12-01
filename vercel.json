@@ -111,7 +111,8 @@
       "integracao/minha-alimentacao-004-teste": false,
       "fix/campanhas-album-nativo-01438-teste": false,
       "homologacao/connect-ai-leitura-teste-20261201": false,
-      "homologacao/connect-ai-paridade-leitura-teste-20261201": false
+      "homologacao/connect-ai-paridade-leitura-teste-20261201": false,
+      "homologacao/connect-ai-rascunhos-texto-teste-20261201": false
     }
   },
   "ignoreCommand": "exit 1"

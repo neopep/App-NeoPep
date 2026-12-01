@@ -35,7 +35,7 @@ window.NeoAdminConnectAI=(()=>{
    address.value=environment.value==='production'?'https://connect.neopep.com.br/mcp':'https://connect-teste.neopep.com.br/mcp';
    copyStatus.textContent='';
    official.href=cloudWeb||mobile&&['chatgpt','codex'].includes(select.value)?'https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt':client.url;
-   state.textContent=environmentNames[environment.value]+' · Somente leitura. '+(mobile?'Uso móvel não homologado.':environment.value==='test'?'MCP direto consultado com sucesso no ChatGPT.':'ZIP 1.0.5 utilizado anteriormente; MCP direto a validar nesta instalação.');
+   state.textContent=environmentNames[environment.value]+(environment.value==='test'?' · Leitura; rascunhos textuais condicionados à autorização individual. ':' · Somente leitura. ')+(mobile?'Uso móvel não homologado.':environment.value==='test'?'MCP direto consultado com sucesso no ChatGPT.':'ZIP 1.0.5 utilizado anteriormente; MCP direto a validar nesta instalação.');
   }
   select.addEventListener('change',render);
   environment.addEventListener('change',render);
@@ -96,7 +96,10 @@ window.NeoAdminConnectAI=(()=>{
   const status=panel.querySelector('[role=status]'),approve=panel.querySelector('button');
   panel.hidden=false;
   panel.querySelector('[data-consent-client]').textContent=params.get('client_id')||'Cliente externo';
-  if((params.get('scope')||'campaigns:read')!=='campaigns:read'||!proof||!expires){approve.disabled=true;status.textContent='Solicitação inválida ou fora da leitura. Reinicie pelo cliente.';}
+  const scope=params.get('scope')||'campaigns:read';
+  const textDrafts=localEnvironment==='test'&&scope==='campaigns:read campaigns:drafts';
+  if(textDrafts){panel.querySelector('[data-consent-scope]').textContent='Permitir consulta e criação/edição de rascunhos textuais de WhatsApp no NeoPep Teste? Não autoriza agendamento, disparo, seleção de grupos ou transferência de mídia.';approve.textContent='Autorizar leitura e rascunhos';}
+  if((scope!=='campaigns:read'&&!textDrafts)||!proof||!expires){approve.disabled=true;status.textContent='Solicitação inválida ou escopo indisponível. Reinicie pelo cliente.';}
   approve.addEventListener('click',async()=>{
    if(approve.disabled)return;
    approve.disabled=true;
@@ -156,11 +159,11 @@ window.NeoAdminConnectAI=(()=>{
   dialog.setAttribute('aria-labelledby','neoConnectAITitle');
   dialog.innerHTML=`<h2 id="neoConnectAITitle">NeoPep Connect AI</h2>
   <p>Integração externa com as campanhas do NeoPep.</p>
-  <p role="status">${environmentNames[localEnvironment]} · Conexão MCP · Somente leitura.</p>
+  <p role="status">${environmentNames[localEnvironment]} · Conexão MCP · ${localEnvironment==='test'?'Leitura e piloto de rascunhos textuais, conforme autorização individual.':'Somente leitura.'}</p>
   <section aria-label="Modalidades de integração"><h3>Conectar diretamente por MCP</h3><p>OAuth com CIMD, no ambiente selecionado. ZIP de Desktop disponível como alternativa. A conexão atual não precisa ser removida.</p></section>
   <section data-connect-ai-consent hidden aria-label="Autorizar integração">
    <h3>Autorizar integração</h3><p data-consent-client></p>
-   <p>Permitir que este cliente consulte campanhas no NeoPep ${window.location?.origin==='https://app.neopep.com.br'?'Produção':'Teste'} com a sua conta?</p>
+   <p data-consent-scope>Permitir que este cliente consulte campanhas no NeoPep ${window.location?.origin==='https://app.neopep.com.br'?'Produção':'Teste'} com a sua conta?</p>
    <button type="button" class="primary">Autorizar leitura</button><p role="status"></p>
   </section>
   <details data-connect-ai-connections><summary>Conexões</summary><p role="status">A gestão depende da autorização individual do NeoPep.</p><ul></ul></details>
@@ -178,7 +181,7 @@ window.NeoAdminConnectAI=(()=>{
    <button type="button" class="secondary" data-connect-ai-copy>Copiar endereço MCP</button>
    <p role="status" data-connect-ai-copy-status></p>
    <section data-connect-ai-package hidden><h3>Plugin ZIP · 1.0.5</h3><p>${environmentNames[localEnvironment]} · somente leitura · ${localEnvironment==='test'?'candidato, instalação ainda não homologada':'pacote existente preservado'}.</p><a class="secondary" href="../assets/${packages[localEnvironment].file}" download="${packages[localEnvironment].file}">Baixar plugin ZIP 1.0.5</a><p><small>SHA-256: ${packages[localEnvironment].sha}</small></p></section>
-   <section data-connect-ai-cloud hidden><h3>Configurar servidor MCP personalizado</h3><p>Nome sugerido: NeoPep Connect AI – Produção ou Teste, conforme o ambiente. Autenticação: OAuth, CIMD quando disponível. Escopo: campaigns:read.</p><p>Abra Plugins pelo navegador, escolha Adicionar servidor MCP personalizado, informe o endereço acima e autorize sua conta administrativa NeoPep. A opção depende do plano e das permissões do workspace.</p><a class="secondary" href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">Abrir Plugins do ChatGPT</a><p>Não compartilhe tokens ou senhas. Após o registro, teste em uma nova conversa. Não confunda registro com homologação móvel.</p></section>
+   <section data-connect-ai-cloud hidden><h3>Configurar servidor MCP personalizado</h3><p>Nome sugerido: NeoPep Connect AI – Produção ou Teste, conforme o ambiente. Autenticação: OAuth, CIMD quando disponível. Escopo: campaigns:read. Para o piloto de Teste, selecione também campaigns:drafts quando oferecido pelo servidor.</p><p>Abra Plugins pelo navegador, escolha Adicionar servidor MCP personalizado, informe o endereço acima e autorize sua conta administrativa NeoPep. A opção depende do plano e das permissões do workspace.</p><a class="secondary" href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">Abrir Plugins do ChatGPT</a><p>Não compartilhe tokens ou senhas. Após o registro, teste em uma nova conversa. Não confunda registro com homologação móvel.</p></section>
    <button type="button" class="secondary" disabled>Verificar conexão</button>
   </details>
   <h3>Processamento</h3>
