@@ -174,6 +174,7 @@
   return {sale,percentage:Math.floor((base-sale)*10000/base)/100,validUntil:offer.valid_until||null};
  }
  function hasNativeAlbum(blocks){return blocks.some(b=>Object.prototype.hasOwnProperty.call(b,'album_id'));}
+ function usesNativeAlbum(blocks){return hasNativeAlbum(blocks)||blocks.some(b=>productDraft(b)&&b.album_native===true&&b.product_media?.length>1);}
  function moveAlbumBlock(blocks,index,direction){
   const to=index+direction;if(!blocks[index]||!blocks[to])return null;
   const a=blocks[index],b=blocks[to],next=blocks.slice();
@@ -425,7 +426,7 @@
      <div class="inline-actions">${publication?'':'<button type="button" class="secondary" data-editor="fresh">Novo rascunho</button>'}${channel==='whatsapp'&&!publication?'<button type="button" class="secondary" data-editor="cross">Criar versão App</button>':''}</div>`)}
     ${channel==='app'?pane('audience','Públicos, planos e exibição',advancedApp?appSettingsPane():testApp?'<p>Somente as contas de homologação autorizadas no servidor. Esta campanha não envia push.</p>':'<label>Público App<select name="audience"><option value="all">Todos</option><option value="free">Free</option><option value="premium">Premium</option></select></label><label class="check"><input name="push" type="checkbox"> Solicitar push App para contas com consentimento</label>'):
     pane('groups','Grupos sincronizados','<div class="inline-actions"><button type="button" class="secondary" data-editor="groups">Atualizar grupos e diagnóstico</button><button type="button" class="secondary" data-editor="connect">Abrir NeoPep Connect</button></div><label class="central-search editor-search"><input name="group_search" type="search" aria-label="Pesquisar grupo ou conexão" placeholder="Pesquisar grupo ou conexão"><span class="search-decoration" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg></span></label><div data-editor-connect-status role="status" aria-live="polite"><p class="sub">Verificando conexão…</p></div><p class="sub" data-editor-group-count></p><div data-editor-groups></div>')}
-    ${pane('photo','Foto','<label>Modo da imagem<select name="layout"><option value="caption">Com legenda</option><option value="separate">Sem legenda / texto em outra mensagem</option></select></label><label>Qualidade local<select name="photo_quality"><option value="optimized">Otimizada</option><option value="hd">HD</option><option value="original">Original (quando legível)</option></select></label><button type="button" class="secondary" data-editor="hd" aria-label="Alternar qualidade da foto">HD</button><p class="sub">Escolha o modo de envio. O texto separado será uma mensagem independente. Salve e confira a prévia antes de publicar.</p><button type="button" class="secondary" data-editor="choose_image">Selecionar foto</button>'+ ('<button type="button" class="secondary" data-editor="choose_album">Selecionar várias fotos (2–4)</button>'+ (channel==='whatsapp'?'<p class="sub">Cada foto será enviada separadamente, na ordem da conversa, após confirmação.</p>':'')))}
+    ${pane('photo','Foto','<label>Modo da imagem<select name="layout"><option value="caption">Com legenda</option><option value="separate">Sem legenda / texto em outra mensagem</option></select></label><label>Qualidade local<select name="photo_quality"><option value="optimized">Otimizada</option><option value="hd">HD</option><option value="original">Original (quando legível)</option></select></label><button type="button" class="secondary" data-editor="hd" aria-label="Alternar qualidade da foto">HD</button><p class="sub">Escolha o modo de envio. O texto separado será uma mensagem independente. Salve e confira a prévia antes de publicar.</p><button type="button" class="secondary" data-editor="choose_image">Selecionar foto</button>'+ ('<button type="button" class="secondary" data-editor="choose_album">Selecionar várias fotos (2–4)</button>'+ (channel==='whatsapp'?'<p class="sub">Selecione 2–4 fotos para enviar agrupadas em álbum nativo. Requer Connect 0.2.33.</p>':'')))}
     ${pane('file','Documento','<label>Modo do anexo<select name="file_layout"><option value="caption">Com legenda</option><option value="separate">Sem legenda / texto em outra mensagem</option></select></label><button type="button" class="secondary" data-editor="choose_document">Escolher PDF ou TXT</button>')}
     ${pane('video','Vídeo','<label>Modo do vídeo<select name="video_layout"><option value="caption">Com legenda</option><option value="separate">Sem legenda / texto em outra mensagem</option></select></label><p class="sub">MP4 ou MOV de até 50 MB. O original será preservado. No WhatsApp, o Connect prepara uma cópia MP4 para reprodução nativa, sem cortes. Se não for possível, o vídeo não será enviado como documento.</p><button type="button" class="secondary" data-editor="choose_video">Selecionar vídeo</button><p class="sub" data-video-select-status role="status" aria-live="polite"></p>')}
     <input type="file" name="media" accept="image/jpeg,image/png,image/webp,application/pdf,video/mp4,video/quicktime,text/plain" hidden>
@@ -749,11 +750,12 @@
       ${attachedCaptions.has(block.id+':'+slot)?`<div class="structured-attached-caption"><small>Legenda geral</small><div>${formatted(attachedCaptions.get(block.id+':'+slot).caption)}</div></div>`:''}
       <div class="inline-actions">${productPhotoCaptionsReady?controls('product_photo_caption',(photo.caption?'Editar':'Adicionar')+' legenda · foto '+(slot+1),slot):''}${readOnly?'':`<label class="secondary">Substituir<input hidden type="file" data-product-upload="${e(block.id)}" data-product-replace="${slot}" accept="image/*,.heic,.heif"></label>`}${controls('product_photo_up','↑',slot,slot===0)}${controls('product_photo_down','↓',slot,slot===media.length-1)}${photo.offer_snapshot?controls('product_photo_original','Usar foto principal sem selo',slot):offer?controls('product_photo_badge','Aplicar selo',slot):''}</div>
      </div>`).join('')}</div>
+    ${channel==='whatsapp'&&media.length>1?`<div class="inline-actions"><small class="sub">${block.album_native===true?'Fotos agrupadas · álbum nativo':'Fotos em mensagens individuais'}</small>${controls('product_album_toggle',block.album_native===true?'Enviar separadamente':'Agrupar fotos em álbum',0)}</div>`:''}
     ${(media.length>0||isGeneralCaption(draft.blocks[index+1]))?generalCaptionControl(index):''}
     ${readOnly?'':`<div class="inline-actions"><label class="secondary">+ Imagem<input hidden type="file" data-product-upload="${e(block.id)}" multiple accept="image/*,.heic,.heif" ${media.length>=productMediaLimit?'disabled':''}></label>
     ${controls('product_restore','Restaurar fotos',0)}${controls('product_clear','Remover fotos',0,media.length===0)}${controls('product_refresh','Atualizar',0)}</div>`}
     <small class="sub">Prévia privada · aguardando autorização de divulgação e link.</small>
-    ${channel==='whatsapp'&&media.length>1?'<small class="sub">As fotos são preparadas em sequência, sem depender do álbum nativo. A confirmação do servidor é obrigatória.</small>':''}
+    ${channel==='whatsapp'&&media.length>1&&block.album_native===true?'<small class="sub">Galeria agrupada em álbuns de 2–4 fotos. Legendas individuais e geral preservadas.</small>':''}
    </section>`;
   }
   function refreshDraftProduct(block){
@@ -940,7 +942,7 @@
     const joinsPrevious=sameSet(draft.blocks[index-1]),joinsNext=sameSet(draft.blocks[index+1]);
     const grouped=album||joinsPrevious||joinsNext||block.type==='image'&&isGeneralCaption(draft.blocks[index+1]);
     const groupStart=grouped&&!joinsPrevious,groupEnd=grouped&&!joinsNext;
-    return `${groupStart?'<section class="structured-photo-set" aria-label="Conjunto de fotos"><p class="sub">'+(album?'Conjunto de fotos · converta em mensagens individuais para enviar':channel==='whatsapp'?'Fotos em sequência · uma mensagem por imagem':'Fotos da publicação')+'</p>':''}<article class="neo-structured-bubble" data-block-id="${e(block.id)}">
+    return `${groupStart?'<section class="structured-photo-set" aria-label="Conjunto de fotos"><p class="sub">'+(album?'Álbum nativo · fotos agrupadas no WhatsApp':channel==='whatsapp'?'Fotos em sequência · uma mensagem por imagem':'Fotos da publicação')+'</p>':''}<article class="neo-structured-bubble" data-block-id="${e(block.id)}">
      ${grouped&&!readOnly?`<button type="button" class="structured-icon structured-photo-remove" aria-label="Remover foto" data-editor="delete" data-index="${index}">×</button>`:''}
      ${block.type==='image'?'<img data-editor-image="'+e(block.id)+'" alt="Imagem da campanha" role="button" tabindex="0" aria-label="Ampliar imagem da campanha" hidden>':''}
      ${block.type==='image'?'<p class="sub" data-editor-media-status="'+e(block.id)+'" hidden></p>':''}
@@ -961,7 +963,7 @@
       ${(['text','image','product','document','community','file','link'].includes(block.type)||productDraft(block))?`<button type="button" class="text-btn" data-editor="edit" data-index="${index}">${block.type==='text'?'Editar texto':'Editar legenda'}</button>`:''}
       ${['image','file'].includes(block.type)?`<button type="button" class="text-btn" data-editor="caption_split" data-index="${index}">${block.text?'Separar legenda em outra mensagem':'Manter sem legenda'}</button>${draft.blocks[index+1]?.type==='text'&&!isGeneralCaption(draft.blocks[index+1])?'<button type="button" class="text-btn" data-editor="caption_join" data-index="'+index+'">Usar texto seguinte como legenda</button>':''}`:''}
       ${['duplicate','up','down','delete'].map((a,i)=>`<button type="button" class="text-btn" data-editor="${a}" data-index="${index}" ${a==='up'&&!index||a==='down'&&index===draft.blocks.length-1?'disabled':''}>${['Duplicar','Subir','Descer','Excluir'][i]}</button>`).join('')}
-     </div></details>`}</article>${groupEnd?(!album?generalCaptionControl(index):'')+'</section>':''}`;
+     </div></details>`}</article>${groupEnd?generalCaptionControl(index)+'</section>':''}`;
    }).join('')||'<p class="sub">Adicione um bloco para revisar a mensagem.</p>';
    if(channel==='app'){
     const title=document.createElement('h2');title.className='structured-app-popup-title';title.textContent=draft.title||'Título da notificação';preview.prepend(title);
@@ -1066,6 +1068,7 @@
   const richMode=()=>testWA&&(Boolean(publication)||draft.blocks.length!==1||draft.blocks.some(block=>block.type!=='text'||/(https?:\/\/|www\.)/i.test(block.text||''))||
    draft.blocks.map(block=>block.text||'').join('\n\n').trim().length>160);
   let checkDispatch=false,checkScheduled=false,productAppConfirmation=null,productWAConfirmation=null;
+  const albumAllowed=()=>channel==='whatsapp'&&gates.whatsapp_rich?.album_ready===true&&!albumDraftIssue(draft.blocks);
   const productWAContext=()=>channel==='whatsapp'&&Boolean(publication)&&(officialWA||staging)&&(state.productRemote||hasProductDraft(draft.blocks));
   const officialProductContext=()=>channel==='app'&&!testApp&&Boolean(publication)&&!state.productRemote;
   const officialProductGallery=()=>officialProductContext()&&gates.app_product_gallery===true&&
@@ -1084,7 +1087,7 @@
    if(channel==='whatsapp'&&generalCaptionPlan(draft.blocks).error)add('general_caption','Confira a legenda geral e o limite de caracteres','compose','blocked');
    if((state.productRemote||hasProductDraft(draft.blocks))&&!testApp&&!officialProductReady()&&!productWAContext())add('product_draft',officialProductGallery()?'Para este formato, ative o pop-up e desative o push.':productHold,'menu','blocked');
    if(testApp&&(state.productRemote||hasProductDraft(draft.blocks))&&(!state.productRemote||!sameDraft(state.productSavedDraft,draft)))add('product_save','Salve a revisão privada antes de publicar','menu');
-   if(hasNativeAlbum(draft.blocks))add('album','Álbum nativo ainda não homologado; envio e agendamento bloqueados','photo','blocked');
+   if(usesNativeAlbum(draft.blocks)&&!albumAllowed())add('album','Álbum: confira a conexão e a versão 0.2.33 do Connect.','photo','blocked');
    if(channel==='whatsapp'&&!productWAContext()&&draft.blocks.length>6)add('limit','Limite de 6 blocos por grupo','menu');
    if(productWAContext()&&draft.blocks.some(b=>!['text','link','image','file','product_draft'].includes(b.type)))add('gallery_media','Confira os tipos de bloco aceitos pela galeria neste ambiente.','menu','blocked');
    if(draft.blocks.some(b=>b.type==='file')&&!libraryOriginalReady())add('file','Envio de arquivos bloqueado neste canal','file_help','blocked');
@@ -1132,7 +1135,7 @@
     &&(b.type!=='file'||/\.(pdf|mp4|mov)$/.test(b.media_path||''))
     &&(b.type!=='link'||Boolean(validLink(b.url)))
     &&(!['product','document','community'].includes(b.type)||Boolean(b.ref)));
-   const allow=Boolean(!hasNativeAlbum(draft.blocks)&&!state.productRemote&&(!hasProductDraft(draft.blocks)||officialProductReady())&&!(publication&&state.dispatchConfirmed)&&!publication?.paused&&(!publication||channel==='app'||rich)&&enabled&&clean&&eligible&&pinned&&(appRich?appBlocks:rich?richBlocks:textOnly&&short));
+   const allow=Boolean((!hasNativeAlbum(draft.blocks)||albumAllowed())&&!state.productRemote&&(!hasProductDraft(draft.blocks)||officialProductReady())&&!(publication&&state.dispatchConfirmed)&&!publication?.paused&&(!publication||channel==='app'||rich)&&enabled&&clean&&eligible&&pinned&&(appRich?appBlocks:rich?richBlocks:textOnly&&short));
    dispatchReady.publish=Boolean(allow&&!(channel==='whatsapp'&&!testWA&&!gates.devices?.some(d=>d.ready)));
    dispatchReady.schedule=Boolean(allow&&draft.planned_local&&Date.parse(draft.planned_local+'-03:00')>Date.now()&&!(testWA&&!(rich?gates.whatsapp_rich?.ready:gates.whatsapp_test?.schedule_ready)));
    $('[data-editor=publish]').disabled=dispatching||saving||preparingDispatch;
@@ -1228,7 +1231,7 @@
    const output=channel==='whatsapp'?generalCaptionPlan(draft.blocks).blocks:draft.blocks;
    const description=output.map(block=>labels[block.type]||block.type).join(', ')||'Sem conteúdo';
    const photos=draft.blocks.filter(block=>block.type==='image').length;
-   const sequential=channel==='whatsapp'&&photos>1&&!hasNativeAlbum(draft.blocks)?`${photos} fotos em mensagens separadas, na ordem da conversa`:'';
+   const sequential=usesNativeAlbum(draft.blocks)?'Álbum nativo de fotos':channel==='whatsapp'&&photos>1?`${photos} fotos em mensagens separadas, na ordem da conversa`:'';
    const settings=draft.app_settings;
    let rules='';
    if(channel==='app'&&settings){
@@ -1289,9 +1292,9 @@
      const preview=await cloud.campaignCentral('product_preview',args);
      if(preview?.preview_valid===true)preparationView('Campanha conferida.',true);
      if(!current()||state.revision!==revision||stableDraft(draft)!==localFingerprint)return;
-     if(preview?.preview_valid!==true){explain(({product_unavailable:'Produto indisponível.',offer_revalidation_required:'Oferta inválida ou vencida para o horário.',destination_not_authorized:'Um destino perdeu a autorização.',media_revalidation_required:'Imagem não autorizada ou indisponível.',media_version_missing:'Imagem sem versão verificável.',transport_limit:staging?'Limite de seis mensagens no grupo autorizado de Teste.':'Limite de 12 mensagens por grupo e 180 por lote.',mixed_blocks_not_supported_yet:'Este tipo de bloco ainda não foi autorizado junto à galeria.',custom_art_copy_required:'A cópia privada da arte não coincide com a original. Reabra e salve novamente.',offer_art_changed:'A oferta da arte mudou. Gere o selo novamente.',original_unavailable:'Arquivo original ou capacidade do Connect indisponível.',native_album_unavailable:'Álbum nativo não habilitado. Utilize as imagens em sequência.',caption_too_long:'A legenda completa ultrapassa o limite.',invalid_schedule:'Confira a data e horário.'})[preview?.reason]||'O servidor não autorizou a composição.');return;}
+     if(preview?.preview_valid!==true){explain(({product_unavailable:'Produto indisponível.',offer_revalidation_required:'Oferta inválida ou vencida para o horário.',destination_not_authorized:'Um destino perdeu a autorização.',media_revalidation_required:'Imagem não autorizada ou indisponível.',media_version_missing:'Imagem sem versão verificável.',transport_limit:staging?'Limite de seis mensagens no grupo autorizado de Teste.':'Limite de 12 mensagens por grupo e 180 por lote.',mixed_blocks_not_supported_yet:'Este tipo de bloco ainda não foi autorizado junto à galeria.',custom_art_copy_required:'A cópia privada da arte não coincide com a original. Reabra e salve novamente.',offer_art_changed:'A oferta da arte mudou. Gere o selo novamente.',original_unavailable:'Arquivo original ou capacidade do Connect indisponível.',native_album_unavailable:'Confira o Connect 0.2.33, o grupo autorizado e a composição do álbum.',caption_too_long:'A legenda completa ultrapassa o limite.',invalid_schedule:'Confira a data e horário.'})[preview?.reason]||'O servidor não autorizou a composição.');return;}
      if(preview.publish_enabled!==true){
-      const details=(preview.preview?.messages||[]).map((m,i)=>String(i+1)+'. '+(m.kind==='image'?'Imagem':m.kind==='file'?'Arquivo · '+(m.original_name||''):m.kind==='link'?'Link':'Texto')+(m.body?' · '+m.body:'')).join('\n\n');
+      const details=(preview.preview?.messages||[]).map((m,i)=>String(i+1)+'. '+(m.kind==='album'?'Álbum · '+(m.album_items?.length||0)+' fotos':m.kind==='image'?'Imagem':m.kind==='file'?'Arquivo · '+(m.original_name||''):m.kind==='link'?'Link':'Texto')+(m.kind==='album'?(m.album_items||[]).map((p,i)=>p.text?'\nFoto '+(i+1)+' · '+p.text:'').join(''):(m.body?' · '+m.body:''))).join('\n\n');
       explain('Prévia conferida: '+preview.message_count_per_group+' mensagem(ns) por grupo. Envio do novo formato ainda desativado no servidor.\n\n'+details);return;
      }
      const fp=preview.confirmation_fingerprint;
@@ -1301,7 +1304,7 @@
      pendingDispatch=scheduled;
      $('[data-confirm-question]').textContent=publication.replaceBatch?'Substituir o agendamento anterior?':scheduled?'Confirmar o agendamento da galeria?':'Autorizar o envio externo da galeria agora?';
      $('[data-confirm-summary]').textContent=draft.title+' · '+dispatchSummary(scheduled)+' · '+preview.message_count_per_group+' mensagem(ns) por grupo. Confirme que estes conteúdos podem ser divulgados aos destinos.';
-     $('[data-confirm-content]').textContent=(preview.preview?.messages||[]).map((m,i)=>String(i+1)+'. '+(m.kind==='image'?'Imagem':m.kind==='file'?'Arquivo · '+(m.original_name||''):m.kind==='link'?'Link':'Texto')+(m.body?' · '+m.body:'')).join('\n\n');
+     $('[data-confirm-content]').textContent=(preview.preview?.messages||[]).map((m,i)=>String(i+1)+'. '+(m.kind==='album'?'Álbum · '+(m.album_items?.length||0)+' fotos':m.kind==='image'?'Imagem':m.kind==='file'?'Arquivo · '+(m.original_name||''):m.kind==='link'?'Link':'Texto')+(m.kind==='album'?(m.album_items||[]).map((p,i)=>p.text?'\nFoto '+(i+1)+' · '+p.text:'').join(''):(m.body?' · '+m.body:''))).join('\n\n');
      openPane('confirmation',trigger);return;
     }catch{if(current())explain('Não foi possível conferir a galeria no servidor. Nenhum envio foi iniciado.');}
     return;
@@ -1337,7 +1340,6 @@
     }catch{if(current()&&state.revision===revision&&stableDraft(draft)===fingerprint)explain('Não foi possível verificar a revisão. Reabra o rascunho e tente novamente.');}
     return;
    }
-   if(hasNativeAlbum(draft.blocks)){explain('Álbum nativo ainda em homologação. Salve o rascunho; não haverá envio ou conversão automática.');return;}
    if(testApp&&draft.app_settings?.popup_enabled===false){explain('Em Teste, somente o pop-up está disponível. Marque a exibição interna para homologar.');return;}
    if(draft.blocks.some(b=>b.type==='file')&&!libraryOriginalReady()){explain('Envio de arquivo original desativado no servidor. O rascunho foi preservado; use Capa + link quando disponível.');return;}
    startPreparation(false,false);explain('');
@@ -1406,7 +1408,7 @@
     finally{dispatching=false;}
     return;
    }
-   if(hasNativeAlbum(draft.blocks)){tell('Envio nativo de álbum ainda não homologado.');return;}
+   if(hasNativeAlbum(draft.blocks)&&!albumAllowed()){tell('Envio nativo de álbum exige Connect 0.2.33 conectado e grupo autorizado.');return;}
    showGate();if(!dispatchReady[scheduled?'schedule':'publish']){tell('A versão ou a autorização mudou. Confira antes de confirmar.');return;}
    const rich=testWA&&richMode();
    if(publication&&channel==='whatsapp'&&!rich){tell('O envio exige Connect compatível e destinos sincronizados autorizados.');return;}
@@ -1819,7 +1821,8 @@
      if(!current()||draft.blocks.length+prepared.length>32)return;
      await storeMedia('readwrite',store=>{for(const row of prepared)store.put(row.jpeg,mediaKey(row.id));});
      if(!current()||draft.blocks.length+prepared.length>32){await storeMedia('readwrite',store=>{for(const row of prepared)store.delete(mediaKey(row.id));}).catch(()=>{});return;}
-     draft.blocks.push(...prepared.map(row=>({id:row.id,type:'image',name:row.name,layout:'caption',text:''})));captionTarget=null;composeAction();closeSheet();render();changed();saveLocal();tell(channel==='whatsapp'?'Fotos preparadas na ordem da conversa. Cada foto terá sua própria mensagem.':'Fotos adicionadas na ordem da publicação.');
+     const albumId=channel==='whatsapp'?uuid():null;
+     draft.blocks.push(...prepared.map(row=>({id:row.id,type:'image',name:row.name,layout:'caption',text:'',...(albumId?{album_id:albumId}:{})})));captionTarget=null;composeAction();closeSheet();render();changed();saveLocal();tell(albumId?'Álbum nativo preparado. Adicione legendas individuais e geral.':channel==='whatsapp'?'Fotos preparadas na ordem da conversa. Cada foto terá sua própria mensagem.':'Fotos adicionadas na ordem da publicação.');
     }catch{if(current())tell('Não foi possível preparar todas as fotos. O rascunho anterior foi mantido.');}
     finally{mediaSelectionBusy=false;}
     return;
@@ -2033,7 +2036,7 @@
      draftProducts.set(item.id,item);
      const id=uuid();
      const block={id,type:'product_draft',product_version:1,ref:item.id,text:'',
-      product_media:item.gallery.map(path=>({source:'gallery',path}))};
+      product_media:item.gallery.map(path=>({source:'gallery',path})),...(channel==='whatsapp'?{album_native:true}:{})};
      draft.blocks.push(block);
      captionTarget=id;composeAction();closeSheet();render();changed();saveLocal();
      // App uses live catalog prices and original photos. WhatsApp validates the baked offer at dispatch.
@@ -2303,7 +2306,7 @@
    }
    const format=control.dataset.format;
    if(format){toggleFormat(format);return;}
-   const action=control.dataset.editor,blockId=renderedBlockIds[Number(control.dataset.index)];
+   const action=control.dataset.editor,controlIndex=Number(control.dataset.index),blockId=renderedBlockIds[controlIndex];
    if(action)dismissKeyboard();
    if(!['text','caption','expand'].includes(action)&&!flushCaptions())return;
    const index=draft.blocks.findIndex(b=>b.id===blockId),block=draft.blocks[index];
@@ -2444,6 +2447,7 @@
     if(readOnly||mediaSelectionBusy)return;
     if(productPhotoEditing){tell('Salve a legenda da foto antes de alterar a galeria.');return;}
     const slot=Number(control.dataset.slot),media=block.product_media;
+    if(action==='product_album_toggle'&&channel==='whatsapp'&&media.length>1){if(block.album_native===true)delete block.album_native;else block.album_native=true;render();changed();saveLocal();return;}
     if(action==='product_photo_remove'&&media[slot])media.splice(slot,1);
     if(action==='product_clear')block.product_media=[];
     if(action==='product_photo_original'&&media[slot]?.offer_snapshot){
@@ -2473,8 +2477,8 @@
    }
    if(action==='prepare_thumbs'){void prepareCatalogThumbs();return;}
    if(action==='catalog_search')void searchCatalog();
-   if(action==='product_reference_only'&&catalogRows[index]){addCatalogReference(catalogRows[index]);return;}
-   if(action==='reference'&&catalogRows[index]){await chooseLibraryShare(catalogRows[index],control);return;}
+   if(action==='product_reference_only'&&catalogRows[controlIndex]){addCatalogReference(catalogRows[controlIndex]);return;}
+   if(action==='reference'&&catalogRows[controlIndex]){await chooseLibraryShare(catalogRows[controlIndex],control);return;}
    if(action==='community_reference'&&communityShare?.post&&!communityShare.busy){addCatalogReference(communityShare.row);return;}
     if(action==='community_import'){await importCommunity();return;}
     if(action==='library_permission_apply'){await applyLibrarySharePermission();return;}
@@ -2545,6 +2549,10 @@
    if(['up','down'].includes(action)&&block){
     const to=index+(action==='up'?-1:1);
     if(pendingGeneralCaptions.size){tell('Salve a legenda geral antes de reordenar.');return;}
+    if(block.album_id&&draft.blocks[to]?.album_id!==block.album_id||draft.blocks[to]?.album_id&&block.album_id!==draft.blocks[to].album_id){
+     const album=block.album_id||draft.blocks[to]?.album_id;const last=draft.blocks.findLastIndex(b=>b.album_id===album);
+     if(isGeneralCaption(draft.blocks[last+1])){tell('Remova temporariamente a legenda geral para mover o álbum inteiro.');return;}
+    }
     if(isGeneralCaption(block)||isGeneralCaption(draft.blocks[to])||productDraft(block)&&isGeneralCaption(draft.blocks[index+1])||productDraft(draft.blocks[to])&&isGeneralCaption(draft.blocks[to+1])){
      tell('A legenda geral acompanha as fotos. Reordene as imagens dentro do conjunto.');return;
     }
