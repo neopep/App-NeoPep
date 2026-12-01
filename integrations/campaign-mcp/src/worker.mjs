@@ -37,7 +37,7 @@ export function createHandler({authorize=async()=>null,environment='test',origin
  const metadataUrl=oauth?new URL('/.well-known/oauth-protected-resource/mcp',oauth.protectedResource.resource).href:null;
  const authHeader=metadataUrl?'Bearer resource_metadata="'+metadataUrl+'"':'Bearer';
  const allowedOrigins=new Set(origins);
- const handoffTools=new Set(['prepare_operation_handoff','get_operation_result','duplicate_publication_draft','copy_campaign_channel_draft']);
+ const handoffTools=new Set(['prepare_operation_handoff','get_operation_result','duplicate_publication_draft','copy_campaign_channel_draft','review_commercial_publication']);
  const nativeReads=typeof readCampaign==='function'?campaignTools.map(tool=>({
   ...tool,inputSchema:{...tool.inputSchema,properties:{...tool.inputSchema.properties,
    channel:{enum:readChannels.filter(value=>tool.inputSchema.properties.channel.enum.includes(value))}}}

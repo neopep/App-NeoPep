@@ -270,3 +270,26 @@ test('management proposals preserve typed input and never call privileged confir
  assert.deepEqual(await read(principal,'get_operation_result',{channel:'whatsapp',preview_id:id}),{state:'paused'});
  assert.equal(calls.at(-1).p_phase,'status');
 });
+
+test('commercial preview uses the saved revision and redacts storage data',async()=>{
+ const id='11111111-1111-4111-8111-111111111111';
+ const principal={id,ownerId:id,environment:'test',campaignAdmin:true,scopes:['campaigns:read','campaigns:drafts']};
+ const actions=[];
+ const reader=createCampaignReader({publishableKey:'fixture',operationHandoff:true,sessionFor:async()=> 'session',request:async(url,options)=>{
+  if(url.endsWith('/user'))return Response.json({id});
+  const call=JSON.parse(options.body);
+  actions.push(call);
+  if(call.p_action==='get')return Response.json({campaign_id:id,deleted_at:null,publications:[{id,revision:7}]});
+  return Response.json({preview_valid:true,confirmation_fingerprint:'discard',preview:{messages:[
+   {kind:'album',album_items:[{media_path:'private/gallery',text:'Oferta R$ 100'}]},
+   {kind:'link',body:'https://teste.app.neopep.com.br/?product=fixture\nhttps://private.example/storage/v1/object/sign/key?token=secret'}
+  ]}});
+ }});
+ const out=await reader(principal,'review_commercial_publication',{channel:'whatsapp',campaign_id:id,publication_id:id,scheduled:true});
+ assert.deepEqual(actions.map(x=>x.p_action),['get','product_preview']);
+ assert.deepEqual(actions[1].p_data,{campaign_id:id,publication_id:id,revision:7,scheduled:true});
+ assert.deepEqual(out,{state:'preview',revision:7,messages:[
+  {kind:'album',body:'',captions:['Oferta R$ 100']},
+  {kind:'link',body:'https://teste.app.neopep.com.br/?product=fixture',captions:[]}
+ ]});
+});

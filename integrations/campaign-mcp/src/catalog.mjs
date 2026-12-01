@@ -120,3 +120,12 @@ campaignTools.push(
  annotations:readAnnotation,inputSchema:object({channel:{enum:['whatsapp']},preview_id:operationId}),
  outputSchema:object({state:{enum:['pending','expired','registered','cancelled','paused','resumed']},batch_id:operationId,series_id:operationId,publications:{type:'array',maxItems:30,items:object({publication_id:operationId,batch_id:operationId,state:{const:'registered'}})}},['state'])}
 );
+
+campaignTools.push({
+ name:'review_commercial_publication',
+ description:'Consulta a prévia comercial nativa do rascunho WhatsApp no Teste. Retorna preços, links e legendas quando presentes na composição autorizada.',
+ annotations:readAnnotation,
+ inputSchema:object({channel:{enum:['whatsapp']},campaign_id:operationId,publication_id:operationId,scheduled:{type:'boolean'}}),
+ outputSchema:object({state:{enum:['preview','unavailable']},revision:{type:'integer'},
+  messages:{type:'array',items:object({kind:{enum:['album','image','file','link','text','product']},body:{type:'string'},captions:strings})}})
+});

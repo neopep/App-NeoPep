@@ -61,7 +61,7 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
    !principal.scopes?.includes('campaigns:read')||!uuid(principal.ownerId))
    throw Error('FORBIDDEN');
   const channel=input.channel;
-  if(!['app','whatsapp'].includes(channel)||!channels.includes(channel)||!['list_campaigns','get_campaign','get_publication_content','list_authorized_assets','list_destinations','get_app_campaign_report','review_publication_schedule','prepare_operation_handoff','get_operation_result','duplicate_publication_draft','copy_campaign_channel_draft'].includes(operation))
+  if(!['app','whatsapp'].includes(channel)||!channels.includes(channel)||!['list_campaigns','get_campaign','get_publication_content','list_authorized_assets','list_destinations','get_app_campaign_report','review_publication_schedule','prepare_operation_handoff','get_operation_result','duplicate_publication_draft','copy_campaign_channel_draft','review_commercial_publication'].includes(operation))
    throw Error('CAPABILITY_UNAVAILABLE');
   const handoff=operation==='prepare_operation_handoff',operationResult=operation==='get_operation_result';
   const duplicate=operation==='duplicate_publication_draft',copy=operation==='copy_campaign_channel_draft';
@@ -97,6 +97,10 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
   const report=operation==='get_app_campaign_report';
   if(report&&channel!=='app')throw Error('CAPABILITY_UNAVAILABLE');
   if(report&&(Object.keys(input).some(k=>!['channel','campaign_id','publication_id'].includes(k))||(input.publication_id!==undefined&&!uuid(input.publication_id))))throw Error('INVALID_INPUT');
+  const commercial=operation==='review_commercial_publication';
+  if(commercial&&(!operationHandoff||profile.name!=='test'||channel!=='whatsapp'||
+   !principal.scopes.includes('campaigns:drafts')))throw Error('CAPABILITY_UNAVAILABLE');
+  if(commercial&&(!uuid(input.publication_id)||typeof input.scheduled!=='boolean'))throw Error('INVALID_INPUT');
   const listing=operation==='list_campaigns',content=operation==='get_publication_content',assets=operation==='list_authorized_assets',destinations=operation==='list_destinations';
   if(!listing&&!assets&&!destinations&&!operationResult&&!uuid(input.campaign_id))throw Error('INVALID_INPUT');
   if(content&&!uuid(input.publication_id))throw Error('INVALID_INPUT');
@@ -197,6 +201,24 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
    if(response.status===403||response.status===404)throw Error('NOT_FOUND_OR_FORBIDDEN');
    if(!response.ok)throw Error('UPSTREAM_UNAVAILABLE');
    return projectAppReport(await response.json(),profile.name,input.campaign_id,input.publication_id??null);
+  }
+  if(commercial){
+   if(!Object.hasOwn(data,'deleted_at')||data.archived_at)throw Error('CAPABILITY_UNAVAILABLE');
+   const pub=publications.find(row=>row.id===input.publication_id);
+   if(!pub||!Number.isSafeInteger(pub.revision)||pub.revision<1)throw Error('NOT_FOUND_OR_FORBIDDEN');
+   const result=await rpc('product_preview',{campaign_id:input.campaign_id,publication_id:pub.id,
+    revision:pub.revision,scheduled:input.scheduled});
+   if(result?.preview_valid!==true)return {state:'unavailable',revision:pub.revision,messages:[]};
+   const messages=result.preview?.messages;
+   if(!Array.isArray(messages)||!messages.length||messages.length>12||
+    messages.some(message=>!['album','image','file','link','text','product'].includes(message?.kind)))
+    throw Error('UPSTREAM_UNAVAILABLE');
+   const safeText=value=>typeof value==='string'?value.slice(0,4000).split('\n')
+    .filter(line=>!/(?:\/storage\/v1\/|[?&](?:token|signature|apikey|x-amz-[^=]*)=)/i.test(line)).join('\n'):'';
+   return {state:'preview',revision:pub.revision,messages:messages.map(message=>({
+    kind:message.kind,body:safeText(message.body),
+    captions:Array.isArray(message.album_items)?message.album_items.slice(0,4).map(item=>safeText(item?.text)):[]
+   }))};
   }
   if(content||proposal){
    // New operation is fail-closed until the native deleted_at marker is present.

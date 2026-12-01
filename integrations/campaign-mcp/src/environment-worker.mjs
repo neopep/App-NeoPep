@@ -104,7 +104,7 @@ export async function environmentHandler(profile,env,request=fetch){
   operationHandoff,appRecurrences:readChannels.includes('app')
  });
  const readCampaign=async(principal,operation,input)=>{
-  if(['prepare_operation_handoff','get_operation_result'].includes(operation)&&
+  if(['prepare_operation_handoff','get_operation_result','review_commercial_publication'].includes(operation)&&
    await call('environment/drafts',{})!==true)throw Error('FORBIDDEN');
   return readNative(principal,operation,input);
  };
