@@ -784,7 +784,6 @@
     ${(media.length>0||isGeneralCaption(draft.blocks[index+1]))?generalCaptionControl(index):''}
     ${readOnly?'':`<div class="inline-actions"><label class="secondary">+ Imagem<input hidden type="file" data-product-upload="${e(block.id)}" multiple accept="image/*,.heic,.heif" ${media.length>=productMediaLimit?'disabled':''}></label>
     ${controls('product_restore','Restaurar fotos',0)}${controls('product_clear','Remover fotos',0,media.length===0)}${controls('product_refresh','Atualizar',0)}</div>`}
-     ${channel==='whatsapp'&&row?.visibility==='public'&&row.hidden===false&&row.active===true&&Number(row.stock)>0&&/^[a-f0-9-]{36}$/.test(block.ref)?`<p class="sub" style="overflow-wrap:anywhere">${e(new URL('/?produto='+encodeURIComponent(block.ref)+'#loja',location.origin).href)}</p>`:''}
     <small class="sub">Prévia privada · aguardando autorização de divulgação e link.</small>
     ${channel==='whatsapp'&&media.length>1&&block.album_native===true?'<small class="sub">Galeria agrupada em álbuns de 2–4 fotos. Legendas individuais e geral preservadas.</small>':''}
    </section>`;
@@ -819,7 +818,14 @@
    return `<section class="structured-product">
     ${product.image?`<img src="${e(product.image)}" alt="" referrerpolicy="no-referrer">`:''}
     <strong>${e(product.label)}</strong><span><strong>${e(price)}</strong> · Disponível</span>
-    ${product.link?`<a href="${e(product.link)}" target="_blank" rel="noopener noreferrer">${e(product.link)}</a>`:''}</section>`;
+    </section>`;
+  }
+  function productPreviewLink(block){
+   if(block.type==='product')return products.get(block.ref)?.link||'';
+   if(!productDraft(block)||channel!=='whatsapp')return '';
+   const row=draftProducts.get(block.ref);
+   return row?.visibility==='public'&&row.hidden===false&&row.active===true&&Number(row.stock)>0&&/^[a-f0-9-]{36}$/.test(block.ref)
+    ?new URL('/?produto='+encodeURIComponent(block.ref)+'#loja',location.origin).href:'';
   }
   function loadProduct(block,verified=null){
    if(products.has(block.ref))return;
@@ -968,7 +974,7 @@
    objectUrls.clear();
    preview.innerHTML=draft.blocks.map((block,index)=>{
     if(captionPlan.attached.has(block.id))return '';
-    const link=linkFor(block),album=block.album_id;
+    const link=productPreviewLink(block)||linkFor(block),album=block.album_id;
     const sameSet=other=>block.type==='image'&&other?.type==='image'&&(other.album_id||null)===(album||null);
     const joinsPrevious=sameSet(draft.blocks[index-1]),joinsNext=sameSet(draft.blocks[index+1]);
     const grouped=album||joinsPrevious||joinsNext||block.type==='image'&&isGeneralCaption(draft.blocks[index+1]);
