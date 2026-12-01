@@ -3,6 +3,7 @@ import hashlib
 import json
 import subprocess
 import time
+from persistent_runner import candidate_receipt
 
 IMAGE = 'neopep-validator:candidate'
 SCANNER = 'neopep-clamd-test'
@@ -26,6 +27,7 @@ def parser(image, mime, data):
 
 def main():
     image = subprocess.check_output(['docker','image','inspect',IMAGE,'--format','{{.Id}}'],text=True).strip()
+    scanner_id = subprocess.check_output(['docker','inspect',SCANNER,'--format','{{.Id}}'],text=True).strip()
     for mime, source in FIXTURES.items():
         fixture = run(SAFE + ['--entrypoint','/usr/bin/python3',image,'-c',source], timeout=30)
         if fixture.returncode or not fixture.stdout:
@@ -50,6 +52,13 @@ def main():
         if malformed.returncode != 1 or json.loads(malformed.stdout).get('fullParse') is not False:
             raise RuntimeError(mime+' malformed fixture not rejected')
         print(f'{mime}: trailing bytes rejected',flush=True)
+        start = time.monotonic()
+        integrated = candidate_receipt(image,scanner_id,mime,data)
+        if not integrated or integrated.get('sha256') != hashlib.sha256(data).hexdigest():
+            raise RuntimeError(mime+' persistent runner refused clean fixture')
+        if candidate_receipt(image,scanner_id,mime,data+b'NEO_INVALID_TRAILER') is not None:
+            raise RuntimeError(mime+' persistent runner accepted malformed fixture')
+        print(f'{mime}: persistent runner OK; malformed rejected ({time.monotonic()-start:.3f}s for both)',flush=True)
     print('SYNTHETIC_SMOKE_OK (not an authorization to enable uploads)')
 
 if __name__ == '__main__':
