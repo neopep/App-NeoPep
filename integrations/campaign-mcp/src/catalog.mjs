@@ -4,7 +4,7 @@ import draft from '../contracts/tools.v1.draft.json' with {type:'json'};
 const environment={type:'string',enum:['test','production']};
 const strings={type:'array',items:{type:'string'}};
 const object=(properties,required=Object.keys(properties))=>({type:'object',properties,required,additionalProperties:false});
-export const version='1.0.0-preview.6';
+export const version='1.0.0-preview.7';
 const outputs={
  get_publication_guide:publicationGuideSchema,
  get_capabilities:object({environment,contract_version:{const:version},enabled_tools:strings,restrictions:strings}),
@@ -50,6 +50,9 @@ export const campaignTools=['list_campaigns','get_campaign'].map(name=>{
 const readAnnotation={readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false};
 const assetKind={enum:['product','document','community']};
 campaignTools.push(
+ {name:'get_app_campaign_report',description:'Consultar totais agregados de público, visualizações, cliques e push da campanha App ou publicação. Teste informa somente pop-up de homologação; push e cliques indisponíveis ficam nulos. Aceite push não comprova entrega. Nunca retorna nomes, e-mails, contas ou histórico individual.',annotations:readAnnotation,
+ inputSchema:{type:'object',additionalProperties:false,required:['channel','campaign_id'],properties:{channel:{enum:['app']},campaign_id:{type:'string',format:'uuid'},publication_id:{type:'string',format:'uuid'}}},
+ outputSchema:object({environment,campaign_id:{type:'string'},publication_id:nullableString,eligible:nullableInteger,not_viewed:nullableInteger,views:nullableInteger,viewers:nullableInteger,eligible_viewers:nullableInteger,clickers:nullableInteger,push:{anyOf:[{type:'null'},object({accepted:nullableInteger,failed:nullableInteger,unavailable:nullableInteger,unauthorized:nullableInteger,pending:nullableInteger})]},report_scope:{enum:['official','test_popup_only']}})},
  {name:'get_publication_content',description:'Ler conteúdo editorial e revisão da publicação do titular. Retorna texto, rótulos e tipos, não caminhos de mídia ou URLs privadas. Depende do gate de exclusão nativo.',annotations:readAnnotation,
  inputSchema:{type:'object',additionalProperties:false,required:['channel','campaign_id','publication_id'],properties:{channel,campaign_id:{type:'string',format:'uuid'},publication_id:{type:'string',format:'uuid'}}},
  outputSchema:object({campaign_id:{type:'string'},publication_id:{type:'string'},channel,revision:{type:'integer'},title:{type:'string'},planned_local:nullableString,timezone:nullableString,editable_draft:{type:'boolean'},blocks:{type:'array',items:object({id:{type:'string'},type:{enum:['text','image','file','link','product','document','community']},text:nullableString,label:nullableString,name:nullableString,album_id:{type:'string',format:'uuid'},has_attachment:{type:'boolean'},has_link:{type:'boolean'}},['id','type','text','label','name','has_attachment','has_link'])}})},

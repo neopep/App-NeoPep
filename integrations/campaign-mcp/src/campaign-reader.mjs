@@ -1,4 +1,5 @@
 import {campaignStatus,projectWhatsAppResult} from './campaign-status.mjs';
+import {projectAppReport} from './app-report.mjs';
 import {testProfile} from './environments.mjs';
 const uuid=value=>typeof value==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
 const label=value=>typeof value==='string'?value.slice(0,200):'';
@@ -57,8 +58,11 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
    !principal.scopes?.includes('campaigns:read')||!uuid(principal.ownerId))
    throw Error('FORBIDDEN');
   const channel=input.channel;
-  if(!['app','whatsapp'].includes(channel)||!channels.includes(channel)||!['list_campaigns','get_campaign','get_publication_content','list_authorized_assets','list_destinations'].includes(operation))
+  if(!['app','whatsapp'].includes(channel)||!channels.includes(channel)||!['list_campaigns','get_campaign','get_publication_content','list_authorized_assets','list_destinations','get_app_campaign_report'].includes(operation))
    throw Error('CAPABILITY_UNAVAILABLE');
+  const report=operation==='get_app_campaign_report';
+  if(report&&channel!=='app')throw Error('CAPABILITY_UNAVAILABLE');
+  if(report&&(Object.keys(input).some(k=>!['channel','campaign_id','publication_id'].includes(k))||(input.publication_id!==undefined&&!uuid(input.publication_id))))throw Error('INVALID_INPUT');
   const listing=operation==='list_campaigns',content=operation==='get_publication_content',assets=operation==='list_authorized_assets',destinations=operation==='list_destinations';
   if(!listing&&!assets&&!destinations&&!uuid(input.campaign_id))throw Error('INVALID_INPUT');
   if(content&&!uuid(input.publication_id))throw Error('INVALID_INPUT');
@@ -114,6 +118,16 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
   if(data?.deleted_at)throw Error('NOT_FOUND_OR_FORBIDDEN');
   if(data?.campaign_id!==input.campaign_id||!Array.isArray(data.publications))throw Error('UPSTREAM_UNAVAILABLE');
   const publications=data.publications.filter(row=>uuid(row?.id)&&!row.deleted_at);
+  if(report){
+   if(input.publication_id&&!publications.some(p=>p.id===input.publication_id))throw Error('NOT_FOUND_OR_FORBIDDEN');
+   const response=await request(profile.supabaseOrigin+'/rest/v1/rpc/neo_campaign_app_report_014',{
+    ...options,signal:AbortSignal.timeout(5000),method:'POST',headers:{...headers,'Content-Type':'application/json'},
+    body:JSON.stringify({p_action:'results',p_data:{campaign_id:input.campaign_id,publication_id:input.publication_id??null,offset:10000}})
+   });
+   if(response.status===403||response.status===404)throw Error('NOT_FOUND_OR_FORBIDDEN');
+   if(!response.ok)throw Error('UPSTREAM_UNAVAILABLE');
+   return projectAppReport(await response.json(),profile.name,input.campaign_id,input.publication_id??null);
+  }
   if(content){
    // New operation is fail-closed until the native deleted_at marker is present.
    if(!Object.hasOwn(data,'deleted_at'))throw Error('CAPABILITY_UNAVAILABLE');

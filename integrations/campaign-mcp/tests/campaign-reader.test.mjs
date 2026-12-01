@@ -129,3 +129,17 @@ test('App diferencia exibição e disponibilidade de envio WhatsApp',async()=>{
  const result=await read(principal,'get_campaign',{channel:'whatsapp',campaign_id:id});
  assert.equal(result.campaign.state,'needs_attention');assert.deepEqual(result.publications[0].schedules.map(s=>s.delivery_status),['deadline_reached','delivered']);assert.equal(result.publications[0].schedules[1].whatsapp_result.group_results[0].status,'delivered');assert(!JSON.stringify(result).includes('SECRET'));
  });
+
+test('App report validates campaign and publication before aggregate projection',async()=>{
+ const id='11111111-1111-4111-8111-111111111111',pid='22222222-2222-4222-8222-222222222222';
+ const principal={id,ownerId:id,environment:'test',campaignAdmin:true,scopes:['campaigns:read']};let reports=0;
+ const read=createCampaignReader({publishableKey:'fixture',sessionFor:async()=> 'session',channels:['app'],request:async(url,opts)=>{
+ if(url.endsWith('/user'))return Response.json({id});const q=JSON.parse(opts.body);
+ if(url.endsWith('neo_campaign_central_v1')){assert.equal(q.p_action,'app_get');return Response.json({campaign_id:id,publications:[{id:pid,deleted_at:null}]});}
+ assert(url.endsWith('neo_campaign_app_report_014'));assert.equal(q.p_action,'results');assert.deepEqual(q.p_data,{campaign_id:id,publication_id:pid,offset:10000});reports++;return Response.json({"eligible":12,"not_viewed":5,"views":11,"viewers":8,"eligible_viewers":7,"clickers":3,"push_accepted":6,"push_failed":1,"push_unavailable":2,"push_unauthorized":4,"push_pending":3,"rows":[{"name":"PRIVATE","email":"PRIVATE","user_id":"PRIVATE"}],"timeline":[{"user_id":"PRIVATE"}]});
+ }});
+ const input={channel:'app',campaign_id:id,publication_id:pid};const result=await read(principal,'get_app_campaign_report',input);assert.equal(result.views,11);assert.equal(result.push,null);assert(!JSON.stringify(result).includes('PRIVATE'));
+ await assert.rejects(read(principal,'get_app_campaign_report',{...input,publication_id:id}),/NOT_FOUND_OR_FORBIDDEN/);
+ await assert.rejects(read(principal,'get_app_campaign_report',{...input,history_user_id:id}),/INVALID_INPUT/);
+ await assert.rejects(read({...principal,environment:'production'},'get_app_campaign_report',input),/FORBIDDEN/);assert.equal(reports,1);
+});
