@@ -107,7 +107,8 @@
       "fix/campanhas-recuperacao-parcial-01430": false,
       "fix/campanhas-progresso-legendas-01431": false,
       "fix/campanhas-legenda-conjunto-01432": false,
-      "fix/campanhas-album-nativo-producao-01438": false
+      "fix/campanhas-album-nativo-producao-01438": false,
+      "homologacao/connect-ai-paridade-leitura-producao-20261201": false
     }
   },
   "ignoreCommand": "exit 1"

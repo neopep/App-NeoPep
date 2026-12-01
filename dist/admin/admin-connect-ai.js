@@ -2,6 +2,9 @@ window.NeoAdminConnectAI=(()=>{
  const markup=`<button type="button" class="secondary neo-connect-ai-entry" data-connect-ai-open aria-haspopup="dialog">
  <span aria-hidden="true">✦</span><span><strong>NeoPep Connect AI</strong><small>Integrações, automação e gerenciamento inteligente.</small></span><span aria-hidden="true">›</span>
  </button>`;
+ const localEnvironment=window.location?.origin==='https://app.neopep.com.br'?'production':'test';
+ const environmentNames={production:'Produção',test:'Teste'};
+ const packages={production:{file:'NeoPep_Connect_AI_Producao_1.0.5.zip',sha:'30eb394710a4c13fcc8add7d719e1e8957cbfb13af3f5b768126e122ef9216fb'},test:{file:'NeoPep_Connect_AI_Teste_1.0.5.zip',sha:'83bd516d6cc9107c66c35536eabbe07d35f81a85573da57b132e212c633d3f80'}};
  const clients={
   chatgpt:{label:'ChatGPT',help:'No ChatGPT Windows, adicione um servidor MCP personalizado por URL HTTPS e selecione OAuth. Use o ícone PNG abaixo. Valide Web e iPhone separadamente.',url:'https://developers.openai.com/plugins/build/plugins'},
   claude:{label:'Claude',help:'Em uma conta elegível, use um conector MCP remoto personalizado e autorize a conta NeoPep.',url:'https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp'},
@@ -21,18 +24,18 @@ window.NeoAdminConnectAI=(()=>{
   const pack=dialog.querySelector('[data-connect-ai-package]');
   function render(){
    const client=clients[select.value]||clients.chatgpt;
-   const cloudWeb=environment.value==='production'&&select.value==='chatgpt'&&surface.value==='web';
+   const cloudWeb=select.value==='chatgpt'&&surface.value!=='iphone';
    const mobile=surface.value==='iphone';
    const cloudPanel=dialog.querySelector('[data-connect-ai-cloud]');
    cloudPanel.hidden=!cloudWeb;
-   const supported=environment.value==='production'&&surface.value==='desktop'&&['codex','chatgpt'].includes(select.value);
+   const supported=environment.value===localEnvironment&&surface.value==='desktop'&&['codex','chatgpt'].includes(select.value);
    pack.hidden=!supported;
-   instructions.textContent=supported?'Baixe o ZIP 1.0.5, importe como novo plugin na página Plugins do ChatGPT, abra no aplicativo desktop e autorize a leitura no NeoPep. Se estiver substituindo uma instalação antiga que não reconhece o MCP, desinstale o plugin anterior antes de importar.':cloudWeb?'A integração Nuvem requer registro privado do servidor MCP pelo ChatGPT Web em uma conta elegível. Não importe o ZIP Desktop para esta modalidade.':mobile&&['chatgpt','codex'].includes(select.value)?'O ZIP Desktop não executa MCP no iPhone. O registro de MCP personalizado é feito pela Web em uma conta elegível; o uso móvel ainda não foi homologado.':client.help;
+   instructions.textContent=cloudWeb?'No ChatGPT, adicione um servidor MCP personalizado com OAuth e CIMD, mantendo a conexão existente se já funciona. O ZIP é uma alternativa para Desktop.':mobile&&['chatgpt','codex'].includes(select.value)?'O uso no iPhone ainda não foi homologado.':client.help;
+   if(supported&&localEnvironment==='test')instructions.textContent+=' O ZIP de Teste é candidato: instalação por ZIP ainda não homologada.';
    address.value=environment.value==='production'?'https://connect.neopep.com.br/mcp':'https://connect-teste.neopep.com.br/mcp';
    copyStatus.textContent='';
    official.href=cloudWeb||mobile&&['chatgpt','codex'].includes(select.value)?'https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt':client.url;
-   state.textContent=(environment.value==='production'?'Produção':'Teste')+
-    (supported?' · Desktop: ZIP 1.0.5 homologado no Codex Windows.':cloudWeb?' · Nuvem: registro privado pendente.':mobile?' · execução móvel não homologada.':' · esta combinação ainda não foi homologada.');
+   state.textContent=environmentNames[environment.value]+' · Somente leitura. '+(mobile?'Uso móvel não homologado.':environment.value==='test'?'MCP direto consultado com sucesso no ChatGPT.':'ZIP 1.0.5 utilizado anteriormente; MCP direto a validar nesta instalação.');
   }
   select.addEventListener('change',render);
   environment.addEventListener('change',render);
@@ -93,7 +96,9 @@ window.NeoAdminConnectAI=(()=>{
   const status=panel.querySelector('[role=status]'),approve=panel.querySelector('button');
   panel.hidden=false;
   panel.querySelector('[data-consent-client]').textContent=params.get('client_id')||'Cliente externo';
+  if((params.get('scope')||'campaigns:read')!=='campaigns:read'||!proof||!expires){approve.disabled=true;status.textContent='Solicitação inválida ou fora da leitura. Reinicie pelo cliente.';}
   approve.addEventListener('click',async()=>{
+   if(approve.disabled)return;
    approve.disabled=true;
    try{window.location.assign(await cloud.approveConnectAI(query,proof,expires));}
    catch{status.textContent='A autorização falhou ou expirou. Reinicie pelo cliente.';}
@@ -104,6 +109,8 @@ window.NeoAdminConnectAI=(()=>{
    panel.hidden=true;
   },{once:true});
   dialog.showModal();
+  if(!approve.disabled)approve.focus({preventScroll:true});
+  dialog.scrollTop=0;
  }
  function mountKnowledge(dialog,source=window.NeoConnectAIKnowledge){
   const panel=dialog.querySelector('[data-connect-ai-knowledge]');
@@ -149,8 +156,8 @@ window.NeoAdminConnectAI=(()=>{
   dialog.setAttribute('aria-labelledby','neoConnectAITitle');
   dialog.innerHTML=`<h2 id="neoConnectAITitle">NeoPep Connect AI</h2>
   <p>Integração externa com as campanhas do NeoPep.</p>
-  <p role="status">Produção: Desktop homologado no Codex Windows; Nuvem aguarda registro privado. Somente leitura.</p>
-  <section aria-label="Modalidades de integração"><h3>NeoPep Connect AI – Desktop</h3><p>Codex Windows · ZIP 1.0.5 homologado em duas contas.</p><h3>NeoPep Connect AI – Nuvem</h3><p>ChatGPT Web · conexão privada em conta elegível, ainda não registrada. iPhone: compatibilidade não homologada.</p></section>
+  <p role="status">${environmentNames[localEnvironment]} · Conexão MCP · Somente leitura.</p>
+  <section aria-label="Modalidades de integração"><h3>Conectar diretamente por MCP</h3><p>OAuth com CIMD, no ambiente selecionado. ZIP de Desktop disponível como alternativa. A conexão atual não precisa ser removida.</p></section>
   <section data-connect-ai-consent hidden aria-label="Autorizar integração">
    <h3>Autorizar integração</h3><p data-consent-client></p>
    <p>Permitir que este cliente consulte campanhas no NeoPep ${window.location?.origin==='https://app.neopep.com.br'?'Produção':'Teste'} com a sua conta?</p>
@@ -170,14 +177,14 @@ window.NeoAdminConnectAI=(()=>{
    <label>Endereço MCP candidato<input data-connect-ai-address readonly></label>
    <button type="button" class="secondary" data-connect-ai-copy>Copiar endereço MCP</button>
    <p role="status" data-connect-ai-copy-status></p>
-   <section data-connect-ai-package hidden><h3>Plugin homologado · 1.0.5</h3><p>Produção · somente leitura · sem chaves ou senhas no ZIP.</p><a class="secondary" href="../assets/NeoPep_Connect_AI_Producao_1.0.5.zip" download="NeoPep_Connect_AI_Producao_1.0.5.zip">Baixar plugin ZIP 1.0.5</a><p><small>SHA-256: 30eb394710a4c13fcc8add7d719e1e8957cbfb13af3f5b768126e122ef9216fb</small></p></section>
-   <section data-connect-ai-cloud hidden><h3>Configurar Nuvem (registro privado)</h3><p>Nome sugerido: NeoPep Connect AI – Nuvem. Autenticação: OAuth, CIMD quando disponível. Escopo: campaigns:read.</p><p>Abra Plugins pelo navegador, escolha Adicionar servidor MCP personalizado, informe o endereço acima e autorize sua conta administrativa NeoPep. A opção depende do plano e das permissões do workspace.</p><a class="secondary" href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">Abrir Plugins do ChatGPT</a><p>Não compartilhe tokens ou senhas. Após o registro, teste em uma nova conversa. Não confunda registro com homologação móvel.</p></section>
+   <section data-connect-ai-package hidden><h3>Plugin ZIP · 1.0.5</h3><p>${environmentNames[localEnvironment]} · somente leitura · ${localEnvironment==='test'?'candidato, instalação ainda não homologada':'pacote existente preservado'}.</p><a class="secondary" href="../assets/${packages[localEnvironment].file}" download="${packages[localEnvironment].file}">Baixar plugin ZIP 1.0.5</a><p><small>SHA-256: ${packages[localEnvironment].sha}</small></p></section>
+   <section data-connect-ai-cloud hidden><h3>Configurar servidor MCP personalizado</h3><p>Nome sugerido: NeoPep Connect AI – Produção ou Teste, conforme o ambiente. Autenticação: OAuth, CIMD quando disponível. Escopo: campaigns:read.</p><p>Abra Plugins pelo navegador, escolha Adicionar servidor MCP personalizado, informe o endereço acima e autorize sua conta administrativa NeoPep. A opção depende do plano e das permissões do workspace.</p><a class="secondary" href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">Abrir Plugins do ChatGPT</a><p>Não compartilhe tokens ou senhas. Após o registro, teste em uma nova conversa. Não confunda registro com homologação móvel.</p></section>
    <button type="button" class="secondary" disabled>Verificar conexão</button>
   </details>
   <h3>Processamento</h3>
-  <dl><dt>Cloudflare</dt><dd>Servidor MCP de produção conectado</dd>
+  <dl><dt>Cloudflare</dt><dd>Servidor MCP do ambiente selecionado</dd>
   <dt>Vercel</dt><dd>Interface administrativa</dd>
-  <dt>NeoPep Connect Windows</dt><dd>Planejado como executor complementar</dd></dl>
+  <dt>NeoPep Connect Windows</dt><dd>Executor existente de campanhas; não é necessário para consulta</dd></dl>
   <form method="dialog"><button type="submit" class="secondary" autofocus>Voltar a Campanhas</button></form>`;
   toolbar.after(dialog);
   mountKnowledge(dialog);
