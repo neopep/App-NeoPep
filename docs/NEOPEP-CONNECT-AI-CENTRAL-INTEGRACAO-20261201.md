@@ -182,3 +182,13 @@ Para reverter esta revisão editorial, reverta o commit de escrita e catálogo d
 Na homologação autenticada, crie dois rascunhos equivalentes com uma oferta fictícia, um pelo editor e outro pelo MCP. Compare as duas prévias em desktop e celular, edite ambas pelos dois caminhos e confira revisão, ordem, legendas, valores e destino. Inspecione o agendamento e a fila em isolamento com despacho bloqueado. A equivalência visual autenticada depende desse ensaio.
 
 Verificação local da revisão editorial: build e check aprovados, MCP 114/114, Central 7/7 na execução conjunta das duas suítes e App 754/758 com as mesmas quatro falhas da base descritas acima. Os roteiros Chromium do editor e seletor de produto expiraram respectivamente em “Formatar seleção” e “Editar legenda da foto 1”. A mesma falha de cada roteiro foi reproduzida com os arquivos intactos de `01f35b20`. Os roteiros não comprovam equivalência visual.
+
+### Recuperação e revisão do ciclo funcional
+
+O lote de rascunhos anuncia e aceita tickets somente no WhatsApp de Teste com transferência habilitada. O broker preserva o payload selado e a resolução do ticket ocorre no gravador nativo. A montagem mantém até seis itens por chamada e 60 por trabalho. Para 30 rascunhos, use cinco partes de seis quando couberem em 16 KiB e mantenha IDs, ordem e datas estáveis. O lote de rascunhos não programa nem dispara.
+
+Rascunhos App de Teste aceitam até 20 identificadores de contas já conhecidas. O diagnóstico nativo valida a quantidade autorizada para a seleção exata, sem consultar nomes ou e-mails. A publicação App e a configuração de push pelo MCP continuam pendentes.
+
+O SQL candidato de Teste utiliza `product_preview` para vincular a composição comercial e o fingerprint nativo à prévia individual de publicação ou agendamento. O código revalida a composição antes do consumo TOTP e só então pode chamar `product_publish`, sob os gates existentes. O ensaio local usa um contrato comercial simulado. O preflight verifica sinais dos contratos nativos. O rollback fecha os gates, retira a interface candidata e preserva os registros. Recorrência, substituição e lotes comerciais seguem pendentes.
+
+Com despacho bloqueado, o ensaio autenticado em Teste deve verificar que um objeto sintético enfileirado resiste a substituição, remoção e limpeza antes do estado terminal. Compare o SHA-256 do objeto aprovado com o dos bytes obtidos pelo caminho utilizado pelo Windows 0.2.35 e verifique a limpeza após o estado terminal. Se esse caminho não puder fixar os bytes, a alternativa exige suporte opcional a digest por item no executor, reservado a campanhas da IA. Mantenha `media_execution_verified` fechado até comprovar a proteção.

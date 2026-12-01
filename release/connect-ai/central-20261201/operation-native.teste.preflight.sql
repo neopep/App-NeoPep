@@ -76,3 +76,13 @@ select rolname, rolbypassrls,
 from pg_roles
 where rolname in ('anon','authenticated','service_role')
 order by rolname;
+
+-- Review the actual native definitions before installing the candidate.
+select position('product_preview' in definition)>0 as native_product_preview,
+       position('product_publish' in definition)>0 as native_product_publish,
+       position('confirmation_fingerprint' in definition)>0 as native_product_fingerprint
+from (select pg_get_functiondef(to_regprocedure('public.neo_campaign_central_v1(text,jsonb)')) definition) central;
+
+select md5(pg_get_functiondef(to_regprocedure('public.neo_campaign_test_admin_v1(text,jsonb)'))) as test_app_definition,
+       position('audience_key' in pg_get_functiondef(to_regprocedure('public.neo_campaign_test_admin_v1(text,jsonb)')))>0
+        as native_test_app_audience_diagnostics;
