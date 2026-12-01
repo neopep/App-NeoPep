@@ -222,3 +222,25 @@ test('handoff accepts distinct publication IDs or a weekly rule, and projects pe
  assert.equal(result.publications.length,2);
  assert.equal(JSON.stringify(result).includes('private'),false);
 });
+
+test('draft copies only use native copy contracts and do not call schedule or publish',async()=>{
+ const id='11111111-1111-4111-8111-111111111111',request='22222222-2222-4222-8222-222222222222';
+ const principal={id,ownerId:id,environment:'test',campaignAdmin:true,scopes:['campaigns:read','campaigns:drafts']};
+ const calls=[];
+ const read=createCampaignReader({publishableKey:'fixture',operationHandoff:true,sessionFor:async()=> 'session',
+  request:async(url,options)=>{
+   if(url.endsWith('/user'))return Response.json({id});
+   assert.ok(url.endsWith('/neo_campaign_central_v1'));
+   const body=JSON.parse(options.body);calls.push(body);
+   return Response.json(body.p_action==='duplicate'?{editor_id:request,revision:1}:{campaign_id:request,channel:'app'});
+  }});
+ const args={channel:'whatsapp',campaign_id:id,request_id:request,confirmed:true};
+ await assert.rejects(read(principal,'copy_campaign_channel_draft',{...args,confirmed:false}),/INVALID_INPUT/);
+ await assert.rejects(read({...principal,scopes:['campaigns:read']},'copy_campaign_channel_draft',args),/CAPABILITY_UNAVAILABLE/);
+ assert.deepEqual(await read(principal,'duplicate_publication_draft',{...args,publication_id:id}),
+  {state:'draft',channel:'whatsapp',campaign_id:id,publication_id:request});
+ assert.deepEqual(await read(principal,'copy_campaign_channel_draft',args),{state:'draft',campaign_id:request,channel:'app'});
+ assert.deepEqual(calls.map(call=>call.p_action),['duplicate','copy_channel']);
+ assert.equal(calls[0].p_data.planned_local,'');
+ assert.equal(calls[1].p_data.request_id,request);
+});

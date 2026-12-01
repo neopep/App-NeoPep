@@ -27,6 +27,10 @@ test('central adota revisões, salva publicações separadas e protege os agenda
   await apply('release/pacote-final-20261125/20261125222000_campaign_publication_delete.sql');
   await apply('release/pacote-final-20261125/20261125223000_campaign_recurrence_times.sql');
   await apply('release/pacote-final-20261125/20261125224000_campaign_manual_delete.sql');
+  // Install the same weekday contract used by the native scheduler in this fixture.
+  const weekdays='release/pacote-final-20261125/campaign_official_weekday_times_candidate.sql';
+  const {rows:[{digest}]}=await db.query("select md5(pg_get_functiondef('public.neo_campaign_weekly_v1(text,jsonb)'::regprocedure)) digest");
+  await db.exec(fs.readFileSync(weekdays,'utf8').replace('26a00e195e61022135a34c554b1badd4',digest));
   await apply('release/pacote-final-20261125/auditoria-final-postflight.sql');
   await apply('tests/campaign-central.sql');
   await db.exec(fs.readFileSync('tests/campaign-manual-delete.sql','utf8').replaceAll('cpslafpzjtbpmoxxysaa','qnuluspqfazdppciermw'));

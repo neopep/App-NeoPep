@@ -85,10 +85,13 @@ const operationId={type:'string',format:'uuid'};
 const recurrenceTime={type:'string',pattern:'^([01][0-9]|2[0-3]):[0-5][0-9]$'};
 const weeklyRule={...object({start:{type:'string',format:'date'},end:{type:'string',format:'date'},
  frequency:{enum:['weekly','daily']},time:recurrenceTime,
+ day_times:{type:'object',minProperties:1,maxProperties:7,propertyNames:{pattern:'^[0-6]$'},additionalProperties:recurrenceTime},
  times:{type:'array',items:recurrenceTime,uniqueItems:true,minItems:1,maxItems:8},
  days:{type:'array',items:{type:'integer',minimum:0,maximum:6},uniqueItems:true,minItems:1,maxItems:7},
  count:{type:'integer',minimum:1,maximum:24}},['start','end','count']),
- oneOf:[{required:['time'],not:{required:['times']}},{required:['times'],not:{required:['time']}}],
+ oneOf:[{required:['time'],not:{anyOf:[{required:['times']},{required:['day_times']}]}},
+  {required:['times'],not:{anyOf:[{required:['time']},{required:['day_times']}]}},
+  {required:['days','day_times'],properties:{frequency:{const:'weekly'}},not:{anyOf:[{required:['time']},{required:['times']}]}}],
  anyOf:[{required:['days']},{required:['frequency'],properties:{frequency:{const:'daily'}}}]};
 campaignTools.push(
  {name:'prepare_operation_handoff',description:'Prepara uma confirmação de agendamento ou publicação de texto para revisão no editor de Teste.',
@@ -100,6 +103,14 @@ campaignTools.push(
    {properties:{action:{const:'schedule_batch'}},required:['publication_ids'],not:{anyOf:[{required:['publication_id']},{required:['weekly_rule']}]}},
    {properties:{action:{const:'recurrence'}},required:['publication_id','weekly_rule'],not:{required:['publication_ids']}}]},
  outputSchema:object({preview_id:operationId,state:{const:'pending'},instruction:{type:'string'}})},
+ ...['duplicate_publication_draft','copy_campaign_channel_draft'].map(name=>({
+  name,description:name==='duplicate_publication_draft'?'Duplica uma publicação como rascunho sem agendamento.':'Copia uma campanha para o outro canal exclusivamente como rascunhos.',
+  annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},
+  inputSchema:object({channel:{enum:name==='duplicate_publication_draft'?['whatsapp']:['app','whatsapp']},
+   campaign_id:operationId,request_id:operationId,confirmed:{const:true},
+   ...(name==='duplicate_publication_draft'?{publication_id:operationId}:{})}),
+  outputSchema:object({state:{const:'draft'},campaign_id:operationId,channel:{enum:['app','whatsapp']},publication_id:operationId},['state','campaign_id','channel'])
+ })),
  {name:'get_operation_result',description:'Consulta o resultado registrado na confirmação do titular. Registro de lote não implica entrega.',
  annotations:readAnnotation,inputSchema:object({channel:{enum:['whatsapp']},preview_id:operationId}),
  outputSchema:object({state:{enum:['pending','expired','registered','cancelled']},batch_id:operationId,series_id:operationId,publications:{type:'array',maxItems:30,items:object({publication_id:operationId,batch_id:operationId,state:{const:'registered'}})}},['state'])}

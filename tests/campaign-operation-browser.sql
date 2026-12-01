@@ -228,5 +228,23 @@ begin
   raise sqlstate 'Z0006';
  exception when sqlstate 'Z0006' then null;end;
  assert (select count(*) from neo_private.campaign_wa_rich_batches)=original_count;
+ begin
+  preview:=public.neo_campaign_operation_browser_v1('preview',parent||jsonb_build_object('action','recurrence',
+   'publication_id',publication,'weekly_rule',jsonb_build_object(
+    'start',((now() at time zone 'America/Sao_Paulo')::date+1)::text,
+    'end',((now() at time zone 'America/Sao_Paulo')::date+2)::text,
+    'days',jsonb_build_array(extract(dow from (now() at time zone 'America/Sao_Paulo')::date+1)::integer,
+      extract(dow from (now() at time zone 'America/Sao_Paulo')::date+2)::integer),
+    'day_times',jsonb_build_object(extract(dow from (now() at time zone 'America/Sao_Paulo')::date+1)::integer::text,'09:00',
+      extract(dow from (now() at time zone 'America/Sao_Paulo')::date+2)::integer::text,'14:00'),'count',2)));
+  assert jsonb_array_length(preview->'weekly_dates')=2;
+  assert right(preview->'weekly_dates'->>0,5)='09:00' and right(preview->'weekly_dates'->>1,5)='14:00';
+  claim:=jsonb_build_object('id',preview->'id');
+  perform pg_temp.test_arm_campaign(claim);
+  receipt:=public.neo_campaign_operation_browser_v1('confirm',claim);
+  assert jsonb_array_length(receipt->'publications')=2;
+  raise sqlstate 'Z0007';
+ exception when sqlstate 'Z0007' then null;end;
+ assert (select count(*) from neo_private.campaign_wa_rich_batches)=original_count;
 end;
 $$;

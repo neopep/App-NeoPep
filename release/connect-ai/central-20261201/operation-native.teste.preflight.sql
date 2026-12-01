@@ -19,3 +19,7 @@ from pg_attribute
 where attrelid=to_regclass('auth.sessions') and attnum>0 and not attisdropped
   and attname in ('id','user_id','not_after')
 order by attname;
+
+select coalesce(position('day_times' in pg_get_functiondef(to_regprocedure('public.neo_campaign_weekly_v1(text,jsonb)')))>0,false) as native_weekday_times,
+       coalesce(position('copy_channel' in pg_get_functiondef(to_regprocedure('public.neo_campaign_central_v1(text,jsonb)')))>0,false) as native_copy_channel,
+       md5(pg_get_functiondef(to_regprocedure('public.neo_campaign_weekly_v1(text,jsonb)'))) as weekly_definition;

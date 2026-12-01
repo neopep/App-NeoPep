@@ -61,9 +61,16 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
    !principal.scopes?.includes('campaigns:read')||!uuid(principal.ownerId))
    throw Error('FORBIDDEN');
   const channel=input.channel;
-  if(!['app','whatsapp'].includes(channel)||!channels.includes(channel)||!['list_campaigns','get_campaign','get_publication_content','list_authorized_assets','list_destinations','get_app_campaign_report','review_publication_schedule','prepare_operation_handoff','get_operation_result'].includes(operation))
+  if(!['app','whatsapp'].includes(channel)||!channels.includes(channel)||!['list_campaigns','get_campaign','get_publication_content','list_authorized_assets','list_destinations','get_app_campaign_report','review_publication_schedule','prepare_operation_handoff','get_operation_result','duplicate_publication_draft','copy_campaign_channel_draft'].includes(operation))
    throw Error('CAPABILITY_UNAVAILABLE');
   const handoff=operation==='prepare_operation_handoff',operationResult=operation==='get_operation_result';
+  const duplicate=operation==='duplicate_publication_draft',copy=operation==='copy_campaign_channel_draft';
+  if(duplicate||copy){
+   if(!operationHandoff||profile.name!=='test'||!principal.scopes.includes('campaigns:drafts')||(duplicate&&channel!=='whatsapp'))
+    throw Error('CAPABILITY_UNAVAILABLE');
+   if(input.confirmed!==true||!uuid(input.request_id)||!uuid(input.campaign_id)||(duplicate&&!uuid(input.publication_id)))
+    throw Error('INVALID_INPUT');
+  }
   const recurringHandoff=handoff&&input.action==='recurrence';
   const batchHandoff=handoff&&input.action==='schedule_batch';
   if(handoff||operationResult){
@@ -132,6 +139,19 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
    if(!result.ok)throw Error('UPSTREAM_UNAVAILABLE');
    return result.json();
   };
+  if(duplicate||copy){
+   const value=await rpc(duplicate?'duplicate':'copy_channel',{
+    channel,campaign_id:input.campaign_id,request_id:input.request_id,confirmed:true,
+    ...(duplicate?{publication_id:input.publication_id,planned_local:''}:{})
+   });
+   if(duplicate){
+    if(value?.editor_id!==input.request_id||!Number.isInteger(value.revision)||value.revision<1)throw Error('UPSTREAM_UNAVAILABLE');
+    return {state:'draft',campaign_id:input.campaign_id,channel,publication_id:value.editor_id};
+   }
+   const target=channel==='app'?'whatsapp':'app';
+   if(!uuid(value?.campaign_id)||value.channel!==target)throw Error('UPSTREAM_UNAVAILABLE');
+   return {state:'draft',campaign_id:value.campaign_id,channel:target};
+  }
   if(assets||destinations){
    const endpoint=assets?'neo_campaign_editor_v1':'neo_campaign_wa_sync';
    const body=assets?{p_action:'catalog',p_data:{kind:input.kind,search:input.search??''}}:{p_action:'catalog',p_id:null,p_data:{}};

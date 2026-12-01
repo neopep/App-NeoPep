@@ -61,6 +61,7 @@ declare
  outcomes jsonb:='[]'::jsonb;
  item_fingerprint text;
  weekly_rule jsonb;
+ weekday_times jsonb;
  recurrence_times jsonb;
  weekly_dates jsonb;
  weekly_start date;
@@ -251,20 +252,21 @@ begin
  end if;
  if op='recurrence' then
   weekly_rule:=intent->'weekly_rule';
+  weekday_times:=weekly_rule->'day_times';
   recurrence_times:=coalesce(weekly_rule->'times',jsonb_build_array(weekly_rule->>'time'));
   if jsonb_typeof(weekly_rule) is distinct from 'object' or
-   (weekly_rule-array['start','end','time','times','days','count','frequency'])<>'{}'::jsonb or
+   (weekly_rule-array['start','end','time','times','day_times','days','count','frequency'])<>'{}'::jsonb or
    coalesce(weekly_rule->>'start','') !~ '^\d{4}-\d{2}-\d{2}$' or
    coalesce(weekly_rule->>'end','') !~ '^\d{4}-\d{2}-\d{2}$' or
-   (weekly_rule ? 'time')=(weekly_rule ? 'times') or
+   ((weekly_rule ? 'time')::int+(weekly_rule ? 'times')::int+(weekly_rule ? 'day_times')::int)<>1 or
    coalesce(weekly_rule->>'frequency','weekly') not in ('weekly','daily') or
    jsonb_typeof(recurrence_times) is distinct from 'array' or
    coalesce(weekly_rule->>'count','') !~ '^[1-9][0-9]?$' or
    (coalesce(weekly_rule->>'frequency','weekly')='weekly' and jsonb_typeof(weekly_rule->'days') is distinct from 'array') then
    raise exception 'campaign_operation_invalid' using errcode='22023';end if;
-  if jsonb_array_length(recurrence_times) not between 1 and 8 or
+  if weekday_times is null and (jsonb_array_length(recurrence_times) not between 1 and 8 or
    exists(select 1 from jsonb_array_elements(recurrence_times) t where jsonb_typeof(t)<>'string' or t#>>'{}' !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$') or
-   (select count(distinct t) from jsonb_array_elements(recurrence_times) t)<>jsonb_array_length(recurrence_times) then
+   (select count(distinct t) from jsonb_array_elements(recurrence_times) t)<>jsonb_array_length(recurrence_times)) then
    raise exception 'campaign_operation_invalid' using errcode='22023';end if;
   weekly_start:=(weekly_rule->>'start')::date;
   weekly_end:=(weekly_rule->>'end')::date;
@@ -275,10 +277,19 @@ begin
    exists(select 1 from jsonb_array_elements(weekly_rule->'days') d where jsonb_typeof(d)<>'number' or d::text!~'^[0-6]$') or
    (select count(distinct d) from jsonb_array_elements(weekly_rule->'days') d)<>jsonb_array_length(weekly_rule->'days'))) then
    raise exception 'campaign_operation_invalid' using errcode='22023';end if;
+  if weekday_times is not null then
+   if jsonb_typeof(weekday_times) is distinct from 'object' or coalesce(weekly_rule->>'frequency','weekly')<>'weekly' then
+    raise exception 'campaign_operation_invalid' using errcode='22023';end if;
+   if (select count(*) from jsonb_object_keys(weekday_times))<>jsonb_array_length(weekly_rule->'days')
+    or exists(select 1 from jsonb_each(weekday_times) e where not (weekly_rule->'days' @> jsonb_build_array(case when e.key ~ '^[0-6]$' then e.key::integer end))
+     or jsonb_typeof(e.value)<>'string' or e.value#>>'{}' !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$') then
+    raise exception 'campaign_operation_invalid' using errcode='22023';end if;
+  end if;
   select jsonb_agg(at order by at) into weekly_dates from (
    select to_char(weekly_start+i,'YYYY-MM-DD')||'T'||t as at
    from generate_series(0,weekly_end-weekly_start) i
-   cross join jsonb_array_elements_text(recurrence_times) t
+   cross join lateral jsonb_array_elements_text(case when weekday_times is null then recurrence_times
+    else jsonb_build_array(weekday_times->>extract(dow from weekly_start+i)::integer::text) end) t
    where (weekly_rule->>'frequency'='daily' or weekly_rule->'days' @> jsonb_build_array(extract(dow from weekly_start+i)::integer))
     and ((weekly_start+i)+t::time) at time zone 'America/Sao_Paulo'>now()
    order by at limit (weekly_rule->>'count')::int
@@ -315,7 +326,9 @@ begin
  if not neo_private.connect_campaign_consume_confirmation(proposed.id,actor,'test',campaign,publication,revision,op,digest) then
   raise exception 'campaign_operation_confirmation_required' using errcode='55000';end if;
  if op='recurrence' then
-  response:=public.neo_campaign_weekly_v1('schedule',weekly_rule||jsonb_build_object(
+  response:=public.neo_campaign_weekly_v1('schedule',weekly_rule||
+   case when weekday_times is null then '{}'::jsonb else jsonb_build_object('times',
+    (select jsonb_agg(distinct value order by value) from jsonb_each_text(weekday_times))) end||jsonb_build_object(
    'campaign_id',campaign,'publication_id',publication,'request_id',proposed.id,'source_revision',revision,
    'dates',weekly_dates,'confirmed',true));
   if (response->>'id')::uuid is distinct from proposed.id or response->'dates' is distinct from weekly_dates then
