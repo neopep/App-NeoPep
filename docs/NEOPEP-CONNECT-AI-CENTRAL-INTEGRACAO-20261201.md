@@ -37,3 +37,22 @@ A etiqueta de ambiente da proposta agora é `test`. O ensaio comparativo usa tre
 `npm ci --cache /tmp/neopep-connect-mcp-npm --ignore-scripts` recuperou as dependências travadas com verificação de integridade. A suíte completa MCP passou com 95 testes e `npm run check` passou. Os gates e contratos SQL candidatos permanecem como estavam. Para reversão de código, reverter o commit desta execução. Para a RPC A, continua disponível `app-summary.rollback.sql`.
 
 Pendências: criação de galerias comerciais e resolução da Comunidade no mesmo fluxo de escrita ainda exigem contrato com o controle de compartilhamento nativo; confirmação transacional, recorrência, cancelamento e publicação ainda precisam de integração com as ações nativas. O fingerprint de leitura não autoriza essas operações. Ferramentas de escrita permanecem condicionadas ao gate existente; nenhum ambiente publicado foi alterado.
+
+## Terceira execução
+
+- `update_publications` usa `productGallery` no candidato Teste WhatsApp para selecionar até 12 fotos, na ordem solicitada, e registrar legendas individuais. O writer resolve os caminhos exclusivamente pelo catálogo nativo e usa `product_save` com a revisão e o request ID. A legenda geral continua seguindo o marcador do editor. O candidato recusa produtos em oferta e blocos existentes com arte personalizada. O preparo visual e a revalidação da arte promocional continuam no editor nativo.
+- `list_destinations` retorna seletores opacos para grupos elegíveis. `update_publications` cruza os seletores com o catálogo da sessão atual e só grava grupos ainda elegíveis no rascunho. O identificador nativo fica no contrato servidor a servidor.
+- `review_publication_schedule` mostra até 60 datas semanais na mesma hora de São Paulo. A expansão é de planejamento. O fingerprint inclui campanha, publicação, revisão, conteúdo, destinos, datas e recorrência.
+- Guia MCP `2026-12-01.4`. As ações operacionais continuam indisponíveis no catálogo.
+
+### SQL privado de confirmação
+
+`operation-confirmation.candidate.sql` cria uma tabela privada e uma função que consome uma confirmação por atualização condicional. Um índice parcial impede que dois recibos do mesmo estado e operação sejam consumidos. O recibo vence em até dez minutos. O rollback remove a função e retém registros de auditoria. Para reinstalar após rollback com registros retidos, revalidar o esquema e restaurar somente a função.
+
+O SQL não possui rota pública de emissão ou consumo. Antes de ativar, o wrapper nativo ainda precisa registrar a ação explícita do administrador em uma interface confiável e reapurar fingerprint e permissões sob trava. Consumo e mutação precisam ocorrer na mesma transação. Pausa, retomada, reenvio, cancelamento, programação e publicação ainda não foram ligados a esse contrato. Nenhum worker foi criado.
+
+### Evidências e limites
+
+Suíte completa do Connect AI com 98 testes, incluindo a base de 95. O ensaio PGlite verifica ACL, expiração, divergência de ambiente, proprietário, revisão e impressão digital, reutilização do mesmo recibo e de dois recibos com a mesma proposta. O ensaio em uma instância PGlite cobre chamadas simultaneamente enfileiradas. Concorrência com duas conexões PostgreSQL e validação em esquemas completos permanecem pendentes. `npm run check` e `git diff --check` passaram.
+
+Restam galerias com ofertas/arte e prévias reais, referências com consentimento da Comunidade, configuração App além do pop-up Teste e integração das ações operacionais ao executor nativo. O contrato de galeria foi exercitado com respostas RPC simuladas. Nenhum SQL remoto, deploy, mudança de gate ou envio foi realizado.

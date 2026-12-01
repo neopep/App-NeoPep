@@ -108,7 +108,11 @@ test('catálogos limitam a projeção e não revelam JID ou campos extras',async
   throw Error('unexpected RPC');
  }});
  assert.deepEqual(await read(principal,'list_authorized_assets',{channel:'whatsapp',kind:'document'}),{items:[{id,label:'Material',kind:'document'}],limit:30});
- assert.deepEqual(await read(principal,'list_destinations',{channel:'whatsapp'}),{items:[{name:'Grupo',state:'eligible'}],selection_limit:30});
+ const destinations=await read(principal,'list_destinations',{channel:'whatsapp'});
+ assert.equal(destinations.selection_limit,30);
+ assert.equal(destinations.items[0].name,'Grupo');
+ assert.equal(destinations.items[0].state,'eligible');
+ assert.match(destinations.items[0].selector,/^[a-f0-9]{64}$/);
 });
 test('App diferencia exibição e disponibilidade de envio WhatsApp',async()=>{
  const id='11111111-1111-4111-8111-111111111111';

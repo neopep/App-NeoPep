@@ -1,6 +1,6 @@
 import {creativeVersion,creativeMethods,creativePolicy} from './creative-context.mjs';
 // Canonical operational instructions. The live tool list is the authority on access.
-export const guideVersion='2026-12-01.3';
+export const guideVersion='2026-12-01.4';
 const strings={type:'array',items:{type:'string'}};
 const obj=properties=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
 export const publicationGuideSchema=obj({
@@ -17,11 +17,12 @@ const rules=[
  ['criar_rascunhos',['create_campaign_draft','add_publications'],['Crie campanha pai apenas se solicitada ou inexistente. Use UUID e requestId próprios por publicação.','Até seis itens por chamada; mantenha IDs no retry. plannedLocal é proposta de horário, não agenda.']],
  ['editar_textos',['get_publication_content','update_publications'],['Use revisão atual; preserve mídia e destinos; conflito exige nova leitura. composition.orderedIds é a ordem completa dos blocos a manter. Use textBlocks para adicionar ou editar textos; outras mídias só podem ser preservadas, movidas ou removidas.']],
  ['configurar_popup_teste',['update_publications'],['appSettings ajusta a janela e frequência do pop-up mantendo o público já registrado. Não altera push.']],
- ['revisar_cronograma',['review_publication_schedule'],['Revisa os destinos elegíveis do rascunho e converte horários para America/Sao_Paulo. A revisão não cria agendamento nem é confirmação de publicação.']],
+ ['revisar_cronograma',['review_publication_schedule'],['Revisa os destinos elegíveis do rascunho e converte horários para America/Sao_Paulo. Para recorrência semanal, informe um horário inicial e weekly_count. A revisão não cria agendamento nem é confirmação de publicação.']],
  ['editar_legendas',['get_publication_content','update_publications'],['No WhatsApp, use items[].mediaCaption com blockId, mode e text; separate exige separateBlockId. Legenda é text da mídia; texto separado é outro bloco.']],
  ['anexar_criativos',['create_upload_ticket','attach_creatives'],['Transferência autorizada ou upload privado, nunca URL arbitrária, base64 grande ou caminho inventado.']],
  ['referencias',['list_authorized_assets','attach_reference'],['Somente ativos autorizados e revalidados.']],
- ['destinos',['list_destinations','assign_destinations'],['Grupos elegíveis da conexão vigente; revalidar antes de agendar.']],
+ ['destinos',['list_destinations','update_publications'],['Use apenas os seletores opacos retornados para grupos elegíveis em items[].destinations. O servidor revalida a lista; a gravação altera somente o rascunho.']],
+ ['galeria_produto',['update_publications'],['No rascunho WhatsApp de Teste, productGallery usa índices das fotos do catálogo nativo e legendas individuais sem links. A preparação de ofertas com arte e mídia personalizada continua no editor nativo.']],
  ['publico_app',['configure_app_audience'],['Público, pop-up, push e frequência conforme regras nativas.']],
  ['agendar',['prepare_schedule','confirm_schedule'],['Prévia de revisão, destinos e horários; confirmação vinculada à proposta.']],
  ['publicar',['prepare_publish','confirm_publish'],['Confirmação verificável antes do envio; sugestão de conteúdo não autoriza disparo.']],

@@ -64,7 +64,7 @@ campaignTools.push(
  outputSchema:object({items:{type:'array',items:object({id:{type:'string'},label:{type:'string'},kind:assetKind})},limit:{const:30}})},
  {name:'list_destinations',description:'Consultar nomes e disponibilidade de grupos WhatsApp da conexão vigente do administrador. Não retorna JID, contatos, telefones ou membros; seleção e envio não são realizados.',annotations:readAnnotation,
  inputSchema:{type:'object',additionalProperties:false,required:['channel'],properties:{channel:{enum:['whatsapp']}}},
- outputSchema:object({items:{type:'array',items:object({name:{type:'string'},state:{enum:['eligible','stale']}})},selection_limit:{const:30}})}
+ outputSchema:object({items:{type:'array',items:object({name:{type:'string'},state:{enum:['eligible','stale']},selector:{type:'string',pattern:'^[a-f0-9]{64}$'}},['name','state'])},selection_limit:{const:30}})}
 );
 
 campaignTools.push({
@@ -72,7 +72,8 @@ campaignTools.push({
  description:'Revisa horários e grupos já selecionados de um rascunho WhatsApp autorizado. Gera fingerprint sem confirmar, publicar ou criar agendamentos. Use datas UTC em YYYY-MM-DDTHH:mm:ssZ; a prévia é em America/Sao_Paulo.',
  annotations:readAnnotation,
  inputSchema:object({channel:{enum:['whatsapp']},campaign_id:{type:'string',format:'uuid'},
-  publication_id:{type:'string',format:'uuid'},scheduled_at:{type:'array',maxItems:60,items:{type:'string'}}}),
+  publication_id:{type:'string',format:'uuid'},scheduled_at:{type:'array',maxItems:60,items:{type:'string'}},weekly_count:{type:'integer',minimum:2,maximum:60}},
+  ['channel','campaign_id','publication_id','scheduled_at']),
  outputSchema:object({fingerprint:{type:'string'},timezone:{const:'America/Sao_Paulo'},revision:{type:'integer'},
   channel:{const:'whatsapp'},destination_count:{type:'integer'},schedule:strings,
   mode:{enum:['scheduled','immediate']},status:{const:'proposal_only'}})

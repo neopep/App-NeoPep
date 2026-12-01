@@ -1,3 +1,4 @@
+import {destinationSelector} from './destination-catalog.mjs';
 import {preparePublicationProposal} from './publication-proposal.mjs';
 import {campaignStatus,projectWhatsAppResult} from './campaign-status.mjs';
 import {projectAppReport} from './app-report.mjs';
@@ -104,7 +105,8 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
    const rows=await response.json();
    if(!Array.isArray(rows))throw Error('UPSTREAM_UNAVAILABLE');
    return assets?{items:rows.filter(v=>uuid(v?.id)&&typeof v.label==='string').slice(0,30).map(v=>({id:v.id,label:label(v.label),kind:input.kind})),limit:30}:
-    {items:rows.filter(v=>typeof v?.name==='string'&&['eligible','stale'].includes(v.state)).slice(0,100).map(v=>({name:label(v.name),state:v.state})),selection_limit:30};
+    {items:await Promise.all(rows.filter(v=>typeof v?.name==='string'&&['eligible','stale'].includes(v.state)).slice(0,100).map(async v=>({name:label(v.name),state:v.state,
+     ...(v.state==='eligible'&&typeof v.id==='string'&&v.id?{selector:await destinationSelector(profile.name,principal.ownerId,v.id)}:{})}))),selection_limit:30};
   }
   const data=await rpc(prefix+(listing?'list':'get'),listing?{offset}:{campaign_id:input.campaign_id});
   if(listing){
@@ -157,7 +159,7 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
      instant(value)===value.replace(/Z$/,'.000Z')?Date.parse(value):NaN);
     try{
      const result=await preparePublicationProposal({environment:profile.name,actorId:principal.ownerId,
-      publicationId:pub.id,channel,revision:value.revision,draft,destinationIds:draft.groups,scheduledAt,status:'draft'});
+      campaignId:input.campaign_id,publicationId:pub.id,channel,revision:value.revision,draft,destinationIds:draft.groups,scheduledAt,weeklyCount:input.weekly_count,status:'draft'});
      return {...result,status:'proposal_only'};
     }catch(error){
      if(error.message==='INVALID_PROPOSAL')throw Error('INVALID_INPUT');

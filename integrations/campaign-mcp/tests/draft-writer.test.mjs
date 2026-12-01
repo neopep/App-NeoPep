@@ -110,3 +110,36 @@ test('App settings save a pop-up revision without changing the stored audience o
  await assert.rejects(writer(principal,'update_publications',args),/INVALID_DRAFT/);
  assert.equal(saves,1);
 });
+
+test('native draft writer revalidates destination selectors and saves gallery captions through product_save',async()=>{
+ const {destinationSelector}=await import('../src/destination-catalog.mjs');
+ const nativeId='connection:private-group';
+ const selector=await destinationSelector('test',id,nativeId);
+ const gallery=Array.from({length:12},(_,i)=>'catalog/'+i+'.jpg');
+ const draft=prepareDraftAddition({channel:'whatsapp',campaignId:id,...item}).p_data.draft;
+ const saves=[];
+ let state='eligible',offer=null;
+ const writer=createDraftWriter({enabled:true,publishableKey:'fixture',sessionFor:async()=>'fixture',request:async(url,opts)=>{
+  if(url.endsWith('/user'))return Response.json({id});
+  const q=JSON.parse(opts.body);
+  if(url.endsWith('/neo_campaign_wa_sync'))return Response.json([{id:nativeId,state}]);
+  if(url.endsWith('/neo_campaign_product_draft_v1'))return Response.json({id,offer,gallery});
+  if(q.p_action==='get')return Response.json({campaign_id:id,deleted_at:null,publications:[{id:pub,revision:1,batches:[]}]});
+  if(q.p_action==='load')return Response.json({editor_id:pub,channel:'whatsapp',revision:1,draft});
+  saves.push(q);return Response.json({revision:2});
+ }});
+ const update=async fields=>(await writer(principal,'update_publications',{channel:'whatsapp',campaignId:id,
+  items:[{publicationId:pub,requestId:req,revision:1,...fields}]})).results[0];
+ assert.equal((await update({destinations:[selector]})).revision,2);
+ assert.deepEqual(saves[0].p_data.draft.groups,[nativeId]);
+ state='stale';
+ assert.equal((await update({destinations:[selector]})).error,'DESTINATION_UNAVAILABLE');
+ const productGallery={blockId:pub,productId:id,photos:gallery.map((_,index)=>({index,caption:'  Foto '+index+'  '}))};
+ assert.equal((await update({productGallery})).revision,2);
+ assert.equal(saves[1].p_action,'product_save');
+ assert.equal(saves[1].p_data.draft.blocks[1].product_media.length,12);
+ assert.deepEqual(saves[1].p_data.draft.blocks[1].product_media[0],{source:'gallery',path:gallery[0],caption:'Foto 0'});
+ offer={price_cents:100};
+ assert.equal((await update({productGallery})).error,'REFERENCE_UNAVAILABLE');
+ assert.equal(saves.length,2);
+});

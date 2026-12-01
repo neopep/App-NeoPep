@@ -18,7 +18,10 @@ const appSettingsEdit=obj({priority:{type:'integer',minimum:0,maximum:100},
  frequency_hours:{type:'integer',minimum:1,maximum:8760},max_views:{type:'integer',minimum:1,maximum:100},
  weekdays:{type:'array',minItems:1,maxItems:7,uniqueItems:true,items:{type:'integer',minimum:0,maximum:6}},
  opens_at:{type:'string',maxLength:5},closes_at:{type:'string',maxLength:5},ends_local:{type:'string',maxLength:16}},[]);
-const updateItem={oneOf:[obj({...revisionItem,edits:item({id,text})}),obj({...revisionItem,mediaCaption:caption}),obj({...revisionItem,albumEdit}),obj({...revisionItem,composition}),obj({...revisionItem,appSettings:appSettingsEdit})]};
+const destinationSelection={type:'array',maxItems:30,uniqueItems:true,items:{type:'string',pattern:'^[a-f0-9]{64}$'}};
+const productGallery=obj({blockId:id,productId:id,photos:{type:'array',minItems:1,maxItems:12,
+ items:obj({index:{type:'integer',minimum:0,maximum:11},caption:{type:'string',maxLength:1000}},['index'])}});
+const updateItem={oneOf:[obj({...revisionItem,edits:item({id,text})}),obj({...revisionItem,mediaCaption:caption}),obj({...revisionItem,albumEdit}),obj({...revisionItem,composition}),obj({...revisionItem,appSettings:appSettingsEdit}),obj({...revisionItem,destinations:destinationSelection}),obj({...revisionItem,productGallery})]};
 const annotations={readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false};
 export const draftTools=[
  {name:'create_campaign_draft',description:'Cria campanha em rascunho exclusivamente no Teste. Não envia nem agenda. Reutilize requestId em tentativas.',inputSchema:obj({channel,title,requestId:id,guideVersion:guideField,guideReceipt:receiptField}),outputSchema:obj({campaignId:id,channel,status:{const:'draft_created_or_reused'}}),annotations},
