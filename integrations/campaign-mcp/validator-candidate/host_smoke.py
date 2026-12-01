@@ -14,7 +14,7 @@ SAFE = ['docker', 'run', '--rm', '-i', '--pull=never', '--network=none',
 
 FIXTURES = {
     'image/jpeg': "import sys; from PIL import Image; Image.new('RGB',(64,64),'blue').save(sys.stdout.buffer,format='JPEG')",
-    'application/pdf': "import sys; from pypdf import PdfWriter; w=PdfWriter(); w.add_blank_page(width=100,height=100); w.write(sys.stdout.buffer)",
+    'application/pdf': "import io, sys; from pypdf import PdfWriter; w=PdfWriter(); w.add_blank_page(width=100,height=100); b=io.BytesIO(); w.write(b); sys.stdout.buffer.write(b.getvalue())",
     'video/mp4': "import sys, subprocess; from pathlib import Path; p='/tmp/synthetic.mp4'; subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','color=c=blue:s=64x64:r=10','-t','1','-c:v','libx264','-threads','1','-pix_fmt','yuv420p','-movflags','+faststart',p],check=True); sys.stdout.buffer.write(Path(p).read_bytes())",
 }
 
@@ -29,7 +29,7 @@ def main():
     for mime, source in FIXTURES.items():
         fixture = run(SAFE + ['--entrypoint','/usr/bin/python3',image,'-c',source], timeout=30)
         if fixture.returncode or not fixture.stdout:
-            raise RuntimeError(mime+' fixture failed: '+fixture.stderr.decode(errors='replace')[:500])
+            raise RuntimeError(mime+' fixture failed: '+fixture.stderr.decode(errors='replace')[-2000:])
         data = fixture.stdout
         start = time.monotonic()
         result = parser(image,mime,data)
