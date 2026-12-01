@@ -87,7 +87,7 @@ export function createHandler({authorize=async()=>null,environment='test',origin
   const draft=writes.find(tool=>tool.name===params.name);
   if(draft){
    if(args.guideVersion!==guideVersion||!await guideReceipts.verify(principal,args.guideReceipt).catch(()=>false))return result({isError:true,content:[{type:'text',text:'GUIDE_REFRESH_REQUIRED: consulte get_publication_guide e use guide_version e guide_receipt como guideVersion e guideReceipt.'}]});
-   if(draft.inputSchema.required.some(k=>!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(draft.inputSchema.properties,k))||(Object.hasOwn(draft.inputSchema.properties,'channel')&&!['app','whatsapp'].includes(args.channel))|| (args.items!==undefined&&(!Array.isArray(args.items)||args.items.length>6)))
+   if(draft.inputSchema.required.some(k=>!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(draft.inputSchema.properties,k))||(Object.hasOwn(draft.inputSchema.properties,'channel')&&!['app','whatsapp'].includes(args.channel))|| (args.items!==undefined&&(!Array.isArray(args.items)||args.items.length>draft.inputSchema.properties.items?.maxItems)))
     return error(id,-32602,'Parâmetros inválidos.');
    if(['add_publications','append_draft_job_items'].includes(draft.name)&&args.items?.some(item=>Array.isArray(item?.blocks)&&
     item.blocks.some(block=>isObject(block)&&Object.hasOwn(block,'mediaTicketId')))&&(!mediaAvailable||args.channel!=='whatsapp'))

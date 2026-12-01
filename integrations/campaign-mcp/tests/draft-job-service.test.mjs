@@ -50,3 +50,31 @@ test('job assembly advertises and accepts ticket blocks only with WhatsApp media
  await assert.rejects(createDraftJobService(opts)(p,'append_draft_job_items',input),/INVALID_JOB/);
  assert.equal(calls.length,1);
 });
+
+test('splits a compact 30-day plan into six-item broker calls and resumes an identical append',async()=>{
+ const retained=[],offsets=[];
+ let fail=true;
+ const broker={assemble:async(_p,_job,action,data)=>{
+  if(action==='append'){
+   offsets.push(data.offset);
+   if(data.offset===12&&fail)throw Error('UPSTREAM_UNAVAILABLE');
+   assert.ok(data.items.length<=6);
+   if(data.offset<retained.length)assert.deepEqual(data.items,retained.slice(data.offset,data.offset+data.items.length));
+   else{assert.equal(data.offset,retained.length);retained.push(...data.items);}
+  }else assert.equal(action,'status');
+  return {state:'assembling',received:retained.length,expected:30};
+ }};
+ const service=createDraftJobService({broker,writeDraft:async()=>assert.fail('assembly wrote a draft'),authorizeCurrent:async()=>true});
+ const items=Array.from({length:30},(_,index)=>({
+  publicationId:id(100+index),requestId:id(200+index),title:'Dia '+(index+1),
+  plannedLocal:'2027-01-'+String(index+1).padStart(2,'0')+'T08:00',
+  blocks:[{id:id(300+index),text:'Conteúdo '+(index+1)}]
+ }));
+ const input={jobId:id(3),campaignId:id(4),channel:'whatsapp',offset:0,items};
+ await assert.rejects(service(p,'append_draft_job_items',input),/UPSTREAM_UNAVAILABLE/);
+ assert.equal(retained.length,12);
+ fail=false;
+ assert.equal((await service(p,'append_draft_job_items',input)).received,30);
+ assert.deepEqual(retained,items);
+ assert.deepEqual(offsets,[0,6,12,0,6,12,18,24]);
+});

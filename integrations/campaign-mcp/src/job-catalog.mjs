@@ -11,7 +11,7 @@ export const buildJobTools=(mediaHttp=false)=>{
 const items=buildDraftTools(mediaHttp).find(t=>t.name==='add_publications').inputSchema.properties.items;
 return [
  tool('create_draft_job','Inicia montagem de 1 a 60 rascunhos; não grava publicações até selar e executar. Preserve jobId.',{jobId:id,channel,campaignId:id,expected:{type:'integer',minimum:1,maximum:60}},assembly),
- tool('append_draft_job_items','Acrescenta até seis itens por chamada na posição offset (zero-based). Limite total da requisição 16 KiB; reduza o bloco se necessário. Repetição idêntica é segura.',{jobId:id,channel,campaignId:id,offset:{type:'integer',minimum:0,maximum:59},items},assembly),
+ tool('append_draft_job_items','Acrescenta até 30 itens compactos a partir de offset (zero-based), em partes internas de até seis. Limite da requisição 16 KiB. Consulte a montagem após falha; a repetição idêntica reaproveita partes aceitas.',{jobId:id,channel,campaignId:id,offset:{type:'integer',minimum:0,maximum:59},items:{...items,maxItems:30}},assembly),
  tool('seal_draft_job','Confirma lote completo e congela conteúdo. Não envia nem agenda.',{jobId:id},assembly),
  tool('get_draft_job_assembly','Consulta progresso da montagem antes de selar.',{jobId:id},assembly,true),
  tool('get_draft_job','Consulta estados do lote selado; leases expiradas passam a incertas.',{jobId:id},status),

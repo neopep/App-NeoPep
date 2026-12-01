@@ -185,7 +185,7 @@ Verificação local da revisão editorial: build e check aprovados, MCP 114/114,
 
 ### Recuperação e revisão do ciclo funcional
 
-O lote de rascunhos anuncia e aceita tickets somente no WhatsApp de Teste com transferência habilitada. O broker preserva o payload selado e a resolução do ticket ocorre no gravador nativo. A montagem mantém até seis itens por chamada e 60 por trabalho. Para 30 rascunhos, use cinco partes de seis quando couberem em 16 KiB e mantenha IDs, ordem e datas estáveis. O lote de rascunhos não programa nem dispara.
+O lote de rascunhos anuncia e aceita tickets somente no WhatsApp de Teste com transferência habilitada. O broker preserva o payload selado e a resolução do ticket ocorre no gravador nativo. A montagem aceita até 30 itens compactos por chamada MCP em 16 KiB e 60 por trabalho. O serviço divide automaticamente em partes de até seis para o broker. Em caso de interrupção, repita a chamada idêntica com o mesmo offset, IDs, ordem e datas. Consulte o progresso antes de selar. O lote de rascunhos não programa nem dispara.
 
 Rascunhos App de Teste aceitam até 20 identificadores de contas já conhecidas. O diagnóstico nativo valida a quantidade autorizada para a seleção exata, sem consultar nomes ou e-mails. A publicação App e a configuração de push pelo MCP continuam pendentes.
 
