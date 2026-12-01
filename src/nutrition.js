@@ -125,7 +125,7 @@
    meal: field('type','Tipo de refeição',type,'text','list="nutrition-meals" maxlength="60"') +
     `<datalist id="nutrition-meals">${mealTypes.map(name => `<option value="${name}"></option>`).join('')}</datalist>` +
     field('time','Horário',row.time,'time') + notes('ingredients','Alimentos e porções (opcional)',row.ingredients) + notes('detail','Observações',row.detail),
-   water: field('volume','Volume (mL)',row.volume || prefs.volume || 250,'number','min="1" max="5000" required'),
+   water: field('volume','Volume (mL)',row.volume || prefs.volume || 250,'number','min="1" max="5000" required') + field('time','Horário',row.time,'time'),
    plan: field('type','Tipo de refeição',type,'text','maxlength="60"') + notes('ingredients','Ingredientes (um por linha)',row.ingredients) + notes('detail','Observações',row.detail),
    recipe: field('category','Categoria',row.category,'text','maxlength="80"') +
     field('servings','Porções',row.servings,'number','min="1" max="999"') + field('minutes','Tempo de preparo (min)',row.minutes,'number','min="1" max="999"') +
@@ -175,10 +175,22 @@
    <label>${water} mL <meter min="0" max="${maxWater}" value="${water}"></meter></label></div>`).join('')}</section>`;
  }
 
+ function daySummary() {
+  const rows = records.filter(row => row.day === day);
+  const meals = rows.filter(row => row.kind === 'meal').length;
+  const plans = rows.filter(row => row.kind === 'plan').length;
+  const water = rows.filter(row => row.kind === 'water').reduce((sum,row) => sum+row.volume,0);
+  return `<section class="card nutrition-day" aria-label="Resumo do dia">
+   <div><strong>${meals}</strong><span>Refeições</span></div>
+   <div><strong>${water.toLocaleString('pt-BR')} mL</strong><span>Água</span></div>
+   <div><strong>${plans}</strong><span>Planejadas</span></div>
+  </section>`;
+ }
+
  function render(root) {
   if (!root || !account) return;
   closePhoto?.();
-  const heading = '<h1 id="nutrition-title">Minha alimentação</h1>';
+  const heading = '<header class="nutrition-heading"><button class="text-btn" data-go="inicio" aria-label="Voltar ao início">←</button><h1 id="nutrition-title">Minha alimentação</h1></header>';
   const status = error ? `<p role="alert">${esc(error)}</p>${button('reload','Atualizar registros')}` : '';
   if (!records) {
    root.innerHTML = heading + (status || '<p role="status">Carregando registros…</p>');
@@ -196,7 +208,8 @@
    + status + (navigator.onLine ? '' : '<p role="status">Sem conexão. Alterações estão indisponíveis.</p>')
    + (!allowed ? '<p role="status">Para gravar, revise seus consentimentos em <button class="text-btn" data-go="permissoes">Permissões</button>.</p>' : '')
    + `<section aria-label="${labels[tab]}" ${pending ? 'aria-busy="true"' : ''}><fieldset ${pending ? 'disabled' : ''}>`
-   + (['meal','water','plan','history'].includes(tab) ? `<div class="nutrition-actions">${button('prev','Semana anterior')}${field('day','Dia',day,'date')}${button('next','Próxima semana')}</div>${selectDays(days)}` : '')
+   + (['meal','water','plan','history'].includes(tab) ? `<div class="nutrition-actions">${button('prev','Semana anterior')}${field('day','Dia',day,'date')}${button('next','Próxima semana')}${button('today','Hoje')}</div>${selectDays(days)}` : '')
+   + (tab === 'meal' ? daySummary() + hydration(records.filter(row => row.kind === 'water' && row.day === day)) : '')
    + (tab === 'water' ? hydration(items) : '')
    + (tab === 'history' ? history() : (editing ? form(records.find(row => row.id === editing) || {}) : button('add',tab === 'prefs' ? 'Editar preferências' : 'Adicionar'))
       + (tab === 'plan' ? button('week-shop','Gerar lista de compras') + button('copy-day','Copiar dia para amanhã') + button('copy-week','Copiar para próxima semana') : '')
@@ -331,6 +344,7 @@
   if (action === 'add') editing = records.find(row => tab === 'prefs' && row.kind === tab)?.id || 'new';
   if (action === 'cancel') editing = '';
   if (action === 'edit' && row) editing = row.id;
+  if (action === 'today') day = core.today();
   if (action === 'next' || action === 'prev') day = moveDate(day, action === 'next' ? 7 : -7);
   if (action === 'delete' && row && confirm('Excluir este registro?')) return run('save',records.filter(item => item !== row),{remove:row.photo?[row.photo]:[]});
   if (action === 'photo' && row?.photo) return openPhoto(row,root);
@@ -361,7 +375,8 @@
   if (action === 'glass' || action === 'bottle') {
    const prefs = records.find(item => item.kind === 'prefs');
    const volume = action === 'glass' ? prefs?.volume || 250 : prefs?.bottle || 500;
-   const row = newRow('water',{volume,container:action});
+   const time = new Date().toTimeString().slice(0,5);
+   const row = newRow('water',{volume,container:action,time});
    return run('save',[...records,row],{waterId:row.id});
   }
   change(root);
