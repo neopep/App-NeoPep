@@ -1,4 +1,4 @@
-// Teste: reference panel only until the independent service is provisioned.
+// Teste: homologação inicial de leitura, sem operações de escrita.
 window.NeoAdminConnectAI=(()=>{
  function mountKnowledge(dialog,source=window.NeoConnectAIKnowledge){
   const panel=dialog.querySelector('[data-connect-ai-knowledge]');
@@ -35,14 +35,76 @@ window.NeoAdminConnectAI=(()=>{
   section('Identidade visual, exemplos aprovados e histórico',d=>add(d,'p','Edição administrativa, aprovação de exemplos e histórico persistente ainda não habilitados. Nenhuma informação de membros é carregada.'));
  }
 
+ function mountConnections(dialog,cloud){
+  if(!cloud?.connectAIAvailable)return;
+  const details=dialog.querySelector('[data-connect-ai-connections]');
+  const list=details.querySelector('ul'),status=details.querySelector('p');
+  let busy=false;
+  async function refresh(id){
+   if(busy)return;
+   busy=true;
+   list.replaceChildren();
+   status.textContent='Consultando conexões…';
+   try{
+    if(id&&!await cloud.connectAIConnections('revoke',id))throw Error();
+    const rows=await cloud.connectAIConnections('list');
+    for(const row of rows){
+     const item=document.createElement('li');
+     const state=row.revoked_at?'Revogada':Date.parse(row.expires_at)<=Date.now()?'Expirada':'Ativa';
+     const permissions=Array.isArray(row.scopes)&&row.scopes.includes('campaigns:drafts')?'Leitura e rascunhos':'Somente leitura';
+     item.textContent=row.client_id+' · '+state+' · '+permissions+' ';
+     if(state==='Ativa'){
+      const button=document.createElement('button');
+      button.type='button';
+      button.className='secondary';
+      button.textContent='Revogar';
+      button.addEventListener('click',()=>{if(window.confirm('Revogar esta conexão?'))void refresh(row.id);});
+      item.append(button);
+     }
+     list.append(item);
+    }
+    status.textContent=id?'Conexão revogada.':rows.length?'Suas conexões':'Nenhuma conexão registrada.';
+   }catch{status.textContent='Não foi possível consultar ou atualizar suas conexões.';}
+   finally{busy=false;}
+  }
+  details.addEventListener('toggle',()=>{if(details.open)void refresh();});
+ }
+ function mountConsent(dialog,cloud){
+  const current=new URL(window.location.href);
+  if(current.origin!=='https://teste.app.neopep.com.br'||!cloud?.connectAIAvailable)return;
+  const query=current.searchParams.get('connectAiRequest');
+  if(!query)return;
+  const proof=current.searchParams.get('connectAiCsrf'),expires=current.searchParams.get('connectAiExpires');
+  const params=new URLSearchParams(query);
+  const panel=dialog.querySelector('[data-connect-ai-consent]');
+  const status=panel.querySelector('[role=status]'),approve=panel.querySelector('button');
+  panel.hidden=false;
+  panel.querySelector('[data-consent-client]').textContent=params.get('client_id')||'Cliente externo';
+  if(params.get('scope')!=='campaigns:read'||!proof||!expires){
+   approve.disabled=true;status.textContent='Solicitação inválida ou fora da leitura de Teste. Reinicie pelo cliente.';
+  }
+  approve.addEventListener('click',async()=>{
+   if(approve.disabled)return;
+   approve.disabled=true;
+   try{window.location.assign(await cloud.approveConnectAI(query,proof,expires));}
+   catch{status.textContent='A autorização falhou ou expirou. Reinicie pelo cliente.';}
+  });
+  dialog.addEventListener('close',()=>{
+   for(const key of ['connectAiRequest','connectAiCsrf','connectAiExpires'])current.searchParams.delete(key);
+   window.history.replaceState(window.history.state,'',current.href);
+   panel.hidden=true;
+  },{once:true});
+  dialog.showModal();
+ }
+
  function mount(root){
   const toolbar=root.querySelector('.neo-campaign-toolbar');
   if(!toolbar||root.querySelector('[data-connect-ai-open]'))return;
-  toolbar.insertAdjacentHTML('beforebegin','<button type="button" class="secondary neo-connect-ai-entry" data-connect-ai-open aria-haspopup="dialog"><span aria-hidden="true">✦</span><span><strong>NeoPep Connect AI</strong><small>Base de conhecimento · Teste</small></span><span aria-hidden="true">›</span></button>');
+  toolbar.insertAdjacentHTML('beforebegin','<button type="button" class="secondary neo-connect-ai-entry" data-connect-ai-open aria-haspopup="dialog"><span aria-hidden="true">✦</span><span><strong>NeoPep Connect AI</strong><small>Conexão e leitura · Teste</small></span><span aria-hidden="true">›</span></button>');
   const trigger=root.querySelector('[data-connect-ai-open]');
   const dialog=document.createElement('dialog');dialog.className='card neo-connect-ai-dialog';dialog.setAttribute('aria-labelledby','neoConnectAITitle');
-  dialog.innerHTML='<h2 id="neoConnectAITitle">NeoPep Connect AI</h2><p role="status">Teste: base de conhecimento disponível para consulta. Conexão MCP e escrita ainda desativadas.</p><details data-connect-ai-knowledge open><summary>Base de conhecimento da IA</summary><div data-knowledge-content></div></details><form method="dialog"><button type="submit" class="secondary" autofocus>Voltar a Campanhas</button></form>';
-  toolbar.after(dialog);mountKnowledge(dialog);trigger.addEventListener('click',()=>{if(!dialog.open)dialog.showModal();});dialog.addEventListener('close',()=>{if(trigger.isConnected)trigger.focus({preventScroll:true});});
+  dialog.innerHTML='<h2 id="neoConnectAITitle">NeoPep Connect AI</h2><p role="status">Teste: conexão MCP de leitura em homologação. Criação de rascunhos e envios permanecem desativados.</p><section data-connect-ai-consent hidden aria-label="Autorizar integração"><h3>Autorizar integração</h3><p data-consent-client></p><p>Permitir somente a consulta de campanhas no NeoPep Teste? Nenhum envio será autorizado.</p><button type="button" class="primary">Autorizar leitura de Teste</button><p role="status"></p></section><details data-connect-ai-connections><summary>Conexões</summary><p role="status">Consulte suas conexões autorizadas.</p><ul></ul></details><details><summary>Instalar integração</summary><p>Servidor MCP de Teste · autenticação OAuth · escopo campaigns:read.</p><label>Endereço MCP<input readonly value="https://connect-teste.neopep.com.br/mcp"></label><a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">Abrir Plugins do ChatGPT</a><p>A disponibilidade do cliente depende do plano. Nenhum envio está habilitado.</p></details><details data-connect-ai-knowledge open><summary>Base de conhecimento da IA</summary><div data-knowledge-content></div></details><form method="dialog"><button type="submit" class="secondary" autofocus>Voltar a Campanhas</button></form>';
+  toolbar.after(dialog);mountKnowledge(dialog);mountConnections(dialog,window.NeoCloud);mountConsent(dialog,window.NeoCloud);trigger.addEventListener('click',()=>{if(!dialog.open)dialog.showModal();});dialog.addEventListener('close',()=>{if(trigger.isConnected)trigger.focus({preventScroll:true});});
  }
  return {mount};
 })();
