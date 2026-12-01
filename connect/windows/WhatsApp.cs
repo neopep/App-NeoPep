@@ -441,7 +441,7 @@ sealed partial class WhatsApp : Form {
     // Staging-only album candidate. Existing single-media transport remains untouched.
     internal async Task<Tuple<string,string,Dictionary<string,object>>> DispatchCampaignAlbumAsync(Guid request,string group,List<Dictionary<string,object>> items) {
         var refused=Tuple.Create("refused",(string)null,(Dictionary<string,object>)null);
-        if(environment.IsProduction||!CampaignSessionReady||HasActiveSend||!selected.Contains(group)||request==Guid.Empty
+        if(!CampaignSessionReady||HasActiveSend||!selected.Contains(group)||request==Guid.Empty
             ||canPublish==null||!canPublish()||items==null||items.Count<2||items.Count>4)return refused;
         foreach(var item in items){
             object raw;var caption=TextValue(item,"text");

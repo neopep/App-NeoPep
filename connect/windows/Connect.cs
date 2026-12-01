@@ -528,15 +528,15 @@ sealed partial class Connect : Form {
     async Task TickRichCampaign(WhatsApp window,Guid connection) {
         // Em ambos os perfis, a fila rica exige opt-in local, JWT do ambiente e gate/allowlist do servidor.
         if(updateRequested||installingUpdate||Value(local,"campaign_worker_enabled")!="1"||!deviceApproved||!SessionReady()||!window.CampaignSessionReady)return;
-        // Do not advertise album support in production before end-to-end homologation.
-        var lease=await RichCampaign("claim",new {originals_v1=true,originals_25mb=true,originals_mov=true,album_v1=!profile.IsProduction});
+        // Album capability is explicit; the server still checks owner, device, destination and media.
+        var lease=await RichCampaign("claim",new {originals_v1=true,originals_25mb=true,originals_mov=true,album_v1=true});
         if(lease==null)return;
         var id=Value(lease,"id");var fence=Value(lease,"fence");
         var started=false;
         var outcome=Tuple.Create("uncertain",(string)null);
         Dictionary<string,object> albumReceipt=null;
         try {
-            var job=await RichCampaign("start",new {id=id,fence=fence,originals_v1=true,originals_25mb=true,originals_mov=true,album_v1=!profile.IsProduction});
+            var job=await RichCampaign("start",new {id=id,fence=fence,originals_v1=true,originals_25mb=true,originals_mov=true,album_v1=true});
             if(job==null)return;
             started=true;
             Guid request;
@@ -547,7 +547,7 @@ sealed partial class Connect : Form {
                     var bytes=await LoadRichCampaignJpeg(Value(job,"media_bucket"),Value(job,"media_path"));
                     if(whatsapp==window&&window.CampaignSessionReady)
                         outcome=await window.DispatchCampaignImageAsync(request,Value(job,"group_jid"),Value(job,"text"),bytes);
-                }else if(kind=="album"&&!profile.IsProduction){
+                }else if(kind=="album"){
                     object raw;
                     var rows=job.TryGetValue("album_items",out raw)?raw as System.Collections.IEnumerable:null;
                     var items=new List<Dictionary<string,object>>();
@@ -555,7 +555,8 @@ sealed partial class Connect : Form {
                     foreach(var item in rows){
                         var row=item as Dictionary<string,object>;
                         if(row==null||items.Count>=4||Value(row,"text").Length>1000)throw new InvalidOperationException();
-                        var bytes=await LoadRichCampaignJpeg("neo-campaign-images",Value(row,"media_path"));
+                        var bucket=Value(row,"media_bucket");if(String.IsNullOrEmpty(bucket))bucket="neo-campaign-images";
+                        var bytes=await LoadRichCampaignJpeg(bucket,Value(row,"media_path"));
                         items.Add(new Dictionary<string,object>{{"image",Convert.ToBase64String(bytes)},{"text",Value(row,"text")}});
                     }
                     if(items.Count<2||items.Count>4)throw new InvalidOperationException();

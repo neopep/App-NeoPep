@@ -1,12 +1,12 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const connect=fs.readFileSync(path.join(__dirname,'Connect.cs'),'utf8'),wa=fs.readFileSync(path.join(__dirname,'WhatsApp.cs'),'utf8');
-test('album worker stages all photos and does not advertise in production',()=>{
- assert.match(connect,/album_v1=!profile.IsProduction/g);
- assert.match(connect,/kind=="album"&&!profile.IsProduction/);
- assert.match(connect,/await LoadRichCampaignJpeg\("neo-campaign-images",Value\(row,"media_path"\)\)/);
+test('album worker stages all photos in either authorized profile',()=>{
+ assert.match(connect,/album_v1=true/g);
+ assert.match(connect,/kind=="album"/);
+ assert.match(connect,/await LoadRichCampaignJpeg\(bucket,Value\(row,"media_path"\)\)/);
  assert.match(connect,/await window.DispatchCampaignAlbumAsync/);
  assert.match(connect,/album_receipt=albumReceipt/);
- assert.match(wa,/if\(environment.IsProduction\|\|!CampaignSessionReady/);
+ assert.match(wa,/if\(!CampaignSessionReady\|\|HasActiveSend\|\|!selected.Contains\(group\)/);
 });
 test('album waits for all distinct child receipts; partial is uncertain',()=>{
  assert.match(wa,/media.Length==automatedAlbumCount/);
