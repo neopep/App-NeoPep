@@ -52,7 +52,7 @@ test('envio oficial exige opt-in local, autorizacao do servidor e mantem o manua
  assert.match(client,/testCampaignWorker\.Text=profile\.IsProduction\?/);
  assert.match(client,/if\(!deviceApproved\|\|!SessionReady\(\)/);
  assert.match(client,/CampaignDispatch\("heartbeat"/);
- assert.match(client,/if\(profile.IsProduction\)return;\s+var job=await RPC\("claim"/);
- assert.match(client,/whatsapp.Show\(this\)/);
+ assert.match(client,/if\(profile.IsProduction\|\|updateRequested\|\|installingUpdate\)return;\s+var job=await RPC\("claim"/);
+ assert.match(client,/whatsappPage\.Controls\.Add\(whatsapp\)/);
 });
 

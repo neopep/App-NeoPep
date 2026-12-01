@@ -37,7 +37,7 @@ test('prévia usa moldura própria e a marca está no aplicativo, instalador e a
  assert.match(panel,/Prévia • sem envio/);
  assert.equal((build.match(/win32icon:\$icon/g)||[]).length,2);
  assert.match(installer,/IconLocation/);
- assert.match(app,/tray\.Icon=Icon/);
+ assert.match(app,/sharedTray\.Icon=workspaceIcon/);
 });
 test('preço e imagens vêm de campos autorizados e lembrete não programa postagem',()=>{
  const panel=read('CampaignComposer.cs'),app=read('Connect.cs');
