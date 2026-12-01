@@ -88,6 +88,8 @@ declare
  media_snapshot jsonb:='[]'::jsonb;
  effective_blocks jsonb;
  commercial_preview jsonb;
+ replacement_preview jsonb;
+ replacement_saved jsonb;
  is_commercial boolean:=false;
  block_ordinal bigint;
  album_diagnostics jsonb;
@@ -296,8 +298,9 @@ begin
   or jsonb_typeof(native_ids) is distinct from 'array')) then
   raise exception 'campaign_operation_draft_unavailable' using errcode='55000'; end if;
  if op in ('schedule','publish','recurrence','replace_schedule') then
-  is_commercial:=exists(select 1 from jsonb_array_elements(draft->'blocks') b where b->>'type'='product_draft');
-  if is_commercial and op not in ('schedule','publish') then
+  is_commercial:=exists(select 1 from jsonb_array_elements(draft->'blocks') b where b->>'type'='product_draft')
+   or (op='replace_schedule' and saved->'productRemote'='true'::jsonb);
+  if is_commercial and op not in ('schedule','publish','replace_schedule') then
    raise exception 'campaign_operation_commercial_action_unavailable' using errcode='55000';end if;
  end if;
  if op in ('schedule','publish','recurrence','replace_schedule') and (jsonb_array_length(draft->'blocks') not between 1 and 6
@@ -315,13 +318,43 @@ begin
   or (op='schedule' and (coalesce(draft->>'planned_local','') !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$'
    or (draft->>'planned_local')::timestamp at time zone 'America/Sao_Paulo'<=clock_timestamp()))) then
   raise exception 'campaign_operation_content_unavailable' using errcode='55000'; end if;
+ if op='replace_schedule' then
+  new_local:=intent->>'new_local';
+  if coalesce(new_local,'') !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$'
+   or new_local::timestamp at time zone 'America/Sao_Paulo'<=clock_timestamp() then
+   raise exception 'campaign_operation_invalid' using errcode='22023';end if;
+  if is_commercial then
+   if saved->'productRemote' is distinct from 'true'::jsonb then
+    raise exception 'campaign_operation_commercial_unavailable' using errcode='55000';end if;
+   perform pg_advisory_xact_lock(hashtextextended('campaign-rich-owner:'||actor::text,0));
+  end if;
+ end if;
  -- The existing native publisher remains responsible for rendering and dispatch.
  -- The receipt binds the approved hash to the exact Storage version created by upload.
  if op in ('schedule','publish','recurrence','replace_schedule') then
   effective_blocks:=draft->'blocks';
   if is_commercial then
-   commercial_preview:=public.neo_campaign_central_v1('product_preview',jsonb_build_object(
-    'campaign_id',campaign,'publication_id',publication,'revision',revision,'scheduled',op='schedule'));
+   if op='replace_schedule' then
+    -- Native preview hashes the saved revision and its date. Roll back the
+    -- provisional save: a preview cannot persist an edit or cancel a batch.
+    begin
+     replacement_saved:=public.neo_campaign_central_v1('product_save',jsonb_build_object(
+      'campaign_id',campaign,'publication_id',publication,'request_id',gen_random_uuid(),
+      'revision',revision,'draft',draft||jsonb_build_object('planned_local',new_local)));
+     if (replacement_saved->>'revision')::integer is distinct from revision+1 then
+      raise exception 'campaign_operation_result_unavailable' using errcode='55000';end if;
+     commercial_preview:=public.neo_campaign_central_v1('product_preview',jsonb_build_object(
+      'campaign_id',campaign,'publication_id',publication,'revision',revision+1,'scheduled',true));
+     raise exception 'connect_ai_preview_rollback' using errcode='ZX041';
+    exception when sqlstate 'ZX041' then
+     if sqlerrm<>'connect_ai_preview_rollback' then raise;end if;
+    end;
+    if commercial_preview#>>'{preview,local_time}' is distinct from new_local then
+     raise exception 'campaign_operation_commercial_unavailable' using errcode='55000';end if;
+   else
+    commercial_preview:=public.neo_campaign_central_v1('product_preview',jsonb_build_object(
+     'campaign_id',campaign,'publication_id',publication,'revision',revision,'scheduled',op='schedule'));
+   end if;
    if commercial_preview->'preview_valid' is distinct from 'true'::jsonb
     or coalesce(commercial_preview->>'confirmation_fingerprint','') !~ '^[a-f0-9]{64}$'
     or jsonb_typeof(commercial_preview#>'{preview,messages}') is distinct from 'array' then
@@ -396,12 +429,6 @@ begin
     reviewed_blocks:=reviewed_blocks||jsonb_build_array(block->>'text');
    end if;
   end loop;
- end if;
- if op='replace_schedule' then
-  new_local:=intent->>'new_local';
-  if coalesce(new_local,'') !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$'
-   or new_local::timestamp at time zone 'America/Sao_Paulo'<=clock_timestamp() then
-   raise exception 'campaign_operation_invalid' using errcode='22023';end if;
  end if;
  if op in ('pause','resume') then
   desired_enabled:=op='resume';
@@ -552,6 +579,7 @@ begin
    'destinations',(select jsonb_agg(d->'name') from jsonb_array_elements(destinations) d),
    'messages',case when op in ('pause','resume') then '[]'::jsonb
     when op='retry' then coalesce((select jsonb_agg(b->'body') from jsonb_array_elements(retry_plan->'messages') b),'[]'::jsonb)
+    when op='replace_schedule' and is_commercial then reviewed_blocks
     when op in ('cancel','replace_schedule') then (select jsonb_agg(b->'text') from jsonb_array_elements(batch_snapshot) b)
     else reviewed_blocks end);
  end if;
@@ -581,6 +609,31 @@ begin
   if jsonb_array_length(outcomes) is distinct from jsonb_array_length(weekly_dates) then
    raise exception 'campaign_operation_result_unavailable' using errcode='55000';end if;
   response:=jsonb_build_object('state','registered','publications',outcomes,'series_id',proposed.id);
+ elsif op='replace_schedule' and is_commercial then
+  if commercial_preview->'publish_enabled' is distinct from 'true'::jsonb then
+   raise exception 'campaign_operation_commercial_unavailable' using errcode='55000';end if;
+  response:=public.neo_campaign_central_v1('product_save',jsonb_build_object(
+   'campaign_id',campaign,'publication_id',publication,'request_id',proposed.id,
+   'revision',revision,'draft',draft||jsonb_build_object('planned_local',new_local)));
+  if (response->>'revision')::integer is distinct from revision+1 then
+   raise exception 'campaign_operation_result_unavailable' using errcode='55000';end if;
+  replacement_preview:=public.neo_campaign_central_v1('product_preview',jsonb_build_object(
+   'campaign_id',campaign,'publication_id',publication,'revision',revision+1,'scheduled',true));
+  if replacement_preview->'preview_valid' is distinct from 'true'::jsonb
+   or replacement_preview->'publish_enabled' is distinct from 'true'::jsonb
+   or replacement_preview->>'confirmation_fingerprint' is distinct from commercial_preview->>'confirmation_fingerprint'
+   or replacement_preview->'preview' is distinct from commercial_preview->'preview' then
+   raise exception 'campaign_operation_preview_changed' using errcode='40001';end if;
+  response:=public.neo_campaign_central_v1('product_replace',jsonb_build_object(
+   'campaign_id',campaign,'publication_id',publication,'batch_id',batch,'request_id',proposed.id,
+   'revision',revision+1,'confirmed',true,'scheduled',true,'fingerprint',commercial_preview->>'confirmation_fingerprint'));
+  if (response->>'batch_id')::uuid is distinct from proposed.id
+   or not exists(select 1 from neo_private.campaign_wa_rich_batches b where b.id=batch and b.cancelled_at is not null)
+   or not exists(select 1 from neo_private.campaign_wa_rich_batches b where b.id=proposed.id and b.owner_id=actor
+    and b.editor_id=(saved->>'editor_id')::uuid and b.revision=operation.revision+1 and b.cancelled_at is null
+    and b.due_at=new_local::timestamp at time zone 'America/Sao_Paulo') then
+   raise exception 'campaign_operation_result_unavailable' using errcode='55000';end if;
+  response:=jsonb_build_object('state','registered','batch_id',proposed.id);
  elsif op='replace_schedule' then
   perform public.neo_campaign_central_v1('edit_scheduled',jsonb_build_object('campaign_id',campaign,'publication_id',publication,
    'batch_id',batch,'revision',revision,'confirmed',true));
