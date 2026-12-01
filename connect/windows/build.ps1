@@ -42,6 +42,8 @@ internal static class ConnectVersion {
     $node = (Get-Command node.exe -ErrorAction Stop).Source
     $nodeVersion = & $node -p '[process.platform,process.arch,process.versions.node].join()'
     if ($nodeVersion -ne 'win32,x64,24.22.1') { throw "Runtime incompativel: $nodeVersion" }
+    & $node --test (Join-Path $PSScriptRoot 'rich-campaign-contract.test.cjs')
+    if ($LASTEXITCODE) { throw 'Falha nos contratos de campanhas Windows' }
     $signature = Get-AuthenticodeSignature $node
     if ($signature.Status -ne 'Valid') { throw "Assinatura do Node.js invalida: $($signature.Status)" }
     $lab = Join-Path (Split-Path $PSScriptRoot) 'whatsapp-lab'
