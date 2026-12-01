@@ -2,8 +2,10 @@
 begin;
 do $guard$ begin
  if not exists(select 1 from neo_private.connect_ai_environment where project_ref='qnuluspqfazdppciermw' and not drafts_enabled) then raise exception 'wrong_environment_or_gate_enabled';end if;
+ if not exists(select 1 from pg_attribute where attrelid=to_regclass('storage.objects')
+  and attname='version' and attnum>0 and not attisdropped) then raise exception 'storage_version_unavailable';end if;
 end $guard$;
-create table neo_private.connect_ai_media_tickets(
+create table if not exists neo_private.connect_ai_media_tickets(
  id uuid primary key,connection_id uuid not null references neo_private.connect_ai_connections(id) on delete cascade,
  owner_id uuid not null,channel text not null check(channel in ('app','whatsapp')),campaign_id uuid not null,
  publication_id uuid not null,block_id uuid not null,revision integer not null check(revision>=0),
@@ -16,11 +18,12 @@ create table neo_private.connect_ai_media_tickets(
  check(mime<>'image/jpeg' or size_bytes<=1048576),
  check(channel='whatsapp' or mime='image/jpeg')
 );
+alter table neo_private.connect_ai_media_tickets add column if not exists storage_version text;
 alter table neo_private.connect_ai_media_tickets enable row level security;
 revoke all on neo_private.connect_ai_media_tickets from public,anon,authenticated,neo_connect_ai_broker;
-create function neo_private.connect_ai_media_ticket(p_connection uuid,p_owner uuid,p_ticket uuid,p_action text,p_data jsonb)
+create or replace function neo_private.connect_ai_media_ticket(p_connection uuid,p_owner uuid,p_ticket uuid,p_action text,p_data jsonb)
 returns jsonb language plpgsql security definer set search_path=pg_catalog as $$
-declare t neo_private.connect_ai_media_tickets; ch text; cid uuid; pid uuid; bid uuid; rev integer; mt text; sz integer; fn text; bucket text; path text; digest text;
+declare t neo_private.connect_ai_media_tickets; ch text; cid uuid; pid uuid; bid uuid; rev integer; mt text; sz integer; fn text; bucket text; path text; digest text; object_version text;
 begin
  if not neo_private.connect_ai_job_check(p_connection,p_owner) then raise exception 'forbidden' using errcode='42501';end if;
  if p_action not in ('issue','inspect','claim','finish') or jsonb_typeof(p_data) is distinct from 'object' then raise exception 'invalid_ticket' using errcode='22023';end if;
@@ -54,8 +57,10 @@ begin
   if t.state<>'uploading' or t.lease_id is distinct from (p_data->>'leaseId')::uuid or t.lease_until<=clock_timestamp() then raise exception 'invalid_lease' using errcode='55000';end if;
   digest:=p_data->>'sha256';
   if p_data->>'state'='stored' then
-   if digest is null or digest !~ '^[a-f0-9]{64}$' or not exists(select 1 from storage.objects o where o.bucket_id=bucket and o.name=path and o.metadata->>'size'=t.size_bytes::text and o.metadata->>'mimetype'=t.mime) then raise exception 'object_not_confirmed' using errcode='55000';end if;
-   update neo_private.connect_ai_media_tickets set state='stored',sha256=digest,lease_id=null,lease_until=null where id=p_ticket returning * into t;
+   select o.version::text into object_version from storage.objects o
+   where o.bucket_id=bucket and o.name=path and o.metadata->>'size'=t.size_bytes::text and o.metadata->>'mimetype'=t.mime for share;
+   if digest is null or digest !~ '^[a-f0-9]{64}$' or nullif(object_version,'') is null then raise exception 'object_not_confirmed' using errcode='55000';end if;
+   update neo_private.connect_ai_media_tickets set state='stored',sha256=digest,storage_version=object_version,lease_id=null,lease_until=null where id=p_ticket returning * into t;
   elsif p_data->>'state'='uncertain' then
    update neo_private.connect_ai_media_tickets set state='uncertain',lease_id=null,lease_until=null where id=p_ticket returning * into t;
   else raise exception 'invalid_result' using errcode='22023';end if;

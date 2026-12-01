@@ -481,3 +481,45 @@ O guia 2026-12-01.10 acrescenta `replace_schedule`, `pause`, `resume` e `retry` 
 A substituição chama `edit_scheduled`, salva a revisão com apenas a data alterada e programa o lote substituto dentro da mesma transação. A revisão valida o lote, as tentativas e os destinos. Os ensaios locais exercitaram rollback após recusa de programação, confirmação repetida e disputa com o executor em conexões independentes. Pausa e retomada encaminham `expected_enabled` e `enabled` ao comando nativo `set_enabled`. Recuperação resolve o seletor no catálogo autorizado, reconsulta `retry_preview`, prende seu fingerprint à confirmação e chama `retry_commit` com o mesmo identificador. As verificações de elegibilidade e de ocorrências antigas permanecem no serviço nativo. O teste MCP cobriu o transporte e a projeção com respostas simuladas. A pausa, retomada e recuperação ainda exigem homologação integrada com os contratos nativos de Teste.
 
 Sequência de homologação futura. Conferir o preflight e as definições nativas antes da instalação. Ensaiar `operation-confirmation.candidate.sql`, `operation-native.teste.candidate.sql` e o rollback em banco descartável. Com autorização e despacho desabilitado, usar a sessão MCP Teste e uma sessão administrativa separada. Revisar e aprovar cada código no editor com TOTP. Conferir rollback sem perda do lote original, bloqueio de retomada vencida, grupo autorizado e exclusão de resultados aceitos ou incertos. Verificar o histórico e repetir a consulta do resultado. A reversão desabilita o gate, retira a RPC de confirmação e preserva o histórico existente.
+
+### Guia 2026-12-01.11 — confirmação de JPEG individual e link
+
+O fluxo `prepare_operation_handoff` usa o mesmo editor, TOTP e publicador
+nativo de Teste para texto, links HTTPS e JPEG individual. A revisão mostra o
+link completo e a legenda com o SHA-256. O servidor inclui os recibos na
+impressão digital do rascunho, juntamente com a ordem, revisão, destinos e
+horários. A confirmação verifica novamente o vínculo com a publicação, o bloco
+e a versão do objeto privado. Um recibo antigo sem versão exige novo upload.
+
+**Sequência de homologação em Teste.** Com os gates desligados, conferir
+`operation-native.teste.preflight.sql` e verificar que o bucket de campanhas é
+privado e que a política de upload impede sobrescrita no caminho associado ao
+recibo. Aplicar a candidata 017 revisada depois das dependências documentadas
+no próprio SQL, antes de instalar a candidata de operação. A 017 acrescenta
+uma coluna em instalações que já possuem o contrato original. Se a rotina de
+operação anterior já estiver instalada, preservar sua definição antes de
+atualizá-la, em janela sem confirmações pendentes. Conferir permissões e nunca reaproveitar o SQL específico de Teste
+em Produção.
+
+Na homologação autorizada, criar um rascunho WhatsApp de Teste com JPEG
+fictício, legenda e link HTTPS. Revisar o código no editor e usar TOTP no
+ambiente isolado. Conferir a fila e o resultado via `get_operation_result`.
+Repetir com arquivo removido ou versão alterada entre prévia e confirmação.
+Usar apenas destinos de homologação e verificar que a recusa não cria lote
+nem consome a aprovação. O ensaio local usa metadados fictícios, sem tráfego
+WhatsApp; a verificação com bytes reais permanece para Teste.
+
+**Reversão.** Desligar os gates, encerrar as confirmações pendentes e executar
+`operation-native.teste.rollback.sql`. Restaurar somente a definição e os grants da função de operação do
+checkpoint anterior para recuperar o comportamento anterior, mantendo as
+tabelas de auditoria.
+A coluna opcional da 017 é compatível com o contrato antigo. Preservá-la e
+manter comprovantes, objetos e registros operacionais ao restaurar a função
+de tickets do checkpoint anterior.
+
+**Escopo restante.** Álbuns, PDF e MP4 exigem ensaio com a versão exata do
+publicador nativo de Teste, incluindo o contrato de fila e legendas.
+Referências comerciais e editoriais ainda precisam entrar no mesmo ciclo de
+prévia, revalidação e confirmação. A publicação MCP com públicos App, pop-up
+e push não foi ampliada. Os contratos de rascunho existentes continuam
+disponíveis conforme o catálogo MCP e as permissões de cada ambiente.

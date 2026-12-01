@@ -1,12 +1,17 @@
 begin;
-create table neo_private.connect_campaign_operation_gate (
+create table if not exists neo_private.connect_campaign_operation_gate (
  singleton boolean primary key check (singleton),
  owner_id uuid,
  enabled boolean not null default false,
  check (not enabled or owner_id is not null)
 );
-insert into neo_private.connect_campaign_operation_gate(singleton) values(true);
-create table neo_private.connect_campaign_operation_previews (
+insert into neo_private.connect_campaign_operation_gate(singleton) values(true) on conflict(singleton) do nothing;
+do $$ begin
+ if exists(select 1 from neo_private.connect_campaign_operation_gate where enabled) then
+  raise exception 'campaign_operation_gate_enabled';
+ end if;
+end $$;
+create table if not exists neo_private.connect_campaign_operation_previews (
  id uuid primary key default gen_random_uuid(),
  owner_id uuid not null,
  intent jsonb not null,
@@ -18,7 +23,7 @@ create table neo_private.connect_campaign_operation_previews (
  confirmed_totp_at bigint,
  batch_members jsonb
 );
-create unique index connect_campaign_operation_totp_once
+create unique index if not exists connect_campaign_operation_totp_once
  on neo_private.connect_campaign_operation_previews(browser_session,confirmed_totp_at)
  where confirmed_totp_at is not null;
 alter table neo_private.connect_campaign_operation_gate enable row level security;
@@ -27,8 +32,9 @@ revoke all on neo_private.connect_campaign_operation_gate,neo_private.connect_ca
  from public,anon,authenticated;
 
 -- Browser confirmation only. Never register this endpoint as an MCP tool.
-create function public.neo_campaign_operation_browser_v1(p_phase text,p_data jsonb)
+create or replace function public.neo_campaign_operation_browser_v1(p_phase text,p_data jsonb)
 returns jsonb language plpgsql security definer set search_path=pg_catalog as $$
+<<operation>>
 declare
  actor uuid:=auth.uid();
  proposed neo_private.connect_campaign_operation_previews;
@@ -48,6 +54,10 @@ declare
  catalog jsonb;
  destinations jsonb;
  snapshot jsonb;
+ media_snapshot jsonb:='[]'::jsonb;
+ reviewed_blocks jsonb:='[]'::jsonb;
+ block jsonb;
+ receipt jsonb;
  saved jsonb;
  parent jsonb;
  draft jsonb;
@@ -225,11 +235,43 @@ begin
   or jsonb_array_length(native_ids) not between 1 and 30
   or (select count(distinct id) from jsonb_array_elements_text(native_ids) as ids(id))<>jsonb_array_length(native_ids)
   or exists(select 1 from jsonb_array_elements(draft->'blocks') b
-   where b->>'type' is distinct from 'text' or jsonb_typeof(b->'text') is distinct from 'string'
-    or nullif(btrim(b->>'text'),'') is null)
+   where coalesce(b->>'type','') not in ('text','link','image')
+    or jsonb_typeof(b->'text') is distinct from 'string'
+    or (b->>'type'='text' and nullif(btrim(b->>'text'),'') is null)
+    or (b->>'type'='link' and coalesce(b->>'url','') !~ '^https://[^/@[:space:]?#]+([/?#][^[:space:]]*)?$')
+    or nullif(b->>'album_id','') is not null
+    or (b->>'type'<>'text' and op='replace_schedule'))
   or (op='schedule' and (coalesce(draft->>'planned_local','') !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$'
    or (draft->>'planned_local')::timestamp at time zone 'America/Sao_Paulo'<=clock_timestamp()))) then
   raise exception 'campaign_operation_content_unavailable' using errcode='55000'; end if;
+ -- The existing native publisher remains responsible for rendering and dispatch.
+ -- The receipt binds the approved hash to the exact Storage version created by upload.
+ if op in ('schedule','publish','recurrence','replace_schedule') then
+  for block in select value from jsonb_array_elements(draft->'blocks') loop
+   if block->>'type'='image' then
+    if to_regclass('neo_private.connect_ai_media_tickets') is null then
+     raise exception 'campaign_operation_media_unavailable' using errcode='55000';end if;
+    select jsonb_build_object('ticket',t.id,'sha256',t.sha256,'version',o.version,'mime',t.mime,'size',t.size_bytes)
+     into receipt from neo_private.connect_ai_media_tickets t
+     join storage.objects o on o.bucket_id='neo-campaign-images'
+      and o.name=t.owner_id::text||'/'||t.id::text||'.jpg'
+     where t.owner_id=actor and t.channel='whatsapp' and t.campaign_id=campaign and t.publication_id=publication
+      and t.block_id::text=block->>'id' and t.revision<operation.revision and t.state='stored' and t.sha256 is not null
+      and t.storage_version=o.version::text and o.name=block->>'media_path'
+      and o.metadata->>'size'=t.size_bytes::text and o.metadata->>'mimetype'=t.mime
+      and t.mime='image/jpeg' and t.size_bytes between 1 and 1048576
+     for share of t,o;
+    if not found then raise exception 'campaign_operation_media_unavailable' using errcode='55000';end if;
+    media_snapshot:=media_snapshot||jsonb_build_array(receipt);
+    reviewed_blocks:=reviewed_blocks||jsonb_build_array(
+     '['||(receipt->>'mime')||' · SHA-256 '||(receipt->>'sha256')||'] '||(block->>'text'));
+   elsif block->>'type'='link' then
+    reviewed_blocks:=reviewed_blocks||jsonb_build_array((block->>'text')||' '||(block->>'url'));
+   else
+    reviewed_blocks:=reviewed_blocks||jsonb_build_array(block->>'text');
+   end if;
+  end loop;
+ end if;
  if op='replace_schedule' then
   new_local:=intent->>'new_local';
   if coalesce(new_local,'') !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$'
@@ -351,6 +393,9 @@ begin
  end if;
  snapshot:=jsonb_build_object('environment','test','owner',actor,'intent',intent,
   'editor_id',saved->'editor_id','revision',revision,'draft',case when op<>'cancel' then draft end,'destinations',destinations,'batch_due',batch_due,'pending_count',pending_count,'batch_messages',batch_snapshot,'weekly_dates',weekly_dates,'retry_fingerprint',retry_plan->>'fingerprint','paused_at',parent->>'paused_at');
+ if media_snapshot<>'[]'::jsonb then
+  snapshot:=snapshot||jsonb_build_object('media',media_snapshot);
+ end if;
  digest:=encode(sha256(convert_to(snapshot::text,'UTF8')),'hex');
  if p_phase='review' and proposed.fingerprint is distinct from digest then
   raise exception 'campaign_operation_preview_changed' using errcode='40001';end if;
@@ -367,7 +412,7 @@ begin
    'messages',case when op in ('pause','resume') then '[]'::jsonb
     when op='retry' then coalesce((select jsonb_agg(b->'body') from jsonb_array_elements(retry_plan->'messages') b),'[]'::jsonb)
     when op in ('cancel','replace_schedule') then (select jsonb_agg(b->'text') from jsonb_array_elements(batch_snapshot) b)
-    else (select jsonb_agg(b->'text') from jsonb_array_elements(draft->'blocks') b) end);
+    else reviewed_blocks end);
  end if;
  if proposed.fingerprint is distinct from digest then
   raise exception 'campaign_operation_preview_changed' using errcode='40001';end if;

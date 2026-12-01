@@ -38,6 +38,7 @@ test('central adota revisões, salva publicações separadas e protege os agenda
   await apply('release/connect-ai/central-20261201/operation-native.teste.candidate.sql');
   await apply('tests/fixtures/connect/operation-edit-scheduled.sql');
   await apply('tests/campaign-operation-browser.sql');
+  await apply('tests/campaign-operation-rich-media.sql');
   await apply('release/connect-ai/central-20261201/operation-native.teste.rollback.sql');
   await apply('release/campaign-central/postflight.sql');
   await apply('release/campaign-central/rollback.sql');

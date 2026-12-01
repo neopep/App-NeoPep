@@ -29,3 +29,11 @@ select position('edit_scheduled' in definition)>0 as native_replace,
        position('set_enabled' in definition)>0 as native_pause,
        to_regprocedure('neo_private.campaign_group_set_enabled(text,jsonb)') as native_pause_helper
 from (select pg_get_functiondef(to_regprocedure('public.neo_campaign_central_v1(text,jsonb)')) definition) central;
+
+-- Required for rich confirmations. Legacy tickets remain unbound and require a new upload.
+select table_schema,table_name,column_name,data_type
+from information_schema.columns
+where (table_schema,table_name,column_name) in (
+ ('storage','objects','version'),('neo_private','connect_ai_media_tickets','storage_version')
+)
+order by table_schema;
