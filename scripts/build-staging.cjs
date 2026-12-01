@@ -4,6 +4,11 @@ const { staging, verifyStagingKey, writeConfig } = require('../release/multiagen
 
 async function prepare() {
   const branch = process.env.VERCEL_GIT_COMMIT_REF;
+  const nutritionEnabled = process.env.NEO_STAGING_NUTRITION_ENABLED === '1';
+  if (nutritionEnabled && process.env.VERCEL === '1' &&
+      process.env.VERCEL_PROJECT_ID !== 'prj_ksWxwsJyKhdR2nW2OiZkwx8hlkdq') {
+    throw new Error('Minha alimentação exige o projeto Vercel de Teste.');
+  }
   const integratedBranch = ['homologacao/loja-010-04-010-05','desenvolvimento/ajuste-010-06-conciliacao','desenvolvimento/ajuste-011-gerenciamento-massa','homologacao/ciclo-completo-2026-11-24'].includes(branch);
   if (integratedBranch && (process.env.VERCEL_PROJECT_ID !== 'prj_ksWxwsJyKhdR2nW2OiZkwx8hlkdq'
       || !/^[a-f0-9]{40}$/.test(process.env.VERCEL_GIT_COMMIT_SHA || ''))) {
@@ -26,7 +31,7 @@ async function prepare() {
     ...base,
     appDisplayName: 'NeoPep Teste',
     campaignTestEnabled: true,
-    nutritionEnabled: process.env.NEO_STAGING_NUTRITION_ENABLED === '1',
+    nutritionEnabled,
     campaignPublicOrigin: 'https://teste.app.neopep.com.br',
     legacyPushScope: '/neo/',
     stagingGeoEnabled: process.env.NEO_STAGING_GEO_ENABLED === '1' && !!process.env.NEO_STAGING_SERVER_SUPABASE_KEY,

@@ -68,6 +68,13 @@ test('staging installs at the root and keeps the former launch and worker routes
    const html=read(file);
    assert.ok(html.indexOf('library-video.js')>=0&&html.indexOf('library-video.js')<html.indexOf('library-files.js'));
   }
+  assert.equal(window.NEO_CONFIG.nutritionEnabled,false);
+  const nutrition = {...integrated,NEO_STAGING_NUTRITION_ENABLED:'1'};
+  assert.throws(() => build({...nutrition,VERCEL_PROJECT_ID:'prj_Qd8luBAEbXtJgk5dIwwoSbnrBIki'}),/projeto Vercel de Teste/);
+  build({...nutrition,VERCEL_PROJECT_ID:'prj_ksWxwsJyKhdR2nW2OiZkwx8hlkdq'});
+  vm.runInNewContext(read('config.js'),{window});
+  assert.equal(window.NEO_CONFIG.nutritionEnabled,true);
+  assert.match(cache('https://test.example/'),/pwa-v44-nutrition-004$/);
   const { rewrites, headers } = JSON.parse(fs.readFileSync('vercel.json'));
   assert.ok(rewrites.some(rule => rule.source === '/neo/sw.js' && rule.destination === '/sw.js'));
   assert.ok(headers.some(rule => rule.source === '/neo/sw.js' &&
