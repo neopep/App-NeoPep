@@ -518,6 +518,9 @@ begin
  end if;
  snapshot:=jsonb_build_object('environment','test','owner',actor,'intent',intent,
   'editor_id',saved->'editor_id','revision',revision,'draft',case when op<>'cancel' then draft end,'destinations',destinations,'batch_due',batch_due,'pending_count',pending_count,'batch_messages',batch_snapshot,'weekly_dates',weekly_dates,'retry_fingerprint',retry_plan->>'fingerprint','paused_at',parent->>'paused_at');
+ if op='cancel' then
+  snapshot:=snapshot||jsonb_build_object('native_product_remote',coalesce(saved->'productRemote','false'::jsonb));
+ end if;
  if media_snapshot<>'[]'::jsonb then
   snapshot:=snapshot||jsonb_build_object('media',media_snapshot,'effective_blocks',effective_blocks);
  end if;
@@ -602,7 +605,14 @@ begin
   if (response->>'batch_id')::uuid is distinct from proposed.id then raise exception 'campaign_operation_result_unavailable' using errcode='55000';end if;
   response:=jsonb_build_object('state','registered','batch_id',proposed.id);
  elsif op='cancel' then
-  perform public.neo_campaign_central_v1('cancel',jsonb_build_object('campaign_id',campaign,'publication_id',publication,'batch_id',batch));
+  -- Private product revisions require the native commercial cancellation.
+  -- Cancellation does not dispatch media and remains available with the media gate closed.
+  if saved->'productRemote'='true'::jsonb then
+   perform public.neo_campaign_central_v1('product_cancel',jsonb_build_object('campaign_id',campaign,
+    'publication_id',publication,'batch_id',batch,'confirmed',true));
+  else
+   perform public.neo_campaign_central_v1('cancel',jsonb_build_object('campaign_id',campaign,'publication_id',publication,'batch_id',batch));
+  end if;
   if not exists(select 1 from neo_private.campaign_wa_rich_batches b where b.id=batch and b.cancelled_at is not null)
    then raise exception 'campaign_operation_result_unavailable' using errcode='55000';end if;
   response:=jsonb_build_object('batch_id',batch,'state','cancelled');
