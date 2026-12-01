@@ -1,8 +1,8 @@
 // Adaptador experimental, restrito a pareamento e metadados de grupos.
 const loadModules=()=>Promise.all([import('@whiskeysockets/baileys'),import('pino')]);
 
-// 25 MiB MP4/MOV, 5 MiB PDF; base64 and JSON fit the 40 MiB Windows IPC envelope.
-export const CAMPAIGN_FILE_MAX=25*1024*1024;
+// 50 MiB MP4/MOV and 5 MiB PDF. The Windows IPC envelope includes base64 overhead.
+export const CAMPAIGN_FILE_MAX=50*1024*1024;
 export function validCampaignFile(bytes,mime,name){
  if(!Buffer.isBuffer(bytes)||bytes.length<8||bytes.length>(mime==='application/pdf'?5*1024*1024:CAMPAIGN_FILE_MAX)||typeof name!=='string'||!name.trim()||name.length>160||/[\\/:*?"<>|\x00-\x1f\x7f]/.test(name))return false;
  if(mime==='application/pdf')return /\.pdf$/i.test(name)&&bytes.subarray(0,5).toString('ascii')==='%PDF-'&&bytes.subarray(Math.max(0,bytes.length-1024)).includes(Buffer.from('%%EOF'));
@@ -22,9 +22,9 @@ export function groupDiagnostics(row,ownIds){
 }
 export async function createBaileysProvider(
  {onQr,onState,onCredentials=()=>{},onReceipt=()=>{},serialized=null},
- {load=loadModules,schedule=setTimeout,cancel=clearTimeout}={}
+ {load=loadModules,schedule=setTimeout,cancel=clearTimeout,random=Math.random,monitor=setInterval,stopMonitor=clearInterval}={}
 ){
- let socket=null,connected=false,closed=false,retries=0,reconnectTimer;
+ let socket=null,connected=false,closed=false,retries=0,reconnectTimer,reconnectPending=false,suspended=false,healthTimer;
  const [baileys,{default:pino}]=await load();
  const {BufferJSON,DisconnectReason,proto}=baileys;
  const stored=serialized?JSON.parse(serialized,BufferJSON.reviver):null;
@@ -49,7 +49,32 @@ export async function createBaileysProvider(
    save();
   }
  }};
+ function monitorConnection(current){
+  if(typeof current.query!=='function'||healthTimer)return;
+  let checking=false,failures=0;
+  healthTimer=monitor(async()=>{
+   if(checking||closed||!connected||socket!==current)return;
+   checking=true;
+   let deadline;
+   try{
+    await Promise.race([
+     current.query({tag:'iq',attrs:{to:'s.whatsapp.net',type:'get',xmlns:'w:p'},content:[{tag:'ping',attrs:{}}]},8000),
+     new Promise((_,reject)=>{deadline=schedule(()=>reject(Error('health_timeout')),8000);})
+    ]);
+    failures=0;
+   }catch{
+    if(++failures>=2&&!closed&&socket===current){
+     connected=false;socket=null;detach(current);retry();
+    }
+   }finally{
+    if(deadline!==undefined)cancel(deadline);
+    checking=false;
+   }
+  },15000);
+  healthTimer?.unref?.();
+ }
  function detach(current){
+  if(healthTimer!==undefined){stopMonitor(healthTimer);healthTimer=undefined;}
   if(!current)return;
   current.ev.removeAllListeners('connection.update');
   current.ev.removeAllListeners('creds.update');
@@ -57,9 +82,37 @@ export async function createBaileysProvider(
   current.ev.removeAllListeners('message-receipt.update');
   current.end?.(undefined);
  }
+ const delays=[5000,15000,30000,60000,120000,240000,300000];
+ function retry(){
+  if(closed||suspended||reconnectPending)return;
+  if(!creds.registered){onState('rede_indisponivel');return;}
+  const base=delays[Math.min(retries,delays.length-1)];
+  retries=Math.min(retries+1,delays.length);
+  reconnectPending=true;
+  onState('reconectando');
+  reconnectTimer=schedule(()=>{
+   reconnectPending=false;
+   try{Promise.resolve(start()).catch(()=>retry());}catch{retry();}
+  },Math.min(300000,Math.round(base*(0.9+0.2*random()))));
+ }
+ let resolvingVersion=false;
  function start(){
-  if(closed)return;
+  if(closed||suspended||socket||reconnectPending||resolvingVersion)return;
+  if(typeof baileys.fetchLatestWaWebVersion!=='function')return openSocket();
+  resolvingVersion=true;
+  return (async()=>{
+   let version,deadline;
+   try{
+    const result=await Promise.race([baileys.fetchLatestWaWebVersion(),new Promise((_,reject)=>{deadline=setTimeout(()=>reject(Error('version_timeout')),10000);})]);
+    if(result?.isLatest&&Array.isArray(result.version)&&result.version.length===3&&result.version.every(v=>Number.isSafeInteger(v)&&v>=0))version=result.version;
+   }catch{}finally{clearTimeout(deadline);resolvingVersion=false;}
+   if(!closed&&!suspended&&!socket&&!reconnectPending)openSocket(version);
+  })();
+ }
+ function openSocket(version){
+  if(closed||suspended||socket||reconnectPending)return;
   const current=baileys.default({
+   ...(version?{version}:{}),
    auth,logger:pino({level:'silent'}),markOnlineOnConnect:false,syncFullHistory:false,
    shouldSyncHistoryMessage:()=>false,defaultQueryTimeoutMs:15000
   });
@@ -90,20 +143,17 @@ export async function createBaileysProvider(
   });
   current.ev.on('connection.update',update=>{
    if(closed||current!==socket)return;
+   if(update.qr&&creds.registered){suspended=true;connected=false;socket=null;detach(current);onState('sessao_expirada');return;}
    if(update.qr)void Promise.resolve(onQr(update.qr)).catch(()=>{onState('erro');});
-   if(update.connection==='open'){connected=true;retries=0;onState('conectado');}
+   if(update.connection==='open'){connected=true;retries=0;monitorConnection(current);onState('conectado');}
    if(update.connection!=='close')return;
    connected=false;socket=null;detach(current);
    const code=update.lastDisconnect?.error?.output?.statusCode;
    if(code===DisconnectReason.loggedOut||code===DisconnectReason.badSession){
     closed=true;keys.clear();onCredentials(null);onState('revogado');return;
    }
-   if(code===DisconnectReason.connectionReplaced){onState('sessao_substituida');return;}
-   if(++retries>5){onState('rede_indisponivel');return;}
-   onState('reconectando');
-   reconnectTimer=schedule(()=>{
-    try{start()}catch{onState('rede_indisponivel');}
-   },code===DisconnectReason.restartRequired?250:Math.min(15000,1000*2**(retries-1)));
+   if(code===DisconnectReason.connectionReplaced){suspended=true;onState('sessao_substituida');return;}
+   retry();
   });
  }
  async function sendToParticipatingGroup(groupJid,payload){
@@ -145,9 +195,33 @@ export async function createBaileysProvider(
     throw Error('Imagem ou legenda inválida.');
    return sendToParticipatingGroup(groupJid,{image,caption:caption.trim(),mimetype:'image/jpeg'});
   },
+  // Native album: a parent plus ordered child messages. Never replay partial sends.
+  async sendAlbum(groupJid,items){
+   const current=socket,media=[];
+   let messageId=null;
+   if(!connected||!current||typeof groupJid!=='string'||!/^[0-9-]{1,64}@g\.us$/.test(groupJid)||!Array.isArray(items)||items.length<2||items.length>4||
+    items.some(x=>!x||typeof x.text!=='string'||x.text.length>1000||!Buffer.isBuffer(x.image)||x.image.length<4||x.image.length>1048576||x.image[0]!==255||x.image[1]!==216||x.image.at(-2)!==255||x.image.at(-1)!==217))throw Error('Álbum inválido.');
+   const groups=await current.groupFetchAllParticipating();
+   if(!connected||socket!==current||!Object.values(groups).some(g=>g?.id===groupJid))throw Error('Grupo ou sessão indisponível.');
+   const validId=id=>typeof id==='string'&&id.length>0&&id.length<=160;
+   try{
+    const parent=await current.sendMessage(groupJid,{album:{expectedImageCount:items.length,expectedVideoCount:0}});
+    if(!validId(parent?.key?.id))return {messageId,media,complete:false};
+    messageId=parent.key.id;
+    for(const [index,item] of items.entries()){
+     if(!connected||socket!==current)break;
+     const child=await current.sendMessage(groupJid,{image:item.image,caption:item.text.trim(),mimetype:'image/jpeg',albumParentKey:parent.key});
+     const id=child?.key?.id;
+     if(!validId(id)||id===messageId||media.some(m=>m.messageId===id))break;
+     media.push({index,messageId:id});
+    }
+   }catch{/* Preserve the known prefix. An uncertain album must never be replayed. */}
+   return {messageId,media,complete:media.length===items.length&&connected&&socket===current};
+  },
   async sendFile(groupJid,caption,bytes,mime,name){
    if(typeof caption!=='string'||caption.length>1000||!validCampaignFile(bytes,mime,name))throw Error('Arquivo ou legenda inválido.');
-   const payload=mime==='application/pdf'||mime==='video/quicktime'||bytes.length>16*1024*1024?{document:bytes,mimetype:mime,fileName:name,caption:caption.trim()}:{video:bytes,mimetype:mime,caption:caption.trim()};
+   if(mime!=='application/pdf'&&(mime!=='video/mp4'||bytes.length>16*1024*1024))return {state:'refused'};
+   const payload=mime==='application/pdf'?{document:bytes,mimetype:mime,fileName:name,caption:caption.trim()}:{video:bytes,mimetype:mime,caption:caption.trim()};
    return sendToParticipatingGroup(groupJid,payload);
   },
   async forget(){
