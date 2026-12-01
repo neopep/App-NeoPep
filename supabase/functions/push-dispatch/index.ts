@@ -189,6 +189,7 @@ Deno.serve(async (request: Request) => {
             const payload: {
               tag: string;
               notice?: string;
+              campaign_caption?: string;
               kind?: string;
               title?: string;
               body?: string;
@@ -212,7 +213,9 @@ Deno.serve(async (request: Request) => {
                 payload.title = job.title;
               }
 
-              if (job.body) {
+              if (job.kind==='campaign') {
+                if(typeof job.body==='string'&&job.body.trim())payload.campaign_caption=job.body;
+              } else if (job.body) {
                 payload.body = job.body;
               }
             }
