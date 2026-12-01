@@ -36,3 +36,16 @@ test('reject invalid payload before creating job; no production or read-only wri
  await assert.rejects(f.runner.create(p,{...input,items:[{...input.items[0],blocks:[{id:id(8),text:'x',url:'https://example.invalid'}]}]}),/INVALID_DRAFT/);
  assert.equal(f.rows().length,0);
 });
+
+
+test('rejects malformed, duplicate or mixed claims before any native write',async()=>{
+ const item=input.items[0],second=input.items[1];
+ const first={item,requestId:item.requestId,publicationId:item.publicationId,leaseId:id(5),campaignId:input.campaignId,channel:input.channel};
+ const next={...first,item:second,requestId:second.requestId,publicationId:second.publicationId};
+ let writes=0;
+ for(const chunk of [[first,null],[first,{...next,requestId:first.requestId}],[first,first],[first,{...next,campaignId:id(999)}],[first,{...next,channel:'whatsapp'}]]){
+  const runner=createDraftJobRunner({broker:{claim:async()=>chunk},authorizeCurrent:async()=>true,writeDraft:async()=>{writes++;}});
+  await assert.rejects(runner.runChunk(p,input.jobId),/INVALID_BROKER_RESULT/);
+ }
+ assert.equal(writes,0);
+});

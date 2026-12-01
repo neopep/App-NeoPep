@@ -4,7 +4,7 @@ const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[0-9a-f]{12}
 export function createDraftJobService({broker,writeDraft,authorizeCurrent,mediaHttp=false}){
  const runner=createDraftJobRunner({broker,writeDraft,authorizeCurrent});
  return async(p,name,input)=>{
-  if(p?.environment!=='test'||p.campaignAdmin!==true||!p.scopes?.includes('campaigns:read')||!p.scopes?.includes('campaigns:drafts')||!await authorizeCurrent(p))throw Error('FORBIDDEN');
+  if(p?.environment!=='test'||p.campaignAdmin!==true||!p.scopes?.includes('campaigns:read')||!p.scopes?.includes('campaigns:drafts')||await authorizeCurrent(p)!==true)throw Error('FORBIDDEN');
   const t=jobTools.find(t=>t.name===name),allowed=t&&Object.keys(t.inputSchema.properties).filter(k=>!['guideVersion','guideReceipt'].includes(k));
   if(!allowed||!input||allowed.some(k=>!Object.hasOwn(input,k))||Object.keys(input).some(k=>!allowed.includes(k))||!uuid(input.jobId))throw Error('INVALID_JOB');
   const {jobId,channel,campaignId,expected,offset,items,action}=input;
@@ -21,7 +21,7 @@ export function createDraftJobService({broker,writeDraft,authorizeCurrent,mediaH
     !Number.isInteger(progress.expected)||offset+v.items.length>progress.expected)throw Error('INVALID_JOB');
    // Replay from the same offset deliberately reuses identical internal boundaries.
    for(let start=0;start<v.items.length;start+=6){
-    if(!await authorizeCurrent(p))throw Error('FORBIDDEN');
+    if(await authorizeCurrent(p)!==true)throw Error('FORBIDDEN');
     progress=await broker.assemble(p,jobId,'append',{channel,campaignId,offset:offset+start,items:v.items.slice(start,start+6)});
    }
    return progress;

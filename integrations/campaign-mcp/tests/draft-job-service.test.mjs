@@ -78,3 +78,13 @@ test('splits a compact 30-day plan into six-item broker calls and resumes an ide
  assert.deepEqual(retained,items);
  assert.deepEqual(offsets,[0,6,12,0,6,12,18,24]);
 });
+
+
+test('job service requires explicit true authorization before touching the broker',async()=>{
+ let calls=0;
+ for(const value of [false,null,undefined,1,'true',{}]){
+  const service=createDraftJobService({broker:{assemble:async()=>{calls++;}},writeDraft:async()=>{},authorizeCurrent:async()=>value});
+  await assert.rejects(service(p,'create_draft_job',{jobId:id(3),channel:'whatsapp',campaignId:id(4),expected:1}),/FORBIDDEN/);
+ }
+ assert.equal(calls,0);
+});

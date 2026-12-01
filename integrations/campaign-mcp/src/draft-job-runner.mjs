@@ -39,10 +39,15 @@ export function createDraftJobRunner({broker,writeDraft,authorizeCurrent}){
    await gate(p);if(!uuid(jobId))throw Error('INVALID_JOB');
    const chunk=await broker.claim(p,jobId);
    if(!Array.isArray(chunk)||chunk.length>6)throw Error('INVALID_BROKER_RESULT');
+   // Validate the entire claim before the first write. A malformed later row must
+   // not leave a partially executed chunk. The broker alone owns leases and payloads.
+   const publications=new Set(),requests=new Set();
+   for(const row of chunk){
+    if(!row||!uuid(row.requestId)||!uuid(row.publicationId)||!uuid(row.leaseId)||!uuid(row.campaignId)||!['app','whatsapp'].includes(row.channel)||row.item?.requestId!==row.requestId||row.item?.publicationId!==row.publicationId||publications.has(row.publicationId)||requests.has(row.requestId)||row.campaignId!==chunk[0].campaignId||row.channel!==chunk[0].channel)throw Error('INVALID_BROKER_RESULT');
+    publications.add(row.publicationId);requests.add(row.requestId);
+   }
    const results=[];
    for(const row of chunk){
-    // Lease and payload must come from the persistent broker, not from the caller.
-    if(!uuid(row.requestId)||!uuid(row.publicationId)||!uuid(row.leaseId)||!uuid(row.campaignId)||!['app','whatsapp'].includes(row.channel)||row.item?.requestId!==row.requestId||row.item?.publicationId!==row.publicationId)throw Error('INVALID_BROKER_RESULT');
     let state='uncertain',revision=null;
     try{
      await gate(p);
