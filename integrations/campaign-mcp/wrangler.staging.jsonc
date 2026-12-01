@@ -13,5 +13,12 @@
     "NEO_CONNECT_AI_DRAFTS": "0",
     "NEO_CONNECT_AI_JOBS": "0",
     "NEO_CONNECT_AI_MEDIA": "0"
-  }
+  },
+  "vpc_services": [
+    {
+      "binding": "PRIVATE_VALIDATOR",
+      "service_id": "01a231b5-5497-7140-95fd-48ff44a87898",
+      "remote": true
+    }
+  ]
 }
