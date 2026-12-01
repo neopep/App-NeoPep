@@ -17,3 +17,30 @@ test('offline contract rejects missing or same-length replaced data and verifies
  original[0]^=1;
  assert.equal(createHash('sha256').update(composed).digest('hex'),receipt.sha256);
 });
+
+test('offline contract enforces each approved MIME limit and rejects unsupported formats',()=>{
+ for(const [mime,limit] of [['image/jpeg',1048576],['application/pdf',5242880],['video/mp4',5242880]]){
+  const data=Buffer.alloc(limit,0x5a);
+  const receipt={mime,size:data.length,sha256:createHash('sha256').update(data).digest('hex')};
+  assert.deepEqual(approvedMediaBuffer(receipt,data),data);
+  const excess=Buffer.alloc(limit+1,0x5a);
+  assert.throws(()=>approvedMediaBuffer({mime,size:excess.length,sha256:createHash('sha256').update(excess).digest('hex')},excess),/MEDIA_INTEGRITY_UNVERIFIED/);
+ }
+ const data=Buffer.from('fixture');
+ const receipt={size:data.length,sha256:createHash('sha256').update(data).digest('hex')};
+ for(const mime of ['video/quicktime','image/png','application/octet-stream',undefined])
+  assert.throws(()=>approvedMediaBuffer({...receipt,mime},data),/MEDIA_INTEGRITY_UNVERIFIED/);
+});
+
+test('offline contract verifies the exact byte range of a typed-array view and rejects malformed receipts',()=>{
+ const source=Uint8Array.from([9,1,2,3,9]);
+ const view=source.subarray(1,4);
+ const receipt={mime:'application/pdf',size:3,sha256:createHash('sha256').update(view).digest('hex')};
+ const approved=approvedMediaBuffer(receipt,view);
+ assert.deepEqual(approved,Buffer.from([1,2,3]));
+ source.fill(0);
+ assert.deepEqual(approved,Buffer.from([1,2,3]));
+ for(const invalid of [null,{...receipt,size:0},{...receipt,size:3.5},{...receipt,sha256:receipt.sha256.toUpperCase()}])
+  assert.throws(()=>approvedMediaBuffer(invalid,approved),/MEDIA_INTEGRITY_UNVERIFIED/);
+ assert.throws(()=>approvedMediaBuffer(receipt,approved.buffer),/MEDIA_INTEGRITY_UNVERIFIED/);
+});
