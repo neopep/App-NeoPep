@@ -11,17 +11,28 @@ export default {
     }
     const origin = "http://127.0.0.1:8788";
     const headers = { Authorization: auth };
+    let stage = "denied";
+    const diagnostics = {};
     try {
       const denied = await env.PRIVATE_VALIDATOR.fetch(origin + "/health", {
         headers: { Authorization: "Bearer invalid" }, redirect: "error"
       });
+      diagnostics.denied = denied.status;
+      await denied.body?.cancel();
+      stage = "health";
       const health = await env.PRIVATE_VALIDATOR.fetch(origin + "/health", {
         headers, redirect: "error"
       });
+      diagnostics.health = health.status;
+      stage = "health_body";
+      const body = health.status === 200 ? await health.json() : null;
+      if (health.status !== 200) await health.body?.cancel();
+      stage = "uploads";
       const closed = await env.PRIVATE_VALIDATOR.fetch(origin + "/validate", {
         method: "POST", headers, redirect: "error"
       });
-      const body = health.status === 200 ? await health.json() : null;
+      diagnostics.uploads = closed.status;
+      await closed.body?.cancel();
       const ok = denied.status === 403 && health.status === 200 &&
         body?.ready === true && body?.validationEnabled === false &&
         body?.mode === "candidate" && closed.status === 503;
@@ -29,8 +40,12 @@ export default {
         uploads: closed.status, ready: body?.ready === true,
         validationEnabled: body?.validationEnabled ?? null },
         { status: ok ? 200 : 502, headers: { "Cache-Control": "no-store" } });
-    } catch {
-      return Response.json({ ok: false, error: "private_binding_unavailable" },
+    } catch (error) {
+      // Allowlist documented error codes; never return the raw message or headers.
+      const message = String(error?.message || "");
+      const code = message.match(/\b(connection_refused|connection_terminated|connection_timeout|connection_limit_reached|destination_unavailable|destination_not_found|destination_ip_prohibited|destination_ip_unroutable|proxy_loop_detected|dns_error|dns_timeout|tls_protocol_error|tls_certificate_error|http_request_error|http_upgrade_failed|http_request_denied|http_protocol_error|http_response_incomplete|connection_read_timeout|connection_write_timeout|rate_limited|proxy_internal_error)\b/)?.[1] || "unknown";
+      console.error("NEO_VPC_DIAGNOSTIC", stage, code);
+      return Response.json({ ok: false, error: code, stage, ...diagnostics },
         { status: 502, headers: { "Cache-Control": "no-store" } });
     }
   }
