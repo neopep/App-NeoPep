@@ -1,5 +1,6 @@
 // Reuse native draft addition and resolve tickets only through the trusted media service.
 import {prepareDraftAddition} from './draft-plan.mjs';
+import {verifyStagedReceipt} from './media-receipt.mjs';
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[0-9a-f]{12}$/i.test(v);
 export function validateStagedDraftAddition(principal,input){
  if(input.channel!=='whatsapp'||!Array.isArray(input.blocks)||!input.blocks.length||input.blocks.length>6)throw Error('INVALID_DRAFT');
@@ -27,8 +28,8 @@ export async function prepareStagedDraftAddition(principal,input,resolve){
  const groups=new Map();
  for(let i=0;i<input.blocks.length;i++){
   const b=input.blocks[i];if(!Object.hasOwn(b,'mediaTicketId'))continue;
-  const receipt=await resolve(principal,b.mediaTicketId,{channel:input.channel,campaignId:input.campaignId,publicationId:input.publicationId,blockId:b.id,revision:0});
-  if(receipt?.state!=='stored_and_validated'||receipt.requestId!==b.mediaTicketId||receipt.ownerId!==principal.ownerId||receipt.connectionId!==principal.id||receipt.blockId!==b.id||receipt.publicationId!==input.publicationId||receipt.campaignId!==input.campaignId||receipt.revision!==0||receipt.channel!==input.channel)throw Error('MEDIA_NOT_VERIFIED');
+  const target={channel:input.channel,campaignId:input.campaignId,publicationId:input.publicationId,blockId:b.id,revision:0};
+  const receipt=verifyStagedReceipt(principal,await resolve(principal,b.mediaTicketId,target),b.mediaTicketId,target);
   const type=receipt.blockType;
   if(!['image','file'].includes(type)||type==='file'&&input.channel!=='whatsapp')throw Error('INVALID_DRAFT');
   const out={id:b.id,type,text:b.text,media_path:receipt.path,layout:b.text.trim()?'caption':'separate'};

@@ -74,3 +74,19 @@ test('issue rejects a reused ticket bound to another publication or size',async(
   await assert.rejects(transfer.issue(p,input),/MEDIA_NOT_VERIFIED/);
  }
 });
+
+test('rejects an altered finish receipt and marks storage outcome uncertain',async()=>{
+ let row,stored,writes=0,uncertain=0;
+ const broker={async ticket(p,i,a,d){
+  if(a==='issue')row={...d,ticketId:i,requestId:i,connectionId:p.id,ownerId:p.ownerId,bucket:'neo-campaign-images',path:p.ownerId+'/'+i+'.jpg',blockType:'image',state:'issued',expiresAt:new Date(Date.now()+60000).toISOString()};
+  if(a==='claim')row={...row,state:'uploading',leaseId:id(9)};
+  if(a==='finish'&&d.state==='stored')return {...row,state:'stored',sha256:d.sha256,publicationId:id(99)};
+  if(a==='finish'&&d.state==='uncertain'){uncertain++;row={...row,state:'uncertain'};}
+  return structuredClone(row);
+ }};
+ const transfer=createMediaTransfer({broker,storage:{put:async(_p,_plan,b)=>{writes++;stored=new Uint8Array(b);},read:async()=>stored},authorizeCurrent:async()=>true,validateFull:async()=>true});
+ await transfer.issue(p,input);
+ await assert.rejects(transfer.upload(p,input.requestId,bytes,input.mime),/UPLOAD_UNCERTAIN/);
+ assert.equal(writes,1);assert.equal(uncertain,1);
+ await assert.rejects(transfer.upload(p,input.requestId,bytes,input.mime),/TICKET_NOT_AVAILABLE/);
+});

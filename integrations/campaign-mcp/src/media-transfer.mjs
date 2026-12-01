@@ -61,8 +61,8 @@ export function createMediaTransfer({broker,storage,authorizeCurrent,validateFul
     if(!(stored instanceof Uint8Array)||stored.length!==plan.size||await hash(stored)!==checked.sha256)throw Error('MEDIA_NOT_VERIFIED');
     await gate(p);
     const done=await broker.ticket(p,id,'finish',{leaseId:claim.leaseId,state:'stored',sha256:checked.sha256});
-    verifiedPlan(p,done,id);
-    if(done.state!=='stored'||done.sha256!==checked.sha256)throw Error('MEDIA_NOT_VERIFIED');
+    const finishedPlan=verifiedPlan(p,done,id);
+    if(JSON.stringify(finishedPlan)!==JSON.stringify(plan)||done.state!=='stored'||done.sha256!==checked.sha256)throw Error('MEDIA_NOT_VERIFIED');
     return publicTicket(done);
    }catch{
     try{await broker.ticket(p,id,'finish',{leaseId:claim.leaseId,state:'uncertain'});}catch{}
@@ -70,7 +70,7 @@ export function createMediaTransfer({broker,storage,authorizeCurrent,validateFul
    }
   },
   async resolve(p,id,target){
-   await gate(p);if(!uuid(id))throw Error('INVALID_MEDIA');
+   await gate(p);if(!uuid(id)||!target||typeof target!=='object')throw Error('INVALID_MEDIA');
    const t=await broker.ticket(p,id,'inspect',{}),plan=verifiedPlan(p,t,id);
    if(t.state!=='stored'||!/^[a-f0-9]{64}$/.test(t.sha256)||['channel','campaignId','publicationId','blockId','revision'].some(k=>target[k]!==plan[k]))throw Error('MEDIA_NOT_VERIFIED');
    const stored=await storage.read(p,plan);

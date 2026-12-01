@@ -56,7 +56,7 @@ test('native writer saves staged media only after trusted resolution; no resolve
   return Response.json({revision:1});
  }};
  await assert.rejects(createDraftWriter(opts)(principal,'add_publications',input),/INVALID_DRAFT/);
- const resolveMedia=async(p,t,target)=>({...target,requestId:t,ownerId:p.ownerId,connectionId:p.id,blockType:'image',path:id+'/'+ticket+'.jpg',size:100,state:'stored_and_validated'});
+ const resolveMedia=async(p,t,target)=>({...target,requestId:t,ownerId:p.ownerId,connectionId:p.id,environment:'test',blockType:'image',bucket:'neo-campaign-images',path:id+'/'+ticket+'.jpg',size:100,mime:'image/jpeg',name:'fixture.jpg',limit:5242880,sha256:'a'.repeat(64),state:'stored_and_validated'});
  const writer=createDraftWriter({...opts,resolveMedia});
  assert.equal((await writer(principal,'add_publications',input)).results[0].status,'draft_saved_or_reused');
  const blocked=createDraftWriter({...opts,resolveMedia:async()=>{throw Error('MEDIA_NOT_VERIFIED');}});
