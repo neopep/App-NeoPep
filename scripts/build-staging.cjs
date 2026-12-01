@@ -28,6 +28,7 @@ async function prepare() {
     campaignTestEnabled: true,
     campaignPublicOrigin: 'https://teste.app.neopep.com.br',
     legacyPushScope: '/neo/',
+    campaignOperationConfirmation: process.env.NEO_STAGING_CAMPAIGN_OPERATION_CONFIRMATION === '1',
     stagingGeoEnabled: process.env.NEO_STAGING_GEO_ENABLED === '1' && !!process.env.NEO_STAGING_SERVER_SUPABASE_KEY,
     stagingBuild: /^[a-f0-9]{40}$/.test(process.env.VERCEL_GIT_COMMIT_SHA || '') ? {
       commit: process.env.VERCEL_GIT_COMMIT_SHA,

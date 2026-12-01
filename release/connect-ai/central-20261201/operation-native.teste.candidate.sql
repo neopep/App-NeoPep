@@ -52,13 +52,19 @@ begin
  perform 1 from neo_private.connect_campaign_operation_gate
   where singleton and enabled and owner_id=actor for share;
  if not found then raise exception 'campaign_operation_unavailable' using errcode='42501';end if;
- if p_phase='confirm' then
+ if p_phase in ('confirm','review','status') then
   if jsonb_typeof(p_data) is distinct from 'object' or (p_data-'id')<>'{}'::jsonb then
    raise exception 'campaign_operation_invalid' using errcode='22023'; end if;
   select * into proposed from neo_private.connect_campaign_operation_previews
    where id=(p_data->>'id')::uuid and owner_id=actor for update;
   if not found then raise exception 'campaign_operation_unavailable' using errcode='42501';end if;
-  if proposed.result is not null then return proposed.result;end if;
+  if p_phase='status' then
+   return coalesce(proposed.result,jsonb_build_object('state',case when proposed.expires_at<=clock_timestamp() then 'expired' else 'pending' end));
+  end if;
+  if proposed.result is not null then
+   if p_phase='confirm' then return proposed.result;end if;
+   raise exception 'campaign_operation_already_recorded' using errcode='55000';
+  end if;
   if proposed.expires_at<=clock_timestamp() then
    raise exception 'campaign_operation_expired' using errcode='55000';end if;
   intent:=proposed.intent;
@@ -120,10 +126,14 @@ begin
  snapshot:=jsonb_build_object('environment','test','owner',actor,'intent',intent,
   'editor_id',saved->'editor_id','revision',revision,'draft',draft,'destinations',destinations,'batch_due',batch_due,'pending_count',pending_count);
  digest:=encode(sha256(convert_to(snapshot::text,'UTF8')),'hex');
- if p_phase='preview' then
+ if p_phase='review' and proposed.fingerprint is distinct from digest then
+  raise exception 'campaign_operation_preview_changed' using errcode='40001';end if;
+ if p_phase in ('preview','review') then
+  if p_phase='preview' then
   insert into neo_private.connect_campaign_operation_previews(owner_id,intent,fingerprint,expires_at)
    values(actor,intent,digest,clock_timestamp()+interval '5 minutes') returning * into proposed;
-  return jsonb_build_object('id',proposed.id,'revision',revision,'action',op,'title',draft->>'title',
+  end if;
+  return jsonb_build_object('id',proposed.id,'campaign_id',campaign,'publication_id',publication,'revision',revision,'action',op,'title',draft->>'title',
    'planned_local',case when op='schedule' then draft->>'planned_local'
     when op='cancel' then to_char(batch_due at time zone 'America/Sao_Paulo','YYYY-MM-DD"T"HH24:MI') end,
    'pending_count',pending_count,

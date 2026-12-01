@@ -44,6 +44,8 @@ begin
  assert jsonb_array_length(preview->'destinations')=1;
  assert preview->>'planned_local'=draft->>'planned_local';
  claim:=jsonb_build_object('id',preview->'id');
+ assert public.neo_campaign_operation_browser_v1('review',claim)=preview;
+ assert public.neo_campaign_operation_browser_v1('status',claim)->>'state'='pending';
  perform set_config('request.jwt.claim.sub',other::text,true);
  begin
   perform public.neo_campaign_operation_browser_v1('confirm',claim);
@@ -76,6 +78,7 @@ begin
  begin
   receipt:=public.neo_campaign_operation_browser_v1('confirm',claim);
   assert receipt->>'state'='registered';
+  assert public.neo_campaign_operation_browser_v1('status',claim)=receipt;
   assert receipt=public.neo_campaign_operation_browser_v1('confirm',claim);
   assert (select count(*) from neo_private.campaign_wa_rich_batches)=original_count+1;
   assert (select count(*) from neo_private.connect_campaign_operation_confirmations where consumed_at is not null)=1;

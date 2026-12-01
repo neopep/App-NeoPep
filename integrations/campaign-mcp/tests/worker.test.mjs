@@ -105,3 +105,30 @@ test('escrita anunciada somente com escopo novo, ambiente Teste e adaptador ativ
  assert.equal((await (await invoke(prod,'tools/call',params)).json()).error.code,-32602);
  assert.equal(calls,1);
 });
+
+test('binary tickets are advertised and accepted only with the Teste media gate and draft scope',async()=>{
+ const principal={...auth,scopes:['campaigns:read','campaigns:drafts']};
+ let writes=0;
+ const handler=(enabled,account=principal)=>createHandler({mediaHttpEnabled:enabled,authorize:async()=>account,
+  guideReceipts:{issue:async()=> 'proof',verify:async()=>true},
+  writeDraft:async(_principal,_operation,payload)=>{writes++;assert.equal(payload.items[0].blocks[0].mediaTicketId,auth.id);return {ok:true};}});
+ const call=async (worker,name,args={})=>(await(await invoke(worker,'tools/call',{name,arguments:args})).json());
+ for(const active of [false,true]){
+  const target=handler(active);
+  const caps=(await call(target,'get_capabilities')).result.structuredContent;
+  const list=(await(await invoke(target,'tools/list')).json()).result.tools;
+  const schema=list.find(tool=>tool.name==='add_publications').inputSchema;
+  assert.equal(JSON.stringify(schema).includes('mediaTicketId'),active);
+  assert.equal(Boolean(caps.media_transfer),active);
+  if(active)assert.deepEqual(caps.media_transfer.mime_types,['image/jpeg','application/pdf','video/mp4']);
+  const guide=(await call(target,'get_publication_guide')).result.structuredContent;
+  const args={channel:'whatsapp',campaignId:auth.id,guideVersion:guide.guide_version,guideReceipt:'proof',
+   items:[{publicationId:auth.id,requestId:auth.id,title:'Fixture',blocks:[{id:auth.id,text:'',mediaTicketId:auth.id}]}]};
+  const result=await call(target,'add_publications',args);
+  if(active)assert.deepEqual(result.result.structuredContent,{ok:true});
+  else assert.equal(result.error.code,-32602);
+  assert.equal((await call(target,'add_publications',{...args,channel:'app'})).error.code,-32602);
+ }
+ assert.equal((await call(handler(true,auth),'get_capabilities')).result.structuredContent.media_transfer,undefined);
+ assert.equal(writes,1);
+});

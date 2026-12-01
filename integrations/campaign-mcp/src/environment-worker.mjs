@@ -87,6 +87,7 @@ export async function environmentHandler(profile,env,request=fetch){
  const mediaAuthorization=createFreshMediaAuthorization({call,verify,resource});
  const mediaTransfer=createPrivateMediaTransfer({profile,env,enableDrafts,call,...mediaAuthorization,request});
  const mediaHttpEnabled=profile.name==='test'&&env.NEO_CONNECT_AI_MEDIA_HTTP==='1'&&Boolean(mediaTransfer);
+ const operationHandoff=enableDrafts&&profile.name==='test'&&env.NEO_CONNECT_AI_OPERATION_HANDOFF==='1';
  const guideReceipts=enableDrafts?createGuideReceipts(csrfKey):undefined;
  const nativeWriter=enableDrafts?createDraftWriter({publishableKey:env.NEO_CONNECT_AI_SUPABASE_PUBLISHABLE_KEY,sessionFor:activeSession,request,profile,enabled:true,resolveMedia:mediaHttpEnabled?mediaTransfer.resolve:undefined}):undefined;
  const writeDraft=nativeWriter?async(...args)=>{
@@ -98,9 +99,17 @@ export async function environmentHandler(profile,env,request=fetch){
   const c=await call('connection/read',{id:p.id});
   return c?.ownerId===p.ownerId&&c.scopes?.includes('campaigns:drafts')===true&&Boolean(await activeSession(p.id,p.ownerId));
  }}):undefined;
- const handler=createHandler({environment:profile.name,oauth,consent,authorize,readChannels,writeDraft,runJob,guideReceipts,readCampaign:createCampaignReader({
-  publishableKey:env.NEO_CONNECT_AI_SUPABASE_PUBLISHABLE_KEY,sessionFor:activeSession,request,profile,channels:readChannels,appRecurrences:readChannels.includes('app')
- })});
+ const readNative=createCampaignReader({
+  publishableKey:env.NEO_CONNECT_AI_SUPABASE_PUBLISHABLE_KEY,sessionFor:activeSession,request,profile,channels:readChannels,
+  operationHandoff,appRecurrences:readChannels.includes('app')
+ });
+ const readCampaign=async(principal,operation,input)=>{
+  if(['prepare_operation_handoff','get_operation_result'].includes(operation)&&
+   await call('environment/drafts',{})!==true)throw Error('FORBIDDEN');
+  return readNative(principal,operation,input);
+ };
+ const handler=createHandler({environment:profile.name,oauth,consent,authorize,readChannels,writeDraft,runJob,guideReceipts,
+  mediaHttpEnabled,operationHandoff,readCampaign});
  return withMediaTransport(handler,{environment:profile.name,enabled:mediaHttpEnabled,authorize,transfer:mediaTransfer,guideReceipts,guideVersion,authorizeCurrent:mediaAuthorization.authorizeCurrent});
 }
 

@@ -831,6 +831,47 @@
    const description=draft.blocks.map(block=>labels[block.type]||block.type).join(', ')||'Sem conteúdo';
    return [destinations,when,`${draft.blocks.length} bloco(s): ${description}`].join(' · ');
   }
+  const browserConfirmation=()=>Boolean(publication&&staging&&testWA&&channel==='whatsapp'&&
+   window.NEO_CONFIG?.campaignOperationConfirmation===true);
+  if(browserConfirmation()){
+   const reviewControl=document.createElement('button');
+   reviewControl.type='button';reviewControl.className='secondary';reviewControl.textContent='Revisar código';
+   $('[data-editor-summary]').after(reviewControl);
+   reviewControl.addEventListener('click',async()=>{
+    if(saving||dispatching||!current()||editing||message.value.trim()||!draftIsClean())return;
+    const id=window.prompt('Informe o código de revisão da publicação.')?.trim();
+    if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[0-9a-f]{12}$/i.test(id||''))return;
+    try{
+     const proposal=await cloud.campaignOperationBrowser('review',{id});
+     if(!current()||!draftIsClean()||sheet.hidden||sheet.dataset.activePane!=='schedule')return;
+     if(proposal?.campaign_id!==publication.campaignId||proposal.publication_id!==publication.id||
+      !['publish','schedule'].includes(proposal.action)||proposal.revision!==state.revision||
+      !Array.isArray(proposal.messages)||!Array.isArray(proposal.destinations))throw Error('Prévia indisponível.');
+     openBrowserProposal(proposal,reviewControl);
+    }catch{if(current())tell('Código indisponível para esta publicação ou revisão.');}
+   });
+  }
+  function openBrowserProposal(proposal,trigger){
+   pendingDispatch=proposal;
+   $('[data-confirm-question]').textContent=proposal.action==='schedule'?'Confirmar o agendamento?':'Confirmar a publicação agora?';
+   $('[data-confirm-summary]').textContent=[proposal.title,
+    proposal.planned_local?proposal.planned_local.replace('T',' ')+' (São Paulo)':'Agora',...proposal.destinations].join(' · ');
+   $('[data-confirm-content]').textContent=proposal.messages.join('\n\n');
+   openPane('confirmation',trigger);
+  }
+  async function confirmBrowserOperation(proposal){
+   if(dispatching||saving||!current()||proposal.revision!==state.revision)return;
+   dispatching=true;
+   try{
+    const result=await cloud.campaignOperationBrowser('confirm',{id:proposal.id});
+    if(!current())return;
+    if(result?.state!=='registered'||!result.batch_id)throw Error('Resultado indisponível.');
+    state.dispatchConfirmed=true;state.dispatchAttempt=null;
+    const persisted=saveLocal();tell('Operação registrada. Confira os resultados por destino.');onSaved?.();
+    if(persisted&&draftIsClean())dialog.close();
+   }catch{if(current())tell('Operação não confirmada. Confira o histórico e a versão antes de tentar novamente.');}
+   finally{dispatching=false;}
+  }
   async function requestDispatch(scheduled,trigger){
    if(saving||dispatching||!current())return;
    if(publication&&state.dispatchConfirmed){tell('Esta publicação já foi registrada. Volte à Central para editar e republicar.');return;}
@@ -854,6 +895,19 @@
    showGate();
    if(!dispatchReady[scheduled?'schedule':'publish']){
     explain(state.savedDraft!==JSON.stringify(draft)?lastSaveError||'Não foi possível confirmar a versão salva. Confira a conexão e tente novamente.':'A publicação ainda não está liberada: confira os destinos, o tipo de conteúdo e a disponibilidade do canal.');
+    return;
+   }
+   if(browserConfirmation()){
+    const expectedRevision=state.revision,expectedDraft=JSON.stringify(draft);
+    try{
+     const proposal=await cloud.campaignOperationBrowser('preview',{action:scheduled?'schedule':'publish',
+      campaign_id:publication.campaignId,publication_id:publication.id});
+     if(!current()||sheet.hidden||sheet.dataset.activePane!=='schedule'||
+      state.revision!==expectedRevision||JSON.stringify(draft)!==expectedDraft)return;
+     if(!proposal?.id||proposal.revision!==expectedRevision||!Array.isArray(proposal.messages)||
+      !Array.isArray(proposal.destinations))throw Error('Prévia indisponível.');
+     openBrowserProposal(proposal,trigger);
+    }catch{if(current())explain('Prévia de confirmação indisponível. Confira a versão, os destinos e o gate de Teste.');}
     return;
    }
    pendingDispatch=scheduled;
@@ -1508,14 +1562,25 @@
    }
    if(action==='publish'||action==='schedule')void requestDispatch(action==='schedule',control);
    if(action==='confirm_dispatch'&&pendingDispatch!==null){
-    const scheduled=pendingDispatch;closeSheet();void dispatch(scheduled);
+    const proposal=pendingDispatch;closeSheet();
+    if(typeof proposal==='object')void confirmBrowserOperation(proposal);
+    else if(!browserConfirmation())void dispatch(proposal);
    }
    if(action==='dispatch_status')void showDispatch();
    if(action==='rich_cancel_batch'){
-    if(!window.confirm('Cancelar as mensagens ricas ainda aguardando envio?'))return;
     try{
-     if(publication)await cloud.campaignCentral('cancel',{campaign_id:publication.campaignId,publication_id:publication.id,batch_id:control.dataset.batch});
-     else await cloud.campaignRich('cancel',{batch_id:control.dataset.batch});
+     if(browserConfirmation()){
+      const proposal=await cloud.campaignOperationBrowser('preview',{action:'cancel',
+       campaign_id:publication.campaignId,publication_id:publication.id,batch_id:control.dataset.batch});
+      if(!current()||!proposal?.id||!Number.isInteger(proposal.pending_count))return;
+      if(!window.confirm('Cancelar '+proposal.pending_count+' mensagem(ns) pendente(s) de '+proposal.title+' para '+proposal.planned_local+' (São Paulo)?'))return;
+      const result=await cloud.campaignOperationBrowser('confirm',{id:proposal.id});
+      if(result?.state!=='cancelled')throw Error('Cancelamento indisponível.');
+     }else{
+      if(!window.confirm('Cancelar o envio dos blocos ainda pendentes deste lote?'))return;
+      if(publication)await cloud.campaignCentral('cancel',{campaign_id:publication.campaignId,publication_id:publication.id,batch_id:control.dataset.batch});
+      else await cloud.campaignRich('cancel',{batch_id:control.dataset.batch});
+     }
      if(current()){void showDispatch();onSaved?.();}
     }
     catch{tell('Não foi possível cancelar. Atualize o diagnóstico.');}

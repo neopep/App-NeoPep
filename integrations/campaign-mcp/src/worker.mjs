@@ -1,6 +1,6 @@
 import {jobTools} from './job-catalog.mjs';
 import {getPublicationGuide,guideVersion} from './publication-guide.mjs';
-import {draftTools} from './draft-catalog.mjs';
+import {buildDraftTools,draftTools} from './draft-catalog.mjs';
 import {handleTokenRequest,makeDiscoveryHandler} from './oauth-issuer.mjs';
 import {campaignTools,scopeByTool,tools,version} from './catalog.mjs';
 
@@ -31,17 +31,18 @@ async function readBody(request){
  }
 }
 
-export function createHandler({authorize=async()=>null,environment='test',origins=[],readCampaign,writeDraft,runJob,guideReceipts,oauth,consent,readChannels=['whatsapp']}={}){
+export function createHandler({authorize=async()=>null,environment='test',origins=[],readCampaign,writeDraft,runJob,guideReceipts,oauth,consent,readChannels=['whatsapp'],mediaHttpEnabled=false,operationHandoff=false}={}){
  if(!['test','production'].includes(environment))throw Error('Invalid environment');
  const discovery=oauth?makeDiscoveryHandler(oauth):null;
  const metadataUrl=oauth?new URL('/.well-known/oauth-protected-resource/mcp',oauth.protectedResource.resource).href:null;
  const authHeader=metadataUrl?'Bearer resource_metadata="'+metadataUrl+'"':'Bearer';
  const allowedOrigins=new Set(origins);
+ const handoffTools=new Set(['prepare_operation_handoff','get_operation_result']);
  const nativeReads=typeof readCampaign==='function'?campaignTools.map(tool=>({
   ...tool,inputSchema:{...tool.inputSchema,properties:{...tool.inputSchema.properties,
    channel:{enum:readChannels.filter(value=>tool.inputSchema.properties.channel.enum.includes(value))}}}
  })).filter(tool=>tool.inputSchema.properties.channel.enum.length>0):[];
- const nativeWrites=environment==='test'&&typeof writeDraft==='function'&&guideReceipts?.issue&&guideReceipts?.verify?[...draftTools,...(typeof runJob==='function'?jobTools:[])]:[];
+ const nativeWrites=environment==='test'&&typeof writeDraft==='function'&&guideReceipts?.issue&&guideReceipts?.verify?[...buildDraftTools(mediaHttpEnabled===true),...(typeof runJob==='function'?jobTools:[])]:[];
  return async request=>{
   const path=new URL(request.url).pathname;
   if(path==='/oauth/authorize'&&consent)return consent(request);
@@ -60,7 +61,9 @@ export function createHandler({authorize=async()=>null,environment='test',origin
   if(principal.environment!==environment||principal.campaignAdmin!==true||!principal.scopes?.includes('campaigns:read'))
    return json({error:'FORBIDDEN'},403);
   const writes=principal.scopes.includes('campaigns:drafts')?nativeWrites:[];
-  const available=[...tools,...nativeReads,...writes];
+  const permittedReads=nativeReads.filter(tool=>!handoffTools.has(tool.name)||(environment==='test'&&operationHandoff&&writes.length));
+  const available=[...tools,...permittedReads,...writes];
+  const mediaAvailable=mediaHttpEnabled===true&&writes.some(tool=>tool.name==='add_publications');
   const requestVersion=request.headers.get('mcp-protocol-version');
   if(requestVersion&&requestVersion!==protocol)return json({error:'PROTOCOL_UNSUPPORTED'},400);
   if(!/^application\/json(?:;|$)/i.test(request.headers.get('content-type')||''))return json({error:'UNSUPPORTED_MEDIA'},415);
@@ -86,6 +89,9 @@ export function createHandler({authorize=async()=>null,environment='test',origin
    if(args.guideVersion!==guideVersion||!await guideReceipts.verify(principal,args.guideReceipt).catch(()=>false))return result({isError:true,content:[{type:'text',text:'GUIDE_REFRESH_REQUIRED: consulte get_publication_guide e use guide_version e guide_receipt como guideVersion e guideReceipt.'}]});
    if(draft.inputSchema.required.some(k=>!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(draft.inputSchema.properties,k))||(Object.hasOwn(draft.inputSchema.properties,'channel')&&!['app','whatsapp'].includes(args.channel))|| (args.items!==undefined&&(!Array.isArray(args.items)||args.items.length>6)))
     return error(id,-32602,'Parâmetros inválidos.');
+   if(draft.name==='add_publications'&&args.items?.some(item=>Array.isArray(item?.blocks)&&
+    item.blocks.some(block=>isObject(block)&&Object.hasOwn(block,'mediaTicketId')))&&(!mediaAvailable||args.channel!=='whatsapp'))
+    return error(id,-32602,'Transferência binária indisponível neste canal.');
    try{
     const {guideVersion:acknowledgedVersion,guideReceipt:retrievalProof,...payload}=args;
     const data=await (jobTools.includes(draft)?runJob:writeDraft)(principal,draft.name,payload);
@@ -96,7 +102,7 @@ export function createHandler({authorize=async()=>null,environment='test',origin
    }
   }
   if([...draftTools,...jobTools].some(t=>t.name===params.name))return error(id,-32602,'Ferramenta ou parâmetros inválidos.');
-  const native=nativeReads.find(tool=>tool.name===params.name);
+  const native=permittedReads.find(tool=>tool.name===params.name);
   if(native){
    if(!native.inputSchema.properties.channel.enum.includes(args.channel)||native.inputSchema.required.some(key=>!Object.hasOwn(args,key))||
     Object.keys(args).some(key=>!Object.hasOwn(native.inputSchema.properties,key)))
@@ -112,7 +118,9 @@ export function createHandler({authorize=async()=>null,environment='test',origin
   }
   if(!scopeByTool.has(params.name)||Object.keys(args).length)return error(id,-32602,'Ferramenta ou parâmetros inválidos.');
   const value=params.name==='get_publication_guide'?getPublicationGuide(environment,available.map(t=>t.name),writes.length?await guideReceipts.issue(principal):null):params.name==='get_capabilities'
-   ?{environment,contract_version:version,enabled_tools:available.map(t=>t.name),restrictions:writes.length?['Teste: leitura e criação/edição de rascunhos, composição e opções de pop-up.','Sem envio, agendamento, destinos ou exclusão.']:nativeReads.length?['Somente leitura nos canais habilitados: '+readChannels.join(', '),'Não criar, editar, enviar ou agendar publicações por este catálogo.']:['Somente leitura de contexto','Sem operações sobre campanhas nesta versão']}
+   ?{environment,contract_version:version,enabled_tools:available.map(t=>t.name),
+      ...(mediaAvailable?{media_transfer:{protocol:'http_binary',channel:'whatsapp',ticket_path:'/mcp/media/tickets',
+       mime_types:['image/jpeg','application/pdf','video/mp4'],draft_revision:0}}:{}),restrictions:writes.length?['Teste: leitura e criação/edição de rascunhos, composição e opções de pop-up.','Sem envio, agendamento, destinos ou exclusão.']:nativeReads.length?['Somente leitura nos canais habilitados: '+readChannels.join(', '),'Não criar, editar, enviar ou agendar publicações por este catálogo.']:['Somente leitura de contexto','Sem operações sobre campanhas nesta versão']}
    :{brand_version:'2026-11-27.1',name:'NeoPep',editorial_rules:['Use informações verificáveis e somente materiais autorizados pela Central.','Escreva em português claro; diferencie rascunho, agendamento, envio aceito e entrega confirmada.','Não invente preços, grupos, estoque, links, resultados clínicos ou depoimentos.','Preserve privacidade; não use dados, fotos ou informações de saúde de membros.','Não produza publicidade de medicamentos controlados ou experimentais, nem alegações médicas não fundamentadas.','Nunca agende ou publique a partir de uma proposta sem autorização verificável.']};
   return result({content:[{type:'text',text:JSON.stringify(value)}],structuredContent:value});
  }

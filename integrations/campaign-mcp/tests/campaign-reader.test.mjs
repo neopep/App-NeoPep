@@ -171,3 +171,28 @@ test('schedule proposal verifies live group eligibility and only calls read acti
  state='stale';
  await assert.rejects(read(principal,'review_publication_schedule',args),/CAPABILITY_UNAVAILABLE/);
 });
+
+test('operation handoff exposes a code and a restricted result, with no confirm transport',async()=>{
+ const id='11111111-1111-4111-8111-111111111111';
+ const principal={id,ownerId:id,environment:'test',campaignAdmin:true,scopes:['campaigns:read','campaigns:drafts']};
+ const phases=[];
+ const read=createCampaignReader({publishableKey:'fixture',operationHandoff:true,sessionFor:async()=> 'session',
+  request:async(url,options)=>{
+   if(url.endsWith('/user'))return Response.json({id});
+   assert.ok(url.endsWith('/neo_campaign_operation_browser_v1'));
+   const {p_phase,p_data}=JSON.parse(options.body);phases.push(p_phase);
+   if(p_phase==='preview'){
+    assert.deepEqual(p_data,{campaign_id:id,publication_id:id,action:'schedule'});
+    return Response.json({id,destinations:['privado'],messages:['privado']});
+   }
+   assert.equal(p_phase,'status');assert.deepEqual(p_data,{id});
+   return Response.json({state:'registered',batch_id:id,unexpected:'privado'});
+  }});
+ const proposal=await read(principal,'prepare_operation_handoff',{channel:'whatsapp',campaign_id:id,publication_id:id,action:'schedule'});
+ assert.equal(proposal.preview_id,id);
+ assert.equal(JSON.stringify(proposal).includes('privado'),false);
+ assert.deepEqual(await read(principal,'get_operation_result',{channel:'whatsapp',preview_id:id}),{state:'registered',batch_id:id});
+ await assert.rejects(read(principal,'confirm_operation',{channel:'whatsapp',preview_id:id}),/CAPABILITY_UNAVAILABLE/);
+ await assert.rejects(read({...principal,scopes:['campaigns:read']},'get_operation_result',{channel:'whatsapp',preview_id:id}),/CAPABILITY_UNAVAILABLE/);
+ assert.deepEqual(phases,['preview','status']);
+});

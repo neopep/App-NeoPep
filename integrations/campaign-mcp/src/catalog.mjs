@@ -7,7 +7,9 @@ const object=(properties,required=Object.keys(properties))=>({type:'object',prop
 export const version='1.0.0-preview.8';
 const outputs={
  get_publication_guide:publicationGuideSchema,
- get_capabilities:object({environment,contract_version:{const:version},enabled_tools:strings,restrictions:strings}),
+ get_capabilities:object({environment,contract_version:{const:version},enabled_tools:strings,restrictions:strings,
+  media_transfer:object({protocol:{const:'http_binary'},channel:{const:'whatsapp'},ticket_path:{const:'/mcp/media/tickets'},
+   mime_types:strings,draft_revision:{const:0}})},['environment','contract_version','enabled_tools','restrictions']),
  get_brand_context:object({brand_version:{type:'string'},name:{const:'NeoPep'},editorial_rules:strings})
 };
 export const tools=draft.tools.filter(tool=>Object.hasOwn(outputs,tool.name)).map(tool=>({
@@ -78,3 +80,14 @@ campaignTools.push({
   channel:{const:'whatsapp'},destination_count:{type:'integer'},schedule:strings,
   mode:{enum:['scheduled','immediate']},status:{const:'proposal_only'}})
 });
+
+const operationId={type:'string',format:'uuid'};
+campaignTools.push(
+ {name:'prepare_operation_handoff',description:'Prepara uma confirmação de agendamento ou publicação de texto para revisão no editor de Teste.',
+ annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false},
+ inputSchema:object({channel:{enum:['whatsapp']},campaign_id:operationId,publication_id:operationId,action:{enum:['schedule','publish']}}),
+ outputSchema:object({preview_id:operationId,state:{const:'pending'},instruction:{type:'string'}})},
+ {name:'get_operation_result',description:'Consulta o resultado registrado na confirmação do titular. Registro de lote não implica entrega.',
+ annotations:readAnnotation,inputSchema:object({channel:{enum:['whatsapp']},preview_id:operationId}),
+ outputSchema:object({state:{enum:['pending','expired','registered','cancelled']},batch_id:operationId},['state'])}
+);

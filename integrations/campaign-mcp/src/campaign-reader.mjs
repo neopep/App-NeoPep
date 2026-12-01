@@ -54,22 +54,29 @@ const schedules=(row,channel)=>batches(row).slice(0,20).map(batch=>({
 }));
 const recurrenceDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?$/.test(value);
 
-export function createCampaignReader({publishableKey,sessionFor,request=fetch,profile=testProfile,channels=['whatsapp'],appRecurrences=false}){
+export function createCampaignReader({publishableKey,sessionFor,request=fetch,profile=testProfile,channels=['whatsapp'],appRecurrences=false,operationHandoff=false}){
  if(!publishableKey||typeof sessionFor!=='function')throw Error('Incomplete campaign reader configuration');
  return async (principal,operation,input={})=>{
   if(principal?.environment!==profile.name||principal.campaignAdmin!==true||
    !principal.scopes?.includes('campaigns:read')||!uuid(principal.ownerId))
    throw Error('FORBIDDEN');
   const channel=input.channel;
-  if(!['app','whatsapp'].includes(channel)||!channels.includes(channel)||!['list_campaigns','get_campaign','get_publication_content','list_authorized_assets','list_destinations','get_app_campaign_report','review_publication_schedule'].includes(operation))
+  if(!['app','whatsapp'].includes(channel)||!channels.includes(channel)||!['list_campaigns','get_campaign','get_publication_content','list_authorized_assets','list_destinations','get_app_campaign_report','review_publication_schedule','prepare_operation_handoff','get_operation_result'].includes(operation))
    throw Error('CAPABILITY_UNAVAILABLE');
+  const handoff=operation==='prepare_operation_handoff',operationResult=operation==='get_operation_result';
+  if(handoff||operationResult){
+   if(!operationHandoff||profile.name!=='test'||channel!=='whatsapp'||!principal.scopes.includes('campaigns:drafts'))
+    throw Error('CAPABILITY_UNAVAILABLE');
+   if(handoff&&(!uuid(input.campaign_id)||!uuid(input.publication_id)||!['schedule','publish'].includes(input.action))||
+      operationResult&&!uuid(input.preview_id))throw Error('INVALID_INPUT');
+  }
   const proposal=operation==='review_publication_schedule';
   if(proposal&&(channel!=='whatsapp'||!uuid(input.publication_id)||!Array.isArray(input.scheduled_at)||input.scheduled_at.length>60))throw Error('INVALID_INPUT');
   const report=operation==='get_app_campaign_report';
   if(report&&channel!=='app')throw Error('CAPABILITY_UNAVAILABLE');
   if(report&&(Object.keys(input).some(k=>!['channel','campaign_id','publication_id'].includes(k))||(input.publication_id!==undefined&&!uuid(input.publication_id))))throw Error('INVALID_INPUT');
   const listing=operation==='list_campaigns',content=operation==='get_publication_content',assets=operation==='list_authorized_assets',destinations=operation==='list_destinations';
-  if(!listing&&!assets&&!destinations&&!uuid(input.campaign_id))throw Error('INVALID_INPUT');
+  if(!listing&&!assets&&!destinations&&!operationResult&&!uuid(input.campaign_id))throw Error('INVALID_INPUT');
   if(content&&!uuid(input.publication_id))throw Error('INVALID_INPUT');
   if(assets&&(!['product','document','community'].includes(input.kind)||(input.search!==undefined&&(typeof input.search!=='string'||input.search.length>100))))throw Error('INVALID_INPUT');
   if(destinations&&channel!=='whatsapp')throw Error('CAPABILITY_UNAVAILABLE');
@@ -86,6 +93,22 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
   const options={headers,redirect:'manual'};
   const identity=await request(profile.supabaseOrigin+'/auth/v1/user',{...options,signal:AbortSignal.timeout(5000)});
   if(!identity.ok||(await identity.json()).id!==principal.ownerId)throw Error('FORBIDDEN');
+  if(handoff||operationResult){
+   const p_data=handoff?{campaign_id:input.campaign_id,publication_id:input.publication_id,action:input.action}:{id:input.preview_id};
+   const response=await request(profile.supabaseOrigin+'/rest/v1/rpc/neo_campaign_operation_browser_v1',{
+    ...options,signal:AbortSignal.timeout(5000),method:'POST',headers:{...headers,'Content-Type':'application/json'},
+    body:JSON.stringify({p_phase:handoff?'preview':'status',p_data})
+   });
+   if(response.status===403||response.status===404)throw Error('NOT_FOUND_OR_FORBIDDEN');
+   if(!response.ok)throw Error('UPSTREAM_UNAVAILABLE');
+   const value=await response.json();
+   if(handoff){
+    if(!uuid(value?.id))throw Error('UPSTREAM_UNAVAILABLE');
+    return {preview_id:value.id,state:'pending',instruction:'Abra a publicação no editor WhatsApp de Teste e use o código em Agendar → Revisar código. Confira e confirme diretamente no editor.'};
+   }
+   if(!['pending','expired','registered','cancelled'].includes(value?.state))throw Error('UPSTREAM_UNAVAILABLE');
+   return {state:value.state,...(uuid(value.batch_id)?{batch_id:value.batch_id}:{})};
+  }
   const prefix=channel==='app'?'app_':'';
   const rpc=async(action,p_data,weekly=false)=>{
    const result=await request(profile.supabaseOrigin+'/rest/v1/rpc/'+(weekly?'neo_campaign_weekly_v1':'neo_campaign_central_v1'),{

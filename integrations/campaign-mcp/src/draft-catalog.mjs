@@ -4,7 +4,9 @@ const id={type:'string',format:'uuid'},channel={enum:['app','whatsapp']},text={t
 const obj=(properties,required=Object.keys(properties))=>({type:'object',properties,required,additionalProperties:false});
 const item=properties=>({type:'array',minItems:1,maxItems:6,items:obj(properties)});
 const batch=items=>({type:'array',minItems:1,maxItems:6,items});
-const additionBlocks=batch({oneOf:[obj({id,text}),obj({id,albumId:id,text:{type:'string',maxLength:1000}})]});
+const captionText={type:'string',maxLength:1000};
+const additionBlocks=mediaHttp=>batch({oneOf:[obj({id,text}),obj({id,albumId:id,text:captionText}),
+ ...(mediaHttp?[obj({id,mediaTicketId:id,text:captionText,albumId:id},['id','mediaTicketId','text'])]:[])]});
 const result=obj({publicationId:id,status:{enum:['draft_saved_or_reused','not_confirmed']},revision:{type:'integer'},error:{type:'string'}},['publicationId','status']);
 const outputs=obj({campaignId:id,channel,results:{type:'array',items:result}});
 const receiptField={type:'string',maxLength:78,description:'Comprovante temporário guide_receipt de get_publication_guide, vinculado à conexão.'};
@@ -23,8 +25,10 @@ const productGallery=obj({blockId:id,productId:id,photos:{type:'array',minItems:
  items:obj({index:{type:'integer',minimum:0,maximum:11},caption:{type:'string',maxLength:1000}},['index'])}});
 const updateItem={oneOf:[obj({...revisionItem,edits:item({id,text})}),obj({...revisionItem,mediaCaption:caption}),obj({...revisionItem,albumEdit}),obj({...revisionItem,composition}),obj({...revisionItem,appSettings:appSettingsEdit}),obj({...revisionItem,destinations:destinationSelection}),obj({...revisionItem,productGallery})]};
 const annotations={readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false};
-export const draftTools=[
+export const buildDraftTools=(mediaHttp=false)=>[
  {name:'create_campaign_draft',description:'Cria campanha em rascunho exclusivamente no Teste. Não envia nem agenda. Reutilize requestId em tentativas.',inputSchema:obj({channel,title,requestId:id,guideVersion:guideField,guideReceipt:receiptField}),outputSchema:obj({campaignId:id,channel,status:{const:'draft_created_or_reused'}}),annotations},
- {name:'add_publications',description:'Adiciona até seis publicações em rascunho. Álbum WhatsApp usa IDs de JPEGs privados já existentes e validados pelo servidor. plannedLocal é sugestão de horário, não agenda. Retorna resultado individual; reutilize IDs em tentativas.',inputSchema:obj({channel,campaignId:id,guideVersion:guideField,guideReceipt:receiptField,items:batch(obj({publicationId:id,requestId:id,title,blocks:additionBlocks,plannedLocal:{type:'string',maxLength:16}},['publicationId','requestId','title','blocks']))}),outputSchema:outputs,annotations},
+ {name:'add_publications',description:'Adiciona até seis publicações em rascunho. Álbum WhatsApp usa IDs de JPEGs privados já existentes e validados pelo servidor. plannedLocal é sugestão de horário, não agenda. Retorna resultado individual; reutilize IDs em tentativas.',inputSchema:obj({channel,campaignId:id,guideVersion:guideField,guideReceipt:receiptField,items:batch(obj({publicationId:id,requestId:id,title,blocks:additionBlocks(mediaHttp),plannedLocal:{type:'string',maxLength:16}},['publicationId','requestId','title','blocks']))}),outputSchema:outputs,annotations},
  {name:'update_publications',description:'Edita texto, ordem e composição de rascunho; no WhatsApp, também edita legendas. Exige revisão atual e ID de bloco; preserva outros campos. Conflitos exigem nova leitura.',inputSchema:obj({channel,campaignId:id,guideVersion:guideField,guideReceipt:receiptField,items:batch(updateItem)}),outputSchema:outputs,annotations}
 ];
+
+export const draftTools=buildDraftTools();

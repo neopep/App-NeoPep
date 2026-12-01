@@ -2,7 +2,7 @@
 import {prepareDraftAddition} from './draft-plan.mjs';
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[0-9a-f]{12}$/i.test(v);
 export async function prepareStagedDraftAddition(principal,input,resolve){
- if(typeof resolve!=='function'||!Array.isArray(input.blocks)||!input.blocks.length||input.blocks.length>6)throw Error('INVALID_DRAFT');
+ if(input.channel!=='whatsapp'||typeof resolve!=='function'||!Array.isArray(input.blocks)||!input.blocks.length||input.blocks.length>6)throw Error('INVALID_DRAFT');
  const proxies=input.blocks.map(b=>{
   if(!b||typeof b!=='object')throw Error('INVALID_DRAFT');
   if(!Object.hasOwn(b,'mediaTicketId')){
