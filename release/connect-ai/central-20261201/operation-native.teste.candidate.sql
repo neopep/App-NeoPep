@@ -299,7 +299,7 @@ begin
   raise exception 'campaign_operation_draft_unavailable' using errcode='55000'; end if;
  if op in ('schedule','publish','recurrence','replace_schedule') then
   is_commercial:=exists(select 1 from jsonb_array_elements(draft->'blocks') b where b->>'type'='product_draft')
-   or (op='replace_schedule' and saved->'productRemote'='true'::jsonb);
+   or (op='replace_schedule' and coalesce(saved->'productRemote'='true'::jsonb,false));
   if is_commercial and op not in ('schedule','publish','replace_schedule') then
    raise exception 'campaign_operation_commercial_action_unavailable' using errcode='55000';end if;
  end if;
