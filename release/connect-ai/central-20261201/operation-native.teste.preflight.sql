@@ -57,3 +57,22 @@ select t.tgname, t.tgenabled
 from pg_trigger t
 where t.tgrelid=to_regclass('neo_private.campaign_wa_rich_batches')
   and t.tgname='campaign_block_album_dispatch' and not t.tgisinternal;
+
+-- Evidence for manual inspection, independent of the execution gate. These
+-- queries do not prove immutability through the executor or across Storage APIs.
+select id, public
+from storage.buckets
+where id in ('neo-campaign-images','neo-campaign-originals')
+order by id;
+
+select policyname, permissive, roles, cmd, qual, with_check
+from pg_policies
+where schemaname='storage' and tablename='objects'
+order by policyname;
+
+select rolname, rolbypassrls,
+       has_table_privilege(rolname,'storage.objects','UPDATE') as can_update_metadata,
+       has_table_privilege(rolname,'storage.objects','DELETE') as can_delete_metadata
+from pg_roles
+where rolname in ('anon','authenticated','service_role')
+order by rolname;
