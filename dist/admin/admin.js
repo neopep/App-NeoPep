@@ -2,7 +2,7 @@
 const $=s=>document.querySelector(s),esc=window.NeoCore.escape;let generation=0,loading=false,authorized=false,tab=adminTabFromLocation(),platform=null,dirty=false,authConfirmation=null;
 function adminTabFromLocation(){
  const current=typeof location==='undefined'?null:new URL(location.href);
- if(current?.origin==='https://teste.app.neopep.com.br'&&current.searchParams.has('connectAiRequest')&&current.searchParams.has('connectAiCsrf')&&current.searchParams.has('connectAiExpires'))return 'campaigns';
+ if(['https://teste.app.neopep.com.br','https://app.neopep.com.br'].includes(current?.origin)&&current.searchParams.has('connectAiRequest')&&current.searchParams.has('connectAiCsrf')&&current.searchParams.has('connectAiExpires'))return 'campaigns';
  const value=current?.searchParams.get('admin')??null;
  return ['overview','signups','audience','engagement','operations','health','campaigns','settings'].includes(value)?value:'overview';
 }
