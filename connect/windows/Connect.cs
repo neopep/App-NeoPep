@@ -36,14 +36,18 @@ sealed partial class Connect : Form {
     Connect sibling;
     WhatsApp whatsapp;
     Guid sessionOwner;
-    static bool installingUpdate;
+    static bool installingUpdate,updateRequested;
+    Form workspace;
+    TabControl workspaceTabs,profileTabs;
+    TabPage workspacePage,whatsappPage;
+    Panel whatsappPlaceholder;
     readonly JavaScriptSerializer json = new JavaScriptSerializer();
     readonly TextBox email = new TextBox(), password = new TextBox();
     readonly ComboBox accounts = new ComboBox();
     readonly Label state = new Label();
     readonly CheckBox startup = new CheckBox();
     readonly CheckBox testCampaignWorker = new CheckBox();
-    readonly NotifyIcon tray = new NotifyIcon();
+    readonly NotifyIcon tray;
     readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
     readonly ICampaignProvider provider = new SimulatedProvider();
     Dictionary<string,object> local = new Dictionary<string,object>();
@@ -59,23 +63,65 @@ sealed partial class Connect : Form {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             bool background=Array.IndexOf(args,"--background")>=0;
-            using(var test=new Connect(ConnectProfile.Teste,background))
-            using(var production=new Connect(ConnectProfile.Producao,false)){
+            using(var host=new Form())
+            using(var sharedTray=new NotifyIcon())
+            using(var test=new Connect(ConnectProfile.Teste,sharedTray))
+            using(var production=new Connect(ConnectProfile.Producao,sharedTray)){
                 test.sibling=production;production.sibling=test;
-                if(!background)test.Shown+=delegate{test.BeginInvoke((Action)(()=>production.Show()));};
-                Application.Run(test);
+                host.Text="NeoPep Connect • "+Version;
+                host.Size=new Size(1160,780);host.MinimumSize=new Size(940,620);
+                host.StartPosition=FormStartPosition.CenterScreen;host.Icon=production.Icon;
+                var environments=new TabControl{Dock=DockStyle.Fill,SizeMode=TabSizeMode.Fixed,ItemSize=new Size(180,38)};
+                host.Controls.Add(environments);
+                production.EmbedProfile(host,environments);test.EmbedProfile(host,environments);
+                environments.SelectedTab=production.workspacePage;
+                environments.SelectedIndexChanged+=delegate{
+                    var active=environments.SelectedTab==test.workspacePage?test:production;
+                    ConnectTheme.Select(Value(active.local,"theme"));ConnectTheme.Restyle(host);
+                };
+                ConnectTheme.Select(Value(production.local,"theme"));ConnectTheme.Restyle(host);
+                sharedTray.Icon=production.Icon;sharedTray.Text="NeoPep Connect";sharedTray.Visible=true;
+                var menu=new ContextMenuStrip();
+                menu.Items.Add("Abrir Produção",null,delegate{production.ShowWorkspace();});
+                menu.Items.Add("Abrir Teste",null,delegate{test.ShowWorkspace();});
+                menu.Items.Add("Sair do NeoPep Connect",null,delegate{production.ExitBoth();});
+                sharedTray.ContextMenuStrip=menu;
+                sharedTray.DoubleClick+=delegate{host.Show();host.Activate();};
+                host.FormClosing+=delegate(object sender,FormClosingEventArgs e){
+                    if(!production.exiting&&!test.exiting&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;host.Hide();return;}
+                    production.CloseProfile();test.CloseProfile();sharedTray.Visible=false;
+                };
+                host.Shown+=async delegate{
+                    if(background)host.Hide();
+                    await Task.WhenAll(production.InitializeProfile(),test.InitializeProfile());
+                };
+                Application.Run(host);
             }
         }
     }
 
-    Connect(ConnectProfile environment,bool background) {
-        profile=environment;Folder=profile.LocalFolder;
+    void EmbedProfile(Form host,TabControl environments){
+        workspace=host;workspaceTabs=environments;
+        workspacePage=new TabPage(profile.EnvironmentName){Padding=new Padding(0)};
+        environments.TabPages.Add(workspacePage);
+        TopLevel=false;ShowInTaskbar=false;FormBorderStyle=FormBorderStyle.None;
+        MinimumSize=Size.Empty;Dock=DockStyle.Fill;
+        workspacePage.Controls.Add(this);
+        var handle=Handle;Show();
+    }
+    void ShowWorkspace(){
+        if(workspace==null||workspace.IsDisposed||exiting)return;
+        workspaceTabs.SelectedTab=workspacePage;workspace.Show();workspace.Activate();
+    }
+    async Task InitializeProfile(){await Tick();await CheckUpdate(false);}
+    Connect(ConnectProfile environment,NotifyIcon sharedTray) {
+        tray=sharedTray;profile=environment;Folder=profile.LocalFolder;
         Directory.CreateDirectory(Folder);
         vault=Path.Combine(Folder,"session.dat");log=Path.Combine(Folder,"diagnostico.log");
         Text=profile.AppName; BackColor=ConnectTheme.Background; ForeColor=ConnectTheme.Text;
         Size=new Size(720,550); MinimumSize=new Size(500,430); Font=new Font("Segoe UI",10);
         AutoScaleMode=AutoScaleMode.Dpi;
-        var tabs=new TabControl{Dock=DockStyle.Fill};
+        var tabs=new TabControl{Dock=DockStyle.Fill};profileTabs=tabs;
         var overview=Page(tabs,"Visão geral");
         var credentials=Page(tabs,"Conta NeoPep");
         var computer=Page(tabs,"Computador");
@@ -108,19 +154,19 @@ sealed partial class Connect : Form {
         AddField(diagnostics,"Eventos locais",statusLog);
         diagnostics.Controls.Add(diagnose);
         computer.Controls.Add(new Label{Text="Gerencie a aprovação do computador no painel de "+profile.EnvironmentName+".",AutoSize=true});
-        var whatsAppPage=Page(tabs,"WhatsApp");
-        whatsAppPage.Controls.Add(new Label{Text="Integração experimental. Vincule somente uma conta autorizada para "+profile.EnvironmentName+".",AutoSize=true});
-        var groupsPage=Page(tabs,"Grupos");
-        groupsPage.Controls.Add(new Label{Text="Consulte apenas o nome e a contagem dos grupos da conta conectada.",AutoSize=true});
-        var pairing=Button("Abrir conexão WhatsApp");var groupList=Button("Abrir consulta de grupos");
-        pairing.Click+=delegate {OpenWhatsApp(false);};
-        groupList.Click+=delegate {OpenWhatsApp(true);};
-        whatsAppPage.Controls.Add(pairing);groupsPage.Controls.Add(groupList);
-        var publishPage=Page(tabs,"Publicar");
-        var prepare=Button("Preparar campanha");
-        prepare.Click+=delegate{OpenWhatsApp(false,true);};
-        publishPage.Controls.Add(new Label{Text="Organize a mensagem, confira a prévia e revise o destino.",AutoSize=true});
-        publishPage.Controls.Add(prepare);
+        whatsappPage=new TabPage("WhatsApp"){Padding=new Padding(0)};
+        tabs.TabPages.Add(whatsappPage);
+        var placeholder=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,Padding=new Padding(18)};
+        whatsappPlaceholder=placeholder;
+        placeholder.Controls.Add(new Label{Text="WhatsApp • "+profile.EnvironmentName,AutoSize=true});
+        placeholder.Controls.Add(new Label{Text="Conexão, grupos, campanhas e diagnóstico neste mesmo painel.",AutoSize=true});
+        var pairing=Button("Abrir conexão WhatsApp");
+        pairing.Click+=delegate{OpenWhatsApp(false);};
+        placeholder.Controls.Add(pairing);whatsappPage.Controls.Add(placeholder);
+        tabs.SelectedIndexChanged+=delegate{
+            if(tabs.SelectedTab==whatsappPage&&whatsapp==null&&sessionOwner!=Guid.Empty&&SessionReady()&&!updateRequested&&!installingUpdate)
+                OpenWhatsApp(false);
+        };
         var loginFeedback=new Label{AutoSize=true,MaximumSize=new Size(420,0)};
         login.Click+=async delegate {
             if(busy)return;
@@ -136,7 +182,7 @@ sealed partial class Connect : Form {
         var logout=Button("Sair desta conta");logout.Click+=async delegate{await Logout();};credentials.Controls.Add(logout);
         actions.Controls.Add(open);
         var switchEnvironment=Button(profile.IsProduction?"Abrir TESTE":"Abrir PRODUÇÃO");
-        switchEnvironment.Click+=delegate{if(sibling!=null){sibling.Show();sibling.Activate();}};
+        switchEnvironment.Click+=delegate{if(sibling!=null)sibling.ShowWorkspace();};
         actions.Controls.Add(switchEnvironment);overview.Controls.Add(actions);
         startup.Text="Iniciar com o Windows";startup.AutoSize=true;
         using(var run=Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")){
@@ -193,17 +239,13 @@ sealed partial class Connect : Form {
         Controls.Add(ConnectTheme.BuildShell(tabs,profile.EnvironmentName));
         ConnectTheme.Restyle(this);
         ConnectTheme.Primary(login);
-        tray.Icon=Icon;tray.Text=profile.AppName;tray.Visible=true;
-        var menu=new ContextMenuStrip();
-        menu.Items.Add("Abrir "+profile.EnvironmentName,null,delegate {Show();Activate();});menu.Items.Add("Sair dos dois ambientes",null,delegate {ExitBoth();});
-        tray.ContextMenuStrip=menu;tray.DoubleClick+=delegate {Show();Activate();};
         FormClosing+=delegate(object sender,FormClosingEventArgs e) {
-            if(!exiting&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();return;}
-            timer.Stop();if(whatsapp!=null)whatsapp.ShutdownSession();tray.Dispose();
+            if(!exiting&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;return;}
+            timer.Stop();if(whatsapp!=null)whatsapp.ShutdownSession();
         };
         state.Text=String.IsNullOrEmpty(Value(local,"refresh_token"))?"Entre para registrar este computador.":"Aguardando estado do computador.";
         timer.Interval=12000;timer.Tick+=async delegate {CheckCampaignReview();await Tick();};timer.Start();
-        Shown+=async delegate {if(background)Hide();await Tick();await CheckUpdate(false);};
+        // Both embedded profiles initialize from the root workspace.
     }
 
     DateTime campaignDraftWrite;
@@ -233,10 +275,19 @@ sealed partial class Connect : Form {
         }catch{}
     }
 
+    void CloseProfile(){
+        if(IsDisposed)return;
+        exiting=true;timer.Stop();
+        if(whatsapp!=null)whatsapp.ShutdownSession();
+        Close();
+    }
     void ExitBoth(){
-        exiting=true;
-        if(sibling!=null){sibling.exiting=true;if(sibling.whatsapp!=null)sibling.whatsapp.ShutdownSession();sibling.Close();}
-        if(whatsapp!=null)whatsapp.ShutdownSession();Close();
+        if(workspace==null||workspace.IsDisposed)return;
+        if(!installingUpdate&&(UpdateOperationsPending()||(sibling!=null&&sibling.UpdateOperationsPending()))){
+            MessageBox.Show("Aguarde a conclusão dos envios e operações antes de sair.","NeoPep Connect");return;
+        }
+        exiting=true;if(sibling!=null)sibling.exiting=true;
+        workspace.Close();
     }
 
     string WhatsAppFolder(){
@@ -257,20 +308,27 @@ sealed partial class Connect : Form {
             MessageBox.Show("Entre na conta deste ambiente primeiro.",profile.AppName);
             return;
         }
-        if(whatsapp!=null){whatsapp.Show();whatsapp.Activate();return;}
+        if(updateRequested||installingUpdate)return;
+        if(whatsapp!=null){
+            if(!hidden){profileTabs.SelectedTab=whatsappPage;whatsapp.SelectSection(groups,composer);}
+            return;
+        }
         var folder=WhatsAppFolder();
         Directory.CreateDirectory(folder);
         whatsapp=new WhatsApp(folder,groups,SyncWhatsAppGroups,SetWhatsAppStatus,
-            ()=>SessionReady()&&deviceApproved&&Value(local,"campaign_worker_enabled")=="1",LoadCampaignSources,composer,LoadCampaignImage,
-            profile,WhatsAppEntropy());
+            ()=>!installingUpdate&&SessionReady()&&deviceApproved&&Value(local,"campaign_worker_enabled")=="1",LoadCampaignSources,composer,LoadCampaignImage,
+            profile,WhatsAppEntropy(),true);
         whatsappOpen=true;
-        whatsapp.FormClosed+=delegate{whatsappOpen=false;whatsapp=null;};
-        if(hidden){var handle=whatsapp.Handle;whatsapp.ResumeSavedSession();}
-        else whatsapp.Show(this);
+        whatsapp.FormClosed+=delegate{whatsappOpen=false;whatsapp=null;if(!whatsappPlaceholder.IsDisposed)whatsappPlaceholder.Show();};
+        whatsapp.TopLevel=false;whatsapp.ShowInTaskbar=false;whatsapp.FormBorderStyle=FormBorderStyle.None;
+        whatsapp.MinimumSize=Size.Empty;whatsapp.Dock=DockStyle.Fill;
+        whatsappPage.Controls.Add(whatsapp);whatsappPlaceholder.Hide();whatsapp.BringToFront();
+        var handle=whatsapp.Handle;whatsapp.Show();whatsapp.ResumeSavedSession();
+        if(!hidden){profileTabs.SelectedTab=whatsappPage;whatsapp.SelectSection(groups,composer);}
     }
 
     async Task Logout(){
-        if(busy||checkingUpdate||installingUpdate)return;
+        if(busy||checkingUpdate||installingUpdate||updateRequested)return;
         busy=true;
         try{
             if(!String.IsNullOrEmpty(access)){
@@ -469,7 +527,7 @@ sealed partial class Connect : Form {
     }
     async Task TickRichCampaign(WhatsApp window,Guid connection) {
         // Em ambos os perfis, a fila rica exige opt-in local, JWT do ambiente e gate/allowlist do servidor.
-        if(Value(local,"campaign_worker_enabled")!="1"||!deviceApproved||!SessionReady()||!window.CampaignSessionReady)return;
+        if(updateRequested||installingUpdate||Value(local,"campaign_worker_enabled")!="1"||!deviceApproved||!SessionReady()||!window.CampaignSessionReady)return;
         // Do not advertise album support in production before end-to-end homologation.
         var lease=await RichCampaign("claim",new {originals_v1=true,originals_25mb=true,originals_mov=true,album_v1=!profile.IsProduction});
         if(lease==null)return;
@@ -538,7 +596,7 @@ sealed partial class Connect : Form {
         }
         try{
             if(remoteReconnect==null){
-                if(window==null||window.CampaignConnection==Guid.Empty)return;
+                if(updateRequested||installingUpdate||window==null||window.CampaignConnection==Guid.Empty)return;
                 var expected=window.CampaignConnection;
                 var owner=sessionOwner;
                 var claimed=await RPC("wa_reconnect_claim",new {connection_id=expected});
@@ -610,6 +668,7 @@ sealed partial class Connect : Form {
             }
             var gate=await CampaignDispatch("heartbeat",new {connection_id=connection,bridge_version="wa-text-v1",session_ready=ready});
             if(gate==null||!gate.ContainsKey("enabled")||!Convert.ToBoolean(gate["enabled"])||!ready)return;
+            if(updateRequested||installingUpdate)return;
             var lease=await CampaignDispatch("claim",new {});
             if(lease==null){
                 if(whatsapp==window&&window.CampaignConnection==connection&&window.CampaignSessionReady)
@@ -628,7 +687,7 @@ sealed partial class Connect : Form {
         }catch(Exception){Record("campaign_worker_unavailable");}
     }
     async Task Login() {
-        if(busy||installingUpdate||checkingUpdate||whatsappOpen)return;busy=true;
+        if(busy||installingUpdate||updateRequested||checkingUpdate||whatsappOpen)return;busy=true;
         var previous=new Dictionary<string,object>(local);
         bool deviceStage=false;
         try {
@@ -739,7 +798,7 @@ sealed partial class Connect : Form {
             }
             var previewTask=TickVideoPreview();
             await TickCampaignDispatch();
-            if(profile.IsProduction)return;
+            if(profile.IsProduction||updateRequested||installingUpdate)return;
             var job=await RPC("claim",new { });
             if(job==null)return;
             var id=Value(job,"id");var fence=Value(job,"fence");var account=Value(job,"account");

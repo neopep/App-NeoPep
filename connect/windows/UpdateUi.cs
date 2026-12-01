@@ -25,6 +25,14 @@ sealed partial class Connect {
         updateHistory=new Label{AutoSize=true,MaximumSize=new Size(500,0),Text=Value(local,"updates_history")};
         updateProgress=new ProgressBar{Dock=DockStyle.Top,Maximum=100};
         var check=Button("Verificar atualizações");var defer=Button("Adiar");
+        if(profile.IsProduction){
+            var channel=Button("Abrir atualizações compartilhadas");
+            channel.Click+=delegate{
+                if(sibling!=null){sibling.ShowWorkspace();sibling.profileTabs.SelectedIndex=sibling.profileTabs.TabCount-1;}
+            };
+            page.Controls.Add(new Label{Text="O instalador é compartilhado pelos dois ambientes. Use o canal Teste aprovado.",AutoSize=true});
+            page.Controls.Add(channel);
+        }
         updateInstall=Button("Atualizar agora");updateInstall.Enabled=false;
         var enabled=new CheckBox{Text="Notificar automaticamente",AutoSize=true,Checked=Value(local,"updates_notify")!="False"};
         int minutes; if(!Int32.TryParse(Value(local,"updates_minutes"),out minutes)||minutes<15||minutes>1440)minutes=60;
@@ -55,7 +63,7 @@ sealed partial class Connect {
     bool SessionReady(){return !String.IsNullOrEmpty(access)&&DateTime.UtcNow<expires
         &&!String.IsNullOrEmpty(Value(local,"device"))&&!String.IsNullOrEmpty(Value(local,"secret"));}
     async Task CheckUpdate(bool manual){
-        if(checkingUpdate||installingUpdate||exiting)return;
+        if(checkingUpdate||installingUpdate||updateRequested||exiting)return;
         if(!SessionReady()){
             if(manual)updateStatus.Text="Entre com uma conta e aguarde a autorização do computador.";
             return;
@@ -100,16 +108,35 @@ sealed partial class Connect {
         await Post("/functions/v1/connect-update",new {action="report",device=Value(local,"device"),secret=Value(local,"secret"),version=result[0],outcome=result[1]},true);
         File.Delete(receipt);
     }
+    bool UpdateOperationsPending(){
+        return busy||videoPreviewBusy||provisioningVideoTools||remoteReconnect!=null
+            ||(whatsapp!=null&&whatsapp.UpdateOperationsPending);
+    }
+    async Task<bool> WaitUpdateIdle(){
+        var deadline=DateTime.UtcNow.AddSeconds(90);
+        while(!exiting&&DateTime.UtcNow<deadline){
+            if(!UpdateOperationsPending()&&(sibling==null||(!sibling.UpdateOperationsPending()&&!sibling.checkingUpdate)))return true;
+            updateDetails.Text="Concluindo operações e confirmações de entrega antes de atualizar…";
+            await Task.Delay(500);
+        }
+        return false;
+    }
+    void SetUpdateControls(bool enabled){
+        if(whatsapp!=null)whatsapp.Enabled=enabled;
+        if(sibling!=null&&sibling.whatsapp!=null)sibling.whatsapp.Enabled=enabled;
+    }
     async Task InstallUpdate(){
-        if(checkingUpdate||installingUpdate||provisioningVideoTools||videoPreviewBusy||exiting||!SessionReady()||offer==null)return;
-        if(busy||whatsappOpen||(sibling!=null&&(sibling.busy||sibling.whatsappOpen||sibling.checkingUpdate))){updateDetails.Text="Aguarde o fim da operação ou feche a janela WhatsApp antes de atualizar.";return;}
-        if(MessageBox.Show("Instalar a atualização aprovada em "+profile.EnvironmentName+"? As duas janelas serão reiniciadas.",
+        if(checkingUpdate||installingUpdate||updateRequested||exiting||!SessionReady()||offer==null){
+            updateDetails.Text="Verificação ou atualização em andamento. Confira a sessão e tente novamente.";return;
+        }
+        if(MessageBox.Show("Instalar a atualização aprovada em "+profile.EnvironmentName+"? Os envios em andamento serão concluídos, e as conexões serão retomadas após reiniciar.",
             "Atualizações",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
-        checkingUpdate=true;installingUpdate=true;updateInstall.Enabled=false;
+        checkingUpdate=true;updateRequested=true;updateInstall.Enabled=false;SetUpdateControls(false);
         var token=Guid.NewGuid().ToString("N");
         string work=Path.Combine(UpdateTrust.Cache(profile),token),setup=Path.Combine(work,UpdateTrust.FileName);
         bool handedOff=false,safeWork=false;
         try{
+            if(!await WaitUpdateIdle()){updateDetails.Text="Ainda há operações ou recibos pendentes. Atualização não iniciada; tente novamente.";return;}
             var selected=await FetchUpdate("download",offer.Version);
             if(!UpdateTrust.Verify(selected,Version,profile.EnvironmentCode,UpdateTrust.PublisherKey())||selected.Canonical()!=offer.Canonical())throw new IOException();
             Uri url;
@@ -137,7 +164,8 @@ sealed partial class Connect {
             // Recheck the distribution before handing control to the helper.
             var current=await FetchUpdate("authorize",selected.Version);
             if(!UpdateTrust.Verify(current,Version,profile.EnvironmentCode,UpdateTrust.PublisherKey())||current.Canonical()!=selected.Canonical())throw new IOException();
-            if(busy||whatsappOpen||exiting||(sibling!=null&&(sibling.busy||sibling.whatsappOpen||sibling.checkingUpdate))){updateDetails.Text="Ainda há uma operação em andamento. Tente novamente quando terminar.";return;}
+            if(!await WaitUpdateIdle()||exiting||!SessionReady()){updateDetails.Text="Ainda há uma operação em andamento. Tente novamente quando terminar.";return;}
+            installingUpdate=true;
             var claims=new {version=current.Version,profile=current.Profile,channel=current.Channel,bytes=current.Bytes,sha256=current.Sha256,artifact=current.Artifact,signature=current.Signature};
             var ticket=new {manifest=json.Serialize(claims),token=access,device=Value(local,"device"),secret=Value(local,"secret")};
             File.WriteAllBytes(Path.Combine(work,"ticket.dat"),ProtectedData.Protect(
@@ -151,7 +179,7 @@ sealed partial class Connect {
         finally {
             if(!handedOff){if(safeWork){
                     try{File.Delete(setup);File.Delete(Path.Combine(work,"ticket.dat"));Directory.Delete(work);}catch{}
-                }checkingUpdate=false;installingUpdate=false;updateInstall.Enabled=true;}
+                }checkingUpdate=false;installingUpdate=false;updateRequested=false;SetUpdateControls(true);updateInstall.Enabled=true;}
         }
     }
 }

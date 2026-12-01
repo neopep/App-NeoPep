@@ -81,7 +81,7 @@ sealed partial class WhatsApp : Form {
 
     public WhatsApp(string profile,bool showGroups=false,Func<Guid,long,object[],Task<long>> saveSelection=null,Func<Guid,string,Task> reportStatus=null,Func<bool> canPublish=null,Func<string,string,Task<Dictionary<string,object>[]>> loadSources=null,bool showComposer=false,Func<string,string,Task<byte[]>> loadImage=null) : this(profile,showGroups,saveSelection,reportStatus,canPublish,loadSources,showComposer,loadImage,ConnectProfile.Teste,null) {}
 
-    internal WhatsApp(string profile,bool showGroups,Func<Guid,long,object[],Task<long>> saveSelection,Func<Guid,string,Task> reportStatus,Func<bool> canPublish,Func<string,string,Task<Dictionary<string,object>[]>> loadSources,bool showComposer,Func<string,string,Task<byte[]>> loadImage,ConnectProfile environment,byte[] entropy) {
+    internal WhatsApp(string profile,bool showGroups,Func<Guid,long,object[],Task<long>> saveSelection,Func<Guid,string,Task> reportStatus,Func<bool> canPublish,Func<string,string,Task<Dictionary<string,object>[]>> loadSources,bool showComposer,Func<string,string,Task<byte[]>> loadImage,ConnectProfile environment,byte[] entropy,bool embedded=false) {
         this.environment=environment;this.entropy=entropy;
         this.saveSelection=saveSelection;this.reportStatus=reportStatus;this.canPublish=canPublish;this.loadSources=loadSources;this.loadImage=loadImage;
         var waHeartbeat=new Timer{Interval=15000};
@@ -139,11 +139,14 @@ sealed partial class WhatsApp : Form {
         var diagnostics=Page("Diagnóstico");Format(diagnostic);
         diagnostic.Text="A conexão e o QR Code ficam neste computador. Os diagnósticos mostram apenas estados e erros genéricos.";diagnostics.Controls.Add(diagnostic);
         diagnostics.Controls.Add(Action("Simular perda de conexão (sem desvincular)",SimulateConnectionLoss));
-        var back=Action("Voltar",Hide);back.Dock=DockStyle.Bottom;
-        Controls.Add(back);
         ConnectTheme.Apply(this,tabs);
         ConnectTheme.ApplyContent(tabs);
-        Controls.Add(ConnectTheme.BuildShell(tabs,environment.EnvironmentName));
+        if(embedded){
+            tabs.Dock=DockStyle.Fill;tabs.ItemSize=new Size(135,38);Controls.Add(tabs);
+        }else{
+            var back=Action("Voltar",Hide);back.Dock=DockStyle.Bottom;Controls.Add(back);
+            Controls.Add(ConnectTheme.BuildShell(tabs,environment.EnvironmentName));
+        }
         ConnectTheme.Primary(pair);ConnectTheme.Primary(sendTextButton);ConnectTheme.Primary(sync);
         ConnectTheme.Restyle(this);
         if(environment.IsProduction)sendStatus.Text="Produção: envio manual bloqueado; campanhas exigem opt-in e aprovação no servidor oficial.";
@@ -176,6 +179,13 @@ sealed partial class WhatsApp : Form {
                 ConnectSession();
             }
         }finally{simulationInProgress=false;}
+    }
+    internal void SelectSection(bool groups,bool composer){
+        tabs.SelectedIndex=composer?3:groups?2:1;
+    }
+    internal bool UpdateOperationsPending {
+        get{return HasActiveSend||syncing||groupRefreshReply!=null||forgetting||restartPending||simulationInProgress||loadingSources
+            ||CampaignDeliveryReceipts().Length!=0;}
     }
     internal void ShutdownSession(){shutdownRequested=true;Close();}
     bool HasActiveSend { get { return sendingText||pendingSend!=Guid.Empty||automatedSend!=null; } }

@@ -2,7 +2,7 @@ name: NeoPep Connect Official Candidate (no release)
 
 on:
   push:
-    branches: [preparacao/campanhas-producao-20261125, fix/connect-windows-finalizacao-014, fix/connect-album-native-01433-candidate]
+    branches: [preparacao/campanhas-producao-20261125, fix/connect-windows-finalizacao-014, fix/connect-album-native-01433-candidate, fix/connect-0232-janela-unica-atualizador]
     paths:
       - 'connect/windows/**'
       - 'connect/whatsapp-lab/**'
@@ -32,7 +32,7 @@ jobs:
       - name: Verify separate DPAPI vaults and explicit opt-in
         shell: pwsh
         run: |
-          node --test connect/windows/campaign-worker-optin.test.cjs connect/windows/wa-session-diagnostic.test.cjs connect/windows/rich-campaign-contract.test.cjs connect/windows/production-update-contract.test.cjs connect/windows/album-native-contract.test.cjs
+          node --test connect/windows/campaign-worker-optin.test.cjs connect/windows/wa-session-diagnostic.test.cjs connect/windows/rich-campaign-contract.test.cjs connect/windows/production-update-contract.test.cjs connect/windows/album-native-contract.test.cjs connect/windows/unified-workspace-update-01435.test.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Connect worker security contracts failed' }
       - name: Install trusted WhatsApp runtime dependencies
         shell: pwsh
@@ -44,14 +44,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Runtime audit failed' }
           npm test
           if ($LASTEXITCODE -ne 0) { throw 'WhatsApp bridge tests failed' }
-          if ($env:GITHUB_REF_NAME -eq 'fix/connect-album-native-01433-candidate') {
+          if ($env:GITHUB_REF_NAME -in @('fix/connect-album-native-01433-candidate','fix/connect-0232-janela-unica-atualizador')) {
             node --test album-native.test.mjs
             if ($LASTEXITCODE -ne 0) { throw 'Native album contract failed' }
           }
       - name: Build dual-profile Connect (unsigned CI candidate only)
         shell: pwsh
         run: |
-          $version = if ($env:GITHUB_REF_NAME -eq 'fix/connect-album-native-01433-candidate') { '0.2.31' } elseif ($env:GITHUB_REF_NAME -eq 'fix/connect-windows-finalizacao-014') { '0.2.30' } else { '0.2.15' }
+          $version = if ($env:GITHUB_REF_NAME -eq 'fix/connect-0232-janela-unica-atualizador') { '0.2.32' } elseif ($env:GITHUB_REF_NAME -eq 'fix/connect-album-native-01433-candidate') { '0.2.31' } elseif ($env:GITHUB_REF_NAME -eq 'fix/connect-windows-finalizacao-014') { '0.2.30' } else { '0.2.15' }
           ./connect/windows/build.ps1 -Perfil Teste -Version $version -Output "$env:RUNNER_TEMP/connect-0215"
           if ($LASTEXITCODE -ne 0) { throw 'Windows candidate compilation failed' }
       - name: Validate package manifest; do not distribute as production release
@@ -59,7 +59,7 @@ jobs:
         run: |
           $path = Join-Path $env:RUNNER_TEMP 'connect-0215/manifest.json'
           $manifest = Get-Content -Raw $path | ConvertFrom-Json
-          $version = if ($env:GITHUB_REF_NAME -eq 'fix/connect-album-native-01433-candidate') { '0.2.31' } elseif ($env:GITHUB_REF_NAME -eq 'fix/connect-windows-finalizacao-014') { '0.2.30' } else { '0.2.15' }
+          $version = if ($env:GITHUB_REF_NAME -eq 'fix/connect-0232-janela-unica-atualizador') { '0.2.32' } elseif ($env:GITHUB_REF_NAME -eq 'fix/connect-album-native-01433-candidate') { '0.2.31' } elseif ($env:GITHUB_REF_NAME -eq 'fix/connect-windows-finalizacao-014') { '0.2.30' } else { '0.2.15' }
           if ($manifest.version -ne $version -or $manifest.profile -ne 'staging') { throw 'Candidate manifest mismatch' }
           if ($manifest.authenticode -eq 'Valid') { Write-Host 'Authenticode present' } else { Write-Host 'Unsigned candidate: distribution prohibited' }
           if (-not (Test-Path (Join-Path $env:RUNNER_TEMP 'connect-0215/NeoPepConnectSetup.exe'))) { throw 'Installer not compiled' }

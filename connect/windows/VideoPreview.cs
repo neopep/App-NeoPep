@@ -83,7 +83,7 @@ sealed partial class Connect {
         }
     }
     async Task PrepareVideoTools(){
-        if(provisioningVideoTools||installingUpdate||exiting||videoPreviewBusy||(sibling!=null&&sibling.videoPreviewBusy))return;
+        if(provisioningVideoTools||installingUpdate||updateRequested||exiting||videoPreviewBusy||(sibling!=null&&sibling.videoPreviewBusy))return;
         var runtime=Path.Combine(ConnectProfile.InstallFolder,ConnectVersion.Runtime);
         var button=videoToolsInstall;var label=videoToolsStatus;
         provisioningVideoTools=true;button.Enabled=false;
@@ -186,7 +186,7 @@ sealed partial class Connect {
         }
     }
     async Task TickVideoPreview(){
-        if(videoPreviewBusy||provisioningVideoTools||exiting||installingUpdate||!deviceApproved||!SessionReady())return;
+        if(videoPreviewBusy||provisioningVideoTools||exiting||installingUpdate||updateRequested||!deviceApproved||!SessionReady())return;
         videoPreviewBusy=true;
         string work=null,id=null,fence=null;bool finishing=false;
         var owner=sessionOwner;var device=Value(local,"device");
