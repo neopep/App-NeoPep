@@ -1,0 +1,9 @@
+--- a/validator.py
++++ b/validator.py
+@@ -119,2 +119,6 @@
+ def mp4(data):
++    # This policy accepts clear, unencrypted MP4 only. Reject the encryption
++    # metadata marker before entering the native MOV demuxer, including nested
++    # metadata. The conservative byte check can also reject incidental matches.
++    require(b'pssh' not in data)
+     # Accept only conventional nonfragmented MP4 with no unknown top-level boxes.
