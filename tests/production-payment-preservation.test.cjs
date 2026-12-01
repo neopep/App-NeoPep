@@ -13,7 +13,14 @@ test('produção preserva byte a byte o cliente publicado, fora do adaptador fin
  // Exclui somente os três métodos de alimentação revisados nesta integração de Teste.
  const nutritionAdapter=cloud.match(/^ async nutritionCleanPhotos\(\)[\s\S]*?(?=^ async community\()/m)?.[0]||'';
  assert.equal(crypto.createHash('sha256').update(nutritionAdapter).digest('hex'),'efaf25f1e91933ee30c1e3ba6d72a9097c172a40d50bee452309d9072a70da4a');
- const preserved=cloud.replace(nutritionAdapter,'').replace(deadlineAdapter,'').replace(deadlineStatus,'').replace(campaignAdapter,'').replace(timeout,timeout.split('.abortSignal')[0]).replace(/ \/\/ BEGIN isolated installment demand adapter\n[\s\S]*? \/\/ END isolated installment demand adapter\n/,'');
+ const connectAiAdapter=cloud.match(/^ async campaignOperationBrowser\([\s\S]*?(?=^ async campaignEditor\()/m)?.[0]||'';
+ assert.equal(crypto.createHash('sha256').update(connectAiAdapter).digest('hex'),'0e8643f1f5bee91ca1e9f3b7c822b5299cfd3299de2ed15a872b9d62b8b4a339');
+ const consentAdapter=cloud.match(/^ async approveConnectAI\([\s\S]*?(?=^ async campaignImageURL\()/m)?.[0]||'';
+ assert.equal(crypto.createHash('sha256').update(consentAdapter).digest('hex'),'b01ca0294c614a13e7e053828774891a08e87c4a2e7bd615bdd9a7cf470712a5');
+ const publishedConsent=consentAdapter.replace(",permission='approve'",'')
+  .replace(/^  const wantsDrafts=.*\n^  if\(permission!==.*\n/m,'')
+  .replace("'X-Neo-Consent':permission","'X-Neo-Consent':'approve'");
+ const preserved=cloud.replace(consentAdapter,publishedConsent).replace(connectAiAdapter,'').replace(nutritionAdapter,'').replace(deadlineAdapter,'').replace(deadlineStatus,'').replace(campaignAdapter,'').replace(timeout,timeout.split('.abortSignal')[0]).replace(/ \/\/ BEGIN isolated installment demand adapter\n[\s\S]*? \/\/ END isolated installment demand adapter\n/,'');
  const blob=crypto.createHash('sha1').update('blob '+Buffer.byteLength(preserved)+'\0').update(preserved).digest('hex');
  assert.equal(blob,'ee5814f0042b77a78d73e0ae2a13676ca27430d2');
  assert.match(shop,/const newFinancialFeatures=false;/);

@@ -1289,7 +1289,6 @@
    return {editor_id:state.editorId,revision:state.revision,local_time:scheduled?draft.planned_local:null,
     confirmed:true,destination_count:testGate.destinations,audience_key:testGate.audience_key,...(replacesBatch?{replaces_batch:replacesBatch}:{})};
   }
-  const replacesOfficialApp=()=>channel==='app'&&Boolean(publication?.replaceBatch)&&!state.productRemote;
   const connectAiHandoffAvailable=()=>Boolean(publication&&staging&&testWA&&channel==='whatsapp'&&
    window.NEO_CONFIG?.campaignOperationConfirmation===true);
   if(connectAiHandoffAvailable()){
@@ -1361,6 +1360,7 @@
    }catch{if(current())tell('Operação não confirmada. Confira o histórico e a versão antes de tentar novamente.');}
    finally{dispatching=false;}
   }
+  const replacesOfficialApp=()=>channel==='app'&&Boolean(publication?.replaceBatch)&&!state.productRemote;
   async function requestDispatch(scheduled,trigger,replacesBatch=null){
    if(saving||dispatching||preparingDispatch||mediaSelectionBusy||!current())return;
    if(!flushCaptions())return;
