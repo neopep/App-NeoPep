@@ -1,0 +1,7 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {projectEditorialDraft} from '../src/editorial-projection.mjs';
+const id='11111111-1111-4111-8111-111111111111',marker='01432002-1111-4111-8111-111111111111';
+test('native product gallery and general caption are read without storage paths',()=>{const p=projectEditorialDraft({"blocks":[{"id":"11111111-1111-4111-8111-111111111111","type":"product_draft","product_version":1,"ref":"PRIVATE","album_native":true,"product_media":[{"source":"gallery","path":"PRIVATE","caption":"Legenda A"},{"source":"custom","path":"PRIVATE","caption":"Legenda B"}]},{"id":"01432002-1111-4111-8111-111111111111","type":"text","text":"Geral"}]},'whatsapp');assert.equal(p.blocks[0].product_gallery.photos[1].caption,'Legenda B');assert.equal(p.blocks[1].general_caption_mode,'last');assert.equal(p.omitted_or_unsupported_blocks,0);assert(!JSON.stringify(p).includes('PRIVATE'));});
+test('app settings redact target identity',()=>{const p=projectEditorialDraft({blocks:[],app_settings:{audience:'users',targets:['PRIVATE'],weekdays:[0,1,8],popup_enabled:true}},'app');assert.equal(p.app_settings.target_count,1);assert.deepEqual(p.app_settings.weekdays,[0,1]);assert(!JSON.stringify(p).includes('PRIVATE'));});
+test('unknown block and unknown product version are flagged',()=>{assert.equal(projectEditorialDraft({blocks:[{id,type:'unknown'},{id,type:'product_draft',product_version:2}]},'app').omitted_or_unsupported_blocks,2);});

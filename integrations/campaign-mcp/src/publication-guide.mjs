@@ -1,6 +1,6 @@
 import {creativeVersion,creativeMethods,creativePolicy} from './creative-context.mjs';
 // Canonical operational instructions. The live tool list is the authority on access.
-export const guideVersion='2026-12-01.2';
+export const guideVersion='2026-12-01.3';
 const strings={type:'array',items:{type:'string'}};
 const obj=properties=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
 export const publicationGuideSchema=obj({
@@ -13,7 +13,7 @@ export const publicationGuideSchema=obj({
 const rules=[
  ['consultar',['list_campaigns','get_campaign'],['Localize campanha por nome e canal, percorra next_offset até completar o escopo solicitado e leia get_campaign por ID. Nunca invente IDs. Use include_recurrences para consultar a agenda recorrente. Informe quando a consulta estiver incompleta.','No WhatsApp, leia delivery_status e whatsapp_result; null significa evidência indisponível, não zero. Diferencie delivered, server_ack, accepted_with_receipt, partial e uncertain. Informe resultados por grupo e prazo, sem prometer entrega nem leitura.']],
  ['relatorios_app',['get_app_campaign_report'],['Consulte totais da campanha ou de uma publicação pelo ID. Diferencie público elegível, pessoas que visualizaram e total de visualizações. Teste usa pop-up de homologação e não mede push/cliques; nulo não é zero. Push aceito não prova entrega. Nunca deduza identidades a partir dos totais.']],
- ['ler_conteudo',['get_publication_content'],['Leia conteúdo, IDs dos blocos e revisão atual.']],
+ ['ler_conteudo',['get_publication_content'],['Leia conteúdo, IDs dos blocos e revisão atual. product_gallery descreve a composição por foto, general_caption_mode descreve o marcador nativo e app_settings informa público por tipo e contagem, sem identidades. Se omitted_or_unsupported_blocks for maior que zero, não reconstrua nem sobrescreva a publicação. Ler um tipo de bloco não significa que a ferramenta de escrita o suporte.']],
  ['criar_rascunhos',['create_campaign_draft','add_publications'],['Crie campanha pai apenas se solicitada ou inexistente. Use UUID e requestId próprios por publicação.','Até seis itens por chamada; mantenha IDs no retry. plannedLocal é proposta de horário, não agenda.']],
  ['editar_textos',['get_publication_content','update_publications'],['Use revisão atual; preserve mídia e destinos; conflito exige nova leitura.']],
  ['editar_legendas',['get_publication_content','update_publications'],['No WhatsApp, use items[].mediaCaption com blockId, mode e text; separate exige separateBlockId. Legenda é text da mídia; texto separado é outro bloco.']],
@@ -40,10 +40,10 @@ export function getPublicationGuide(environment,enabledTools,receipt=null){
  'Execute somente ferramentas anunciadas. Sem escrita disponível, entregue proposta no chat e informe que não foi salva.',
  'Confira resultados individuais e estados; só declare salvo, agendado ou enviado com evidência do servidor.'
  ],
- native_editor:{timezone:'America/Sao_Paulo',block_types:['text','image','file','link','product','document','community'],whatsapp_blocks:6,draft_blocks:32,text_limit:2000,caption_limit:1000,link_caption_limit:160,conservative_image_limit_bytes:1048576,image_target_bytes:5242880,original_file_limit_bytes:5242880,group_limit:30,
+ native_editor:{timezone:'America/Sao_Paulo',block_types:['text','image','file','link','product','document','community','product_draft'],whatsapp_blocks:6,draft_blocks:32,text_limit:2000,caption_limit:1000,link_caption_limit:160,conservative_image_limit_bytes:1048576,image_target_bytes:5242880,original_file_limit_bytes:5242880,group_limit:30,
  caption_modes:['caption: mídia com text preenchido','none: mídia com text vazio','separate: mídia com text vazio seguida de bloco text independente'],
  formatting:['*negrito*','_itálico_','~riscado~','Monoespaçado com três crases','Preservar emojis e quebras de linha; não usar HTML.'],
- app_controls:['público all/plan/segment conforme contrato nativo','pop-up','push','prioridade','frequência','janela','limite por conta','dias da semana']},
+ app_controls:['público all/plan/segment/users conforme contrato nativo e autorização do ambiente','pop-up','push','prioridade','frequência','janela','limite por conta','dias da semana']},
  examples:[
  {name:'Imagem com legenda',blocks:[{type:'image',text:'*Novidades NeoPep*\nConfira o novo conteúdo.',layout:'caption'}]},
  {name:'Vídeo ou PDF sem legenda',blocks:[{type:'file',text:'',layout:'separate'}]},

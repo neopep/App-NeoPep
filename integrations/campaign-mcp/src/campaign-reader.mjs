@@ -1,5 +1,6 @@
 import {campaignStatus,projectWhatsAppResult} from './campaign-status.mjs';
 import {projectAppReport} from './app-report.mjs';
+import {projectEditorialDraft} from './editorial-projection.mjs';
 import {testProfile} from './environments.mjs';
 const uuid=value=>typeof value==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
 const label=value=>typeof value==='string'?value.slice(0,200):'';
@@ -135,12 +136,12 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
    if(!pub)throw Error('NOT_FOUND_OR_FORBIDDEN');
    const value=await rpc(prefix+'load',{campaign_id:input.campaign_id,publication_id:pub.id});
    if(value?.channel!==channel||value.editor_id!==(pub.editor_id??pub.id)||value.revision!==pub.revision||!Array.isArray(value.draft?.blocks))throw Error('UPSTREAM_UNAVAILABLE');
-   const draft=value.draft,kinds=new Set(['text','image','file','link','product','document','community']);
+   const draft=value.draft,projection=projectEditorialDraft(draft,channel);
    const field=(v,max)=>typeof v==='string'?v.slice(0,max):null;
    return {campaign_id:input.campaign_id,publication_id:pub.id,channel,revision:value.revision,title:label(draft.title),
     planned_local:field(draft.planned_local,32),timezone:field(draft.timezone,64),
-    editable_draft:!data.archived_at&&!pub.legacy_dispatch&&Array.isArray(pub.batches)&&pub.batches.length===0,
-    blocks:draft.blocks.slice(0,32).filter(b=>uuid(b?.id)&&kinds.has(b.type)).map(b=>({id:b.id,type:b.type,text:field(b.text,4000),label:field(b.label,200),name:field(b.name,200),...(channel==='whatsapp'&&b.type==='image'&&uuid(b.album_id)?{album_id:b.album_id}:{}),has_attachment:typeof b.media_path==='string'&&!!b.media_path,has_link:typeof b.url==='string'&&!!b.url}))};
+    editable_draft:!data.archived_at&&!pub.legacy_dispatch&&Array.isArray(pub.batches)&&pub.batches.length===0&&projection.omitted_or_unsupported_blocks===0,
+    ...projection};
   }
   const history=(Array.isArray(data.events)?data.events:[]).slice(0,30)
    .filter(event=>typeof event?.event==='string').map(event=>({event:label(event.event),recorded_at:instant(event.recorded_at)}));
