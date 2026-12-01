@@ -40,7 +40,8 @@ const steps=[
     "tests/campaign-wa-expired-partial-01430.test.cjs",
     "tests/campaign-editor-autosave-progress-01431.test.cjs",
     "tests/campaign-general-caption-01432.test.cjs",
-    "tests/campaign-local-draft-lifecycle.test.cjs"
+    "tests/campaign-local-draft-lifecycle.test.cjs",
+    "tests/campaign-album-draft.test.cjs"
   ]
 ];
 for(const [command,...args] of steps)execFileSync(command==='node'?process.execPath:command,args,{stdio:'inherit'});

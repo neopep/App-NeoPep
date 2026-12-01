@@ -16,11 +16,13 @@ test('ordem das fotos e dos blocos é preservada; álbum se move como unidade',(
  assert.deepEqual(moveAlbumBlock(p,2,1).map(b=>b.id),[1,2,4,5,3].map(id));
  assert.equal(albumDraftIssue(moveAlbumBlock(p,2,1)),null);assert.equal(p[0].id,id(1));
 });
-test('album é somente rascunho até homologação e não usa fallback de upload',()=>{
- assert.match(source,/const allow=Boolean\(!hasNativeAlbum\(draft.blocks\)/);
- assert.match(source,/if\(hasNativeAlbum\(draft.blocks\)\)\{tell\('Envio nativo de álbum/);
+test('album depende de capacidade do Connect, grupo Teste e não usa fallback de upload',()=>{
+ assert.match(source,/const allow=Boolean\(\(!hasNativeAlbum\(draft.blocks\)\|\|albumAllowed\(\)\)/);
+ assert.match(source,/if\(hasNativeAlbum\(draft.blocks\)&&!albumAllowed\(\)\)\{tell\('Envio nativo de álbum/);
  assert.match(source,/album_draft_capabilities/);
  assert.match(source,/block.album_id&&stored!==path/);
  assert.match(source,/data-editor="choose_album"/);
  assert.match(source,/data-editor="disband_album"/);
 });
+
+test('álbum selecionado mantém id comum, legenda geral e autorização explícita do ambiente',()=>{assert.match(source,/const albumId=staging&&channel==='whatsapp'\?uuid\(\):null/);assert.match(source,/album_id:albumId/);assert.match(source,/gates\.whatsapp_rich\?\.album_ready===true/);assert.match(source,/!state.productRemote&&!hasProductDraft/);assert.match(source,/groupEnd\?generalCaptionControl\(index\)/);});
