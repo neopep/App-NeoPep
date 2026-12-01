@@ -162,11 +162,15 @@ test('native draft writer revalidates destination selectors and saves gallery ca
 test('App draft switches audiences using the native plan catalog and supported segments',async()=>{
  const draft=prepareDraftAddition({channel:'app',campaignId:id,...item}).p_data.draft;
  const settings=[];
- let planReads=0;
+ let planReads=0,selectedEnabled=false;
  const writer=createDraftWriter({enabled:true,publishableKey:'fixture',sessionFor:async()=>'fixture',request:async(url,opts)=>{
   if(url.endsWith('/user'))return Response.json({id});
   const q=JSON.parse(opts.body);
   if(url.endsWith('/neo_campaign_app_report_014')){assert.equal(q.p_action,'plans');planReads++;return Response.json(['premium']);}
+  if(url.endsWith('/neo_campaign_test_admin_v1')){
+   assert.deepEqual(q,{p_action:'diagnostics',p_data:{users:[id]}});
+   return Response.json({destinations:selectedEnabled?1:0,audience_key:'0'.repeat(32)});
+  }
   if(q.p_action==='app_get')return Response.json({campaign_id:id,deleted_at:null,publications:[{id:pub,revision:1,batches:[]}]});
   if(q.p_action==='app_load')return Response.json({editor_id:pub,channel:'app',revision:1,draft});
   assert.equal(q.p_action,'app_save');settings.push(q.p_data.draft.app_settings);
@@ -180,9 +184,12 @@ test('App draft switches audiences using the native plan catalog and supported s
  assert.equal((await update('segment',['inventado'])).error,'INVALID_APP_SETTINGS');
  assert.equal((await update('all',[])).revision,2);
  assert.equal((await update('users',[id])).error,'INVALID_APP_SETTINGS');
+ assert.equal((await update('users',[id,id])).error,'INVALID_APP_SETTINGS');
+ selectedEnabled=true;
+ assert.equal((await update('users',[id])).revision,2);
  assert.equal(planReads,2);
  assert.deepEqual(settings.map(({audience,targets})=>[audience,targets]),[
-  ['plan',['premium']],['segment',['community']],['all',[]]
+  ['plan',['premium']],['segment',['community']],['all',[]],['users',[id]]
  ]);
  assert.ok(settings.every(x=>x.popup_enabled&&!x.push_requested));
 });

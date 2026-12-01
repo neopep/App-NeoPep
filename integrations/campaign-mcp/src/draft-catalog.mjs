@@ -16,7 +16,7 @@ const caption=obj({blockId:id,mode:{enum:['caption','separate','none']},text:{ty
 const revisionItem={publicationId:id,requestId:id,revision};
 const albumEdit=obj({albumId:id,items:{type:'array',minItems:2,maxItems:4,items:obj({id,text:{type:'string',maxLength:1000}})}});
 const composition=obj({orderedIds:{type:'array',minItems:1,maxItems:32,uniqueItems:true,items:id},textBlocks:{type:'array',maxItems:32,items:obj({id,text})},references:{type:'array',maxItems:6,items:obj({blockId:id,id,type:{enum:['product','document']},search:{type:'string',minLength:1,maxLength:100},caption:captionText},['blockId','id','type','search'])}},['orderedIds']);
-const appSettingsEdit=obj({audience:{enum:['all','plan','segment']},targets:{type:'array',uniqueItems:true,maxItems:20,items:{type:'string',maxLength:40}},
+const appSettingsEdit=obj({audience:{enum:['all','plan','segment','users']},targets:{type:'array',uniqueItems:true,maxItems:20,items:{type:'string',maxLength:40}},
  priority:{type:'integer',minimum:0,maximum:100},
  frequency_hours:{type:'integer',minimum:1,maximum:8760},max_views:{type:'integer',minimum:1,maximum:100},
  weekdays:{type:'array',minItems:1,maxItems:7,uniqueItems:true,items:{type:'integer',minimum:0,maximum:6}},
