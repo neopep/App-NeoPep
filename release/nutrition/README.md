@@ -32,3 +32,5 @@ A tabela e o rollback são candidatos. Nenhum banco remoto recebeu SQL. A etapa 
 O Chromium executou o componente real com o adaptador de persistência simulado. A passagem cobriu cadastro de refeição, inclusão de água, gráfico, mudança de sessão e ausência de rolagem horizontal na largura testada. Capturas com dados sintéticos em [celular claro](evidence/hidratacao-light-390.png), [tablet escuro](evidence/hidratacao-dark-768.png) e [desktop escuro](evidence/hidratacao-dark-1280.png). PGlite e linkedom já constavam nas dependências de desenvolvimento.
 
 O conjunto também inclui capturas do [painel e diário](evidence/painel-e-diario.png), [histórico](evidence/historico.png), [planejamento](evidence/planejamento.png), [receitas](evidence/receitas.png), [compras](evidence/compras.png), [alimentos](evidence/alimentos.png) e [preferências](evidence/preferencias.png) no mesmo ambiente isolado.
+
+O ensaio inclui o card da Home nos temas [claro](evidence/home-claro.png) e [escuro](evidence/home-escuro.png), o [estado vazio](evidence/estado-vazio.png) e o [estado de erro](evidence/estado-erro.png) com falha simulada.
