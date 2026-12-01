@@ -1,0 +1,40 @@
+-- 01435: accept the compiled 0.2.32 candidate with existing capability/owner/session gates unchanged.
+DO $patch$
+DECLARE d text; h text; next_def text;
+BEGIN
+ SELECT pg_get_functiondef(oid),md5(prosrc) INTO d,h FROM pg_proc WHERE oid='neo_private.campaign_product_wa_plan_v1(uuid,integer,boolean,boolean)'::regprocedure;
+ IF h IS DISTINCT FROM 'b56978c932ef29a7504ad44f2cab86d4' THEN RAISE EXCEPTION 'baseline changed: campaign_product_wa_plan_v1'; END IF;
+ next_def:=replace(d,$a$'0.2.31')$a$,$a$'0.2.31','0.2.32')$a$);
+ IF (length(next_def)-length(replace(next_def,'0.2.32','')))/6 <> 1 THEN RAISE EXCEPTION 'unexpected change: campaign_product_wa_plan_v1'; END IF;
+ EXECUTE next_def;
+ SELECT pg_get_functiondef(oid),md5(prosrc) INTO d,h FROM pg_proc WHERE oid='neo_private.campaign_wa_auto_rebind(uuid,uuid,uuid)'::regprocedure;
+ IF h IS DISTINCT FROM 'bed94660b5c24a003f57122be3da13db' THEN RAISE EXCEPTION 'baseline changed: campaign_wa_auto_rebind'; END IF;
+ next_def:=replace(d,$a$'0.2.31')$a$,$a$'0.2.31','0.2.32')$a$);
+ IF (length(next_def)-length(replace(next_def,'0.2.32','')))/6 <> 1 THEN RAISE EXCEPTION 'unexpected change: campaign_wa_auto_rebind'; END IF;
+ EXECUTE next_def;
+ SELECT pg_get_functiondef(oid),md5(prosrc) INTO d,h FROM pg_proc WHERE oid='neo_private.campaign_wa_prepare_01429()'::regprocedure;
+ IF h IS DISTINCT FROM 'e3fc25eb8807586d652372330ef9bfe1' THEN RAISE EXCEPTION 'baseline changed: campaign_wa_prepare_01429'; END IF;
+ next_def:=replace(d,$a$'0.2.31')$a$,$a$'0.2.31','0.2.32')$a$);
+ IF (length(next_def)-length(replace(next_def,'0.2.32','')))/6 <> 1 THEN RAISE EXCEPTION 'unexpected change: campaign_wa_prepare_01429'; END IF;
+ EXECUTE next_def;
+ SELECT pg_get_functiondef(oid),md5(prosrc) INTO d,h FROM pg_proc WHERE oid='neo_private.connect_wa_reconnect_admin(text,jsonb)'::regprocedure;
+ IF h IS DISTINCT FROM 'e9cc9f4a76c8d22e5b5d1d6061189f9d' THEN RAISE EXCEPTION 'baseline changed: connect_wa_reconnect_admin'; END IF;
+ next_def:=replace(d,$a$'0.2.31')$a$,$a$'0.2.31','0.2.32')$a$);
+ IF (length(next_def)-length(replace(next_def,'0.2.32','')))/6 <> 1 THEN RAISE EXCEPTION 'unexpected change: connect_wa_reconnect_admin'; END IF;
+ EXECUTE next_def;
+ SELECT pg_get_functiondef(oid),md5(prosrc) INTO d,h FROM pg_proc WHERE oid='neo_private.connect_wa_reconnect_device(text,uuid,text,jsonb)'::regprocedure;
+ IF h IS DISTINCT FROM '93ae9414ed3ef797429556eb217f920c' THEN RAISE EXCEPTION 'baseline changed: connect_wa_reconnect_device'; END IF;
+ next_def:=replace(d,$a$'0.2.31')$a$,$a$'0.2.31','0.2.32')$a$);
+ IF (length(next_def)-length(replace(next_def,'0.2.32','')))/6 <> 1 THEN RAISE EXCEPTION 'unexpected change: connect_wa_reconnect_device'; END IF;
+ EXECUTE next_def;
+ SELECT pg_get_functiondef(oid),md5(prosrc) INTO d,h FROM pg_proc WHERE oid='public.neo_campaign_rich_admin_v1(text,jsonb)'::regprocedure;
+ IF h IS DISTINCT FROM 'd4de31bf83604f674be60331b9c19b95' THEN RAISE EXCEPTION 'baseline changed: neo_campaign_rich_admin_v1'; END IF;
+ next_def:=replace(d,$a$'0.2.31')$a$,$a$'0.2.31','0.2.32')$a$);
+ IF (length(next_def)-length(replace(next_def,'0.2.32','')))/6 <> 5 THEN RAISE EXCEPTION 'unexpected change: neo_campaign_rich_admin_v1'; END IF;
+ EXECUTE next_def;
+ SELECT pg_get_functiondef(oid),md5(prosrc) INTO d,h FROM pg_proc WHERE oid='public.neo_campaign_rich_device_v1(text,uuid,text,jsonb)'::regprocedure;
+ IF h IS DISTINCT FROM '0b4ec95cbdb4408a7ad797b392f3493c' THEN RAISE EXCEPTION 'baseline changed: neo_campaign_rich_device_v1'; END IF;
+ next_def:=replace(d,$a$'0.2.31')$a$,$a$'0.2.31','0.2.32')$a$);
+ IF (length(next_def)-length(replace(next_def,'0.2.32','')))/6 <> 13 THEN RAISE EXCEPTION 'unexpected change: neo_campaign_rich_device_v1'; END IF;
+ EXECUTE next_def;
+END $patch$;
