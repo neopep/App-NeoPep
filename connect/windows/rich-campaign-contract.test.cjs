@@ -75,3 +75,27 @@ test('0.2.35 advertises video only with verified tools and preserves album and 5
  require('node:assert/strict').match(code,/PrepareNativeCampaignVideo\(bytes\)/);
  require('node:assert/strict').match(code,/blocked_reason=.*video_conversion/);
 });
+
+// Regression: preview polling used to mark the converter busy before the campaign claim.
+test('campaigns claim before preview polling and converter reservations span both profiles',()=>{
+ const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+ const connect=fs.readFileSync(path.join(__dirname,'Connect.cs'),'utf8');
+ const preview=fs.readFileSync(path.join(__dirname,'VideoPreview.cs'),'utf8');
+ const tick=connect.slice(connect.indexOf('async Task Tick()'));
+ assert.ok(tick.indexOf('await TickCampaignDispatch();')>=0);
+ assert.ok(tick.indexOf('await TickCampaignDispatch();')<tick.indexOf('TickVideoPreview();'));
+ const rich=connect.slice(connect.indexOf('async Task TickRichCampaign('),connect.indexOf('Dictionary<string,object> remoteReconnect;'));
+ assert.match(preview,/static readonly SemaphoreSlim videoConverterGate=new SemaphoreSlim\(1,1\)/);
+ assert.match(rich,/converterReserved=await videoConverterGate\.WaitAsync\(2000\)/);
+ assert.match(rich,/nativeVideoReady=converterReserved&&/);
+ assert.ok(rich.indexOf('videoConverterGate.WaitAsync(2000)')<rich.indexOf('RichCampaign("claim"'));
+ assert.ok(rich.indexOf('RichCampaign("finish"')<rich.indexOf('videoConverterGate.Release()'));
+ assert.match(rich,/finally\{if\(converterReserved\)videoConverterGate\.Release\(\);\}/);
+ const poll=preview.slice(preview.indexOf('async Task TickVideoPreview()'));
+ assert.ok(poll.indexOf('videoConverterGate.Wait(0)')<poll.indexOf('videoPreviewBusy=true'));
+ assert.ok(poll.indexOf('videoConverterGate.Wait(0)')<poll.indexOf('VideoPreviewRpc("claim"'));
+ assert.match(poll,/finally\{[\s\S]*videoPreviewBusy=false;\s*videoConverterGate.Release\(\);/);
+ const install=preview.slice(preview.indexOf('async Task PrepareVideoTools()'),preview.indexOf('bool PreviewToolReady('));
+ assert.match(install,/videoConverterGate.Wait\(0\)/);
+ assert.match(install,/provisioningVideoTools=false;videoConverterGate.Release\(\)/);
+});
