@@ -215,3 +215,7 @@ O agente responsável por **cada entrega real** registra a atualização documen
 ### 2026-11-24 — Auditoria integrada da PR #61
 
 - #001, #002, #003, #005–#011 e #013 estão integrados na candidata conforme a [matriz de liberação](RELEASE-CICLO-COMPLETO-2026-11-24.md). A auditoria regenerou o bundle da Home e onboarding. Build, check e 425 testes passaram, além dos ensaios isolados. Aceite e publicação continuam pendentes. O acesso de leitura aos ambientes falhou com 403 no proxy, portanto ledger, flags e configuração efetiva do deploy seguem como gates.
+
+### 2026-12-01 · 004.01 a 004.06 · Minha alimentação
+
+Implementação em `desenvolvimento/ajuste-004-minha-alimentacao`, a partir de `db313cf5be06a89f98dcef54d9e3ac09f929e43c`. Diário, água, histórico, planejamento, receitas, compras e preferências estão no pacote local. Aceite e publicação aguardam decisão. Consulte [entrega da etapa 004](../../release/nutrition/README.md) para implantação autorizada, reversão e lacunas.

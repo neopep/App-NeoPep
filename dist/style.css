@@ -922,3 +922,41 @@ dialog.neo-structured-editor::backdrop{background:#192720}
  border-color:#223F63;
  box-shadow:0 0 0 2px #223F63,0 3px 10px #14274330;
 }
+
+/* Minha alimentação */
+.nutrition { display:grid; gap:1rem; }
+.nutrition h1,.nutrition h3 { margin-block:0 .65rem; }
+.nutrition fieldset { border:0; margin:0; min-width:0; padding:0; display:grid; gap:.8rem; }
+.nutrition-actions,.nutrition-week { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; }
+.nutrition button { min-height:44px; }
+.nutrition-form,.nutrition-entry { display:grid; gap:.7rem; }
+.nutrition-entry p { white-space:pre-wrap; overflow-wrap:anywhere; margin:0; }
+.nutrition-entry p:empty { display:none; }
+
+.nutrition-history { display:grid; grid-template-columns:3rem 1fr 1fr; gap:.65rem; margin-block:1rem; }
+.nutrition-history meter,.nutrition progress { display:block; max-width:100%; width:100%; }
+[data-n-list] { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(17rem,100%),1fr)); gap:.8rem; }
+.nutrition-week [aria-pressed="true"] { outline:2px solid currentColor; outline-offset:1px; }
+.nutrition [data-n-preview],.nutrition dialog img { display:block; max-width:100%; max-height:65vh; object-fit:contain; }
+.nutrition [data-n-preview][hidden] { display:none; }
+
+.nutrition-water { display:grid; gap:.8rem; text-align:center; justify-items:center; }
+.nutrition-water-title { display:flex; justify-content:space-between; align-items:center; width:100%; text-align:start; }
+.nutrition-water-title h3,.nutrition-water-count { margin:0; }
+.nutrition-water-title svg { color:var(--nutrition-water-accent); }
+.nutrition-water { --nutrition-water-accent:#087aa8; --nutrition-glass-edge:#687f9c; }
+:root[data-theme="dark"] .nutrition-water { --nutrition-water-accent:#62ceff; --nutrition-glass-edge:#a0b8d3; }
+.nutrition-water-total { display:grid; gap:.25rem; }
+.nutrition-water-total strong { color:var(--nutrition-water-accent); font-size:clamp(1.75rem,5vw,2.5rem); line-height:1.1; }
+.nutrition-water-total span { color:var(--muted); }
+.nutrition-water-illustration { padding-block:.25rem; }
+.nutrition-glass { display:block; width:clamp(100px,24vw,153px); height:auto; color:var(--nutrition-glass-edge); }
+.nutrition-glass-small { width:34px; }
+.nutrition-water-cups { display:flex; flex-wrap:wrap; justify-content:center; gap:.35rem .7rem; }
+.nutrition-water-count { font-weight:650; }
+.nutrition-liquid { transform:translateY(var(--liquid-level)); }
+.nutrition-liquid-rise { animation:nutrition-rise 580ms cubic-bezier(.22,.67,.3,1) both; }
+@keyframes nutrition-rise { from { transform:translateY(124px); } to { transform:translateY(var(--liquid-level)); } }
+@media (prefers-reduced-motion:reduce) { .nutrition-liquid-rise { animation:none; } }
+.nutrition-water-stepper { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.7rem; }
+.nutrition-water-stepper button { min-width:44px; padding:0; border-radius:50%; font-size:1.25rem; }

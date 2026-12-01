@@ -75,3 +75,7 @@ A qualquer momento, o proprietário pode solicitar qualquer ID e ele passa à pr
 
 ### Atualização #007 — 24/11/2026
 O ajuste está na branch `desenvolvimento/ajuste-007-atendimento-loja`, com validação dirigida local. #004 permanece no backlog. Aceite e publicação seguem pendentes. Consulte a evidência de 007.01–007.03 em [Controle de Execução](CONTROLE-DE-EXECUCAO.md).
+
+### 2026-12-01 · Retomada da etapa 004
+
+O proprietário retomou Minha alimentação, com desenvolvimento separado do Pacote 01 do NeoPep Connect AI. A [entrega local](../../release/nutrition/README.md) registra o estado das seis subetapas. Aceite e publicação seguem pendentes.
