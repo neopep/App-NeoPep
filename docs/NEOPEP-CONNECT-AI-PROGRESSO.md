@@ -473,3 +473,15 @@ CI 46008013022 aprovado. Migração connect_ai_test_media_tickets_disabled insta
 Diretriz do administrador: antes de cada novo prompt, intervenção, consolidação ou publicação, conferir as versões realmente vigentes e as alterações concorrentes de Central de Campanhas, Connect Windows e Connect AI. Não utilizar checkpoint histórico como prova de versão atual. Consultar HEADs e diffs relevantes no GitHub, aliases/deployments efetivos na Vercel, contratos e migrações de campanha/Storage efetivamente instalados nos Supabase quando pertinentes, e canal de atualização/artefato Windows publicado (distinguir versão em desenvolvimento, publicada e instalada). Identificar trabalhos locais ou concorrentes não verificáveis e declarar a limitação. Usar Produção como referência funcional prioritária, preservar diferenças legítimas de Teste. Atualizar o prompt com SHAs e contratos confirmados; se houver avanço concorrente, reconciliar seletivamente, sem sobrescrever versões aprovadas. Não repetir auditoria integral quando os componentes e hashes relevantes não mudaram. Antes de liberar, comprovar equivalência visual e funcional entre campanha manual e automatizada, edição em ambos os sentidos e compatibilidade com o executor vigente. A automação pode ter fluxo próprio; o resultado deve seguir os padrões existentes. Manter a regra nos próximos handoffs.
 
 Conferência desta rodada: Vercel READY Produção 6c063de98b6ee923c5b3422d3edad9cad38a0c59 e Teste 08b17eadd564bd138bed79e3640a36a062f7be01. HEAD branch produção d59ca2e087fee6b1902e0a5d8194bf3a8b74205e (último commit lista apenas release/nutrition/PRODUCAO.md; não confundir com deploy ativo). HEAD homologação Connect AI 39aad90cd5b810119187445b58182eef243b1027, guia 2026-12-01.13; branch Windows fix/connect-0235-consolidacao-video HEAD 927d26885dc4c307d78ce3479d5f4f17f16cfc31, versão 0.2.35 publicada conforme confirmação do administrador, sem nova verificação do artefato distribuído nesta rodada. Nenhuma mudança observada nesses checkpoints que invalide o último prompt consolidado. Não houve alteração de código funcional, banco, deploy, gate ou executor. O próximo Codex deve verificar novamente antes de iniciar.
+
+### OAuth e piloto textual em Teste
+
+A correção candidata parte de `1148172c`. A listagem MCP anuncia requisitos
+OAuth mesmo em conexões de leitura quando o ambiente oferece rascunhos.
+A conta só pode gravar após consentimento explícito e o guia operacional
+continua refletindo o que a conexão pode executar. A validação do refresh
+agora antecede a rotação. O procedimento, a reversão e o patch isolado
+para a referência preview.4 estão em
+`release/connect-ai/oauth-text-pilot/`. O comportamento efetivo no ChatGPT
+e a primeira gravação com ida e volta pelo editor seguem pendentes em
+Teste. Gates de mídia e publicação continuam fora desse piloto.

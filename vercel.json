@@ -110,7 +110,8 @@
       "fix/campanhas-album-homologacao-01436-teste": false,
       "integracao/minha-alimentacao-004-teste": false,
       "fix/campanhas-album-nativo-01438-teste": false,
-      "homologacao/connect-ai-base-atual-20261201": false
+      "homologacao/connect-ai-base-atual-20261201": false,
+      "fix/connect-ai-oauth-piloto-textual": false
     }
   },
   "ignoreCommand": "exit 1"

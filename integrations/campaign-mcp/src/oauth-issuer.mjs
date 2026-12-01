@@ -43,17 +43,20 @@ export function createIssuer({issuer,resource,key,keyId,publicJwk,clients,store,
   },
   async exchange(fields){
    const clientId=fields.client_id;
-   if(fields.resource!==resource)throw invalid();
    const codeGrant=fields.grant_type==='authorization_code';
+   if(fields.resource!==resource&&(codeGrant||fields.resource!==undefined))throw invalid();
    if(!codeGrant&&fields.grant_type!=='refresh_token')throw invalid();
    const previous=codeGrant?fields.code:fields.refresh_token;
    const redirectUri=codeGrant?fields.redirect_uri:null;
    if(!isSecret(previous)||!await allowClient(clientId,redirectUri))throw invalid();
    let challenge=null;
    if(codeGrant){try{challenge=await challengeS256(fields.code_verifier);}catch{throw invalid();}}
+   const requestedScope=fields.scope===undefined?null:allowedScope(fields.scope,drafts);
+   if(fields.scope!==undefined&&!requestedScope)throw Error('INVALID_SCOPE');
    const next=secret();
    const grant=await store.rotate({digest:await digest(previous),kind:codeGrant?'code':'refresh',
-    clientId,redirectUri,challenge,nextDigest:await digest(next)});
+    clientId,redirectUri,challenge,nextDigest:await digest(next),requestedScope});
+   if(grant?.invalidScope)throw Error('INVALID_SCOPE');
    if(!grant?.id||!grant.ownerId)throw invalid();
    const scope=connectionScope(grant.scopes??[READ_SCOPE],drafts);
    if(!scope||(fields.scope!==undefined&&allowedScope(fields.scope,drafts)!==scope))throw invalid();
@@ -98,6 +101,7 @@ export async function handleTokenRequest(issuer,request){
   return ok(await issuer.exchange(Object.fromEntries(values)));
  }catch(err){
   if(err.message==='INVALID_GRANT')return ok({error:'invalid_grant'},400);
+  if(err.message==='INVALID_SCOPE')return ok({error:'invalid_scope'},400);
   if(err instanceof TypeError)return ok({error:'invalid_request'},400);
   return ok({error:'temporarily_unavailable'},503);
  }

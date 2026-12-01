@@ -1,0 +1,116 @@
+diff --git a/integrations/campaign-mcp/src/oauth-issuer.mjs b/integrations/campaign-mcp/src/oauth-issuer.mjs
+index 8cd0538..a561e28 100644
+--- a/integrations/campaign-mcp/src/oauth-issuer.mjs
++++ b/integrations/campaign-mcp/src/oauth-issuer.mjs
+@@ -43,17 +43,20 @@ export function createIssuer({issuer,resource,key,keyId,publicJwk,clients,store,
+   },
+   async exchange(fields){
+    const clientId=fields.client_id;
+-   if(fields.resource!==resource)throw invalid();
+    const codeGrant=fields.grant_type==='authorization_code';
++   if(fields.resource!==resource&&(codeGrant||fields.resource!==undefined))throw invalid();
+    if(!codeGrant&&fields.grant_type!=='refresh_token')throw invalid();
+    const previous=codeGrant?fields.code:fields.refresh_token;
+    const redirectUri=codeGrant?fields.redirect_uri:null;
+    if(!isSecret(previous)||!await allowClient(clientId,redirectUri))throw invalid();
+    let challenge=null;
+    if(codeGrant){try{challenge=await challengeS256(fields.code_verifier);}catch{throw invalid();}}
++   const requestedScope=fields.scope===undefined?null:allowedScope(fields.scope,drafts);
++   if(fields.scope!==undefined&&!requestedScope)throw Error('INVALID_SCOPE');
+    const next=secret();
+    const grant=await store.rotate({digest:await digest(previous),kind:codeGrant?'code':'refresh',
+-    clientId,redirectUri,challenge,nextDigest:await digest(next)});
++    clientId,redirectUri,challenge,nextDigest:await digest(next),requestedScope});
++   if(grant?.invalidScope)throw Error('INVALID_SCOPE');
+    if(!grant?.id||!grant.ownerId)throw invalid();
+    const scope=connectionScope(grant.scopes??[READ_SCOPE],drafts);
+    if(!scope||(fields.scope!==undefined&&allowedScope(fields.scope,drafts)!==scope))throw invalid();
+@@ -98,6 +101,7 @@ export async function handleTokenRequest(issuer,request){
+   return ok(await issuer.exchange(Object.fromEntries(values)));
+  }catch(err){
+   if(err.message==='INVALID_GRANT')return ok({error:'invalid_grant'},400);
++  if(err.message==='INVALID_SCOPE')return ok({error:'invalid_scope'},400);
+   if(err instanceof TypeError)return ok({error:'invalid_request'},400);
+   return ok({error:'temporarily_unavailable'},503);
+  }
+diff --git a/integrations/campaign-mcp/src/session-broker.mjs b/integrations/campaign-mcp/src/session-broker.mjs
+index 4b504d3..bc489ec 100644
+--- a/integrations/campaign-mcp/src/session-broker.mjs
++++ b/integrations/campaign-mcp/src/session-broker.mjs
+@@ -1,3 +1,4 @@
++import {connectionScope,READ_SCOPE} from './scopes.mjs';
+ import {createDraftJobBroker} from './draft-job-broker.mjs';
+ import {testProfile} from './environments.mjs';
+ import postgres from 'postgres';
+@@ -93,9 +94,14 @@ export async function openSessionBroker(env,request=fetch,connect=postgres,profi
+     if(!token)return Response.json(null);
+     const checked=await verify(token,'inspect',{id:row.id});
+     if(checked.ownerId!==row.owner_id||!checked.data||checked.data.revoked_at)return Response.json(null);
++    const drafts=await draftsAllowed();
++    const scopes=drafts?row.scopes??[READ_SCOPE]:[READ_SCOPE];
++    const scope=connectionScope(scopes,drafts);
++    if(!scope)return Response.json(null);
++    if(d.requestedScope!=null&&d.requestedScope!==scope)return Response.json({invalidScope:true});
+     const [query]=await sql`select neo_private.connect_ai_rotate_grant(
+      ${d.digest},${d.kind},${d.clientId},${d.redirectUri},${d.challenge},${d.nextDigest}) as rotated`;
+-    result=query.rotated?{...query.rotated,scopes:await draftsAllowed()?row.scopes??['campaigns:read']:['campaigns:read']}:null;
++    result=query.rotated?{...query.rotated,scopes}:null;
+    }else return new Response(null,{status:404});
+    return Response.json(result);
+   }
+diff --git a/integrations/campaign-mcp/src/worker.mjs b/integrations/campaign-mcp/src/worker.mjs
+index ea0de61..db20d7b 100644
+--- a/integrations/campaign-mcp/src/worker.mjs
++++ b/integrations/campaign-mcp/src/worker.mjs
+@@ -1,6 +1,7 @@
+ import {getPublicationGuide,guideVersion} from './publication-guide.mjs';
+ import {draftTools} from './draft-catalog.mjs';
+ import {handleTokenRequest,makeDiscoveryHandler} from './oauth-issuer.mjs';
++import {READ_SCOPE,DRAFT_SCOPE} from './scopes.mjs';
+ import {campaignTools,scopeByTool,tools,version} from './catalog.mjs';
+ 
+ const protocol='2025-11-25';
+@@ -8,6 +9,10 @@ const maximumBytes=16384;
+ const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
+ const json=(body,status=200)=>Response.json(body,{status,headers});
+ const error=(id,code,message)=>json({jsonrpc:'2.0',id,error:{code,message}});
++const withOAuth=(tool,scopes)=>{
++ const securitySchemes=[{type:'oauth2',scopes}];
++ return {...tool,securitySchemes,_meta:{...tool._meta,securitySchemes}};
++};
+ const isObject=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+ 
+ async function readBody(request){
+@@ -35,6 +40,7 @@ export function createHandler({authorize=async()=>null,environment='test',origin
+  const discovery=oauth?makeDiscoveryHandler(oauth):null;
+  const metadataUrl=oauth?new URL('/.well-known/oauth-protected-resource/mcp',oauth.protectedResource.resource).href:null;
+  const authHeader=metadataUrl?'Bearer resource_metadata="'+metadataUrl+'"':'Bearer';
++ const draftChallenge=authHeader+(metadataUrl?', ':' ')+`error="insufficient_scope", scope="${READ_SCOPE} ${DRAFT_SCOPE}"`;
+  const allowedOrigins=new Set(origins);
+  const nativeReads=typeof readCampaign==='function'?campaignTools.map(tool=>({
+   ...tool,inputSchema:{...tool.inputSchema,properties:{...tool.inputSchema.properties,
+@@ -60,6 +66,8 @@ export function createHandler({authorize=async()=>null,environment='test',origin
+    return json({error:'FORBIDDEN'},403);
+   const writes=principal.scopes.includes('campaigns:drafts')?nativeWrites:[];
+   const available=[...tools,...nativeReads,...writes];
++  const discoverable=[...[...tools,...nativeReads].map(tool=>withOAuth(tool,[READ_SCOPE])),
++   ...nativeWrites.map(tool=>withOAuth(tool,[READ_SCOPE,DRAFT_SCOPE]))];
+   const requestVersion=request.headers.get('mcp-protocol-version');
+   if(requestVersion&&requestVersion!==protocol)return json({error:'PROTOCOL_UNSUPPORTED'},400);
+   if(!/^application\/json(?:;|$)/i.test(request.headers.get('content-type')||''))return json({error:'UNSUPPORTED_MEDIA'},415);
+@@ -76,10 +84,14 @@ export function createHandler({authorize=async()=>null,environment='test',origin
+   if(method==='initialize')return result({protocolVersion:protocol,
+    capabilities:{tools:{}},instructions:'Antes de preparar campanhas, consulte get_capabilities, get_publication_guide e get_brand_context. Use o guia atual e apenas as ferramentas anunciadas.',serverInfo:{name:'neopep-connect-ai',version}});
+   if(method==='ping')return result({});
+-  if(method==='tools/list')return result({tools:available});
++  if(method==='tools/list')return result({tools:discoverable});
+   if(method!=='tools/call')return error(id,-32601,'Método indisponível.');
+   if(!isObject(params)||!isObject(params.arguments??{}))return error(id,-32602,'Parâmetros inválidos.');
+   const args=params.arguments??{};
++  if(!writes.length&&nativeWrites.some(tool=>tool.name===params.name)){
++   return result({isError:true,content:[{type:'text',text:'É necessário autorizar a criação e edição de rascunhos.'}],
++    _meta:{'mcp/www_authenticate':[draftChallenge]}});
++  }
+   const draft=writes.find(tool=>tool.name===params.name);
+   if(draft){
+    if(args.guideVersion!==guideVersion||!await guideReceipts.verify(principal,args.guideReceipt).catch(()=>false))return result({isError:true,content:[{type:'text',text:'GUIDE_REFRESH_REQUIRED: consulte get_publication_guide e use guide_version e guide_receipt como guideVersion e guideReceipt.'}]});

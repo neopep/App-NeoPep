@@ -2,6 +2,7 @@ import {buildJobTools,jobTools} from './job-catalog.mjs';
 import {getPublicationGuide,guideVersion} from './publication-guide.mjs';
 import {buildDraftTools,draftTools} from './draft-catalog.mjs';
 import {handleTokenRequest,makeDiscoveryHandler} from './oauth-issuer.mjs';
+import {READ_SCOPE,DRAFT_SCOPE} from './scopes.mjs';
 import {campaignTools,scopeByTool,tools,version} from './catalog.mjs';
 
 const protocol='2025-11-25';
@@ -9,6 +10,10 @@ const maximumBytes=16384;
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const json=(body,status=200)=>Response.json(body,{status,headers});
 const error=(id,code,message)=>json({jsonrpc:'2.0',id,error:{code,message}});
+const withOAuth=(tool,scopes)=>{
+ const securitySchemes=[{type:'oauth2',scopes}];
+ return {...tool,securitySchemes,_meta:{...tool._meta,securitySchemes}};
+};
 const isObject=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 
 async function readBody(request){
@@ -36,6 +41,7 @@ export function createHandler({authorize=async()=>null,environment='test',origin
  const discovery=oauth?makeDiscoveryHandler(oauth):null;
  const metadataUrl=oauth?new URL('/.well-known/oauth-protected-resource/mcp',oauth.protectedResource.resource).href:null;
  const authHeader=metadataUrl?'Bearer resource_metadata="'+metadataUrl+'"':'Bearer';
+ const draftChallenge=authHeader+(metadataUrl?', ':' ')+`error="insufficient_scope", scope="${READ_SCOPE} ${DRAFT_SCOPE}"`;
  const allowedOrigins=new Set(origins);
  const handoffTools=new Set(['prepare_operation_handoff','get_operation_result','duplicate_publication_draft','copy_campaign_channel_draft','review_commercial_publication']);
  const nativeReads=typeof readCampaign==='function'?campaignTools.map(tool=>({
@@ -63,6 +69,10 @@ export function createHandler({authorize=async()=>null,environment='test',origin
   const writes=principal.scopes.includes('campaigns:drafts')?nativeWrites:[];
   const permittedReads=nativeReads.filter(tool=>!handoffTools.has(tool.name)||(environment==='test'&&operationHandoff&&writes.length));
   const available=[...tools,...permittedReads,...writes];
+  const discoverable=[...tools.map(tool=>withOAuth(tool,[READ_SCOPE])),
+   ...permittedReads.map(tool=>withOAuth(tool,handoffTools.has(tool.name)?[READ_SCOPE,DRAFT_SCOPE]:[READ_SCOPE])),
+   ...nativeWrites.filter(tool=>draftTools.some(base=>base.name===tool.name)||writes.includes(tool))
+    .map(tool=>withOAuth(tool,[READ_SCOPE,DRAFT_SCOPE]))];
   const mediaAvailable=mediaHttpEnabled===true&&writes.some(tool=>tool.name==='add_publications');
   const requestVersion=request.headers.get('mcp-protocol-version');
   if(requestVersion&&requestVersion!==protocol)return json({error:'PROTOCOL_UNSUPPORTED'},400);
@@ -80,10 +90,14 @@ export function createHandler({authorize=async()=>null,environment='test',origin
   if(method==='initialize')return result({protocolVersion:protocol,
    capabilities:{tools:{}},instructions:'Antes de preparar campanhas, consulte get_capabilities, get_publication_guide e get_brand_context. Use o guia atual e apenas as ferramentas anunciadas.',serverInfo:{name:'neopep-connect-ai',version}});
   if(method==='ping')return result({});
-  if(method==='tools/list')return result({tools:available});
+  if(method==='tools/list')return result({tools:discoverable});
   if(method!=='tools/call')return error(id,-32601,'Método indisponível.');
   if(!isObject(params)||!isObject(params.arguments??{}))return error(id,-32602,'Parâmetros inválidos.');
   const args=params.arguments??{};
+  if(!writes.length&&discoverable.some(tool=>tool.name===params.name&&tool.securitySchemes[0].scopes.includes(DRAFT_SCOPE))){
+   return result({isError:true,content:[{type:'text',text:'É necessário autorizar a criação e edição de rascunhos.'}],
+    _meta:{'mcp/www_authenticate':[draftChallenge]}});
+  }
   const draft=writes.find(tool=>tool.name===params.name);
   if(draft){
    if(args.guideVersion!==guideVersion||!await guideReceipts.verify(principal,args.guideReceipt).catch(()=>false))return result({isError:true,content:[{type:'text',text:'GUIDE_REFRESH_REQUIRED: consulte get_publication_guide e use guide_version e guide_receipt como guideVersion e guideReceipt.'}]});

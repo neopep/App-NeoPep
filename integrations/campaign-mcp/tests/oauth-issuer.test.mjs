@@ -61,7 +61,7 @@ test('OAuth usa transação SQL para troca única, rotação e revogação por r
    registerCode:({digest,connectionId,redirectUri,challenge,expiresAt})=>db.query(
     "insert into neo_private.connect_ai_oauth_grants(digest,connection_id,kind,redirect_uri,challenge,expires_at) values($1,$2,'code',$3,$4,$5)",
     [digest,connectionId,redirectUri,challenge,new Date(expiresAt)]),
-   rotate:async({digest,kind,clientId,redirectUri,challenge,nextDigest})=>(await db.query(
+   rotate:async({digest,kind,clientId,redirectUri,challenge,nextDigest,requestedScope})=>requestedScope&&requestedScope!=='campaigns:read'?{invalidScope:true}:(await db.query(
     'select neo_private.connect_ai_rotate_grant($1,$2,$3,$4,$5,$6) as value',
     [digest,kind,clientId,redirectUri,challenge,nextDigest])).rows[0].value
   };
@@ -88,7 +88,12 @@ test('OAuth usa transação SQL para troca única, rotação e revogação por r
   const first=await contenders.find(r=>r.ok).json();
   assert.equal((await jwtVerify(first.access_token,publicKey,{issuer:base,audience:resource})).payload.sub,ownerId);
   const refresh={grant_type:'refresh_token',refresh_token:first.refresh_token};
-  const second=await (await exchange(refresh)).json();
+  assert.deepEqual(await (await exchange({...refresh,scope:'arbitrary'})).json(),{error:'invalid_scope'});
+  assert.deepEqual(await (await exchange({...refresh,resource:'https://other.invalid/mcp'})).json(),{error:'invalid_grant'});
+  const refreshWithoutResource=await handler(new Request(base+'/oauth/token',{method:'POST',
+   body:new URLSearchParams({client_id:'client',scope:'campaigns:read',...refresh})}));
+  assert.equal(refreshWithoutResource.status,200);
+  const second=await refreshWithoutResource.json();
   assert.ok(second.refresh_token&&second.refresh_token!==first.refresh_token);
   assert.equal((await exchange(refresh)).status,400);
   assert.equal((await exchange({...refresh,refresh_token:second.refresh_token})).status,400);
