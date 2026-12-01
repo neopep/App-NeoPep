@@ -11,7 +11,8 @@ export default {
     }
     const origin = "http://127.0.0.1:8788";
     const headers = { Authorization: auth };
-    // Match the documented VPC remote binding Request contract.
+    // Manual redirect mode is supported on our compatibility date. Never follow
+    // redirects: the strict expected statuses below reject every 3xx response.
     const forward = (path, init) => env.PRIVATE_VALIDATOR.fetch(
       new Request(origin + path, init)
     );
@@ -19,21 +20,28 @@ export default {
     const diagnostics = {};
     try {
       const denied = await forward("/health", {
-        headers: { Authorization: "Bearer invalid" }, redirect: "error"
+        headers: { Authorization: "Bearer invalid" }, redirect: "manual"
       });
       diagnostics.denied = denied.status;
       await denied.body?.cancel();
+      if (denied.status !== 403) {
+        return Response.json({ ok: false, ...diagnostics }, { status: 502 });
+      }
       stage = "health";
       const health = await forward("/health", {
-        headers, redirect: "error"
+        headers, redirect: "manual"
       });
       diagnostics.health = health.status;
       stage = "health_body";
       const body = health.status === 200 ? await health.json() : null;
       if (health.status !== 200) await health.body?.cancel();
+      if (health.status !== 200 || body?.ready !== true ||
+          body?.validationEnabled !== false || body?.mode !== "candidate") {
+        return Response.json({ ok: false, ...diagnostics }, { status: 502 });
+      }
       stage = "uploads";
       const closed = await forward("/validate", {
-        method: "POST", headers, redirect: "error"
+        method: "POST", headers, redirect: "manual"
       });
       diagnostics.uploads = closed.status;
       await closed.body?.cancel();
