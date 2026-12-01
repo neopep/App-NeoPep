@@ -7,6 +7,8 @@ import http.server
 import json
 import os
 import re
+import socket
+import time
 import subprocess
 import threading
 import uuid
@@ -61,25 +63,44 @@ def make_handler(secret,image,db,runner=run_isolated):
             data=json.dumps(body,separators=(',',':')).encode()
             self.send_response(status);self.send_header('Content-Type','application/json')
             self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(data)))
-            self.end_headers();self.wfile.write(data);self.close_connection=True
+            self.send_header('Connection','close')
+            self.end_headers();self.wfile.write(data);self.wfile.flush();self.close_connection=True
+        def reject(self,status):
+            # A client may still be sending its body when headers are rejected.
+            # Send the response/FIN before closing; discard at most 64 KiB for
+            # at most 250 ms without parsing, retaining or trusting the body.
+            try:
+                self.reply(status,{'valid':False})
+                self.connection.shutdown(socket.SHUT_WR)
+                deadline=time.monotonic()+0.25
+                remaining=65536
+                while remaining>0 and time.monotonic()<deadline:
+                    self.connection.settimeout(max(0.001,deadline-time.monotonic()))
+                    chunk=self.connection.recv(min(4096,remaining))
+                    if not chunk: break
+                    remaining-=len(chunk)
+            except OSError:
+                pass
+            finally:
+                self.close_connection=True
         def do_POST(self):
             if self.path!='/validate' or not hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+secret):
-                return self.reply(403,{'valid':False})
+                return self.reject(403)
             if self.headers.get('x-neo-validation-policy')!=POLICY or self.headers.get('Transfer-Encoding'):
-                return self.reply(400,{'valid':False})
+                return self.reject(400)
             mime=self.headers.get('Content-Type','')
             lengths=self.headers.get_all('Content-Length') or []
             if mime not in LIMITS or len(lengths)!=1 or not re.fullmatch(r'[0-9]{1,8}',lengths[0]):
-                return self.reply(400,{'valid':False})
+                return self.reject(400)
             size=int(lengths[0])
             if not 0<size<=LIMITS[mime]:
-                return self.reply(413,{'valid':False})
+                return self.reject(413)
             if not lock.acquire(blocking=False):
-                return self.reply(503,{'valid':False})
+                return self.reject(503)
             try:
                 data=self.rfile.read(size)
                 if len(data)!=size:
-                    return self.reply(400,{'valid':False})
+                    return self.reject(400)
                 receipt=runner(image,db,mime,data)
                 return self.reply(200,receipt or {'policy':POLICY,'valid':False,'contentSafety':False})
             finally:
