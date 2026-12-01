@@ -114,3 +114,72 @@ export function prepareAlbumDraftEdit({channel,campaignId,publicationId,requestI
  draft.blocks.splice(first,group.length,...ordered);
  return {p_action:'save',p_data:{campaign_id:campaignId,publication_id:publicationId,request_id:requestId,revision,draft}};
 }
+
+const captionPrefixes={ '01421000':'separate','01432001':'first','01432002':'last' };
+
+function validateComposition(blocks){
+ if(!blocks.length||blocks.length>32||new Set(blocks.map(b=>b.id)).size!==blocks.length||
+  blocks.some(b=>typeof b.id!=='string'||!uuid.test(b.id)))throw Error('INVALID_DRAFT');
+ const albums=new Map();
+ blocks.forEach((block,index)=>{
+  if(!block.album_id)return;
+  if(block.type!=='image'||!uuid.test(block.album_id))throw Error('INVALID_ALBUM');
+  const positions=albums.get(block.album_id)||[];
+  if(positions.length&&positions.at(-1)!==index-1)throw Error('INVALID_ALBUM');
+  positions.push(index);
+  albums.set(block.album_id,positions);
+ });
+ for(const positions of albums.values())if(positions.length<2||positions.length>4)throw Error('INVALID_ALBUM');
+}
+
+// Preserve the editor's marker in the persisted draft. Validate the projected caption length.
+export function reviewGeneralCaptions(blocks){
+ const captions=[];
+ blocks.forEach((block,index)=>{
+  const mode=block.type==='text'?captionPrefixes[block.id.slice(0,8)]:null;
+  if(!mode)return;
+  let target=index-1;
+  if(!['image','product_draft'].includes(blocks[target]?.type))throw Error('INVALID_CAPTION');
+  if(mode==='separate'){captions.push({id:block.id,mode});return;}
+  if(mode==='first'&&blocks[target].type==='image'){
+   const album=blocks[target].album_id||null;
+   while(blocks[target-1]?.type==='image'&&(blocks[target-1].album_id||null)===album)target--;
+  }
+  const media=blocks[target];
+  const photo=media.type==='product_draft'?(mode==='first'?0:media.product_media?.length-1):null;
+  const previous=photo===null?media.text:media.product_media?.[photo]?.caption;
+  if(photo!==null&&!media.product_media?.[photo])throw Error('INVALID_CAPTION');
+  const existing=captions.find(c=>c.targetId===media.id&&c.photo===photo);
+  const text=[existing?.text||previous,block.text].filter(Boolean).join('\n\n');
+  if(text.length>1000)throw Error('INVALID_CAPTION');
+  if(existing)existing.text=text;
+  else captions.push({id:block.id,mode,targetId:media.id,photo,text});
+ });
+ return captions;
+}
+
+// Use the authorized native snapshot. Media and references already in it are copied as-is.
+export function prepareCompositionEdit({current,revision,orderedIds,textBlocks=[]}){
+ if(current?.status!=='draft'||current.revision!==revision||
+  !Number.isSafeInteger(revision)||revision<1||!Array.isArray(current.draft?.blocks)||
+  !Array.isArray(orderedIds)||orderedIds.length>32||!Array.isArray(textBlocks)||textBlocks.length>32)
+  throw Error('INVALID_DRAFT');
+ const draft=structuredClone(current.draft);
+ const byId=new Map(draft.blocks.map(block=>[block.id,block]));
+ if(byId.size!==draft.blocks.length)throw Error('INVALID_DRAFT');
+ const replacements=new Set();
+ for(const {id,text} of textBlocks){
+  const existing=byId.get(id);
+  if(!uuid.test(id)||replacements.has(id)||(existing&&existing.type!=='text')||
+   typeof text!=='string'||!text.trim()||text.length>2000||!orderedIds.includes(id))
+   throw Error('INVALID_DRAFT');
+  replacements.add(id);
+  byId.set(id,{...existing,id,type:'text',text});
+ }
+ draft.blocks=orderedIds.map(id=>{
+  if(!byId.has(id))throw Error('INVALID_DRAFT');
+  return byId.get(id);
+ });
+ validateComposition(draft.blocks);
+ return {draft,revision,captions:current.channel==='whatsapp'?reviewGeneralCaptions(draft.blocks):[]};
+}
