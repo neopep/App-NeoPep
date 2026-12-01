@@ -6,7 +6,7 @@ const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const p={id:id(1),ownerId:id(2),environment:'test',campaignAdmin:true,scopes:['campaigns:read','campaigns:drafts']};
 const input={channel:'whatsapp',campaignId:id(3),publicationId:id(4),blockId:id(5),requestId:id(6),revision:0,mime:'image/jpeg',size:5,name:'fixture.jpg'};
 const bytes=new Uint8Array([255,216,255,255,217]); // signature fixture only, not a decoded JPEG
-function fixture({valid=true,corrupt=false}={}){
+function fixture({valid=true,corrupt=false,authorizeCurrent=async()=>true,onValidate=()=>{},onPut=()=>{},onRead=()=>{}}={}){
  let row,stored,writes=0;
  const broker={async ticket(p,i,a,d){
   if(a==='issue')row={...d,ticketId:i,requestId:i,connectionId:p.id,ownerId:p.ownerId,bucket:'neo-campaign-images',path:p.ownerId+'/'+i+'.jpg',blockType:'image',state:'issued',expiresAt:new Date(Date.now()+60000).toISOString()};
@@ -14,8 +14,8 @@ function fixture({valid=true,corrupt=false}={}){
   if(a==='finish')row={...row,state:d.state,sha256:d.sha256};
   return structuredClone(row);
  }};
- const storage={async put(p,plan,b){writes++;stored=new Uint8Array(b);},async read(){return corrupt?new Uint8Array(5):stored;}};
- const transfer=createMediaTransfer({broker,storage,authorizeCurrent:async()=>true,validateFull:async()=>valid});
+ const storage={async put(p,plan,b){writes++;stored=new Uint8Array(b);onPut();},async read(){onRead();return corrupt?new Uint8Array(5):stored;}};
+ const transfer=createMediaTransfer({broker,storage,authorizeCurrent,validateFull:async()=>{onValidate();return valid;}});
  return {transfer,writes:()=>writes};
 }
 test('ticket transfer verifies bytes, readback hash, immutable target and no private paths in public receipt',async()=>{
@@ -54,3 +54,7 @@ test('native adapter uses fixed private storage, no upsert, no redirects, and ve
  assert.match(calls[3].url,/\/storage\/v1\/object\/authenticated\/neo-campaign-images\//);
  await assert.rejects(storage.put(p,{...plan,path:'other/private.jpg'},bytes),/INVALID_MEDIA/);
 });
+
+test('revocation during scan prevents storage',async()=>{let allowed=true;const f=fixture({authorizeCurrent:async()=>allowed,onValidate:()=>{allowed=false;}});await f.transfer.issue(p,input);await assert.rejects(f.transfer.upload(p,input.requestId,bytes,input.mime),/FORBIDDEN/);assert.equal(f.writes(),0);});
+test('revocation after storage write marks outcome uncertain and does not retry',async()=>{let allowed=true;const f=fixture({authorizeCurrent:async()=>allowed,onPut:()=>{allowed=false;}});await f.transfer.issue(p,input);await assert.rejects(f.transfer.upload(p,input.requestId,bytes,input.mime),/UPLOAD_UNCERTAIN/);allowed=true;await assert.rejects(f.transfer.upload(p,input.requestId,bytes,input.mime),/TICKET_NOT_AVAILABLE/);assert.equal(f.writes(),1);});
+test('revocation during readback prevents resolving ticket to draft',async()=>{let allowed=true,revokeOnRead=false;const f=fixture({authorizeCurrent:async()=>allowed,onRead:()=>{if(revokeOnRead)allowed=false;}});await f.transfer.issue(p,input);await f.transfer.upload(p,input.requestId,bytes,input.mime);revokeOnRead=true;await assert.rejects(f.transfer.resolve(p,input.requestId,input),/FORBIDDEN/);});

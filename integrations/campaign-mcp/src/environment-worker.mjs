@@ -1,4 +1,5 @@
 import {createPrivateMediaTransfer} from './media-validator.mjs';
+import {createFreshMediaAuthorization} from './media-authorization.mjs';
 import {createDraftJobService} from './draft-job-service.mjs';
 import {createDraftJobBrokerClient} from './draft-job-broker.mjs';
 import {createGuideReceipts} from './guide-receipts.mjs';
@@ -81,12 +82,8 @@ export async function environmentHandler(profile,env,request=fetch){
   findConnection:id=>call('connection/read',{id}),
   isCampaignAdmin:async(ownerId,environment,id)=>Boolean(await activeSession(id,ownerId))});
  const readChannels=env.NEO_CONNECT_AI_READ_APP==='1'?['whatsapp','app']:['whatsapp'];
- const mediaTransfer=createPrivateMediaTransfer({profile,env,enableDrafts,call,sessionFor:activeSession,request,authorizeCurrent:async p=>{
-  if(!Number.isFinite(p.expiresAt)||p.expiresAt<=Date.now()||await call('environment/drafts',{})!==true)return false;
-  const c=await call('connection/read',{id:p.id});
-  return c?.ownerId===p.ownerId&&c.environment==='test'&&c.resource===resource&&c.expiresAt>Date.now()&&
-   c.scopes?.includes('campaigns:read')===true&&c.scopes?.includes('campaigns:drafts')===true&&Boolean(await activeSession(p.id,p.ownerId));
- }});
+ const mediaAuthorization=createFreshMediaAuthorization({call,verify,resource});
+ const mediaTransfer=createPrivateMediaTransfer({profile,env,enableDrafts,call,...mediaAuthorization,request});
  const nativeWriter=enableDrafts?createDraftWriter({publishableKey:env.NEO_CONNECT_AI_SUPABASE_PUBLISHABLE_KEY,sessionFor:activeSession,request,profile,enabled:true,resolveMedia:mediaTransfer?.resolve}):undefined;
  const writeDraft=nativeWriter?async(...args)=>{
   if(await call('environment/drafts',{})!==true)throw Error('FORBIDDEN');

@@ -3,7 +3,7 @@
 import {planUpload,inspectUpload} from './media-plan.mjs';
 import {testProfile} from './environments.mjs';
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[0-9a-f]{12}$/i.test(v);
-const allowed=p=>p?.environment==='test'&&p.campaignAdmin===true&&uuid(p.id)&&uuid(p.ownerId)&&p.scopes?.includes('campaigns:read')&&p.scopes?.includes('campaigns:drafts');
+const allowed=p=>p?.environment==='test'&&p.campaignAdmin===true&&!p.revoked&&uuid(p.id)&&uuid(p.ownerId)&&p.scopes?.includes('campaigns:read')&&p.scopes?.includes('campaigns:drafts');
 const publicTicket=t=>({ticketId:t.ticketId,state:t.state,mime:t.mime,size:t.size,expiresAt:t.expiresAt,...(t.state==='stored'?{sha256:t.sha256}:{})});
 const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
 export function stagedPlan(p,input){
@@ -50,6 +50,7 @@ export function createMediaTransfer({broker,storage,authorizeCurrent,validateFul
    try{
     await gate(p);
     await storage.put(p,plan,content);
+    await gate(p);
     const stored=await storage.read(p,plan);
     if(!(stored instanceof Uint8Array)||stored.length!==plan.size||await hash(stored)!==checked.sha256)throw Error('MEDIA_NOT_VERIFIED');
     await gate(p);
@@ -68,6 +69,7 @@ export function createMediaTransfer({broker,storage,authorizeCurrent,validateFul
    if(t.state!=='stored'||!/^[a-f0-9]{64}$/.test(t.sha256)||['channel','campaignId','publicationId','blockId','revision'].some(k=>target[k]!==plan[k]))throw Error('MEDIA_NOT_VERIFIED');
    const stored=await storage.read(p,plan);
    if(!(stored instanceof Uint8Array)||stored.length!==plan.size||await hash(stored)!==t.sha256)throw Error('MEDIA_NOT_VERIFIED');
+   await gate(p);
    return {...plan,state:'stored_and_validated',sha256:t.sha256};
   }
  };
