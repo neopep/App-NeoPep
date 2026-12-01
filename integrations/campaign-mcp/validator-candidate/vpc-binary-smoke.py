@@ -47,7 +47,50 @@ def request(port,method,path,token=None,data=None,mime=None,timeout=40):
     finally:
         conn.close()
 
-def main():
+def runtime_env():
+    env=dict(os.environ,CI='true')
+    env['PATH']=str(Path.home()/'.local/node/node-v24.23.0-linux-x64/bin')+':'+env.get('PATH','')
+    return env
+
+
+def stage_probe(directory):
+    # A sparse checkout may contain validator-candidate but not src. Read the
+    # exact committed files without expanding the active checkout.
+    files=(
+        'src/media-validator.mjs','src/media-transfer.mjs','src/media-broker.mjs',
+        'src/media-plan.mjs','src/environments.mjs',
+        'validator-candidate/vpc-binary-probe/worker.mjs',
+        'validator-candidate/vpc-binary-probe/wrangler.jsonc',
+    )
+    prefix='integrations/campaign-mcp/'
+    commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True,timeout=10).strip()
+    require(re.fullmatch(r'[0-9a-f]{40}',commit),'invalid checkout revision')
+    for relative in files:
+        result=subprocess.run(['git','show',commit+':'+prefix+relative],
+                              cwd=ROOT,capture_output=True,timeout=45)
+        require(result.returncode==0 and 0<len(result.stdout)<=262144,
+                'cannot stage committed module: '+relative)
+        dest=directory/relative
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        dest.write_bytes(result.stdout)
+    worker=directory/'validator-candidate/vpc-binary-probe/worker.mjs'
+    preflight="""import {pathToFileURL} from 'node:url';
+const {default:worker}=await import(pathToFileURL(process.argv[1]).href);
+const r=await worker.fetch(new Request('http://localhost/ready'),{});
+if(r.status!==200||(await r.json()).ready!=='neo-vpc-binary-probe-v2')throw Error('readiness contract');
+"""
+    result=subprocess.run(['node','--input-type=module','-e',preflight,str(worker)],
+                          env=runtime_env(),cwd=directory,capture_output=True,timeout=20)
+    if result.returncode:
+        diagnostics=result.stderr.decode('utf-8',errors='replace')
+        codes=['ERR_MODULE_NOT_FOUND','ERR_UNKNOWN_FILE_EXTENSION','SyntaxError','TypeError','ReferenceError']
+        print('VPC_BINARY_PREFLIGHT_FAILED',','.join(c for c in codes if c in diagnostics) or 'unknown',flush=True)
+        raise RuntimeError('local module preflight failed')
+    print('VPC_BINARY_MODULES_OK',commit[:7],len(files),flush=True)
+    return worker.parent/'wrangler.jsonc'
+
+
+def main(config):
     require(os.geteuid()!=0,'regular user required')
     require(docker('image','inspect','neopep-validator:parser-security-r2','--format','{{.Id}}')==R2,'R2 mismatch')
     require(scanner_ready(),'scanner not ready')
@@ -82,11 +125,10 @@ def main():
     log=tempfile.TemporaryFile(mode='w+b')
     last_ready='not_attempted'
     try:
-        env=dict(os.environ,CI='true')
-        env['PATH']=str(Path.home()/'.local/node/node-v24.23.0-linux-x64/bin')+':'+env.get('PATH','')
-        command=['npx','--yes','wrangler@4.170.0','dev','--config',str(ROOT/'vpc-binary-probe/wrangler.jsonc'),
+        env=runtime_env()
+        command=['npx','--yes','wrangler@4.170.0','dev','--config',str(config),
                  '--ip','127.0.0.1','--port',str(DEV_PORT),'--show-interactive-dev-session=false']
-        proc=subprocess.Popen(command,cwd=ROOT,env=env,stdin=subprocess.DEVNULL,
+        proc=subprocess.Popen(command,cwd=config.parent,env=env,stdin=subprocess.DEVNULL,
                               stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
         print('VPC_BINARY_PROBE_START (synthetic only; isolated port)',flush=True)
         deadline=time.monotonic()+120
@@ -143,6 +185,9 @@ def main():
             'local_ready':r'Ready on http',
             'auth_error':r'not authenticated|authentication error|login required|invalid access token|unauthorized',
             'bundle_error':r'Could not resolve|Build failed|No matching export|Unexpected token',
+            'bundle_missing_module':r'Could not resolve|ERR_MODULE_NOT_FOUND',
+            'bundle_missing_export':r'No matching export|does not provide an export',
+            'bundle_syntax':r'Unexpected token|SyntaxError',
             'port_conflict':r'EADDRINUSE|address already in use',
             'remote_proxy_error':r'remote proxy|remote binding.*error|remote connection.*failed',
             'network_error':r'ECONNREFUSED|ENOTFOUND|ETIMEDOUT|fetch failed|connection timeout',
@@ -155,4 +200,5 @@ def main():
         print('VPC_BINARY_LOCAL_LISTENER_CLOSED',flush=True)
 
 if __name__=='__main__':
-    main()
+    with tempfile.TemporaryDirectory(prefix='neo-vpc-probe-') as folder:
+        main(stage_probe(Path(folder)))
