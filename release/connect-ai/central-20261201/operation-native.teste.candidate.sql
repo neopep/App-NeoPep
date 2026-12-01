@@ -86,6 +86,8 @@ declare
  snapshot jsonb;
  media_snapshot jsonb:='[]'::jsonb;
  effective_blocks jsonb;
+ commercial_preview jsonb;
+ is_commercial boolean:=false;
  block_ordinal bigint;
  album_diagnostics jsonb;
  expected_albums jsonb;
@@ -190,6 +192,8 @@ begin
    for item_id in select id::uuid from jsonb_array_elements_text(intent->'publication_ids') as ids(id) order by 1 loop
     item_preview:=public.neo_campaign_operation_browser_v1('preview',jsonb_build_object(
      'action','schedule','campaign_id',campaign,'publication_id',item_id));
+    if item_preview->'commercial'='true'::jsonb then
+     raise exception 'campaign_operation_commercial_batch_unavailable' using errcode='55000';end if;
     select fingerprint into strict item_fingerprint from neo_private.connect_campaign_operation_previews
      where id=(item_preview->>'id')::uuid and owner_id=actor;
     members:=members||jsonb_build_array(jsonb_build_object('id',item_preview->>'id','fingerprint',item_fingerprint));
@@ -281,11 +285,19 @@ begin
   or (op in ('schedule','publish','recurrence','replace_schedule') and (jsonb_typeof(draft->'blocks') is distinct from 'array'
   or jsonb_typeof(native_ids) is distinct from 'array')) then
   raise exception 'campaign_operation_draft_unavailable' using errcode='55000'; end if;
+ if op in ('schedule','publish','recurrence','replace_schedule') then
+  is_commercial:=exists(select 1 from jsonb_array_elements(draft->'blocks') b where b->>'type'='product_draft');
+  if is_commercial and op not in ('schedule','publish') then
+   raise exception 'campaign_operation_commercial_action_unavailable' using errcode='55000';end if;
+ end if;
  if op in ('schedule','publish','recurrence','replace_schedule') and (jsonb_array_length(draft->'blocks') not between 1 and 6
   or jsonb_array_length(native_ids) not between 1 and 30
   or (select count(distinct id) from jsonb_array_elements_text(native_ids) as ids(id))<>jsonb_array_length(native_ids)
   or exists(select 1 from jsonb_array_elements(draft->'blocks') b
    where coalesce(b->>'type','') not in ('text','link','image','file')
+    and not (is_commercial and coalesce(b->>'type','') in ('product_draft','product','document'))
+    or is_commercial and coalesce(b->>'type','') in ('image','file')
+    -- Independent media in a commercial composition still needs ticket-to-queue validation.
     or jsonb_typeof(b->'text') is distinct from 'string'
     or (b->>'type'='text' and nullif(btrim(b->>'text'),'') is null)
     or (b->>'type'='link' and coalesce(b->>'url','') !~ '^https://[^/@[:space:]?#]+([/?#][^[:space:]]*)?$')
@@ -298,7 +310,21 @@ begin
  -- The receipt binds the approved hash to the exact Storage version created by upload.
  if op in ('schedule','publish','recurrence','replace_schedule') then
   effective_blocks:=draft->'blocks';
-  if exists(select 1 from jsonb_array_elements(effective_blocks) b where b->>'type'='text' and b->>'id' ~ '^(01432001|01432002)-') then
+  if is_commercial then
+   commercial_preview:=public.neo_campaign_central_v1('product_preview',jsonb_build_object(
+    'campaign_id',campaign,'publication_id',publication,'revision',revision,'scheduled',op='schedule'));
+   if commercial_preview->'preview_valid' is distinct from 'true'::jsonb
+    or coalesce(commercial_preview->>'confirmation_fingerprint','') !~ '^[a-f0-9]{64}$'
+    or jsonb_typeof(commercial_preview#>'{preview,messages}') is distinct from 'array' then
+    raise exception 'campaign_operation_commercial_unavailable' using errcode='55000';end if;
+   select coalesce(jsonb_agg(concat_ws(' · ',m->>'kind',nullif(m->>'body',''),
+    (select string_agg(a->>'text',chr(10) order by idx)
+     from jsonb_array_elements(case when jsonb_typeof(m->'album_items')='array' then m->'album_items'
+      else '[]'::jsonb end) with ordinality as photo(a,idx))) order by n),'[]'::jsonb)
+    into reviewed_blocks from jsonb_array_elements(commercial_preview#>'{preview,messages}') with ordinality as msg(m,n);
+   if jsonb_array_length(reviewed_blocks) not between 1 and 12 then
+    raise exception 'campaign_operation_commercial_unavailable' using errcode='55000';end if;
+  elsif exists(select 1 from jsonb_array_elements(effective_blocks) b where b->>'type'='text' and b->>'id' ~ '^(01432001|01432002)-') then
    if to_regprocedure('neo_private.campaign_caption_attach_01432(jsonb)') is null then
     raise exception 'campaign_operation_caption_unavailable' using errcode='55000';end if;
    effective_blocks:=neo_private.campaign_caption_attach_01432(effective_blocks);
@@ -321,7 +347,7 @@ begin
    if album_diagnostics->'album_ready' is distinct from 'true'::jsonb then
     raise exception 'campaign_operation_album_unavailable' using errcode='55000';end if;
   end if;
-  for block,block_ordinal in select value,ordinality from jsonb_array_elements(effective_blocks) with ordinality loop
+  for block,block_ordinal in select value,ordinality from jsonb_array_elements(effective_blocks) with ordinality where not is_commercial loop
    if block->>'type' in ('image','file') then
     if to_regclass('neo_private.connect_ai_media_tickets') is null then
      raise exception 'campaign_operation_media_unavailable' using errcode='55000';end if;
@@ -484,8 +510,12 @@ begin
  if media_snapshot<>'[]'::jsonb then
   snapshot:=snapshot||jsonb_build_object('media',media_snapshot,'effective_blocks',effective_blocks);
  end if;
+ if is_commercial then
+  snapshot:=snapshot||jsonb_build_object('native_commercial_fingerprint',commercial_preview->'confirmation_fingerprint',
+   'native_commercial_messages',commercial_preview#>'{preview,messages}');
+ end if;
  digest:=encode(sha256(convert_to(snapshot::text,'UTF8')),'hex');
- requires_media_integrity:=media_snapshot<>'[]'::jsonb or (op='retry' and (
+ requires_media_integrity:=is_commercial or media_snapshot<>'[]'::jsonb or (op='retry' and (
   jsonb_typeof(retry_plan->'messages') is distinct from 'array' or exists(
    select 1 from jsonb_array_elements(case when jsonb_typeof(retry_plan->'messages')='array'
     then retry_plan->'messages' else '[]'::jsonb end) r
@@ -504,7 +534,7 @@ begin
   return jsonb_build_object('id',proposed.id,'campaign_id',campaign,'publication_id',publication,'revision',revision,'action',op,'title',draft->>'title',
    'planned_local',case when op='schedule' then draft->>'planned_local'
     when op in ('cancel','replace_schedule') then to_char(batch_due at time zone 'America/Sao_Paulo','YYYY-MM-DD"T"HH24:MI') end,
-   'pending_count',pending_count,'weekly_dates',weekly_dates,'new_local',new_local,
+   'commercial',is_commercial,'pending_count',pending_count,'weekly_dates',weekly_dates,'new_local',new_local,
    'destinations',(select jsonb_agg(d->'name') from jsonb_array_elements(destinations) d),
    'messages',case when op in ('pause','resume') then '[]'::jsonb
     when op='retry' then coalesce((select jsonb_agg(b->'body') from jsonb_array_elements(retry_plan->'messages') b),'[]'::jsonb)
@@ -565,6 +595,15 @@ begin
   if not exists(select 1 from neo_private.campaign_wa_rich_batches b where b.id=batch and b.cancelled_at is not null)
    then raise exception 'campaign_operation_result_unavailable' using errcode='55000';end if;
   response:=jsonb_build_object('batch_id',batch,'state','cancelled');
+ elsif is_commercial then
+  if commercial_preview->'publish_enabled' is distinct from 'true'::jsonb then
+   raise exception 'campaign_operation_commercial_unavailable' using errcode='55000';end if;
+  response:=public.neo_campaign_central_v1('product_publish',jsonb_build_object(
+   'campaign_id',campaign,'publication_id',publication,'request_id',proposed.id,
+   'revision',revision,'confirmed',true,'scheduled',op='schedule','fingerprint',commercial_preview->'confirmation_fingerprint'));
+  if nullif(response->>'batch_id','') is null then
+   raise exception 'campaign_operation_result_unavailable' using errcode='55000';end if;
+  response:=jsonb_build_object('batch_id',(response->>'batch_id')::uuid,'state','registered');
  else
   response:=public.neo_campaign_central_v1(op,jsonb_build_object('campaign_id',campaign,'publication_id',publication,
    'request_id',proposed.id,'revision',revision,'confirmed',true,'local_time',case when op='schedule' then draft->>'planned_local' end));

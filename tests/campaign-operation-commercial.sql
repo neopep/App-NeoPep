@@ -1,0 +1,75 @@
+-- Isolated contract double for product actions absent from the historical Central fixture.
+alter function public.neo_campaign_central_v1(text,jsonb) rename to test_campaign_central_native;
+create function public.neo_campaign_central_v1(action text,data jsonb)
+returns jsonb language plpgsql as $$
+declare
+ saved jsonb;
+ fingerprint text:=current_setting('neo_test.commercial_fingerprint',true);
+begin
+ if action='product_preview' then
+  return jsonb_build_object('preview_valid',true,'publish_enabled',true,'confirmation_fingerprint',fingerprint,
+    'preview',jsonb_build_object('messages',jsonb_build_array(jsonb_build_object('kind','text','body','Oferta fictícia'))));
+ elsif action='product_publish' then
+  assert data->'scheduled'='true'::jsonb and data->>'fingerprint'=fingerprint;
+  perform set_config('neo_test.commercial_published',data->>'request_id',true);
+  return jsonb_build_object('batch_id',data->'request_id');
+ end if;
+ saved:=public.test_campaign_central_native(action,data);
+ if action='load' and data->>'publication_id'=current_setting('neo_test.commercial_publication',true) then
+  saved:=jsonb_set(saved,'{draft,blocks,0,type}','"product_draft"'::jsonb);
+ end if;
+ return saved;
+end;
+$$;
+
+do $$
+declare
+ actor uuid:='00000000-0000-0000-0000-000000000001';
+ session_key uuid:=gen_random_uuid();
+ publication uuid:=gen_random_uuid();
+ args jsonb;
+ claim jsonb;
+ preview jsonb;
+ result jsonb;
+begin
+ perform set_config('request.jwt.claim.sub',actor::text,true);
+ insert into auth.sessions(id,user_id) values(session_key,actor);
+ perform set_config('request.jwt.claims',jsonb_build_object(
+  'iss','https://qnuluspqfazdppciermw.supabase.co/auth/v1','session_id',session_key,'aal','aal2',
+  'amr',jsonb_build_array(jsonb_build_object('method','totp','timestamp',extract(epoch from now())::bigint-10)))::text,true);
+ update neo_private.connect_campaign_operation_gate set enabled=true,owner_id=actor,media_execution_verified=false where singleton;
+ args:=public.neo_campaign_central_v1('create',jsonb_build_object('title','Galeria isolada','request_id',gen_random_uuid()))
+  ||jsonb_build_object('publication_id',publication);
+ perform public.neo_campaign_central_v1('save',args||jsonb_build_object('request_id',gen_random_uuid(),'revision',0,'draft',
+  jsonb_build_object('title','Galeria isolada','timezone','America/Sao_Paulo','audience','all',
+   'groups',jsonb_build_array('00000000-0000-0000-0000-000000000011:1@g.us'),
+   'planned_local',to_char((now()+interval '3 days') at time zone 'America/Sao_Paulo','YYYY-MM-DD"T"HH24:MI'),
+   'blocks',jsonb_build_array(jsonb_build_object('type','text','text','Fixture')))));
+ perform set_config('neo_test.commercial_publication',publication::text,true);
+ perform set_config('neo_test.commercial_fingerprint',repeat('a',64),true);
+ preview:=public.neo_campaign_operation_browser_v1('preview',args||'{"action":"schedule"}');
+ assert preview->'commercial'='true'::jsonb;
+ assert preview->'messages'->>0='text · Oferta fictícia';
+ claim:=jsonb_build_object('id',preview->'id');
+ perform pg_temp.test_arm_campaign(claim);
+ begin
+  perform public.neo_campaign_operation_browser_v1('confirm',claim);
+  raise exception 'commercial media gate bypassed';
+ exception when sqlstate '55000' then assert sqlerrm='campaign_operation_media_execution_unverified';end;
+ assert not exists(select 1 from neo_private.connect_campaign_operation_confirmations where id=(claim->>'id')::uuid);
+ update neo_private.connect_campaign_operation_gate set media_execution_verified=true where singleton;
+ perform set_config('neo_test.commercial_fingerprint',repeat('b',64),true);
+ begin
+  perform public.neo_campaign_operation_browser_v1('confirm',claim);
+  raise exception 'commercial fingerprint change ignored';
+ exception when serialization_failure then assert sqlerrm='campaign_operation_preview_changed';end;
+ perform set_config('neo_test.commercial_fingerprint',repeat('a',64),true);
+ result:=public.neo_campaign_operation_browser_v1('confirm',claim);
+ assert result->>'batch_id'=claim->>'id';
+ assert current_setting('neo_test.commercial_published',true)=claim->>'id';
+ update neo_private.connect_campaign_operation_gate set media_execution_verified=false where singleton;
+end;
+$$;
+
+drop function public.neo_campaign_central_v1(text,jsonb);
+alter function public.test_campaign_central_native(text,jsonb) rename to neo_campaign_central_v1;
