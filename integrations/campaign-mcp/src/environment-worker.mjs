@@ -94,7 +94,7 @@ export async function environmentHandler(profile,env,request=fetch){
   if(await call('environment/drafts',{})!==true)throw Error('FORBIDDEN');
   return nativeWriter(...args);
  }:undefined;
- const runJob=enableDrafts&&env.NEO_CONNECT_AI_JOBS==='1'?createDraftJobService({broker:createDraftJobBrokerClient(call),writeDraft,authorizeCurrent:async p=>{
+ const runJob=enableDrafts&&env.NEO_CONNECT_AI_JOBS==='1'?createDraftJobService({broker:createDraftJobBrokerClient(call),writeDraft,mediaHttp:mediaHttpEnabled,authorizeCurrent:async p=>{
   if(p.expiresAt<=Date.now()||await call('environment/drafts',{})!==true)return false;
   const c=await call('connection/read',{id:p.id});
   return c?.ownerId===p.ownerId&&c.scopes?.includes('campaigns:drafts')===true&&Boolean(await activeSession(p.id,p.ownerId));

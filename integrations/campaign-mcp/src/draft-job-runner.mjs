@@ -1,18 +1,23 @@
 // Internal candidate. No scheduling or dispatch. Persistent payloads are immutable.
 import {planDraftJob} from './draft-job.mjs';
+import {validateStagedDraftAddition} from './staged-draft-media.mjs';
 import {prepareDraftAddition} from './draft-plan.mjs';
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[0-9a-f]{12}$/i.test(v);
 const bytes=v=>new TextEncoder().encode(JSON.stringify(v)).length;
 const assertPrincipal=p=>{
  if(p?.environment!=='test'||p.campaignAdmin!==true||!uuid(p.id)||!uuid(p.ownerId)||!p.scopes?.includes('campaigns:read')||!p.scopes?.includes('campaigns:drafts'))throw Error('FORBIDDEN');
 };
-export function validateJobPayload(principal,input){
+export function validateJobPayload(principal,input,{mediaHttp=false}={}){
  assertPrincipal(principal);
  if(!input||Object.keys(input).some(k=>!['jobId','channel','campaignId','items'].includes(k)))throw Error('INVALID_JOB');
  const job=planDraftJob(input);
  for(const item of input.items){
   if(Object.keys(item).some(k=>!['publicationId','requestId','title','blocks','plannedLocal'].includes(k))||bytes(item)>15000)throw Error('INVALID_JOB');
-  prepareDraftAddition({channel:job.channel,campaignId:job.campaignId,...item,ownerId:principal.ownerId});
+  const payload={channel:job.channel,campaignId:job.campaignId,...item,ownerId:principal.ownerId};
+  if(Array.isArray(item.blocks)&&item.blocks.some(block=>block&&Object.hasOwn(block,'mediaTicketId'))){
+   if(!mediaHttp)throw Error('INVALID_JOB');
+   validateStagedDraftAddition(principal,payload);
+  }else prepareDraftAddition(payload);
  }
  if(bytes(input.items)>900000)throw Error('INVALID_JOB');
  return structuredClone(input);

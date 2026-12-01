@@ -1,4 +1,4 @@
-import {jobTools} from './job-catalog.mjs';
+import {buildJobTools,jobTools} from './job-catalog.mjs';
 import {getPublicationGuide,guideVersion} from './publication-guide.mjs';
 import {buildDraftTools,draftTools} from './draft-catalog.mjs';
 import {handleTokenRequest,makeDiscoveryHandler} from './oauth-issuer.mjs';
@@ -42,7 +42,7 @@ export function createHandler({authorize=async()=>null,environment='test',origin
   ...tool,inputSchema:{...tool.inputSchema,properties:{...tool.inputSchema.properties,
    channel:{enum:readChannels.filter(value=>tool.inputSchema.properties.channel.enum.includes(value))}}}
  })).filter(tool=>tool.inputSchema.properties.channel.enum.length>0):[];
- const nativeWrites=environment==='test'&&typeof writeDraft==='function'&&guideReceipts?.issue&&guideReceipts?.verify?[...buildDraftTools(mediaHttpEnabled===true),...(typeof runJob==='function'?jobTools:[])]:[];
+ const nativeWrites=environment==='test'&&typeof writeDraft==='function'&&guideReceipts?.issue&&guideReceipts?.verify?[...buildDraftTools(mediaHttpEnabled===true),...(typeof runJob==='function'?buildJobTools(mediaHttpEnabled===true):[])]:[];
  return async request=>{
   const path=new URL(request.url).pathname;
   if(path==='/oauth/authorize'&&consent)return consent(request);
@@ -89,12 +89,12 @@ export function createHandler({authorize=async()=>null,environment='test',origin
    if(args.guideVersion!==guideVersion||!await guideReceipts.verify(principal,args.guideReceipt).catch(()=>false))return result({isError:true,content:[{type:'text',text:'GUIDE_REFRESH_REQUIRED: consulte get_publication_guide e use guide_version e guide_receipt como guideVersion e guideReceipt.'}]});
    if(draft.inputSchema.required.some(k=>!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(draft.inputSchema.properties,k))||(Object.hasOwn(draft.inputSchema.properties,'channel')&&!['app','whatsapp'].includes(args.channel))|| (args.items!==undefined&&(!Array.isArray(args.items)||args.items.length>6)))
     return error(id,-32602,'Parâmetros inválidos.');
-   if(draft.name==='add_publications'&&args.items?.some(item=>Array.isArray(item?.blocks)&&
+   if(['add_publications','append_draft_job_items'].includes(draft.name)&&args.items?.some(item=>Array.isArray(item?.blocks)&&
     item.blocks.some(block=>isObject(block)&&Object.hasOwn(block,'mediaTicketId')))&&(!mediaAvailable||args.channel!=='whatsapp'))
     return error(id,-32602,'Transferência binária indisponível neste canal.');
    try{
     const {guideVersion:acknowledgedVersion,guideReceipt:retrievalProof,...payload}=args;
-    const data=await (jobTools.includes(draft)?runJob:writeDraft)(principal,draft.name,payload);
+    const data=await (jobTools.some(tool=>tool.name===draft.name)?runJob:writeDraft)(principal,draft.name,payload);
     return result({content:[{type:'text',text:JSON.stringify(data)}],structuredContent:data});
    }catch(err){
     const known=['INVALID_DRAFT','FORBIDDEN','AUTH_REQUIRED','NOT_FOUND_OR_FORBIDDEN','REVISION_CONFLICT','DRAFT_LOCKED','REQUEST_CONFLICT','INVALID_JOB'];

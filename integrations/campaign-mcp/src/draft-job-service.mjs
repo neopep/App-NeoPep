@@ -1,7 +1,7 @@
 import {validateJobPayload,createDraftJobRunner} from './draft-job-runner.mjs';
 import {jobTools} from './job-catalog.mjs';
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[0-9a-f]{12}$/i.test(v);
-export function createDraftJobService({broker,writeDraft,authorizeCurrent}){
+export function createDraftJobService({broker,writeDraft,authorizeCurrent,mediaHttp=false}){
  const runner=createDraftJobRunner({broker,writeDraft,authorizeCurrent});
  return async(p,name,input)=>{
   if(p?.environment!=='test'||p.campaignAdmin!==true||!p.scopes?.includes('campaigns:read')||!p.scopes?.includes('campaigns:drafts')||!await authorizeCurrent(p))throw Error('FORBIDDEN');
@@ -14,7 +14,7 @@ export function createDraftJobService({broker,writeDraft,authorizeCurrent}){
   }
   if(name==='append_draft_job_items'){
    if(!Number.isInteger(offset)||offset<0||offset>59||!Array.isArray(items)||items.length>6)throw Error('INVALID_JOB');
-   const v=validateJobPayload(p,{jobId,channel,campaignId,items});
+   const v=validateJobPayload(p,{jobId,channel,campaignId,items},{mediaHttp});
    return broker.assemble(p,jobId,'append',{channel,campaignId,offset,items:v.items});
   }
   if(name==='seal_draft_job')return broker.assemble(p,jobId,'seal',{});
