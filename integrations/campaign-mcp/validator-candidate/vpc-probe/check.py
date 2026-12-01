@@ -30,6 +30,16 @@ try:
         for key in ('denied', 'health', 'uploads'):
             if type(result.get(key)) is int:
                 print(key, result[key])
+        if result.get('stage') in ('denied','health','health_body','uploads'):
+            print('stage', result['stage'])
+        if result.get('error') in ('unknown','connection_refused','connection_terminated',
+            'connection_timeout','connection_limit_reached','destination_unavailable',
+            'destination_not_found','destination_ip_prohibited','destination_ip_unroutable',
+            'proxy_loop_detected','dns_error','dns_timeout','tls_protocol_error',
+            'tls_certificate_error','http_request_error','http_upgrade_failed',
+            'http_request_denied','http_protocol_error','http_response_incomplete',
+            'connection_read_timeout','connection_write_timeout','rate_limited','proxy_internal_error'):
+            print('error', result['error'])
         raise SystemExit(1)
     print('PRIVATE_VPC_HEALTH_OK (authenticated; uploads remain blocked)')
 finally:
