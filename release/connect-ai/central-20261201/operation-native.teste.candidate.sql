@@ -306,8 +306,7 @@ begin
   or exists(select 1 from jsonb_array_elements(draft->'blocks') b
    where coalesce(b->>'type','') not in ('text','link','image','file')
     and not (is_commercial and coalesce(b->>'type','') in ('product_draft','product','document'))
-    or is_commercial and coalesce(b->>'type','') in ('image','file')
-    -- Independent media in a commercial composition still needs ticket-to-queue validation.
+    or (is_commercial and b ? 'album_id')
     or jsonb_typeof(b->'text') is distinct from 'string'
     or (b->>'type'='text' and nullif(btrim(b->>'text'),'') is null)
     or (b->>'type'='link' and coalesce(b->>'url','') !~ '^https://[^/@[:space:]?#]+([/?#][^[:space:]]*)?$')
@@ -357,7 +356,7 @@ begin
    if album_diagnostics->'album_ready' is distinct from 'true'::jsonb then
     raise exception 'campaign_operation_album_unavailable' using errcode='55000';end if;
   end if;
-  for block,block_ordinal in select value,ordinality from jsonb_array_elements(effective_blocks) with ordinality where not is_commercial loop
+  for block,block_ordinal in select value,ordinality from jsonb_array_elements(effective_blocks) with ordinality where not is_commercial or value->>'type' in ('image','file') loop
    if block->>'type' in ('image','file') then
     if to_regclass('neo_private.connect_ai_media_tickets') is null then
      raise exception 'campaign_operation_media_unavailable' using errcode='55000';end if;
@@ -386,9 +385,11 @@ begin
      for share of t,o;
     if not found then raise exception 'campaign_operation_media_unavailable' using errcode='55000';end if;
     media_snapshot:=media_snapshot||jsonb_build_array(receipt||jsonb_build_object('block',block->>'id','ordinal',block_ordinal,'album',block->>'album_id'));
-    reviewed_blocks:=reviewed_blocks||jsonb_build_array(
-     '['||(receipt->>'mime')||case when block ? 'album_id' then ' · Álbum · foto '||block_ordinal::text else '' end||' · SHA-256 '||(receipt->>'sha256')||'] '||
-     concat_ws(' ',case when block->>'type'='file' then block->>'name' end,block->>'text'));
+    if not is_commercial then
+     reviewed_blocks:=reviewed_blocks||jsonb_build_array(
+      '['||(receipt->>'mime')||case when block ? 'album_id' then ' · Álbum · foto '||block_ordinal::text else '' end||' · SHA-256 '||(receipt->>'sha256')||'] '||
+           concat_ws(' ',case when block->>'type'='file' then block->>'name' end,block->>'text'));
+    end if;
    elsif block->>'type'='link' then
     reviewed_blocks:=reviewed_blocks||jsonb_build_array((block->>'text')||' '||(block->>'url'));
    else

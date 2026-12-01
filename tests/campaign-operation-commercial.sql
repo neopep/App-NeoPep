@@ -31,6 +31,9 @@ declare
  second_publication uuid:=gen_random_uuid();
  batch_claim jsonb;
  fixture_draft jsonb;
+ asset_ticket uuid:=gen_random_uuid();
+ asset_block uuid:=gen_random_uuid();
+ asset_path text:=actor::text||'/'||asset_ticket::text||'.jpg';
  claim jsonb;
  preview jsonb;
  result jsonb;
@@ -69,6 +72,28 @@ begin
   assert result=public.neo_campaign_operation_browser_v1('confirm',batch_claim);
   raise sqlstate 'Z0017';
  exception when sqlstate 'Z0017' then null;
+ end;
+ begin
+  fixture_draft:=jsonb_set(fixture_draft,'{blocks}',fixture_draft->'blocks'||jsonb_build_array(
+   jsonb_build_object('id',asset_block,'type','image','text','Anexo independente','media_path',asset_path)));
+  insert into storage.objects(id,name,bucket_id,metadata,version)
+   values(gen_random_uuid(),asset_path,'neo-campaign-images','{"size":100,"mimetype":"image/jpeg"}','bound');
+  perform public.neo_campaign_central_v1('save',args||jsonb_build_object('request_id',gen_random_uuid(),'revision',1,'draft',fixture_draft));
+  begin
+   perform public.neo_campaign_operation_browser_v1('preview',args||'{"action":"schedule"}');
+   raise exception 'commercial independent media missing receipt accepted';
+  exception when sqlstate '55000' then assert sqlerrm='campaign_operation_media_unavailable';end;
+  insert into neo_private.connect_ai_media_tickets values(asset_ticket,actor,'whatsapp',(args->>'campaign_id')::uuid,
+   publication,asset_block,1,'stored',repeat('e',64),'bound','image/jpeg',100);
+  preview:=public.neo_campaign_operation_browser_v1('preview',args||'{"action":"schedule"}');
+  assert preview->'commercial'='true'::jsonb;
+  update storage.objects set version='other' where name=asset_path;
+  begin
+   perform public.neo_campaign_operation_browser_v1('review',jsonb_build_object('id',preview->'id'));
+   raise exception 'replaced commercial attachment accepted';
+  exception when sqlstate '55000' then assert sqlerrm='campaign_operation_media_unavailable';end;
+  raise sqlstate 'Z0018';
+ exception when sqlstate 'Z0018' then null;
  end;
  preview:=public.neo_campaign_operation_browser_v1('preview',args||'{"action":"schedule"}');
  assert preview->'commercial'='true'::jsonb;
