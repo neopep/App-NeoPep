@@ -2096,7 +2096,7 @@ function campaignReady(){
   &&!['bemvindo','preparar','onboarding','permissoes-iniciais','termos','privacidade'].includes(page);
 }
 function campaignBlocked(){
- return document.visibilityState==='hidden'||busy||formDirty||window.NeoInstall?.blocking||document.querySelector('dialog[open], [data-arrival]');
+ return document.visibilityState==='hidden'||busy||formDirty||window.NeoInstall?.blocking||document.querySelector('dialog[open], [data-arrival], [data-push-invite]');
 }
 function scheduleCampaignCheck(delay){
  if(campaignTimer||document.visibilityState==='hidden')return;
@@ -2178,7 +2178,7 @@ function campaignRecipientProduct(catalog,block){
 }
 function campaignRecipientShell(dialog,item,rich){
   dialog.className='neo-campaign-dialog neo-campaign-recipient';
-  Object.assign(dialog.style,{position:'fixed',inset:'0',margin:'auto',width:'min(440px, calc(100% - 32px))',height:'fit-content',maxHeight:'min(82dvh, 760px)',overflowY:'auto',borderRadius:'20px'});
+
   dialog.setAttribute('aria-label','Campanha NeoPep');
   dialog.innerHTML=`<form class="neo-campaign-dismiss" method="dialog"><button type="submit" class="icon-btn" aria-label="Fechar campanha" autofocus>×</button></form>
    <div data-campaign-cover>${!rich&&item.image_url&&!item.image_path?`<img src="${esc(item.image_url)}" alt="">`:''}</div>
