@@ -15,14 +15,17 @@ const revision={type:'integer',minimum:1};
 const caption=obj({blockId:id,mode:{enum:['caption','separate','none']},text:{type:'string',maxLength:2000},separateBlockId:id},['blockId','mode']);
 const revisionItem={publicationId:id,requestId:id,revision};
 const albumEdit=obj({albumId:id,items:{type:'array',minItems:2,maxItems:4,items:obj({id,text:{type:'string',maxLength:1000}})}});
-const composition=obj({orderedIds:{type:'array',minItems:1,maxItems:32,uniqueItems:true,items:id},textBlocks:{type:'array',maxItems:32,items:obj({id,text})},references:{type:'array',maxItems:6,items:obj({blockId:id,id,type:{enum:['product','document']},search:{type:'string',minLength:1,maxLength:100}})}},['orderedIds']);
-const appSettingsEdit=obj({priority:{type:'integer',minimum:0,maximum:100},
+const composition=obj({orderedIds:{type:'array',minItems:1,maxItems:32,uniqueItems:true,items:id},textBlocks:{type:'array',maxItems:32,items:obj({id,text})},references:{type:'array',maxItems:6,items:obj({blockId:id,id,type:{enum:['product','document']},search:{type:'string',minLength:1,maxLength:100},caption:captionText},['blockId','id','type','search'])}},['orderedIds']);
+const appSettingsEdit=obj({audience:{enum:['all','plan','segment']},targets:{type:'array',uniqueItems:true,maxItems:20,items:{type:'string',maxLength:40}},
+ priority:{type:'integer',minimum:0,maximum:100},
  frequency_hours:{type:'integer',minimum:1,maximum:8760},max_views:{type:'integer',minimum:1,maximum:100},
  weekdays:{type:'array',minItems:1,maxItems:7,uniqueItems:true,items:{type:'integer',minimum:0,maximum:6}},
  opens_at:{type:'string',maxLength:5},closes_at:{type:'string',maxLength:5},ends_local:{type:'string',maxLength:16}},[]);
 const destinationSelection={type:'array',maxItems:30,uniqueItems:true,items:{type:'string',pattern:'^[a-f0-9]{64}$'}};
-const productGallery=obj({blockId:id,productId:id,photos:{type:'array',minItems:1,maxItems:12,
- items:obj({index:{type:'integer',minimum:0,maximum:11},caption:{type:'string',maxLength:1000}},['index'])}});
+const productGallery=obj({blockId:id,productId:id,generalCaption:obj({id,text:captionText}),photos:{type:'array',minItems:1,maxItems:12,
+ items:{oneOf:[obj({index:{type:'integer',minimum:0,maximum:11},caption:captionText},['index']),
+  obj({existingIndex:{type:'integer',minimum:0,maximum:11},caption:captionText},['existingIndex'])]} }},
+ ['blockId','productId','photos']);
 const updateItem={oneOf:[obj({...revisionItem,edits:item({id,text})}),obj({...revisionItem,mediaCaption:caption}),obj({...revisionItem,albumEdit}),obj({...revisionItem,composition}),obj({...revisionItem,appSettings:appSettingsEdit}),obj({...revisionItem,destinations:destinationSelection}),obj({...revisionItem,productGallery})]};
 const annotations={readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false};
 export const buildDraftTools=(mediaHttp=false)=>[

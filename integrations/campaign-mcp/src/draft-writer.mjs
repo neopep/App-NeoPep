@@ -59,7 +59,7 @@ export function createDraftWriter({publishableKey,sessionFor,request=fetch,profi
    if(!Number.isSafeInteger(item.revision)||item.revision<1)throw Error('INVALID_DRAFT');
    if(Object.hasOwn(item,'productGallery')){
     if(channel!=='whatsapp'||['edits','albumEdit','mediaCaption','composition','appSettings','destinations'].some(key=>Object.hasOwn(item,key)))throw Error('INVALID_DRAFT');
-    shape(item.productGallery,['blockId','productId','photos']);
+    shape(item.productGallery,['blockId','productId','photos','generalCaption']);
     const {blockId,productId,photos}=item.productGallery;
     if(!uuid(blockId)||!uuid(productId)||!Array.isArray(photos)||!photos.length||photos.length>12)
      throw Error('INVALID_DRAFT');
@@ -69,7 +69,7 @@ export function createDraftWriter({publishableKey,sessionFor,request=fetch,profi
      item.destinations.some(value=>typeof value!=='string'||!/^[a-f0-9]{64}$/.test(value)))throw Error('INVALID_DRAFT');
    }else if(Object.hasOwn(item,'appSettings')){
     if(channel!=='app'||['edits','albumEdit','mediaCaption','composition'].some(key=>Object.hasOwn(item,key)))throw Error('INVALID_DRAFT');
-    shape(item.appSettings,['priority','frequency_hours','max_views','weekdays','opens_at','closes_at','ends_local']);
+    shape(item.appSettings,['audience','targets','priority','frequency_hours','max_views','weekdays','opens_at','closes_at','ends_local']);
    }else if(Object.hasOwn(item,'composition')){
     shape(item.composition,['orderedIds','textBlocks','references']);
     if(['edits','albumEdit','mediaCaption'].some(key=>Object.hasOwn(item,key)))throw Error('INVALID_DRAFT');
@@ -96,32 +96,59 @@ export function createDraftWriter({publishableKey,sessionFor,request=fetch,profi
      if(loaded?.revision!==item.revision||loaded.channel!==channel||loaded.editor_id!==(current.editor_id??current.id))throw Error('REVISION_CONFLICT');
      const currentDraft={channel,campaignId,publicationId:item.publicationId,revision:loaded.revision,status:'draft',draft:loaded.draft};
      if(Object.hasOwn(item,'productGallery')){
-      const {blockId,productId,photos}=item.productGallery;
+      const {blockId,productId,photos,generalCaption}=item.productGallery;
       if(!Array.isArray(loaded.draft?.blocks))throw Error('INVALID_DRAFT');
       const found=loaded.draft.blocks.find(b=>b.id===blockId);
-      if(found&&(found.type!=='product_draft'||found.ref!==productId||
-       found.product_media?.some(photo=>photo.source!=='gallery')))throw Error('INVALID_DRAFT');
+      if(found&&(found.type!=='product_draft'||found.ref!==productId||!Array.isArray(found.product_media)))
+       throw Error('INVALID_DRAFT');
       const response=await request(profile.supabaseOrigin+'/rest/v1/rpc/neo_campaign_product_draft_v1',{
        method:'POST',headers:{...headers,'Content-Type':'application/json'},redirect:'manual',signal:AbortSignal.timeout(5000),
        body:JSON.stringify({p_action:'get',p_data:{id:productId}})
       });
       if(!response.ok)throw Error('REFERENCE_UNAVAILABLE');
       const product=await response.json();
-      if(product?.id!==productId||!Array.isArray(product.gallery)||product.offer)throw Error('REFERENCE_UNAVAILABLE');
+      if(product?.id!==productId||!Array.isArray(product.gallery))throw Error('REFERENCE_UNAVAILABLE');
+      const offer=product.offer;
+      if(offer&&(!Number.isSafeInteger(offer.price_cents)||offer.price_cents<1||
+       !Number.isSafeInteger(product.price_cents)||offer.original_price_cents!==product.price_cents||
+       offer.price_cents>=product.price_cents||offer.valid_until!=null&&!(Date.parse(offer.valid_until)>Date.now())))
+       throw Error('REFERENCE_UNAVAILABLE');
       const used=new Set();
       const product_media=photos.map(photo=>{
-       shape(photo,['index','caption']);
-       const {index,caption=''}=photo;
-       const path=product.gallery[index];
-       if(!Number.isInteger(index)||index<0||index>11||typeof path!=='string'||!path||used.has(path)||
-        typeof caption!=='string'||caption.trim().length>1000||
+       shape(photo,['index','existingIndex','caption']);
+       const useArt=Object.hasOwn(photo,'existingIndex');
+       const index=useArt?photo.existingIndex:photo.index;
+       if(!Number.isInteger(index)||index<0||index>11||useArt&&Object.hasOwn(photo,'index'))
+        throw Error('INVALID_DRAFT');
+       const art=useArt?found?.product_media?.[index]:null;
+       const path=useArt?art?.path:product.gallery[index];
+       if(typeof path!=='string'||!path||used.has(path))throw Error('INVALID_DRAFT');
+       if(useArt&&(art.source!=='custom'||!uuid(art.id)||path!==principal.ownerId+'/'+art.id+'.jpg'||
+        art.wa_copy_ready!==true))throw Error('MEDIA_NOT_VERIFIED');
+       const snapshot=art?.offer_snapshot;
+       if(snapshot&&(!offer||snapshot.price_cents!==offer.price_cents||
+        snapshot.original_price_cents!==offer.original_price_cents||
+        (snapshot.valid_until??null)!==(offer.valid_until??null)))throw Error('REFERENCE_UNAVAILABLE');
+       const caption=Object.hasOwn(photo,'caption')?photo.caption:art?.caption??'';
+       if(typeof caption!=='string'||caption.trim().length>1000||
         /(https?:\/\/|www\.|\/storage\/v1\/|[?&](token|signature|apikey)=)/i.test(caption))
         throw Error('INVALID_DRAFT');
        used.add(path);
-       return {source:'gallery',path,...(caption.trim()?{caption:caption.trim()}:{})};
+       return {...(art||{source:'gallery',path}),caption:caption.trim()};
       });
       const block={...found,id:blockId,type:'product_draft',product_version:1,ref:productId,text:found?.text??'',product_media,album_native:true};
       const blocks=found?loaded.draft.blocks.map(b=>b.id===blockId?block:b):[...loaded.draft.blocks,block];
+      if(generalCaption!==undefined){
+       shape(generalCaption,['id','text']);
+       const {id,text}=generalCaption;
+       if(!uuid(id)||!/^(01432001|01432002|01421000)-/.test(id)||typeof text!=='string'||
+        !text.trim()||text.trim().length>1000)throw Error('INVALID_CAPTION');
+       const index=blocks.indexOf(block)+1;
+       const next=blocks[index];
+       const replace=next?.type==='text'&&/^(01432001|01432002|01421000)-/.test(next.id);
+       if(blocks.some((b,i)=>b.id===id&&(!replace||i!==index)))throw Error('INVALID_CAPTION');
+       blocks.splice(index,replace?1:0,{id,type:'text',text:text.trim()});
+      }
       if(blocks.length>32||blocks.some(b=>!['text','link','image','file','product_draft'].includes(b.type)))
        throw Error('INVALID_DRAFT');
       reviewGeneralCaptions(blocks);
@@ -150,8 +177,26 @@ export function createDraftWriter({publishableKey,sessionFor,request=fetch,profi
        weekdays:[0,1,2,3,4,5,6],opens_at:'00:00',closes_at:'24:00',ends_local:'',
        audience:loaded.draft?.audience==='all'?'all':'plan',
        targets:loaded.draft?.audience==='all'?[]:[loaded.draft?.audience],...existing,...item.appSettings};
-      if(!settings.weekdays?.length||settings.targets.length>20)throw Error('INVALID_APP_SETTINGS');
-      reviewAppSettings(settings,new Set(existing?.targets??settings.targets));
+      if(!settings.weekdays?.length||!Array.isArray(settings.targets)||settings.targets.length>20)throw Error('INVALID_APP_SETTINGS');
+      if(Object.hasOwn(item.appSettings,'audience')!==Object.hasOwn(item.appSettings,'targets'))
+       throw Error('INVALID_APP_SETTINGS');
+      let allowedTargets=existing?.targets??settings.targets;
+      if(Object.hasOwn(item.appSettings,'audience')){
+       if(!['all','plan','segment'].includes(settings.audience))throw Error('INVALID_APP_SETTINGS');
+       if(settings.audience==='all')allowedTargets=[];
+       if(settings.audience==='segment')allowedTargets=['recent','established','community'];
+       if(settings.audience==='plan'){
+        const response=await request(profile.supabaseOrigin+'/rest/v1/rpc/neo_campaign_app_report_014',{
+         method:'POST',headers:{...headers,'Content-Type':'application/json'},redirect:'manual',signal:AbortSignal.timeout(5000),
+         body:JSON.stringify({p_action:'plans',p_data:{}})
+        });
+        if(!response.ok)throw Error('UPSTREAM_UNAVAILABLE');
+        const plans=await response.json();
+        if(!Array.isArray(plans))throw Error('UPSTREAM_UNAVAILABLE');
+        allowedTargets=plans.filter(code=>typeof code==='string'&&/^[a-z0-9_-]{1,40}$/.test(code));
+       }
+      }
+      reviewAppSettings(settings,new Set(allowedTargets));
       op={p_action:'app_save',p_data:{campaign_id:campaignId,publication_id:item.publicationId,
        request_id:item.requestId,revision:item.revision,draft:{...loaded.draft,app_settings:settings}}};
      }else if(item.composition){
@@ -159,12 +204,15 @@ export function createDraftWriter({publishableKey,sessionFor,request=fetch,profi
       if(!Array.isArray(references)||references.length>6)throw Error('INVALID_DRAFT');
       const resolved=new Map();
       for(const reference of references){
-       shape(reference,['blockId','id','type','search']);
+       shape(reference,['blockId','id','type','search','caption']);
        if(!uuid(reference.id)||!uuid(reference.blockId)||!['product','document'].includes(reference.type)||
         typeof reference.search!=='string'||!reference.search.trim()||reference.search.length>100||
         !Array.isArray(composition.orderedIds)||!composition.orderedIds.includes(reference.blockId)||
         (Array.isArray(composition.textBlocks)&&composition.textBlocks.some(block=>block?.id===reference.blockId))||
         loaded.draft?.blocks?.some(block=>block.id===reference.blockId)||resolved.has(reference.blockId))throw Error('INVALID_DRAFT');
+       const caption=reference.caption??'';
+       if(typeof caption!=='string'||caption.trim().length>1000||
+        /\/storage\/v1\/|[?&](token|signature|apikey|x-amz-[^=]*)=/i.test(caption))throw Error('INVALID_CAPTION');
        let label;
        const [review]=await reviewEditorialReferences([reference],async ({type,id})=>{
         const response=await request(profile.supabaseOrigin+'/rest/v1/rpc/neo_campaign_editor_v1',{
@@ -180,7 +228,7 @@ export function createDraftWriter({publishableKey,sessionFor,request=fetch,profi
         return {id,type};
        });
        if(review.status!=='available')throw Error('REFERENCE_UNAVAILABLE');
-       resolved.set(reference.blockId,{id:reference.blockId,type:reference.type,ref:reference.id,label,text:''});
+       resolved.set(reference.blockId,{id:reference.blockId,type:reference.type,ref:reference.id,label,text:caption.trim()});
       }
       const current={...currentDraft,draft:{...loaded.draft,blocks:[...loaded.draft.blocks,...resolved.values()]}};
       const {draft}=prepareCompositionEdit({...composition,revision:item.revision,current});
