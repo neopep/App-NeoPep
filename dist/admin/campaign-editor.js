@@ -2549,6 +2549,10 @@
    if(['up','down'].includes(action)&&block){
     const to=index+(action==='up'?-1:1);
     if(pendingGeneralCaptions.size){tell('Salve a legenda geral antes de reordenar.');return;}
+    if(block.album_id&&draft.blocks[to]?.album_id!==block.album_id||draft.blocks[to]?.album_id&&block.album_id!==draft.blocks[to].album_id){
+     const album=block.album_id||draft.blocks[to]?.album_id;const last=draft.blocks.findLastIndex(b=>b.album_id===album);
+     if(isGeneralCaption(draft.blocks[last+1])){tell('Remova temporariamente a legenda geral para mover o álbum inteiro.');return;}
+    }
     if(isGeneralCaption(block)||isGeneralCaption(draft.blocks[to])||productDraft(block)&&isGeneralCaption(draft.blocks[index+1])||productDraft(draft.blocks[to])&&isGeneralCaption(draft.blocks[to+1])){
      tell('A legenda geral acompanha as fotos. Reordene as imagens dentro do conjunto.');return;
     }
