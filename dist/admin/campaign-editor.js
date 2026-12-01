@@ -600,7 +600,7 @@
    live.innerHTML=live.hidden?'':`<article class="neo-structured-bubble"><div class="neo-structured-text">${formatted(value)}</div><div class="structured-draft-actions">
     <button type="button" class="text-btn" data-editor="draft_up" aria-label="Subir texto provisório" ${index===0?'disabled':''}>↑</button>
     <button type="button" class="text-btn" data-editor="draft_down" aria-label="Descer texto provisório" ${index===draft.blocks.length?'disabled':''}>↓</button>
-    ${captionTypes.includes(draft.blocks[index-1]?.type)?'<button type="button" class="text-btn" data-editor="draft_caption">Usar como legenda do bloco acima</button>':''}</div></article>`;
+    ${captionTypes.includes(draft.blocks[index-1]?.type)?'<button type="button" class="text-btn" data-editor="draft_caption">Usar como legenda do bloco acima</button>':''}${generalCaptionTransferControl(null,index)}</div></article>`;
   }
   function boundary(value,position,mark){
    if(mark.length!==1)return null;
@@ -668,6 +668,29 @@
   const generalCaptionPositions=new Map(Object.entries(state.generalCaptionPositions||{}).filter(([id,mode])=>draft.blocks.some(b=>b.id===id)&&['first','last','separate'].includes(mode)));
   const captionPosition=(id,next)=>channel==='whatsapp'&&(draft.blocks.find(b=>b.id===id)?.type==='image'||draft.blocks.find(b=>b.id===id)?.product_media?.length)?'first':'separate';
   const pendingGeneralCaptions=new Map(Object.entries(state.pendingGeneralCaptions||{}).filter(([id,value])=>draft.blocks.some(b=>b.id===id)&&typeof value==='string'));
+  function generalCaptionTargets(){
+   return draft.blocks.filter((b,i)=>b.type==='product_draft'&&b.product_media?.length||b.type==='image'&&!(draft.blocks[i+1]?.type==='image'&&(draft.blocks[i+1].album_id||null)===(b.album_id||null)));
+  }
+  function generalCaptionTransferControl(source,index){
+   if(readOnly||channel!=='whatsapp')return '';
+   const targets=generalCaptionTargets();if(!targets.length)return '';
+   return '<span class="structured-caption-transfer">'+(targets.length>1?'<select aria-label="Destino da legenda geral" data-caption-transfer-target>'+targets.map((b,i)=>'<option value="'+e(b.id)+'">'+e(b.type==='product_draft'?(draftProducts.get(b.ref)?.label||'Produto'):'Conjunto de fotos')+' '+(i+1)+'</option>').join('')+'</select>':'')+'<button type="button" class="text-btn" data-editor="'+(source?'transfer_general_saved':'transfer_general_live')+'" data-index="'+index+'" data-target="'+e(targets[0].id)+'">Adicionar à legenda geral</button></span>';
+  }
+  function transferGeneralCaption(control,source){
+   const targetId=control.closest('.structured-caption-transfer')?.querySelector('select')?.value||control.dataset.target;
+   const target=generalCaptionTargets().find(b=>b.id===targetId);
+   const value=String(source?source.text:message.value).trim();
+   if(!target||!value||source&&isGeneralCaption(source))return;
+   const blocks=draft.blocks.map(b=>({...b})).filter(b=>!source||b.id!==source.id);
+   const i=blocks.findIndex(b=>b.id===targetId),next=blocks[i+1],existing=isGeneralCaption(next);
+   const combined=[existing?String(next.text||'').trim():'',value].filter(Boolean).join('\n\n');
+   const marker={id:generalCaptionPrefixes.first+(existing?next.id:uuid()).slice(9),type:'text',text:combined};
+   if(existing)blocks.splice(i+1,1,marker);else blocks.splice(i+1,0,marker);
+   if(blocks.length>32||generalCaptionPlan(blocks).error){tell('Confira o limite e o conteúdo da legenda geral. O texto original foi preservado.');return;}
+   draft.blocks=blocks;pendingGeneralCaptions.delete(targetId);
+   if(!source){message.value='';provisional=null;}else if(editing===source.id){editing=null;message.value='';}
+   render();composeAction();changed();saveLocal();
+  }
   function applyGeneralCaption(id,value){
    const index=draft.blocks.findIndex(b=>b.id===id);
    if(index<0){pendingGeneralCaptions.delete(id);return true;}
@@ -960,6 +983,7 @@
        '<p class="sub">Legenda adicional:</p>':''}
      ${['image','file'].includes(block.type)?`<p class="sub">${String(block.text||'').trim()?'Com legenda':'Sem legenda'}</p>`:''}
      <div class="neo-structured-text" data-block-text>${formatted(block.text)}</div>
+     ${block.type==='text'&&!isGeneralCaption(block)?generalCaptionTransferControl(block,index):''}
      ${captionPlan.attachments.has(block.id)?`<div class="structured-attached-caption"><small>Legenda geral</small><div>${formatted(captionPlan.attachments.get(block.id).caption)}</div></div>`:''}
      ${!readOnly&&block.type==='image'?`<button type="button" class="text-btn structured-photo-caption-button" data-editor="edit" data-index="${index}" aria-label="Editar legenda individual da foto">${String(block.text||'').trim()?'Editar legenda':'Adicionar legenda'}</button>`:''}
      ${link?`<span class="neo-wa-link">${e(link)}</span>`:''}
@@ -2316,6 +2340,8 @@
    if(action)dismissKeyboard();
    if(!['text','caption','expand'].includes(action)&&!flushCaptions())return;
    const index=draft.blocks.findIndex(b=>b.id===blockId),block=draft.blocks[index];
+   if(action==='transfer_general_live'){transferGeneralCaption(control,null);return;}
+   if(action==='transfer_general_saved'){if(block?.type==='text')transferGeneralCaption(control,block);return;}
    if(action==='app_user_search'||action==='app_user_more'){void searchAppUsers(action==='app_user_more');return;}
    if(action==='app_user_add'||action==='app_user_remove'){
     if(!appUsersReady||field('app_audience')?.value!=='users')return;
