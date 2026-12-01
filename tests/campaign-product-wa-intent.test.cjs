@@ -42,3 +42,23 @@ test('scheduled WhatsApp product publication sends its explicit deadline to the 
 });
 
 test('native album with gallery uses the server confirmation path',async()=>{const t=fixture();t.env.draft.blocks.push({type:'image',album_id:'album'});t.env.state.productSavedDraft=JSON.stringify(t.env.draft);await t.api.requestDispatch(false,null);assert.ok(t.calls.some(x=>x[0]==='product_preview'));assert.ok(!t.calls.some(x=>x[0]==='product_publish'));await t.api.dispatch(false);assert.ok(t.calls.some(x=>x[0]==='product_publish'));});
+
+test('product preview shows only eligible public link after the individual and general captions',()=>{
+ const id='00000000-0000-0000-0000-000000000001';
+ const start=source.indexOf('  function productPreviewLink('),end=source.indexOf('  function loadProduct(',start);
+ assert.ok(start>=0&&end>start);
+ const make=new Function('products','draftProducts','productDraft','channel','location',source.slice(start,end)+';return productPreviewLink;');
+ const row={visibility:'public',hidden:false,active:true,stock:1};
+ const draftProducts=new Map([[id,row]]),products=new Map([[id,{link:'https://app.neopep.com.br/?produto='+id+'#loja'}]]);
+ const get=make(products,draftProducts,b=>b.type==='product_draft','whatsapp',{origin:'https://app.neopep.com.br'});
+ const block={type:'product_draft',ref:id};
+ assert.equal(get(block),'https://app.neopep.com.br/?produto='+id+'#loja');
+ for(const invalid of [{hidden:true},{active:false},{stock:0},{visibility:'private'}]){
+  draftProducts.set(id,{...row,...invalid});assert.equal(get(block),'');
+ }
+ assert.equal(get({type:'product',ref:id}),products.get(id).link);
+ const render=source.slice(source.indexOf('  function render(){'),source.indexOf('   if(channel===\'app\'){',source.indexOf('  function render(){')));
+ assert.ok(render.includes('productPreviewLink(block)||linkFor(block)'));
+ const caption=render.indexOf('data-block-text'),general=render.indexOf('structured-attached-caption'),link=render.indexOf('neo-wa-link');
+ assert.ok(caption>=0&&general>caption&&link>general);
+});
