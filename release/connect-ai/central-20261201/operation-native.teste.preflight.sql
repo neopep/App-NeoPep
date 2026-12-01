@@ -23,3 +23,9 @@ order by attname;
 select coalesce(position('day_times' in pg_get_functiondef(to_regprocedure('public.neo_campaign_weekly_v1(text,jsonb)')))>0,false) as native_weekday_times,
        coalesce(position('copy_channel' in pg_get_functiondef(to_regprocedure('public.neo_campaign_central_v1(text,jsonb)')))>0,false) as native_copy_channel,
        md5(pg_get_functiondef(to_regprocedure('public.neo_campaign_weekly_v1(text,jsonb)'))) as weekly_definition;
+
+select position('edit_scheduled' in definition)>0 as native_replace,
+       position('retry_preview' in definition)>0 and position('retry_commit' in definition)>0 as native_retry,
+       position('set_enabled' in definition)>0 as native_pause,
+       to_regprocedure('neo_private.campaign_group_set_enabled(text,jsonb)') as native_pause_helper
+from (select pg_get_functiondef(to_regprocedure('public.neo_campaign_central_v1(text,jsonb)')) definition) central;

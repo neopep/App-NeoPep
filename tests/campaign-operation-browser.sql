@@ -36,6 +36,9 @@ declare
  jwt_aal2 jsonb;
  second_id uuid:=gen_random_uuid();
  last_item jsonb;
+ replacement jsonb;
+ replacement_claim jsonb;
+ replacement_result jsonb;
 
 begin
  perform set_config('request.jwt.claim.sub',actor::text,true);
@@ -119,6 +122,35 @@ begin
   assert receipt=public.neo_campaign_operation_browser_v1('confirm',claim);
   assert (select count(*) from neo_private.campaign_wa_rich_batches)=original_count+1;
   assert (select count(*) from neo_private.connect_campaign_operation_confirmations where consumed_at is not null)=1;
+  begin
+   replacement:=public.neo_campaign_operation_browser_v1('preview',intent||jsonb_build_object(
+    'action','replace_schedule','batch_id',receipt->>'batch_id',
+    'new_local',to_char((now()+interval '4 days') at time zone 'America/Sao_Paulo','YYYY-MM-DD"T"HH24:MI')));
+   assert replacement->>'planned_local'=draft->>'planned_local';
+   assert replacement->>'new_local'<>replacement->>'planned_local';
+   replacement_claim:=jsonb_build_object('id',replacement->'id');
+   perform pg_temp.test_arm_campaign(replacement_claim);
+   perform set_config('request.jwt.claims',(jwt_aal2||jsonb_build_object('amr',jsonb_build_array(
+    jsonb_build_object('method','totp','timestamp',totp_epoch+2))))::text,true);
+   begin
+    update neo_private.campaign_wa_rich_messages set attempts=1 where batch_id=(receipt->>'batch_id')::uuid;
+    perform public.neo_campaign_operation_browser_v1('confirm',replacement_claim);
+    raise exception 'attempted message appeared replaceable';
+   exception when object_not_in_prerequisite_state then null;end;
+   begin
+    update neo_private.campaign_wa_rich_control set enabled=false;
+    perform public.neo_campaign_operation_browser_v1('confirm',replacement_claim);
+    raise exception 'disabled dispatch gate accepted replacement';
+   exception when insufficient_privilege then null;end;
+   assert exists(select 1 from neo_private.campaign_wa_rich_batches where id=(receipt->>'batch_id')::uuid and cancelled_at is null);
+   assert public.neo_campaign_operation_browser_v1('status',replacement_claim)->>'state'='pending';
+   replacement_result:=public.neo_campaign_operation_browser_v1('confirm',replacement_claim);
+   assert replacement_result->>'state'='registered';
+   assert replacement_result=public.neo_campaign_operation_browser_v1('confirm',replacement_claim);
+   assert exists(select 1 from neo_private.campaign_wa_rich_batches where id=(receipt->>'batch_id')::uuid and cancelled_at is not null);
+   assert (select count(*) from neo_private.campaign_wa_rich_batches)=original_count+2;
+   raise sqlstate 'Z0008';
+  exception when sqlstate 'Z0008' then null;end;
   cancellation:=public.neo_campaign_operation_browser_v1('preview',
    intent||jsonb_build_object('action','cancel','batch_id',receipt->>'batch_id'));
   assert (cancellation->>'pending_count')::integer=1;

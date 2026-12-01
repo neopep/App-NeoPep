@@ -37,6 +37,11 @@ declare
  publication uuid;
  batch uuid;
  batch_due timestamptz;
+ new_local text;
+ retry_plan jsonb;
+ retry_args jsonb;
+ native_destination text;
+ desired_enabled boolean;
  pending_count integer;
  op text;
  native_ids jsonb;
@@ -191,17 +196,21 @@ begin
   update neo_private.connect_campaign_operation_previews set result=response where id=proposed.id;
   return response;
  end if;
- if jsonb_typeof(intent) is distinct from 'object' or (intent-array['action','campaign_id','publication_id','batch_id','weekly_rule'])<>'{}'::jsonb
-  or op is null or op not in ('schedule','publish','cancel','recurrence')
+ if jsonb_typeof(intent) is distinct from 'object' or (intent-array['action','campaign_id','publication_id','batch_id','weekly_rule','new_local','destination_selector','expected_enabled'])<>'{}'::jsonb
+  or op is null or op not in ('schedule','publish','cancel','recurrence','replace_schedule','pause','resume','retry')
   or (intent ? 'weekly_rule') is distinct from (op='recurrence')
-  or (intent ? 'batch_id') is distinct from (op='cancel') then
+  or (intent ? 'batch_id') is distinct from (op in ('cancel','replace_schedule','retry'))
+  or (intent ? 'new_local') is distinct from (op='replace_schedule')
+  or (intent ? 'destination_selector') is distinct from (op='retry')
+  or (intent ? 'expected_enabled') is distinct from (op in ('pause','resume')) then
   raise exception 'campaign_operation_invalid' using errcode='22023'; end if;
  campaign:=(intent->>'campaign_id')::uuid;
  publication:=(intent->>'publication_id')::uuid;
  parent:=public.neo_campaign_central_v1('get',jsonb_build_object('campaign_id',campaign));
  if (parent->>'campaign_id')::uuid is distinct from campaign
   or parent->>'deleted_at' is not null
-  or (op<>'cancel' and (parent->>'archived_at' is not null or parent->>'paused_at' is not null)) then
+  or (op<>'cancel' and parent->>'archived_at' is not null)
+  or (op not in ('cancel','resume') and parent->>'paused_at' is not null) then
   raise exception 'campaign_operation_draft_unavailable' using errcode='55000'; end if;
  -- Native load takes the campaign/publication locks used by save and dispatch.
  saved:=public.neo_campaign_central_v1('load',jsonb_build_object('campaign_id',campaign,'publication_id',publication));
@@ -209,10 +218,10 @@ begin
  revision:=(saved->>'revision')::int;
  native_ids:=draft->'groups';
  if saved->>'channel' is distinct from 'whatsapp' or revision is null or revision<1
-  or (op<>'cancel' and (jsonb_typeof(draft->'blocks') is distinct from 'array'
+  or (op in ('schedule','publish','recurrence','replace_schedule') and (jsonb_typeof(draft->'blocks') is distinct from 'array'
   or jsonb_typeof(native_ids) is distinct from 'array')) then
   raise exception 'campaign_operation_draft_unavailable' using errcode='55000'; end if;
- if op<>'cancel' and (jsonb_array_length(draft->'blocks') not between 1 and 6
+ if op in ('schedule','publish','recurrence','replace_schedule') and (jsonb_array_length(draft->'blocks') not between 1 and 6
   or jsonb_array_length(native_ids) not between 1 and 30
   or (select count(distinct id) from jsonb_array_elements_text(native_ids) as ids(id))<>jsonb_array_length(native_ids)
   or exists(select 1 from jsonb_array_elements(draft->'blocks') b
@@ -221,11 +230,45 @@ begin
   or (op='schedule' and (coalesce(draft->>'planned_local','') !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$'
    or (draft->>'planned_local')::timestamp at time zone 'America/Sao_Paulo'<=clock_timestamp()))) then
   raise exception 'campaign_operation_content_unavailable' using errcode='55000'; end if;
- if op='cancel' then
+ if op='replace_schedule' then
+  new_local:=intent->>'new_local';
+  if coalesce(new_local,'') !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$'
+   or new_local::timestamp at time zone 'America/Sao_Paulo'<=clock_timestamp() then
+   raise exception 'campaign_operation_invalid' using errcode='22023';end if;
+ end if;
+ if op in ('pause','resume') then
+  desired_enabled:=op='resume';
+  if jsonb_typeof(intent->'expected_enabled') is distinct from 'boolean'
+   or (intent->>'expected_enabled')::boolean is distinct from (parent->>'paused_at' is null)
+   or desired_enabled=(parent->>'paused_at' is null) then
+   raise exception 'campaign_operation_preview_changed' using errcode='40001';end if;
+  destinations:='[]'::jsonb;
+ elsif op='retry' then
+  if coalesce(intent->>'destination_selector','') !~ '^[a-f0-9]{64}$' then
+   raise exception 'campaign_operation_invalid' using errcode='22023';end if;
+  catalog:=public.neo_campaign_wa_sync('catalog',null,'{}'::jsonb);
+  select entry->>'id',jsonb_build_array(jsonb_build_object('name',entry->>'name'))
+   into native_destination,destinations from jsonb_array_elements(catalog) entry
+   where entry->>'state'='eligible' and encode(sha256(convert_to(
+    '["test","'||actor::text||'",'||to_json(entry->>'id')::text||']','UTF8')),'hex')=intent->>'destination_selector';
+  if native_destination is null then raise exception 'campaign_operation_destination_unavailable' using errcode='42501';end if;
+  retry_args:=jsonb_build_object('campaign_id',campaign,'publication_id',publication,'batch_id',(intent->>'batch_id')::uuid,
+   'destination',native_destination);
+  retry_plan:=public.neo_campaign_central_v1('retry_preview',retry_args);
+  if retry_plan->'eligible' is distinct from 'true'::jsonb or retry_plan->'dispatch_allowed' is distinct from 'true'::jsonb
+   or coalesce(retry_plan->>'fingerprint','') !~ '^[a-f0-9]{64}$' then
+   raise exception 'campaign_operation_content_unavailable' using errcode='55000';end if;
+  pending_count:=(retry_plan->>'retry_count')::integer;
+ elsif op in ('cancel','replace_schedule') then
+  if op='replace_schedule' then
+   perform pg_advisory_xact_lock(hashtextextended('campaign-rich-owner:'||actor::text,0));
+  end if;
   batch:=(intent->>'batch_id')::uuid;
   select b.due_at,b.revision into batch_due,revision from neo_private.campaign_wa_rich_batches b
    where b.id=batch and b.owner_id=actor and b.editor_id=(saved->>'editor_id')::uuid and b.cancelled_at is null for update;
-  if not found then raise exception 'campaign_operation_batch_unavailable' using errcode='42501';end if;
+  if not found or (op='replace_schedule' and (batch_due<=clock_timestamp()
+   or revision is distinct from (saved->>'revision')::integer
+   or batch_due=new_local::timestamp at time zone 'America/Sao_Paulo')) then raise exception 'campaign_operation_batch_unavailable' using errcode='42501';end if;
   perform 1 from neo_private.campaign_wa_rich_messages m where m.batch_id=batch order by m.id for update;
   select count(*) into pending_count from neo_private.campaign_wa_rich_messages m
    where m.batch_id=batch and m.state='waiting' and m.attempts=0;
@@ -249,6 +292,16 @@ begin
   where entry.value->>'state'='eligible' and nullif(entry.value->>'name','') is not null;
  if destinations is null or jsonb_array_length(destinations)<>jsonb_array_length(native_ids) then
   raise exception 'campaign_operation_destination_unavailable' using errcode='42501';end if;
+ end if;
+ if op='replace_schedule' then
+  catalog:=public.neo_campaign_wa_sync('catalog',null,'{}'::jsonb);
+  if exists(select 1 from jsonb_array_elements_text(native_ids) id
+   where not exists(select 1 from jsonb_array_elements(catalog) entry
+    where entry->>'id'=id and entry->>'state'='eligible'))
+   or (select array_agg(distinct id order by id) from jsonb_array_elements_text(native_ids) id)
+    is distinct from (select array_agg(distinct selector order by selector) from
+     (select (m->>'connection')||':'||(m->>'group') as selector from jsonb_array_elements(batch_snapshot) m) old_destinations)
+  then raise exception 'campaign_operation_destination_unavailable' using errcode='42501';end if;
  end if;
  if op='recurrence' then
   weekly_rule:=intent->'weekly_rule';
@@ -297,7 +350,7 @@ begin
   if weekly_dates is null then raise exception 'campaign_operation_invalid' using errcode='22023';end if;
  end if;
  snapshot:=jsonb_build_object('environment','test','owner',actor,'intent',intent,
-  'editor_id',saved->'editor_id','revision',revision,'draft',case when op<>'cancel' then draft end,'destinations',destinations,'batch_due',batch_due,'pending_count',pending_count,'batch_messages',batch_snapshot,'weekly_dates',weekly_dates);
+  'editor_id',saved->'editor_id','revision',revision,'draft',case when op<>'cancel' then draft end,'destinations',destinations,'batch_due',batch_due,'pending_count',pending_count,'batch_messages',batch_snapshot,'weekly_dates',weekly_dates,'retry_fingerprint',retry_plan->>'fingerprint','paused_at',parent->>'paused_at');
  digest:=encode(sha256(convert_to(snapshot::text,'UTF8')),'hex');
  if p_phase='review' and proposed.fingerprint is distinct from digest then
   raise exception 'campaign_operation_preview_changed' using errcode='40001';end if;
@@ -308,10 +361,12 @@ begin
   end if;
   return jsonb_build_object('id',proposed.id,'campaign_id',campaign,'publication_id',publication,'revision',revision,'action',op,'title',draft->>'title',
    'planned_local',case when op='schedule' then draft->>'planned_local'
-    when op='cancel' then to_char(batch_due at time zone 'America/Sao_Paulo','YYYY-MM-DD"T"HH24:MI') end,
-   'pending_count',pending_count,'weekly_dates',weekly_dates,
+    when op in ('cancel','replace_schedule') then to_char(batch_due at time zone 'America/Sao_Paulo','YYYY-MM-DD"T"HH24:MI') end,
+   'pending_count',pending_count,'weekly_dates',weekly_dates,'new_local',new_local,
    'destinations',(select jsonb_agg(d->'name') from jsonb_array_elements(destinations) d),
-   'messages',case when op='cancel' then (select jsonb_agg(b->'text') from jsonb_array_elements(batch_snapshot) b)
+   'messages',case when op in ('pause','resume') then '[]'::jsonb
+    when op='retry' then coalesce((select jsonb_agg(b->'body') from jsonb_array_elements(retry_plan->'messages') b),'[]'::jsonb)
+    when op in ('cancel','replace_schedule') then (select jsonb_agg(b->'text') from jsonb_array_elements(batch_snapshot) b)
     else (select jsonb_agg(b->'text') from jsonb_array_elements(draft->'blocks') b) end);
  end if;
  if proposed.fingerprint is distinct from digest then
@@ -338,6 +393,29 @@ begin
   if jsonb_array_length(outcomes) is distinct from jsonb_array_length(weekly_dates) then
    raise exception 'campaign_operation_result_unavailable' using errcode='55000';end if;
   response:=jsonb_build_object('state','registered','publications',outcomes,'series_id',proposed.id);
+ elsif op='replace_schedule' then
+  perform public.neo_campaign_central_v1('edit_scheduled',jsonb_build_object('campaign_id',campaign,'publication_id',publication,
+   'batch_id',batch,'revision',revision,'confirmed',true));
+  if not exists(select 1 from neo_private.campaign_wa_rich_batches b where b.id=batch and b.cancelled_at is not null) then
+   raise exception 'campaign_operation_result_unavailable' using errcode='55000';end if;
+  response:=public.neo_campaign_central_v1('save',jsonb_build_object('campaign_id',campaign,'publication_id',publication,
+   'request_id',proposed.id,'revision',revision,'draft',draft||jsonb_build_object('planned_local',new_local)));
+  if (response->>'revision')::integer is distinct from revision+1 then
+   raise exception 'campaign_operation_result_unavailable' using errcode='55000';end if;
+  response:=public.neo_campaign_central_v1('schedule',jsonb_build_object('campaign_id',campaign,'publication_id',publication,
+   'request_id',proposed.id,'revision',revision+1,'confirmed',true,'local_time',new_local));
+  if (response->>'batch_id')::uuid is distinct from proposed.id then raise exception 'campaign_operation_result_unavailable' using errcode='55000';end if;
+  response:=jsonb_build_object('state','registered','batch_id',proposed.id);
+ elsif op in ('pause','resume') then
+  response:=public.neo_campaign_central_v1('set_enabled',jsonb_build_object('campaign_id',campaign,
+   'expected_enabled',intent->'expected_enabled','enabled',desired_enabled,'confirmed',true));
+  if response->'enabled' is distinct from to_jsonb(desired_enabled) then raise exception 'campaign_operation_result_unavailable' using errcode='55000';end if;
+  response:=jsonb_build_object('state',case when desired_enabled then 'resumed' else 'paused' end);
+ elsif op='retry' then
+  response:=public.neo_campaign_central_v1('retry_commit',retry_args||jsonb_build_object(
+   'request_id',proposed.id,'fingerprint',retry_plan->>'fingerprint','confirmed',true));
+  if (response->>'batch_id')::uuid is distinct from proposed.id then raise exception 'campaign_operation_result_unavailable' using errcode='55000';end if;
+  response:=jsonb_build_object('state','registered','batch_id',proposed.id);
  elsif op='cancel' then
   perform public.neo_campaign_central_v1('cancel',jsonb_build_object('campaign_id',campaign,'publication_id',publication,'batch_id',batch));
   if not exists(select 1 from neo_private.campaign_wa_rich_batches b where b.id=batch and b.cancelled_at is not null)

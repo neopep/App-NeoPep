@@ -849,7 +849,7 @@
      const matchesCurrent=item=>item.publication_id===publication.id&&item.revision===state.revision;
      if(proposal?.campaign_id!==publication.campaignId||(batch
       ? !Array.isArray(proposal.publications)||!proposal.publications.every(validItem)||!proposal.publications.some(matchesCurrent)
-      : !['publish','schedule','recurrence'].includes(proposal.action)||!matchesCurrent(proposal)||!validItem(proposal)||
+      : !['publish','schedule','recurrence','replace_schedule','pause','resume','retry'].includes(proposal.action)||!matchesCurrent(proposal)||!validItem(proposal)||
        (proposal.action==='recurrence'&&!Array.isArray(proposal.weekly_dates))))
       throw Error('Prévia indisponível.');
      openBrowserProposal(proposal,reviewControl);
@@ -864,6 +864,13 @@
     $('[data-confirm-summary]').textContent=items.length+' publicações · Horários de São Paulo';
     $('[data-confirm-content]').textContent=items.map(item=>
      [item.planned_local.replace('T',' '),item.title,...item.destinations,...item.messages].join(' · ')).join('\n\n');
+   }else if(['replace_schedule','pause','resume','retry'].includes(proposal.action)){
+    const questions={replace_schedule:'Substituir o agendamento?',pause:'Pausar esta campanha?',resume:'Retomar esta campanha?',retry:'Recuperar somente as mensagens elegíveis?'};
+    $('[data-confirm-question]').textContent=questions[proposal.action];
+    $('[data-confirm-summary]').textContent=[proposal.title,...proposal.destinations].filter(Boolean).join(' · ');
+    const details=proposal.action==='replace_schedule'?['Anterior: '+proposal.planned_local,'Novo: '+proposal.new_local+' (São Paulo)']:
+      proposal.action==='retry'?[proposal.pending_count+' mensagens elegíveis']:[];
+    $('[data-confirm-content]').textContent=[...details,...proposal.messages].join('\n');
    }else if(proposal.action==='recurrence'){
     $('[data-confirm-question]').textContent='Confirmar a série semanal?';
     $('[data-confirm-summary]').textContent=[proposal.title,...proposal.destinations].join(' · ');
@@ -882,6 +889,10 @@
    try{
     const result=await cloud.confirmCampaignOperation(proposal.id);
     if(!current()||!result)return;
+    if(['pause','resume'].includes(proposal.action)){
+     if(result.state!==(proposal.action==='pause'?'paused':'resumed'))throw Error('Resultado indisponível.');
+     tell(proposal.action==='pause'?'Campanha pausada.':'Campanha retomada.');onSaved?.();dialog.close();return;
+    }
     if(result.state!=='registered'||(proposal.action==='schedule_batch'
      ? result.publications?.length!==proposal.publications.length
      : proposal.action==='recurrence'? !result.series_id||result.publications?.length!==proposal.weekly_dates.length : !result.batch_id))throw Error('Resultado indisponível.');

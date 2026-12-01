@@ -27,7 +27,7 @@ const selection={channel,limit:{type:'integer',minimum:1,maximum:50},offset:{typ
 const deliveryStatus={enum:['unknown','cancelled','queued','scheduled','in_progress','needs_attention','partially_accepted','accepted','accepted_with_receipt','delivered','server_ack','send_error','partial','uncertain','video_conversion_failed','paused_previous_421','deadline_reached','checking_connection','reconnecting','connection_ready','computer_offline','authentication_required','connection_delayed','displayed','ended_or_cancelled','available_in_app']};
 const waMetrics={delivery_count:nullableInteger,server_ack_count:nullableInteger,send_error_count:nullableInteger,blocked_count:nullableInteger,video_conversion_count:nullableInteger};
 const waResult=object({...waMetrics,deadline_reached:{type:['boolean','null']},group_results:{type:['array','null'],items:object({name:nullableString,status:deliveryStatus,message_count:nullableInteger,...waMetrics,delivered_at:nullableString,failed_at:nullableString})},group_results_truncated:{type:['boolean','null']}});
-const schedule=object({due_at:nullableString,cancelled_at:nullableString,states:strings,configured_at:nullableString,sent_at:nullableString,origin:nullableString,delivery_status:deliveryStatus,message_count:nullableInteger,receipt_count:nullableInteger,group_count:nullableInteger,group_names:strings,whatsapp_result:waResult},['due_at','cancelled_at','states','configured_at','sent_at','origin','delivery_status','message_count','receipt_count','group_count','group_names']);
+const schedule=object({batch_id:{type:'string',format:'uuid'},due_at:nullableString,cancelled_at:nullableString,states:strings,configured_at:nullableString,sent_at:nullableString,origin:nullableString,delivery_status:deliveryStatus,message_count:nullableInteger,receipt_count:nullableInteger,group_count:nullableInteger,group_names:strings,whatsapp_result:waResult},['due_at','cancelled_at','states','configured_at','sent_at','origin','delivery_status','message_count','receipt_count','group_count','group_names']);
 const publication=object({id:{type:'string'},title:{type:'string'},revision:nullableInteger,
  schedules:{type:'array',items:schedule}});
 export const campaignTools=['list_campaigns','get_campaign'].map(name=>{
@@ -94,14 +94,19 @@ const weeklyRule={...object({start:{type:'string',format:'date'},end:{type:'stri
   {required:['days','day_times'],properties:{frequency:{const:'weekly'}},not:{anyOf:[{required:['time']},{required:['times']}]}}],
  anyOf:[{required:['days']},{required:['frequency'],properties:{frequency:{const:'daily'}}}]};
 campaignTools.push(
- {name:'prepare_operation_handoff',description:'Prepara uma confirmação de agendamento ou publicação de texto para revisão no editor de Teste.',
+ {name:'prepare_operation_handoff',description:'Prepara revisão no editor de Teste para publicação, agenda, substituição, pausa, retomada ou recuperação por destino.',
  annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false},
  inputSchema:{...object({channel:{enum:['whatsapp']},campaign_id:operationId,publication_id:operationId,
   publication_ids:{type:'array',items:operationId,uniqueItems:true,minItems:2,maxItems:30},
-  weekly_rule:weeklyRule,action:{enum:['schedule','publish','schedule_batch','recurrence']}},['channel','campaign_id','action']),
+  weekly_rule:weeklyRule,batch_id:operationId,new_local:{type:'string',pattern:'^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$'},
+  expected_enabled:{type:'boolean'},destination_selector:{type:'string',pattern:'^[a-f0-9]{64}$'},
+  action:{enum:['schedule','publish','schedule_batch','recurrence','replace_schedule','pause','resume','retry']}},['channel','campaign_id','action']),
   oneOf:[{properties:{action:{enum:['schedule','publish']}},required:['publication_id'],not:{anyOf:[{required:['publication_ids']},{required:['weekly_rule']}]}},
    {properties:{action:{const:'schedule_batch'}},required:['publication_ids'],not:{anyOf:[{required:['publication_id']},{required:['weekly_rule']}]}},
-   {properties:{action:{const:'recurrence'}},required:['publication_id','weekly_rule'],not:{required:['publication_ids']}}]},
+   {properties:{action:{const:'recurrence'}},required:['publication_id','weekly_rule'],not:{required:['publication_ids']}},
+   {properties:{action:{const:'replace_schedule'}},required:['publication_id','batch_id','new_local']},
+   {properties:{action:{enum:['pause','resume']}},required:['publication_id','expected_enabled']},
+   {properties:{action:{const:'retry'}},required:['publication_id','batch_id','destination_selector']}]},
  outputSchema:object({preview_id:operationId,state:{const:'pending'},instruction:{type:'string'}})},
  ...['duplicate_publication_draft','copy_campaign_channel_draft'].map(name=>({
   name,description:name==='duplicate_publication_draft'?'Duplica uma publicação como rascunho sem agendamento.':'Copia uma campanha para o outro canal exclusivamente como rascunhos.',
@@ -113,5 +118,5 @@ campaignTools.push(
  })),
  {name:'get_operation_result',description:'Consulta o resultado registrado na confirmação do titular. Registro de lote não implica entrega.',
  annotations:readAnnotation,inputSchema:object({channel:{enum:['whatsapp']},preview_id:operationId}),
- outputSchema:object({state:{enum:['pending','expired','registered','cancelled']},batch_id:operationId,series_id:operationId,publications:{type:'array',maxItems:30,items:object({publication_id:operationId,batch_id:operationId,state:{const:'registered'}})}},['state'])}
+ outputSchema:object({state:{enum:['pending','expired','registered','cancelled','paused','resumed']},batch_id:operationId,series_id:operationId,publications:{type:'array',maxItems:30,items:object({publication_id:operationId,batch_id:operationId,state:{const:'registered'}})}},['state'])}
 );

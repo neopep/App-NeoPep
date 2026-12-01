@@ -36,6 +36,7 @@ test('central adota revisões, salva publicações separadas e protege os agenda
   await db.exec(fs.readFileSync('tests/campaign-manual-delete.sql','utf8').replaceAll('cpslafpzjtbpmoxxysaa','qnuluspqfazdppciermw'));
   await apply('release/connect-ai/central-20261201/operation-confirmation.candidate.sql');
   await apply('release/connect-ai/central-20261201/operation-native.teste.candidate.sql');
+  await apply('tests/fixtures/connect/operation-edit-scheduled.sql');
   await apply('tests/campaign-operation-browser.sql');
   await apply('release/connect-ai/central-20261201/operation-native.teste.rollback.sql');
   await apply('release/campaign-central/postflight.sql');

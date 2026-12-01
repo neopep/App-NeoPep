@@ -44,7 +44,7 @@ const appStatus=batch=>{
  return 'unknown';
 };
 const schedules=(row,channel)=>batches(row).slice(0,20).map(batch=>({
- due_at:instant(batch.due_at),cancelled_at:instant(batch.cancelled_at),states:batchStates(batch),
+ ...(channel==='whatsapp'&&uuid(batch.id)?{batch_id:batch.id}:{}),due_at:instant(batch.due_at),cancelled_at:instant(batch.cancelled_at),states:batchStates(batch),
  configured_at:instant(batch.configured_at),sent_at:instant(batch.sent_at),
  origin:['publish','schedule','recurring'].includes(batch.origin)?batch.origin:null,
  delivery_status:channel==='app'?appStatus(batch):campaignStatus(batch),message_count:count(batch.message_count),receipt_count:count(batch.receipt_count),
@@ -73,6 +73,14 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
   }
   const recurringHandoff=handoff&&input.action==='recurrence';
   const batchHandoff=handoff&&input.action==='schedule_batch';
+  const operationalFields={
+   replace_schedule:{batch_id:uuid,new_local:value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)},
+   pause:{expected_enabled:value=>value===true},resume:{expected_enabled:value=>value===false},
+   retry:{batch_id:uuid,destination_selector:value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value)}
+  };
+  const operationFields=handoff&&Object.hasOwn(operationalFields,input.action)?operationalFields[input.action]:null;
+  if(handoff&&Object.keys(operationalFields).flatMap(key=>Object.keys(operationalFields[key]))
+   .some(key=>Object.hasOwn(input,key)&&!(operationFields&&Object.hasOwn(operationFields,key))))throw Error('INVALID_INPUT');
   if(handoff||operationResult){
    if(!operationHandoff||profile.name!=='test'||channel!=='whatsapp'||!principal.scopes.includes('campaigns:drafts'))
     throw Error('CAPABILITY_UNAVAILABLE');
@@ -81,7 +89,7 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
       input.publication_ids.length>30||!input.publication_ids.every(uuid)||new Set(input.publication_ids.map(id=>id.toLowerCase())).size!==input.publication_ids.length
     : input.publication_ids!==undefined||!uuid(input.publication_id)||
       (recurringHandoff?!input.weekly_rule||typeof input.weekly_rule!=='object'||Array.isArray(input.weekly_rule)
-       : input.weekly_rule!==undefined||!['schedule','publish'].includes(input.action))))||
+       : input.weekly_rule!==undefined||(!operationFields&&!['schedule','publish'].includes(input.action)||operationFields&&Object.entries(operationFields).some(([key,validate])=>!validate(input[key])) ))))||
       operationResult&&!uuid(input.preview_id))throw Error('INVALID_INPUT');
   }
   const proposal=operation==='review_publication_schedule';
@@ -108,7 +116,7 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
   const identity=await request(profile.supabaseOrigin+'/auth/v1/user',{...options,signal:AbortSignal.timeout(5000)});
   if(!identity.ok||(await identity.json()).id!==principal.ownerId)throw Error('FORBIDDEN');
   if(handoff||operationResult){
-   const p_data=handoff?{campaign_id:input.campaign_id,...(batchHandoff?{publication_ids:input.publication_ids}:{publication_id:input.publication_id}),action:input.action,...(recurringHandoff?{weekly_rule:input.weekly_rule}:{})}:{id:input.preview_id};
+   const p_data=handoff?{campaign_id:input.campaign_id,...(batchHandoff?{publication_ids:input.publication_ids}:{publication_id:input.publication_id}),action:input.action,...Object.fromEntries(Object.keys(operationFields||{}).map(key=>[key,input[key]])),...(recurringHandoff?{weekly_rule:input.weekly_rule}:{})}:{id:input.preview_id};
    const response=await request(profile.supabaseOrigin+'/rest/v1/rpc/neo_campaign_operation_browser_v1',{
     ...options,signal:AbortSignal.timeout(5000),method:'POST',headers:{...headers,'Content-Type':'application/json'},
     body:JSON.stringify({p_phase:handoff?'preview':'status',p_data})
@@ -120,7 +128,7 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
     if(!uuid(value?.id))throw Error('UPSTREAM_UNAVAILABLE');
     return {preview_id:value.id,state:'pending',instruction:'Abra a publicação no editor WhatsApp de Teste e use o código em Agendar → Revisar código. Confira e confirme diretamente no editor.'};
    }
-   if(!['pending','expired','registered','cancelled'].includes(value?.state))throw Error('UPSTREAM_UNAVAILABLE');
+   if(!['pending','expired','registered','cancelled','paused','resumed'].includes(value?.state))throw Error('UPSTREAM_UNAVAILABLE');
    if(value.publications!==undefined){
     if(value.state!=='registered'||!Array.isArray(value.publications)||value.publications.length<(uuid(value.series_id)?1:2)||
      value.publications.length>30||value.publications.some(item=>!uuid(item?.publication_id)||!uuid(item.batch_id)||item.state!=='registered'))

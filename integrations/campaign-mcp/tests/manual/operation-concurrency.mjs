@@ -50,6 +50,7 @@ try{
   '20261125222000_campaign_publication_delete.sql','20261125223000_campaign_recurrence_times.sql','20261125224000_campaign_manual_delete.sql',
   'auditoria-final-postflight.sql'])await apply('release/pacote-final-20261125/'+migration);
  await apply('tests/campaign-central.sql');
+ await apply('tests/fixtures/connect/operation-edit-scheduled.sql');
  await apply('release/connect-ai/central-20261201/operation-confirmation.candidate.sql');
  await apply('release/connect-ai/central-20261201/operation-native.teste.candidate.sql');
  const fixtureSql=file('tests/campaign-operation-browser.sql');
@@ -80,8 +81,9 @@ try{
  assert.deepEqual(await counts(),{approvals:before.approvals+1,batches:before.batches+2});
 
  const item=first.publications[0];
- const cancellation=await asActor(a,armToken,async tx=>{
-  const review=await operation(tx,'preview',{...base,action:'cancel',publication_id:item.publication_id,batch_id:item.batch_id});
+ const replacement=await asActor(a,armToken,async tx=>{
+  const review=await operation(tx,'preview',{...base,action:'replace_schedule',publication_id:item.publication_id,batch_id:item.batch_id,
+   new_local:new Date(Date.now()+4*86400000).toISOString().slice(0,16)});
   await operation(tx,'arm',{id:review.id});
   await tx`update neo_private.connect_campaign_operation_previews set armed_at=clock_timestamp()-interval '30 seconds' where id=${review.id}`;
   return review;
@@ -99,13 +101,13 @@ try{
    if(activity?.wait_event_type==='Lock')return;
    await delay(20);
   }
-  throw Error('O cancelamento não chegou a disputar a trava da mensagem');
+  throw Error('O substituição não chegou a disputar a trava da mensagem');
  });
  await Promise.race([acquired,claim]);
  const cancelToken={...confirmToken,amr:[{method:'totp',timestamp:confirmToken.amr[0].timestamp+1}]};
- const denied=assert.rejects(asActor(a,cancelToken,tx=>operation(tx,'confirm',{id:cancellation.id})),{code:'55000'});
+ const denied=assert.rejects(asActor(a,cancelToken,tx=>operation(tx,'confirm',{id:replacement.id})),{code:'55000'});
  started();
  await Promise.all([claim,denied]);
  assert.equal((await counts()).approvals,before.approvals+1);
- console.log('OK: dois backends, rollback, consumo único e cancelamento após claim pendente.');
+ console.log('OK: dois backends, rollback, consumo único e substituição após claim pendente.');
 }finally{await Promise.allSettled([a.end({timeout:2}),b.end({timeout:2})]);}

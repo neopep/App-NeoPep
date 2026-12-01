@@ -244,3 +244,29 @@ test('draft copies only use native copy contracts and do not call schedule or pu
  assert.equal(calls[0].p_data.planned_local,'');
  assert.equal(calls[1].p_data.request_id,request);
 });
+
+test('management proposals preserve typed input and never call privileged confirmation',async()=>{
+ const id='11111111-1111-4111-8111-111111111111';
+ const principal={id,ownerId:id,environment:'test',campaignAdmin:true,scopes:['campaigns:read','campaigns:drafts']};
+ const calls=[];
+ const read=createCampaignReader({publishableKey:'fixture',operationHandoff:true,sessionFor:async()=> 'session',
+  request:async(url,options)=>{
+   if(url.endsWith('/user'))return Response.json({id});
+   calls.push(JSON.parse(options.body));
+   return Response.json({id,state:'paused',destination:'private'});
+  }});
+ const base={channel:'whatsapp',campaign_id:id,publication_id:id};
+ for(const params of [
+  {action:'replace_schedule',batch_id:id,new_local:'2026-12-03T08:30'},
+  {action:'pause',expected_enabled:true},{action:'resume',expected_enabled:false},
+  {action:'retry',batch_id:id,destination_selector:'a'.repeat(64)}
+ ]){
+  const result=await read(principal,'prepare_operation_handoff',{...base,...params});
+  assert.equal(result.preview_id,id);
+  assert.equal(calls.at(-1).p_phase,'preview');
+  assert.deepEqual(calls.at(-1).p_data,{campaign_id:id,publication_id:id,...params});
+ }
+ await assert.rejects(read(principal,'prepare_operation_handoff',{...base,action:'retry',batch_id:id,destination_selector:'123@g.us'}),/INVALID_INPUT/);
+ assert.deepEqual(await read(principal,'get_operation_result',{channel:'whatsapp',preview_id:id}),{state:'paused'});
+ assert.equal(calls.at(-1).p_phase,'status');
+});

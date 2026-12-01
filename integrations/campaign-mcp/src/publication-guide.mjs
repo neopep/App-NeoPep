@@ -1,6 +1,6 @@
 import {creativeVersion,creativeMethods,creativePolicy} from './creative-context.mjs';
 // Canonical operational instructions. The live tool list is the authority on access.
-export const guideVersion='2026-12-01.9';
+export const guideVersion='2026-12-01.10';
 const strings={type:'array',items:{type:'string'}};
 const obj=properties=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
 export const publicationGuideSchema=obj({
@@ -27,6 +27,7 @@ const rules=[
  ['publico_app',['configure_app_audience'],['Público, pop-up, push e frequência conforme regras nativas.']],
  ['agendar',['prepare_schedule','confirm_schedule'],['Prévia de revisão, destinos e horários; confirmação vinculada à proposta.']],
  ['publicar',['prepare_publish','confirm_publish'],['Confirmação verificável antes do envio; sugestão de conteúdo não autoriza disparo.']],
+ ['gerenciar',['get_campaign','list_destinations','prepare_operation_handoff','get_operation_result'],['No WhatsApp de Teste, use o batch_id da publicação para replace_schedule e informe new_local em São Paulo. Para pause ou resume, informe expected_enabled conforme o estado consultado. Para retry, use o seletor opaco de list_destinations com o lote original. Abra a publicação no editor e revise o código antes de confirmar com TOTP. Consulte o resultado pelo código, sem presumir envio.']],
  ['recorrencia',['preview_recurrence','apply_recurrence'],['Mostrar datas exatas no fuso de Brasília. Na confirmação nativa de Teste, use frequency=daily para todos os dias ou frequency=weekly com days, e informe time ou times (até oito horários distintos). Para horários diferentes por dia, use days e day_times com chaves de 0 (domingo) a 6 (sábado) e um horário por dia. A série comporta até 24 ocorrências e exige revisão com TOTP.']],
  ['copiar_rascunhos',['duplicate_publication_draft','copy_campaign_channel_draft'],['Confirme a intenção de duplicar ou copiar e preserve o mesmo request_id ao retentar. Confira o novo rascunho na Central antes de preparar um agendamento.']],
  ['lotes',['create_draft_job','append_draft_job_items','seal_draft_job','get_draft_job_assembly','get_draft_job','run_draft_job_chunk','control_draft_job'],['Monte 1 a 60 rascunhos em partes de até seis; requisição MCP até 16 KiB. Consulte progresso de montagem e sele somente quando completo. Execute cada bloco explicitamente, sem agendar ou enviar. Preserve IDs e nunca repita resultado incerto automaticamente.']],
