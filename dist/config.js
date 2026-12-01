@@ -1,5 +1,6 @@
 /* Apenas configuração pública. Nunca inserir service_role ou segredos aqui. */
 window.NEO_CONFIG = Object.freeze({
+  nutritionProductionEnabled: true,
   supabaseUrl: 'https://cpslafpzjtbpmoxxysaa.supabase.co',
   supabasePublishableKey: 'sb_publishable_jZGrvy0CyOpXlaSiCooRdw_7Z2D_-1Y',
   authRedirectPath: '/neo/', // Compatibilidade com os callbacks já configurados no Supabase.

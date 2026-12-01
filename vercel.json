@@ -59,6 +59,7 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "integracao/minha-alimentacao-004-producao": false,
       "fix/campanhas-finalizacao-014-v2": false,
       "fix/connect-controle-remoto-producao-014": false,
       "fix/tema-escuro-producao-etapa-016": false,

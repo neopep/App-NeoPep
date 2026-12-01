@@ -1,0 +1,71 @@
+{
+  "captured_at": "2026-12-01T13:05:55.135536+00:00",
+  "nutrition": null,
+  "claims": null,
+  "bucket": {
+    "id": "neo-private",
+    "public": false,
+    "file_size_limit": 5242880,
+    "allowed_mime_types": [
+      "image/jpeg",
+      "image/png",
+      "image/webp"
+    ]
+  },
+  "policies": [
+    {
+      "schemaname": "storage",
+      "tablename": "objects",
+      "policyname": "neo_object_delete",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "authenticated"
+      ],
+      "cmd": "DELETE",
+      "qual": "((bucket_id = 'neo-private'::text) AND ((storage.foldername(name))[1] = (( SELECT auth.uid() AS uid))::text))",
+      "with_check": null
+    },
+    {
+      "schemaname": "storage",
+      "tablename": "objects",
+      "policyname": "neo_object_insert",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "authenticated"
+      ],
+      "cmd": "INSERT",
+      "qual": null,
+      "with_check": "((bucket_id = 'neo-private'::text) AND ((storage.foldername(name))[1] = (( SELECT auth.uid() AS uid))::text) AND neo_has_consent('health'::text) AND neo_has_consent('photos'::text) AND neo_has_consent('terms'::text))"
+    },
+    {
+      "schemaname": "storage",
+      "tablename": "objects",
+      "policyname": "neo_object_select",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "authenticated"
+      ],
+      "cmd": "SELECT",
+      "qual": "((bucket_id = 'neo-private'::text) AND ((storage.foldername(name))[1] = (( SELECT auth.uid() AS uid))::text))",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "neo_consents",
+      "policyname": "neo_consent_read",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "authenticated"
+      ],
+      "cmd": "SELECT",
+      "qual": "(user_id = ( SELECT auth.uid() AS uid))",
+      "with_check": null
+    }
+  ],
+  "consent_constraints": [
+    "PRIMARY KEY (user_id, purpose, version)",
+    "CHECK ((purpose = ANY (ARRAY['health'::text, 'terms'::text, 'photos'::text])))",
+    "FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE",
+    "CHECK ((version = '2026-11-v1'::text))"
+  ]
+}

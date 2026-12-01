@@ -1,0 +1,8 @@
+# Fontes para o catálogo de alimentos
+
+Consulta em 1/12/2026. A entrega mantém o cadastro manual. Nenhuma base foi importada.
+
+| Fonte | O que a publicação permite ou restringe | Possibilidade para a integração |
+|---|---|---|
+| TBCA | O portal descreve acesso livre online e atribui créditos aos autores. Páginas de composição estatística vedam reprodução total ou parcial e exigem citação quando a informação é usada. O material complementar de resposta glicêmica de janeiro de 2025 informa CC BY-NC-ND 4.0, com restrições de uso comercial e de adaptação. Essa licença se refere ao material específico. | Referenciar o portal. Solicitar autorização escrita para extração, transformação em catálogo e redistribuição comercial da edição pretendida. [Portal TBCA](https://www.tbca.net.br/) · [Exemplo de página da base](https://www.tbca.net.br/base-dados/int_composicao_estatistica.php?n0REd3kv7e86D%2BViXWYUnQ%3D%3D=ZQK4R8jyeyi%2F%2FO%2Bmfftltw%3D%3D) · [Publicação complementar](https://www.tbca.net.br/arquivosestaticos/Tabelas_Complementares-Resposta-Glicemica_JAN2025.pdf#page=2) |
+| TACO | A ficha da quarta edição do NEPA/Unicamp permite reprodução total ou parcial quando a fonte é citada. A ficha consultada não estabelece condição comercial expressa nem licencia explicitamente adaptação ou redistribuição como catálogo estruturado. | A edição é candidata a integração atribuída. Confirmar com o titular se a permissão cobre normalização dos dados, uso comercial no aplicativo e redistribuição. Registrar edição, autoria e origem de cada entrada. [TACO, quarta edição](https://nepa.unicamp.br/wp-content/uploads/sites/27/2023/10/taco_4_edicao_ampliada_e_revisada.pdf#page=4) |
