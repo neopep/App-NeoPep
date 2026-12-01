@@ -47,6 +47,10 @@ test('OAuth usa transação SQL para troca única, rotação e revogação por r
   }))).json();
   const upstreamToken=await new SignJWT({}).setProtectedHeader({alg:'ES256'}).setExpirationTime('5m').sign(privateKey);
   const link={id:connectionId,ownerId};
+  const steppedUp=await new SignJWT({aal:'aal2',amr:[{method:'totp',timestamp:100}]}).setProtectedHeader({alg:'ES256'})
+   .setExpirationTime('5m').sign(privateKey);
+  assert.equal(await invoke('/session/bind',{...link,token:steppedUp}),false);
+  assert.equal(await invoke('/session/read',link),null);
   assert.equal(await invoke('/session/bind',{...link,token:upstreamToken}),true);
   const [sealed]=(await db.query('select ciphertext from neo_private.connect_ai_sessions')).rows;
   assert.match(sealed.ciphertext,/^[a-f0-9]+$/);

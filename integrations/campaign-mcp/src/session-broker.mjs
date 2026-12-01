@@ -1,3 +1,5 @@
+import {createMediaBroker} from './media-broker.mjs';
+import {createDraftJobBroker} from './draft-job-broker.mjs';
 import {testProfile} from './environments.mjs';
 import postgres from 'postgres';
 import {decodeJwt} from 'jose';
@@ -6,6 +8,10 @@ import {createNeoSession} from './neo-session.mjs';
 const encoder=new TextEncoder(),decoder=new TextDecoder();
 const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
 const unhex=value=>Uint8Array.from(value.match(/../g),byte=>parseInt(byte,16));
+function containsStepUp(token){
+ const {aal,amr}=decodeJwt(token);
+ return aal==='aal2'||(Array.isArray(amr)&&amr.some(entry=>['totp','mfa/totp'].includes(entry?.method)));
+}
 const liveConnection=row=>row&&!row.revoked_at&&Date.parse(row.expires_at)>Date.now();
 
 export async function openSessionBroker(env,request=fetch,connect=postgres,profile=testProfile){
@@ -17,11 +23,17 @@ export async function openSessionBroker(env,request=fetch,connect=postgres,profi
   const [row]=await sql`select project_ref from neo_private.connect_ai_environment`;
   if(row?.project_ref!==profile.project)throw Error('BROKER_ENVIRONMENT_MISMATCH');
  }
+ async function draftsAllowed(){
+  if(profile.name!=='test'||env.NEO_CONNECT_AI_DRAFTS!=='1')return false;
+  const [row]=await sql`select drafts_enabled from neo_private.connect_ai_environment where project_ref=${profile.project}`;
+  return row?.drafts_enabled===true;
+ }
  const verify=createNeoSession({publishableKey:env.NEO_CONNECT_AI_SUPABASE_PUBLISHABLE_KEY,request,profile});
  const aad=(id,ownerId)=>encoder.encode(JSON.stringify([id,ownerId]));
  async function getConnection(id){
-  const [row]=await sql`select id,owner_id,client_id, expires_at,revoked_at
-   from neo_private.connect_ai_connections where id=${id}`;
+  const [row]=profile.name==='test'&&env.NEO_CONNECT_AI_DRAFTS==='1'
+   ?await sql`select id,owner_id,client_id,expires_at,revoked_at,scopes from neo_private.connect_ai_connections where id=${id}`
+   :await sql`select id,owner_id,client_id,expires_at,revoked_at from neo_private.connect_ai_connections where id=${id}`;
   return row;
  }
  async function readSession(id,ownerId){
@@ -30,22 +42,39 @@ export async function openSessionBroker(env,request=fetch,connect=postgres,profi
    where s.connection_id=${id} and c.owner_id=${ownerId} and c.revoked_at is null
    and s.expires_at>now() and c.expires_at>now()`;
   if(!row)return null;
-  return decoder.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unhex(row.iv),additionalData:aad(id,ownerId)},key,unhex(row.ciphertext)));
+  const token=decoder.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unhex(row.iv),additionalData:aad(id,ownerId)},key,unhex(row.ciphertext)));
+  return profile.name==='test'&&containsStepUp(token)?null:token;
  }
+ async function authorizedDraftConnection(id,ownerId){
+  if(profile.name!=='test'||!await draftsAllowed())return false;
+  const row=await getConnection(id);
+  if(!liveConnection(row)||row.owner_id!==ownerId||!row.scopes?.includes('campaigns:drafts')||!row.scopes?.includes('campaigns:read'))return false;
+  const token=await readSession(id,ownerId);
+  if(!token)return false;
+  const checked=await verify(token,'inspect',{id});
+  return checked.ownerId===ownerId&&checked.data?.id===id&&!checked.data.revoked_at&&checked.data.scopes?.includes('campaigns:drafts')===true;
+ }
+ const jobBroker=createDraftJobBroker({sql,authorize:async(id,ownerId)=>env.NEO_CONNECT_AI_JOBS==='1'&&await authorizedDraftConnection(id,ownerId)});
+ const mediaBroker=createMediaBroker({sql,authorize:async(id,ownerId)=>env.NEO_CONNECT_AI_MEDIA==='1'&&await authorizedDraftConnection(id,ownerId)});
  return {
-  verifyDatabase,
+  verifyDatabase,draftsAllowed,
   close:()=>sql.end({timeout:2}),
   async fetch(req){
    const p=new URL(req.url).pathname;
    const d=await req.json();
    let result=null;
-   if(p==='/consent/claim'){
+   if(p.startsWith('/jobs/'))return jobBroker(p,d);
+   if(p==='/media/ticket')return mediaBroker(d);
+   if(p==='/environment/drafts'){
+    result=await draftsAllowed();
+   }else if(p==='/consent/claim'){
     const digest=hex(await crypto.subtle.digest('SHA-256',encoder.encode(d.proof)));
     await sql`delete from neo_private.connect_ai_consent_claims where expires_at<now()`;
     const rows=await sql`insert into neo_private.connect_ai_consent_claims (proof,expires_at)
      values (${digest},now()+interval '2 minutes') on conflict do nothing returning proof`;
     result=rows.length===1;
    }else if(p==='/session/bind'){
+    if(profile.name==='test'&&containsStepUp(d.token))return Response.json(false);
     const expiry=new Date(decodeJwt(d.token).exp*1000);
     const iv=crypto.getRandomValues(new Uint8Array(12));
     const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(d.id,d.ownerId)},key,encoder.encode(d.token));
@@ -61,7 +90,7 @@ export async function openSessionBroker(env,request=fetch,connect=postgres,profi
    }else if(p==='/connection/read'){
     const row=await getConnection(d.id);
     if(liveConnection(row))result={id:row.id,ownerId:row.owner_id,clientId:row.client_id,expiresAt:Date.parse(row.expires_at),
-     environment:profile.name,resource:profile.resource,scopes:['campaigns:read']};
+     environment:profile.name,resource:profile.resource,scopes:await draftsAllowed()?row.scopes??['campaigns:read']:['campaigns:read']};
    }else if(p==='/grant/register'){
     await sql`insert into neo_private.connect_ai_oauth_grants (digest,connection_id,kind,redirect_uri,challenge,expires_at)
      values (${d.digest},${d.connectionId},'code',${d.redirectUri},${d.challenge},${new Date(d.expiresAt)})`;
@@ -76,7 +105,7 @@ export async function openSessionBroker(env,request=fetch,connect=postgres,profi
     if(checked.ownerId!==row.owner_id||!checked.data||checked.data.revoked_at)return Response.json(null);
     const [query]=await sql`select neo_private.connect_ai_rotate_grant(
      ${d.digest},${d.kind},${d.clientId},${d.redirectUri},${d.challenge},${d.nextDigest}) as rotated`;
-    result=query.rotated;
+    result=query.rotated?{...query.rotated,scopes:await draftsAllowed()?row.scopes??['campaigns:read']:['campaigns:read']}:null;
    }else return new Response(null,{status:404});
    return Response.json(result);
   }
