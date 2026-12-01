@@ -67,6 +67,8 @@ def main():
     state=json.loads(out('docker','inspect',SCANNER))[0]
     h=state['HostConfig']
     expected_image=out('docker','image','inspect','neopep-validator:clamd-1.4.7-audit','--format','{{.Id}}')
+    binds=[m for m in state['Mounts'] if m['Type']=='bind']
+    other=[m for m in state['Mounts'] if m['Type']!='bind']
     if not (state['State']['Running'] and state['Image']==expected_image
             and state['Config']['User']=='65532:65532' and h['NetworkMode']=='none'
             and h['ReadonlyRootfs'] and not h['Privileged'] and 'ALL' in h['CapDrop']
@@ -74,8 +76,10 @@ def main():
             and h['Memory']==h['MemorySwap']==2147483648
             and h['NanoCpus']==1000000000 and h['PidsLimit']==64
             and not h.get('PortBindings') and set(h.get('Tmpfs') or {})=={'/tmp'}
-            and {m['Destination'] for m in state['Mounts']}=={'/var/lib/clamav','/etc/neo-clamd.conf'}
-            and all(not m['RW'] for m in state['Mounts'])):
+            and {'noexec','nosuid','nodev','size=64m'}.issubset(set(h['Tmpfs']['/tmp'].split(',')))
+            and {m['Destination'] for m in binds}=={'/var/lib/clamav','/etc/neo-clamd.conf'}
+            and all(not m['RW'] for m in binds)
+            and all(m['Type']=='tmpfs' and m['Destination']=='/tmp' for m in other)):
         raise RuntimeError('candidate isolation configuration mismatch')
     print('ISOLATION_CONFIG_OK',flush=True)
     scanner_id=state['Id']
