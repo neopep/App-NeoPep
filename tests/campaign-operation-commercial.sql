@@ -11,6 +11,10 @@ begin
     'preview',jsonb_build_object('messages',jsonb_build_array(jsonb_build_object('kind','text','body','Oferta fictícia'))));
  elsif action='product_publish' then
   assert data->'scheduled'='true'::jsonb and data->>'fingerprint'=fingerprint;
+  if current_setting('neo_test.fail_commercial_after_first',true)='yes'
+   and nullif(current_setting('neo_test.commercial_published',true),'') is not null then
+   raise exception 'simulated_second_native_publish_failure' using errcode='55000';
+  end if;
   perform set_config('neo_test.commercial_published',data->>'request_id',true);
   return jsonb_build_object('batch_id',data->'request_id');
  end if;
@@ -67,6 +71,14 @@ begin
   exception when sqlstate '55000' then assert sqlerrm='campaign_operation_media_execution_unverified';end;
   assert not exists(select 1 from neo_private.connect_campaign_operation_confirmations where id=(batch_claim->>'id')::uuid);
   update neo_private.connect_campaign_operation_gate set media_execution_verified=true where singleton;
+  perform set_config('neo_test.fail_commercial_after_first','yes',true);
+  begin
+   perform public.neo_campaign_operation_browser_v1('confirm',batch_claim);
+   raise exception 'second native mutation should fail';
+  exception when sqlstate '55000' then assert sqlerrm='simulated_second_native_publish_failure';end;
+  assert nullif(current_setting('neo_test.commercial_published',true),'') is null;
+  assert not exists(select 1 from neo_private.connect_campaign_operation_confirmations where id=(batch_claim->>'id')::uuid);
+  perform set_config('neo_test.fail_commercial_after_first','no',true);
   result:=public.neo_campaign_operation_browser_v1('confirm',batch_claim);
   assert jsonb_array_length(result->'publications')=2;
   assert result=public.neo_campaign_operation_browser_v1('confirm',batch_claim);
