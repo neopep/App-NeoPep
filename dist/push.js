@@ -76,6 +76,7 @@ window.NeoPush=(()=>{
    const sub=existing||await timeout(reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes}),20000,'O aparelho não concluiu a assinatura. Feche e abra o aplicativo pelo ícone e tente novamente.');
    if(window.NeoCloud.user?.id!==account)throw Error('A sessão foi atualizada durante a ativação. Tente novamente.');
    try{await register(sub)}catch(err){if(!existing)await sub.unsubscribe().catch(()=>{});throw err}
+   await timeout(window.NeoCloud.campaignPushPreference(true),10000,'Não foi possível habilitar os avisos de campanhas.');
    active=true;lastStatus='Tudo certo. Este dispositivo receberá os avisos habilitados.';paint('Notificações ativadas e registradas neste dispositivo.');message(lastStatus);document.querySelector('[data-push-invite]')?.remove();document.dispatchEvent(new CustomEvent('neo:push-state',{detail:{active:true}}));return true;
   })().finally(()=>{busy=false;activationTask=null;paint()});
   busy=true;paint();return activationTask;
@@ -86,17 +87,17 @@ window.NeoPush=(()=>{
   let removed=false;try{if(window.NeoCloud.user)await timeout(window.NeoCloud.pushDevice('remove',sub.toJSON()),12000,'Falha ao remover o dispositivo.'),removed=true}catch{}
   const unsubscribed=await timeout(sub.unsubscribe(),12000,'O aparelho demorou para desativar as notificações.');if(!removed&&!unsubscribed)throw Error('Não foi possível desativar. Tente novamente antes de sair.');active=false;
  }
- function invite(){
-  if(document.querySelector('[data-push-invite]')||active||busy||prompted||localStorage.getItem(inviteKey)==='1'||!window.NeoCloud?.user||!configured()||!supports()||(ios()&&!installed())||Notification.permission==='denied'||document.querySelector('[data-arrival]'))return false;
-  prompted=true;const root=document.createElement('div');root.className='push-invite';root.dataset.pushInvite='';root.innerHTML='<section class="card push-invite-card" role="dialog" aria-modal="true" aria-labelledby="pushInviteTitle"><span class="push-invite-icon" aria-hidden="true">♢</span><p class="eyebrow">NÃO PERCA NENHUMA ATUALIZAÇÃO</p><h2 id="pushInviteTitle">Ative as notificações</h2><p class="sub">Receba lembretes e avisos importantes mesmo quando o NeoPep estiver fechado. Você pode desativar depois em Lembretes.</p><div class="push-invite-actions"><button class="primary full" type="button" data-push="enable">Ativar notificações</button><button class="text-btn full" type="button" data-push-invite-later>Agora não</button></div><p class="push-invite-status" data-push-invite-status role="status"></p></section>';document.body.append(root);root.querySelector('[data-push="enable"]').focus();return true;
+ function invite(renew=false){
+  if(document.querySelector('[data-push-invite]')||(!renew&&active)||busy||prompted||(!renew&&localStorage.getItem(inviteKey)==='1')||!window.NeoCloud?.user||!configured()||!supports()||(ios()&&!installed())||Notification.permission==='denied'||document.querySelector('[data-arrival]'))return false;
+  prompted=true;const root=document.createElement('div');root.className='push-invite';root.dataset.pushInvite='';root.innerHTML='<section class="card push-invite-card" role="dialog" aria-modal="true" aria-labelledby="pushInviteTitle"><span class="push-invite-icon" aria-hidden="true">♢</span><p class="eyebrow">NÃO PERCA NENHUMA ATUALIZAÇÃO</p><h2 id="pushInviteTitle">Ative as notificações</h2><p class="sub">Receba lembretes e avisos importantes mesmo quando o NeoPep estiver fechado. Você pode desativar depois em Lembretes.</p><div class="push-invite-actions"><button class="primary full" type="button" data-push="enable">Ativar notificações</button><button class="text-btn full" type="button" data-push-invite-later>Agora não</button></div><p class="push-invite-status" data-push-invite-status role="status"></p></section>';if(renew){root.querySelector('.push-invite-card .sub').textContent='Receba também notificações de campanhas do NeoPep. Seus avisos atuais continuarão ativos.';root.dataset.campaignRenew=window.NeoCloud.user.id;}document.body.append(root);root.querySelector('[data-push="enable"]').focus();return true;
  }
  async function maybePrompt(){
   if(prompted||!supports()||document.querySelector('[data-arrival], #privacyPreferences')||!window.NeoCloud?.user||window.NeoCloud.onboardingComplete===false)return false;
-  if(Notification.permission==='granted'){await sync();localStorage.setItem(inviteKey,'1');return false}
+  if(Notification.permission==='granted'){const ok=await sync();const owner=window.NeoCloud?.user?.id;if(ok&&owner&&!localStorage.getItem('neo-campaign-invite-01441:'+owner)){try{const allowed=await window.NeoCloud.campaignPushPreference();if(owner===window.NeoCloud?.user?.id&&!allowed)return invite(true);}catch{}}localStorage.setItem(inviteKey,'1');return false}
   return invite();
  }
  document.addEventListener('click',async event=>{
-  if(event.target.closest('[data-push-invite-later]')){localStorage.setItem(inviteKey,'1');document.querySelector('[data-push-invite]')?.remove();return}
+  if(event.target.closest('[data-push-invite-later]')){localStorage.setItem(inviteKey,'1');const renewal=document.querySelector('[data-campaign-renew]');if(renewal)localStorage.setItem('neo-campaign-invite-01441:'+renewal.dataset.campaignRenew,'1');document.querySelector('[data-push-invite]')?.remove();return}
   const button=event.target.closest('[data-push]');if(!button||busy)return;
   if(button.dataset.push==='disable'){busy=true;paint();message('Desativando…');try{await detach();message('Notificações desativadas neste dispositivo.')}catch(err){message(err.message||'Não foi possível desativar.')}finally{busy=false;paint()}return}
   message('Iniciando a ativação…');

@@ -2178,6 +2178,7 @@ function campaignRecipientProduct(catalog,block){
 }
 function campaignRecipientShell(dialog,item,rich){
   dialog.className='neo-campaign-dialog neo-campaign-recipient';
+  Object.assign(dialog.style,{position:'fixed',inset:'0',margin:'auto',width:'min(440px, calc(100% - 32px))',height:'fit-content',maxHeight:'min(82dvh, 760px)',overflowY:'auto',borderRadius:'20px'});
   dialog.setAttribute('aria-label','Campanha NeoPep');
   dialog.innerHTML=`<form class="neo-campaign-dismiss" method="dialog"><button type="submit" class="icon-btn" aria-label="Fechar campanha" autofocus>×</button></form>
    <div data-campaign-cover>${!rich&&item.image_url&&!item.image_path?`<img src="${esc(item.image_url)}" alt="">`:''}</div>
@@ -2215,10 +2216,6 @@ function renderCampaignBlocks(dialog,blocks,owner,onClicked){
     section.replaceChildren();
     if(!product){text(section,'Produto indisponível.');return;}
     const money=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
-    text(section,product.name);
-    text(section,product.sale===null?money.format(product.price/100):
-     'De '+money.format(product.price/100)+' por '+money.format(product.sale/100));
-    text(section,block.text);
     const images=dialog.classList.contains('neo-campaign-recipient')&&product.paths.length>1?campaignImageGallery():section;
     if(images!==section)section.append(images);
     for(const path of product.paths){
@@ -2231,6 +2228,8 @@ function renderCampaignBlocks(dialog,blocks,owner,onClicked){
      }else images.append(img);
      void Cloud.shopPhotoURL(path).then(url=>{if(alive())img.src=url;}).catch(()=>img.remove());
     }
+    const name=document.createElement('strong');name.textContent=product.name;section.append(name);
+    const price=document.createElement('div');price.style.fontSize='1.3rem';price.style.fontWeight='700';if(product.sale!==null){const before=document.createElement('del');before.textContent=money.format(product.price/100);before.style.cssText='display:block;font-size:.8rem;opacity:.7';price.append(before);const badge=document.createElement('small');badge.textContent=' −'+Math.round(100*(1-product.sale/product.price))+'%';badge.style.color='var(--good)';price.append(document.createTextNode(money.format(product.sale/100)),badge);}else price.textContent=money.format(product.price/100);section.append(price);text(section,block.text);
     const button=document.createElement('button');
     button.type='button';button.className='secondary';button.textContent='Abrir produto';
     button.addEventListener('click',()=>{if(!alive())return;onClicked?.();dialog.close();window.NeoShop?.openCampaignProduct?.(product.id,Cloud.user);void go('loja');});
