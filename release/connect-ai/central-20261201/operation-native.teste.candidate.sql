@@ -15,7 +15,8 @@ create table neo_private.connect_campaign_operation_previews (
  result jsonb,
  browser_session uuid,
  armed_at timestamptz,
- confirmed_totp_at bigint
+ confirmed_totp_at bigint,
+ batch_members jsonb
 );
 create unique index connect_campaign_operation_totp_once
  on neo_private.connect_campaign_operation_previews(browser_session,confirmed_totp_at)
@@ -52,6 +53,19 @@ declare
  session_id uuid;
  totp_at bigint;
  batch_snapshot jsonb;
+ item_id uuid;
+ members jsonb:='[]'::jsonb;
+ member jsonb;
+ item_preview jsonb;
+ item_previews jsonb:='[]'::jsonb;
+ outcomes jsonb:='[]'::jsonb;
+ item_fingerprint text;
+ weekly_rule jsonb;
+ weekly_dates jsonb;
+ weekly_start date;
+ weekly_end date;
+ weekly_today date;
+
 begin
  if actor is null or neo_private.campaign_admin_allowed() is distinct from true
   or rtrim(coalesce(auth.jwt()->>'iss',''),'/')<>'https://qnuluspqfazdppciermw.supabase.co/auth/v1'
@@ -105,8 +119,79 @@ begin
  else raise exception 'campaign_operation_invalid' using errcode='22023';
  end if;
  op:=intent->>'action';
- if jsonb_typeof(intent) is distinct from 'object' or (intent-array['action','campaign_id','publication_id','batch_id'])<>'{}'::jsonb
-  or op is null or op not in ('schedule','publish','cancel')
+ if op='schedule_batch' then
+  if jsonb_typeof(intent) is distinct from 'object'
+   or (intent-array['action','campaign_id','publication_ids'])<>'{}'::jsonb
+   or jsonb_typeof(intent->'publication_ids') is distinct from 'array' then
+   raise exception 'campaign_operation_invalid' using errcode='22023';end if;
+  campaign:=(intent->>'campaign_id')::uuid;
+  if campaign is null or jsonb_array_length(intent->'publication_ids') not between 2 and 30
+   or (select count(distinct id::uuid) from jsonb_array_elements_text(intent->'publication_ids') as ids(id))
+    <>jsonb_array_length(intent->'publication_ids') then
+   raise exception 'campaign_operation_invalid' using errcode='22023';end if;
+  if p_phase='preview' then
+   -- Use a stable lock order for overlapping cronograms of the same campaign.
+   for item_id in select id::uuid from jsonb_array_elements_text(intent->'publication_ids') as ids(id) order by 1 loop
+    item_preview:=public.neo_campaign_operation_browser_v1('preview',jsonb_build_object(
+     'action','schedule','campaign_id',campaign,'publication_id',item_id));
+    select fingerprint into strict item_fingerprint from neo_private.connect_campaign_operation_previews
+     where id=(item_preview->>'id')::uuid and owner_id=actor;
+    members:=members||jsonb_build_array(jsonb_build_object('id',item_preview->>'id','fingerprint',item_fingerprint));
+    item_previews:=item_previews||jsonb_build_array(item_preview-'id');
+   end loop;
+  else
+   members:=proposed.batch_members;
+   if jsonb_typeof(members) is distinct from 'array' or jsonb_array_length(members)<>jsonb_array_length(intent->'publication_ids') then
+    raise exception 'campaign_operation_preview_changed' using errcode='40001';end if;
+   for member in select value from jsonb_array_elements(members) loop
+    item_preview:=public.neo_campaign_operation_browser_v1('review',jsonb_build_object('id',member->'id'));
+    item_previews:=item_previews||jsonb_build_array(item_preview-'id');
+   end loop;
+  end if;
+  -- Hash the ordered native snapshots, independent of randomly allocated preview IDs.
+  snapshot:=jsonb_build_object('owner',actor,'environment','test','campaign',campaign,
+   'snapshots',(select jsonb_agg(m->'fingerprint' order by n) from jsonb_array_elements(members) with ordinality as items(m,n)));
+  digest:=encode(sha256(convert_to(snapshot::text,'UTF8')),'hex');
+  if p_phase='preview' then
+   insert into neo_private.connect_campaign_operation_previews(owner_id,intent,fingerprint,expires_at,batch_members)
+    values(actor,intent,digest,(select min(child.expires_at)
+    from jsonb_array_elements(members) m join neo_private.connect_campaign_operation_previews child
+      on child.id=(m->>'id')::uuid),members) returning * into proposed;
+  elsif digest is distinct from proposed.fingerprint then
+   raise exception 'campaign_operation_preview_changed' using errcode='40001';
+  end if;
+  if p_phase in ('preview','review') then
+   return jsonb_build_object('id',proposed.id,'action',op,'campaign_id',campaign,'publications',item_previews);
+  end if;
+  issued:=clock_timestamp();
+  if proposed.expires_at<=issued then raise exception 'campaign_operation_expired' using errcode='55000';end if;
+  update neo_private.connect_campaign_operation_previews set confirmed_totp_at=totp_at where id=proposed.id;
+  insert into neo_private.connect_campaign_operation_confirmations
+   (id,owner_id,environment,campaign_id,publication_id,revision,action,fingerprint,confirmed_at,expires_at)
+   values(proposed.id,actor,'test',campaign,(item_previews->0->>'publication_id')::uuid,
+    (item_previews->0->>'revision')::integer,'schedule',digest,issued,proposed.expires_at);
+  if not neo_private.connect_campaign_consume_confirmation(proposed.id,actor,'test',campaign,
+   (item_previews->0->>'publication_id')::uuid,(item_previews->0->>'revision')::integer,'schedule',digest) then
+   raise exception 'campaign_operation_confirmation_required' using errcode='55000';end if;
+  -- All members were verified under native locks before the first mutation.
+  for item_preview,member in select a.value,b.value
+   from jsonb_array_elements(item_previews) with ordinality a
+   join jsonb_array_elements(members) with ordinality b using(ordinality) order by a.ordinality loop
+   response:=public.neo_campaign_central_v1('schedule',jsonb_build_object(
+    'campaign_id',campaign,'publication_id',item_preview->'publication_id','request_id',member->'id',
+    'revision',item_preview->'revision','confirmed',true,'local_time',item_preview->'planned_local'));
+   if nullif(response->>'batch_id','') is null then
+    raise exception 'campaign_operation_result_unavailable' using errcode='55000';end if;
+   outcomes:=outcomes||jsonb_build_array(jsonb_build_object('publication_id',item_preview->'publication_id',
+    'batch_id',(response->>'batch_id')::uuid,'state','registered'));
+  end loop;
+  response:=jsonb_build_object('state','registered','publications',outcomes);
+  update neo_private.connect_campaign_operation_previews set result=response where id=proposed.id;
+  return response;
+ end if;
+ if jsonb_typeof(intent) is distinct from 'object' or (intent-array['action','campaign_id','publication_id','batch_id','weekly_rule'])<>'{}'::jsonb
+  or op is null or op not in ('schedule','publish','cancel','recurrence')
+  or (intent ? 'weekly_rule') is distinct from (op='recurrence')
   or (intent ? 'batch_id') is distinct from (op='cancel') then
   raise exception 'campaign_operation_invalid' using errcode='22023'; end if;
  campaign:=(intent->>'campaign_id')::uuid;
@@ -163,8 +248,34 @@ begin
  if destinations is null or jsonb_array_length(destinations)<>jsonb_array_length(native_ids) then
   raise exception 'campaign_operation_destination_unavailable' using errcode='42501';end if;
  end if;
+ if op='recurrence' then
+  weekly_rule:=intent->'weekly_rule';
+  if jsonb_typeof(weekly_rule) is distinct from 'object' or
+   (weekly_rule-array['start','end','time','days','count'])<>'{}'::jsonb or
+   coalesce(weekly_rule->>'start','') !~ '^\d{4}-\d{2}-\d{2}$' or
+   coalesce(weekly_rule->>'end','') !~ '^\d{4}-\d{2}-\d{2}$' or
+   coalesce(weekly_rule->>'time','') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' or
+   coalesce(weekly_rule->>'count','') !~ '^[1-9][0-9]?$' or
+   jsonb_typeof(weekly_rule->'days') is distinct from 'array' then
+   raise exception 'campaign_operation_invalid' using errcode='22023';end if;
+  weekly_start:=(weekly_rule->>'start')::date;
+  weekly_end:=(weekly_rule->>'end')::date;
+  weekly_today:=(now() at time zone 'America/Sao_Paulo')::date;
+  if weekly_start<weekly_today or weekly_end<weekly_start or weekly_end>weekly_today+89 or
+   (weekly_rule->>'count')::int>24 or jsonb_array_length(weekly_rule->'days') not between 1 and 7 or
+   exists(select 1 from jsonb_array_elements(weekly_rule->'days') d where jsonb_typeof(d)<>'number' or d::text!~'^[0-6]$') then
+   raise exception 'campaign_operation_invalid' using errcode='22023';end if;
+  select jsonb_agg(at order by at) into weekly_dates from (
+   select to_char(weekly_start+i,'YYYY-MM-DD')||'T'||(weekly_rule->>'time') as at
+   from generate_series(0,weekly_end-weekly_start) i
+   where weekly_rule->'days' @> jsonb_build_array(extract(dow from weekly_start+i)::integer)
+    and ((weekly_start+i)+(weekly_rule->>'time')::time) at time zone 'America/Sao_Paulo'>now()
+   order by i limit (weekly_rule->>'count')::int
+  ) dates;
+  if weekly_dates is null then raise exception 'campaign_operation_invalid' using errcode='22023';end if;
+ end if;
  snapshot:=jsonb_build_object('environment','test','owner',actor,'intent',intent,
-  'editor_id',saved->'editor_id','revision',revision,'draft',case when op<>'cancel' then draft end,'destinations',destinations,'batch_due',batch_due,'pending_count',pending_count,'batch_messages',batch_snapshot);
+  'editor_id',saved->'editor_id','revision',revision,'draft',case when op<>'cancel' then draft end,'destinations',destinations,'batch_due',batch_due,'pending_count',pending_count,'batch_messages',batch_snapshot,'weekly_dates',weekly_dates);
  digest:=encode(sha256(convert_to(snapshot::text,'UTF8')),'hex');
  if p_phase='review' and proposed.fingerprint is distinct from digest then
   raise exception 'campaign_operation_preview_changed' using errcode='40001';end if;
@@ -176,7 +287,7 @@ begin
   return jsonb_build_object('id',proposed.id,'campaign_id',campaign,'publication_id',publication,'revision',revision,'action',op,'title',draft->>'title',
    'planned_local',case when op='schedule' then draft->>'planned_local'
     when op='cancel' then to_char(batch_due at time zone 'America/Sao_Paulo','YYYY-MM-DD"T"HH24:MI') end,
-   'pending_count',pending_count,
+   'pending_count',pending_count,'weekly_dates',weekly_dates,
    'destinations',(select jsonb_agg(d->'name') from jsonb_array_elements(destinations) d),
    'messages',case when op='cancel' then (select jsonb_agg(b->'text') from jsonb_array_elements(batch_snapshot) b)
     else (select jsonb_agg(b->'text') from jsonb_array_elements(draft->'blocks') b) end);
@@ -192,7 +303,18 @@ begin
   values(proposed.id,actor,'test',campaign,publication,revision,op,digest,issued,proposed.expires_at);
  if not neo_private.connect_campaign_consume_confirmation(proposed.id,actor,'test',campaign,publication,revision,op,digest) then
   raise exception 'campaign_operation_confirmation_required' using errcode='55000';end if;
- if op='cancel' then
+ if op='recurrence' then
+  response:=public.neo_campaign_weekly_v1('schedule',weekly_rule||jsonb_build_object(
+   'campaign_id',campaign,'publication_id',publication,'request_id',proposed.id,'source_revision',revision,
+   'dates',weekly_dates,'confirmed',true));
+  if (response->>'id')::uuid is distinct from proposed.id or response->'dates' is distinct from weekly_dates then
+   raise exception 'campaign_operation_result_unavailable' using errcode='55000';end if;
+  select jsonb_agg(jsonb_build_object('publication_id',o.publication_id,'batch_id',o.batch_id,'state','registered')
+   order by o.local_time) into outcomes from neo_private.campaign_weekly_occurrences o where o.series_id=proposed.id;
+  if jsonb_array_length(outcomes) is distinct from jsonb_array_length(weekly_dates) then
+   raise exception 'campaign_operation_result_unavailable' using errcode='55000';end if;
+  response:=jsonb_build_object('state','registered','publications',outcomes,'series_id',proposed.id);
+ elsif op='cancel' then
   perform public.neo_campaign_central_v1('cancel',jsonb_build_object('campaign_id',campaign,'publication_id',publication,'batch_id',batch));
   if not exists(select 1 from neo_private.campaign_wa_rich_batches b where b.id=batch and b.cancelled_at is not null)
    then raise exception 'campaign_operation_result_unavailable' using errcode='55000';end if;

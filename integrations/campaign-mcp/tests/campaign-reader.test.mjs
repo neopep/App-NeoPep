@@ -196,3 +196,29 @@ test('operation handoff exposes a code and a restricted result, with no confirm 
  await assert.rejects(read({...principal,scopes:['campaigns:read']},'get_operation_result',{channel:'whatsapp',preview_id:id}),/CAPABILITY_UNAVAILABLE/);
  assert.deepEqual(phases,['preview','status']);
 });
+
+test('handoff accepts distinct publication IDs or a weekly rule, and projects per-publication results',async()=>{
+ const id='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';
+ const principal={id,ownerId:id,environment:'test',campaignAdmin:true,scopes:['campaigns:read','campaigns:drafts']};
+ const calls=[];
+ const read=createCampaignReader({publishableKey:'fixture',operationHandoff:true,sessionFor:async()=> 'session',
+  request:async(url,options)=>{
+   if(url.endsWith('/user'))return Response.json({id});
+   const body=JSON.parse(options.body);
+   calls.push(body);
+   if(body.p_phase==='preview')return Response.json({id});
+   return Response.json({state:'registered',publications:[id,other].map(publication_id=>
+    ({publication_id,batch_id:id,state:'registered',private:'discard'}))});
+  }});
+ const args={channel:'whatsapp',campaign_id:id};
+ await read(principal,'prepare_operation_handoff',{...args,action:'schedule_batch',publication_ids:[id,other]});
+ await assert.rejects(read(principal,'prepare_operation_handoff',{...args,action:'schedule_batch',publication_ids:[id,id]}),/INVALID_INPUT/);
+ const weekly_rule={start:'2026-12-02',end:'2026-12-09',time:'19:00',days:[3],count:2};
+ await read(principal,'prepare_operation_handoff',{...args,action:'recurrence',publication_id:id,weekly_rule});
+ const result=await read(principal,'get_operation_result',{channel:'whatsapp',preview_id:id});
+ assert.deepEqual(calls.map(call=>call.p_phase),['preview','preview','status']);
+ assert.deepEqual(calls[0].p_data.publication_ids,[id,other]);
+ assert.deepEqual(calls[1].p_data.weekly_rule,weekly_rule);
+ assert.equal(result.publications.length,2);
+ assert.equal(JSON.stringify(result).includes('private'),false);
+});

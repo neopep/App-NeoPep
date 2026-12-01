@@ -64,10 +64,17 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
   if(!['app','whatsapp'].includes(channel)||!channels.includes(channel)||!['list_campaigns','get_campaign','get_publication_content','list_authorized_assets','list_destinations','get_app_campaign_report','review_publication_schedule','prepare_operation_handoff','get_operation_result'].includes(operation))
    throw Error('CAPABILITY_UNAVAILABLE');
   const handoff=operation==='prepare_operation_handoff',operationResult=operation==='get_operation_result';
+  const recurringHandoff=handoff&&input.action==='recurrence';
+  const batchHandoff=handoff&&input.action==='schedule_batch';
   if(handoff||operationResult){
    if(!operationHandoff||profile.name!=='test'||channel!=='whatsapp'||!principal.scopes.includes('campaigns:drafts'))
     throw Error('CAPABILITY_UNAVAILABLE');
-   if(handoff&&(!uuid(input.campaign_id)||!uuid(input.publication_id)||!['schedule','publish'].includes(input.action))||
+   if(handoff&&(!uuid(input.campaign_id)||(batchHandoff
+    ? input.weekly_rule!==undefined||input.publication_id!==undefined||!Array.isArray(input.publication_ids)||input.publication_ids.length<2||
+      input.publication_ids.length>30||!input.publication_ids.every(uuid)||new Set(input.publication_ids.map(id=>id.toLowerCase())).size!==input.publication_ids.length
+    : input.publication_ids!==undefined||!uuid(input.publication_id)||
+      (recurringHandoff?!input.weekly_rule||typeof input.weekly_rule!=='object'||Array.isArray(input.weekly_rule)
+       : input.weekly_rule!==undefined||!['schedule','publish'].includes(input.action))))||
       operationResult&&!uuid(input.preview_id))throw Error('INVALID_INPUT');
   }
   const proposal=operation==='review_publication_schedule';
@@ -94,7 +101,7 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
   const identity=await request(profile.supabaseOrigin+'/auth/v1/user',{...options,signal:AbortSignal.timeout(5000)});
   if(!identity.ok||(await identity.json()).id!==principal.ownerId)throw Error('FORBIDDEN');
   if(handoff||operationResult){
-   const p_data=handoff?{campaign_id:input.campaign_id,publication_id:input.publication_id,action:input.action}:{id:input.preview_id};
+   const p_data=handoff?{campaign_id:input.campaign_id,...(batchHandoff?{publication_ids:input.publication_ids}:{publication_id:input.publication_id}),action:input.action,...(recurringHandoff?{weekly_rule:input.weekly_rule}:{})}:{id:input.preview_id};
    const response=await request(profile.supabaseOrigin+'/rest/v1/rpc/neo_campaign_operation_browser_v1',{
     ...options,signal:AbortSignal.timeout(5000),method:'POST',headers:{...headers,'Content-Type':'application/json'},
     body:JSON.stringify({p_phase:handoff?'preview':'status',p_data})
@@ -107,6 +114,12 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
     return {preview_id:value.id,state:'pending',instruction:'Abra a publicação no editor WhatsApp de Teste e use o código em Agendar → Revisar código. Confira e confirme diretamente no editor.'};
    }
    if(!['pending','expired','registered','cancelled'].includes(value?.state))throw Error('UPSTREAM_UNAVAILABLE');
+   if(value.publications!==undefined){
+    if(value.state!=='registered'||!Array.isArray(value.publications)||value.publications.length<(uuid(value.series_id)?1:2)||
+     value.publications.length>30||value.publications.some(item=>!uuid(item?.publication_id)||!uuid(item.batch_id)||item.state!=='registered'))
+     throw Error('UPSTREAM_UNAVAILABLE');
+    return {state:value.state,...(uuid(value.series_id)?{series_id:value.series_id}:{}),publications:value.publications.map(({publication_id,batch_id,state})=>({publication_id,batch_id,state}))};
+   }
    return {state:value.state,...(uuid(value.batch_id)?{batch_id:value.batch_id}:{})};
   }
   const prefix=channel==='app'?'app_':'';

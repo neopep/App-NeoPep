@@ -82,12 +82,21 @@ campaignTools.push({
 });
 
 const operationId={type:'string',format:'uuid'};
+const weeklyRule=object({start:{type:'string',format:'date'},end:{type:'string',format:'date'},
+ time:{type:'string',pattern:'^([01][0-9]|2[0-3]):[0-5][0-9]$'},
+ days:{type:'array',items:{type:'integer',minimum:0,maximum:6},uniqueItems:true,minItems:1,maxItems:7},
+ count:{type:'integer',minimum:1,maximum:24}});
 campaignTools.push(
  {name:'prepare_operation_handoff',description:'Prepara uma confirmação de agendamento ou publicação de texto para revisão no editor de Teste.',
  annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false},
- inputSchema:object({channel:{enum:['whatsapp']},campaign_id:operationId,publication_id:operationId,action:{enum:['schedule','publish']}}),
+ inputSchema:{...object({channel:{enum:['whatsapp']},campaign_id:operationId,publication_id:operationId,
+  publication_ids:{type:'array',items:operationId,uniqueItems:true,minItems:2,maxItems:30},
+  weekly_rule:weeklyRule,action:{enum:['schedule','publish','schedule_batch','recurrence']}},['channel','campaign_id','action']),
+  oneOf:[{properties:{action:{enum:['schedule','publish']}},required:['publication_id'],not:{anyOf:[{required:['publication_ids']},{required:['weekly_rule']}]}},
+   {properties:{action:{const:'schedule_batch'}},required:['publication_ids'],not:{anyOf:[{required:['publication_id']},{required:['weekly_rule']}]}},
+   {properties:{action:{const:'recurrence'}},required:['publication_id','weekly_rule'],not:{required:['publication_ids']}}]},
  outputSchema:object({preview_id:operationId,state:{const:'pending'},instruction:{type:'string'}})},
  {name:'get_operation_result',description:'Consulta o resultado registrado na confirmação do titular. Registro de lote não implica entrega.',
  annotations:readAnnotation,inputSchema:object({channel:{enum:['whatsapp']},preview_id:operationId}),
- outputSchema:object({state:{enum:['pending','expired','registered','cancelled']},batch_id:operationId},['state'])}
+ outputSchema:object({state:{enum:['pending','expired','registered','cancelled']},batch_id:operationId,series_id:operationId,publications:{type:'array',maxItems:30,items:object({publication_id:operationId,batch_id:operationId,state:{const:'registered'}})}},['state'])}
 );

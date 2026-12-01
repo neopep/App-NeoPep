@@ -34,6 +34,9 @@ declare
  session_id uuid:=gen_random_uuid();
  jwt_aal1 jsonb;
  jwt_aal2 jsonb;
+ second_id uuid:=gen_random_uuid();
+ last_item jsonb;
+
 begin
  perform set_config('request.jwt.claim.sub',actor::text,true);
  perform set_config('request.jwt.claims','{"iss":"https://qnuluspqfazdppciermw.supabase.co/auth/v1"}',true);
@@ -153,5 +156,60 @@ begin
   perform public.neo_campaign_operation_browser_v1('confirm',claim);
   raise exception 'expired preview accepted';
  exception when object_not_in_prerequisite_state then null;end;
+ perform public.neo_campaign_central_v1('save',parent||jsonb_build_object(
+  'publication_id',second_id,'request_id',gen_random_uuid(),'revision',0,'draft',draft||'{"title":"Segunda"}'));
+ begin
+  perform public.neo_campaign_operation_browser_v1('preview',parent||jsonb_build_object(
+   'action','schedule_batch','publication_ids',jsonb_build_array(publication,publication)));
+  raise exception 'duplicate publication accepted';
+ exception when invalid_parameter_value then null;end;
+ preview:=public.neo_campaign_operation_browser_v1('preview',parent||jsonb_build_object(
+  'action','schedule_batch','publication_ids',jsonb_build_array(second_id,publication)));
+ assert jsonb_array_length(preview->'publications')=2;
+ assert not (preview->'publications'->0 ? 'id');
+ claim:=jsonb_build_object('id',preview->'id');
+ assert public.neo_campaign_operation_browser_v1('review',claim)=preview;
+ perform pg_temp.test_arm_campaign(claim);
+ last_item:=preview->'publications'->1;
+ begin
+  -- The second native mutation will fail after the first has been attempted.
+  perform public.neo_campaign_central_v1('schedule',parent||jsonb_build_object(
+   'publication_id',last_item->'publication_id','revision',last_item->'revision',
+   'request_id',gen_random_uuid(),'local_time',last_item->'planned_local','confirmed',true));
+  begin
+   perform public.neo_campaign_operation_browser_v1('confirm',claim);
+   raise exception 'occupied publication was accepted';
+  exception when object_not_in_prerequisite_state then null;end;
+  assert (select count(*) from neo_private.campaign_wa_rich_batches)=original_count+1;
+  assert not exists(select 1 from neo_private.connect_campaign_operation_confirmations);
+  assert public.neo_campaign_operation_browser_v1('status',claim)->>'state'='pending';
+  raise sqlstate 'Z0003';
+ exception when sqlstate 'Z0003' then null;end;
+ begin
+  receipt:=public.neo_campaign_operation_browser_v1('confirm',claim);
+  assert receipt->>'state'='registered' and jsonb_array_length(receipt->'publications')=2;
+  assert receipt=public.neo_campaign_operation_browser_v1('confirm',claim);
+  assert receipt=public.neo_campaign_operation_browser_v1('status',claim);
+  assert (select count(*) from neo_private.campaign_wa_rich_batches)=original_count+2;
+  assert (select count(*) from neo_private.connect_campaign_operation_confirmations where consumed_at is not null)=1;
+  raise sqlstate 'Z0004';
+ exception when sqlstate 'Z0004' then null;end;
+ assert (select count(*) from neo_private.campaign_wa_rich_batches)=original_count;
+ begin
+  preview:=public.neo_campaign_operation_browser_v1('preview',parent||jsonb_build_object('action','recurrence',
+   'publication_id',publication,'weekly_rule',jsonb_build_object(
+    'start',((now() at time zone 'America/Sao_Paulo')::date+1)::text,
+    'end',((now() at time zone 'America/Sao_Paulo')::date+9)::text,
+    'time','19:00','days',jsonb_build_array(extract(dow from (now() at time zone 'America/Sao_Paulo')::date+1)::integer),'count',2)));
+  assert jsonb_array_length(preview->'weekly_dates')=2;
+  claim:=jsonb_build_object('id',preview->'id');
+  perform pg_temp.test_arm_campaign(claim);
+  receipt:=public.neo_campaign_operation_browser_v1('confirm',claim);
+  assert receipt->>'series_id'=preview->>'id' and jsonb_array_length(receipt->'publications')=2;
+  assert receipt=public.neo_campaign_operation_browser_v1('status',claim);
+  assert (select count(*) from neo_private.campaign_wa_rich_batches)=original_count+2;
+  raise sqlstate 'Z0005';
+ exception when sqlstate 'Z0005' then null;end;
+ assert (select count(*) from neo_private.campaign_wa_rich_batches)=original_count;
 end;
 $$;

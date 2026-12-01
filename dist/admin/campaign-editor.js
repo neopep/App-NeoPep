@@ -844,28 +844,47 @@
     try{
      const proposal=await cloud.campaignOperationBrowser('review',{id});
      if(!current()||!draftIsClean()||sheet.hidden||sheet.dataset.activePane!=='schedule')return;
-     if(proposal?.campaign_id!==publication.campaignId||proposal.publication_id!==publication.id||
-      !['publish','schedule'].includes(proposal.action)||proposal.revision!==state.revision||
-      !Array.isArray(proposal.messages)||!Array.isArray(proposal.destinations))throw Error('Prévia indisponível.');
+     const validItem=item=>Array.isArray(item?.messages)&&Array.isArray(item.destinations);
+     const batch=proposal?.action==='schedule_batch';
+     const matchesCurrent=item=>item.publication_id===publication.id&&item.revision===state.revision;
+     if(proposal?.campaign_id!==publication.campaignId||(batch
+      ? !Array.isArray(proposal.publications)||!proposal.publications.every(validItem)||!proposal.publications.some(matchesCurrent)
+      : !['publish','schedule','recurrence'].includes(proposal.action)||!matchesCurrent(proposal)||!validItem(proposal)||
+       (proposal.action==='recurrence'&&!Array.isArray(proposal.weekly_dates))))
+      throw Error('Prévia indisponível.');
      openBrowserProposal(proposal,reviewControl);
     }catch{if(current())tell('Código indisponível para esta publicação ou revisão.');}
    });
   }
   function openBrowserProposal(proposal,trigger){
    pendingDispatch=proposal;
+   if(proposal.action==='schedule_batch'){
+    const items=[...proposal.publications].sort((a,b)=>a.planned_local.localeCompare(b.planned_local));
+    $('[data-confirm-question]').textContent='Confirmar todos os agendamentos do cronograma?';
+    $('[data-confirm-summary]').textContent=items.length+' publicações · Horários de São Paulo';
+    $('[data-confirm-content]').textContent=items.map(item=>
+     [item.planned_local.replace('T',' '),item.title,...item.destinations,...item.messages].join(' · ')).join('\n\n');
+   }else if(proposal.action==='recurrence'){
+    $('[data-confirm-question]').textContent='Confirmar a série semanal?';
+    $('[data-confirm-summary]').textContent=[proposal.title,...proposal.destinations].join(' · ');
+    $('[data-confirm-content]').textContent=[...proposal.weekly_dates.map(date=>date.replace('T',' ')+' (São Paulo)'),...proposal.messages].join('\n');
+   }else{
    $('[data-confirm-question]').textContent=proposal.action==='schedule'?'Confirmar o agendamento?':'Confirmar a publicação agora?';
    $('[data-confirm-summary]').textContent=[proposal.title,
     proposal.planned_local?proposal.planned_local.replace('T',' ')+' (São Paulo)':'Agora',...proposal.destinations].join(' · ');
    $('[data-confirm-content]').textContent=proposal.messages.join('\n\n');
+   }
    openPane('confirmation',trigger);
   }
   async function confirmBrowserOperation(proposal){
-   if(dispatching||saving||!current()||proposal.revision!==state.revision)return;
+   if(dispatching||saving||!current()||(proposal.action!=='schedule_batch'&&proposal.revision!==state.revision))return;
    dispatching=true;
    try{
     const result=await cloud.confirmCampaignOperation(proposal.id);
     if(!current()||!result)return;
-    if(result.state!=='registered'||!result.batch_id)throw Error('Resultado indisponível.');
+    if(result.state!=='registered'||(proposal.action==='schedule_batch'
+     ? result.publications?.length!==proposal.publications.length
+     : proposal.action==='recurrence'? !result.series_id||result.publications?.length!==proposal.weekly_dates.length : !result.batch_id))throw Error('Resultado indisponível.');
     state.dispatchConfirmed=true;state.dispatchAttempt=null;
     const persisted=saveLocal();tell('Operação registrada. Confira os resultados por destino.');onSaved?.();
     if(persisted&&draftIsClean())dialog.close();
