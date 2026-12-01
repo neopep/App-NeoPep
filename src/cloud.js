@@ -531,6 +531,68 @@ const api={configured,connectTestEnabled:connectEnabled,
  },
  async libraryMediaURL(file,download=false){need();const version=identityVersion;if(download&&file.allow_download===false)throw Error('O download deste arquivo não foi disponibilizado.');if(typeof file.allow_download==='boolean')await api.library('media_access',{path:file.path,download});if(version!==identityVersion)throw Error('A conta mudou.');const data=ok(await client.storage.from('neo-library').createSignedUrl(file.path,file.mime?.startsWith('video/')||file.mime==='application/pdf'?1800:60,download?{download:file.name}:{}));if(version!==identityVersion)throw Error('A conta mudou.');return data.signedUrl},
  async library(action='read',payload={}){need();const version=identityVersion;const data=ok(await client.rpc('neo_library',{p_action:action,p_payload:payload}));if(version!==identityVersion)throw Error('A conta mudou. Reabra a biblioteca.');if(action==='read'&&data?.can_manage===true)data.upload_limits=await api.libraryUploadLimits();if(version!==identityVersion)throw Error('A conta mudou.');return data},
+ async nutritionCleanPhotos(){
+  const sdk=need(),account=user.id,version=identityVersion;
+  const paths=ok(await sdk.rpc('neo_nutrition_claim_orphans'));
+  if(version!==identityVersion||account!==user?.id) throw Error('A conta mudou.');
+  if(paths.length) ok(await sdk.storage.from('neo-private').remove(paths));
+  if(version!==identityVersion||account!==user?.id) throw Error('A conta mudou.');
+  return paths.length;
+ },
+ async nutritionPhoto(action,id,blob){
+  const sdk=need(),account=user.id,version=identityVersion;
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) throw Error('Identificador inválido.');
+  const path=account+'/nutrition-'+id+'.jpg',bucket=sdk.storage.from('neo-private');
+  let result;
+  if(action==='upload'){
+   needsHealth();
+   if(!api.hasConsent('photos')||blob?.type!=='image/jpeg'||!blob.size||blob.size>1048576)
+    throw Error('Imagem ou autorização inválida.');
+   try{
+    result=await bucket.upload(path,blob,{contentType:'image/jpeg',upsert:false});
+    if(!result.error){
+     if(version!==identityVersion||account!==user?.id) throw Error('A conta mudou.');
+     return ok(result);
+    }
+   }catch(error){result={error};}
+   if(version!==identityVersion||account!==user?.id) throw Error('A conta mudou.');
+   // A lost response or duplicate is accepted only after byte verification.
+   const stored=await bucket.download(path);
+   if(!stored.error&&stored.data?.size===blob.size){
+    const [expected,actual]=await Promise.all([blob.arrayBuffer(),stored.data.arrayBuffer()]);
+    if(version!==identityVersion||account!==user?.id) throw Error('A conta mudou.');
+    const bytes=new Uint8Array(actual);
+    if(new Uint8Array(expected).every((value,index)=>value===bytes[index])) return {path};
+   }
+  }else if(action==='open'){
+   if(!api.hasConsent('photos')) throw Error('Autorização de fotografia necessária.');
+   result=await bucket.download(path);
+  }else throw Error('Operação inválida.');
+  if(version!==identityVersion||account!==user?.id) throw Error('A conta mudou.');
+  return ok(result);
+ },
+ async nutrition(action, records, revision, generation){
+  need();
+  const account=user.id, version=identityVersion;
+  const table=client.from('neo_nutrition');
+  let result;
+  if(action==='read') result=await table.select('records,revision,generation').eq('user_id',account).maybeSingle();
+  else if(action==='erase'){
+   if(revision===0)return null;
+   result=await table.delete().eq('user_id',account).eq('revision',revision).eq('generation',generation).select('revision,generation').maybeSingle();
+   if(!result.error&&!result.data) throw Error('Os dados mudaram em outra sessão. Atualize antes de editar novamente.');
+  }
+  else if(action==='save'){
+   needsHealth();
+   result=revision===0
+    ?await table.insert({records}).select('revision,generation').single()
+    :await table.update({records,revision:revision+1}).eq('user_id',account).eq('revision',revision).eq('generation',generation).select('revision,generation').maybeSingle();
+   if(result.error?.code==='23505'||(!result.error&&!result.data))
+    throw Error('Os dados mudaram em outra sessão. Atualize antes de editar novamente.');
+  }else throw Error('Operação inválida.');
+  if(version!==identityVersion||account!==user?.id) throw Error('A conta mudou.');
+  return ok(result);
+ },
  async community(action,payload={}){need();const version=identityVersion;const data=ok(await client.rpc("neo_community",{p_action:action,p_payload:payload}));if(version!==identityVersion)throw Error("A conta mudou. Reabra a comunidade.");return data},get user(){return user},get validated(){return config.cloudValidated===true},get admin(){return isAdmin},get onboardingComplete(){return onboarded},get consents(){return consents.map(c=>({...c}))},hasConsent(purpose){return consents.some(c=>c.purpose===purpose&&c.version==='2026-11-v1'&&c.granted)},
  async init(onChange){listener=onChange;if(!configured)return null;client=createClient(config.supabaseUrl,config.supabasePublishableKey,{auth:{flowType:'pkce',persistSession:true,storage:authStorage,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'neo-auth'}});client.auth.onAuthStateChange((event,session)=>{const nextUser=session?.user||null;if(nextUser?.id!==user?.id){identityVersion++;profileRevision=null;consents=[];isAdmin=false;onboarded=false}user=nextUser;setTimeout(()=>listener?.(event,user),0)});if(typeof client.auth.initialize==='function'){const initialized=await client.auth.initialize();if(initialized.error)throw initialized.error}const sessionResult=await client.auth.getSession();if(sessionResult.error)throw sessionResult.error;if(!sessionResult.data.session)return null;const data=ok(await client.auth.getUser());user=data.user;return user},
  async oauth(provider,options={}){if(!configured||!config.providers?.[provider])throw Error('Este provedor ainda não foi configurado.');chooseRemember(options.remember);const redirectTo=authRedirect();ok(await client.auth.signInWithOAuth({provider,options:{redirectTo:redirectTo.href,scopes:provider==='apple'?'name email':'email profile'}}))},

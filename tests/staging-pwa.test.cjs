@@ -71,14 +71,22 @@ test('staging installs at the root and keeps the former launch and worker routes
     URL, self: { registration: { scope }, addEventListener() {} }
   });
   assert.notEqual(cache('https://test.example/'), cache('https://test.example/neo/'));
-  assert.match(cache('https://test.example/'),/pwa-v74-tema-escuro-azul-4$/);
-  assert.match(cache('https://test.example/neo/'),/pwa-v74-tema-escuro-azul-4$/);
+  assert.match(cache('https://test.example/'),/pwa-v79-finalizacao-014-4$/);
+  assert.match(cache('https://test.example/neo/'),/pwa-v79-finalizacao-014-4$/);
   assert.match(read('sw.js'),/'appearance\.js'/);
   assert.match(read('sw.js'),/'library-video\.js','library-files\.js'/);
   for(const file of ['index.html','neo/index.html']){
    const html=read(file);
    assert.ok(html.indexOf('library-video.js')>=0&&html.indexOf('library-video.js')<html.indexOf('library-files.js'));
   }
+  assert.equal(window.NEO_CONFIG.nutritionEnabled,false);
+  const nutrition={...integrated,VERCEL_GIT_COMMIT_REF:'integracao/minha-alimentacao-004-teste',NEO_STAGING_NUTRITION_ENABLED:'1'};
+  assert.throws(()=>build({...nutrition,VERCEL_PROJECT_ID:'prj_Qd8luBAEbXtJgk5dIwwoSbnrBIki'}),/projeto Vercel de Teste/);
+  build({...nutrition,VERCEL_PROJECT_ID:'prj_ksWxwsJyKhdR2nW2OiZkwx8hlkdq'});
+  vm.runInNewContext(read('config.js'),{window});
+  assert.equal(window.NEO_CONFIG.nutritionEnabled,true);
+  assert.match(cache('https://test.example/'),/pwa-v79-finalizacao-014-4-nutrition-004$/);
+  assert.match(read('sw.js'),/'nutrition\.js'/);
   const { rewrites, headers } = JSON.parse(fs.readFileSync('vercel.json'));
   assert.ok(rewrites.some(rule => rule.source === '/neo/sw.js' && rule.destination === '/sw.js'));
   assert.ok(headers.some(rule => rule.source === '/neo/sw.js' &&

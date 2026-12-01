@@ -4,7 +4,8 @@ const { staging, verifyStagingKey, writeConfig } = require('../release/multiagen
 
 async function prepare() {
   const branch = process.env.VERCEL_GIT_COMMIT_REF;
-  const integratedBranch = ['release/financeiro-02-admin-teste','homologacao/loja-010-04-010-05','desenvolvimento/ajuste-010-06-conciliacao','desenvolvimento/ajuste-011-gerenciamento-massa','homologacao/ciclo-completo-2026-11-24','fix/nov25-ux-syringe-consent-media-test','fix/pacote-final-teste-20261125','fix/test-vial-cover-20261125','fix/onboarding-lembretes-padrao-20261125','fix/gps-cidade-estado-teste-20261125','desenvolvimento/loja-ofertas-etiquetas-teste-20261126','desenvolvimento/campanhas-entrega-edicao-teste-20261127','desenvolvimento/pacote-campanhas-estatisticas-teste-20261127','fix/link-completo-produto-teste-20261128','integracao/json-privado-teste-20261128','homologacao/fluxo-cadastro-compra-simulado-20261129','desenvolvimento/financeiro-01-teste','fix/loja-modal-promocao-teste','fix/loja-jornada-parcelas-teste','fix/loja-responsividade-teste','experimento/tema-escuro-azul','fix/connect-canal-windows-teste-20261130','fix/campanhas-recuperacao-parcial-01430-teste','fix/campanhas-progresso-legendas-01431-teste','fix/campanhas-legenda-conjunto-01432-teste','fix/campanhas-album-homologacao-01436-teste','fix/campanhas-album-nativo-01438-teste'].includes(branch);
+  const nutritionEnabled = process.env.NEO_STAGING_NUTRITION_ENABLED === '1';
+  const integratedBranch = ['release/financeiro-02-admin-teste','homologacao/loja-010-04-010-05','desenvolvimento/ajuste-010-06-conciliacao','desenvolvimento/ajuste-011-gerenciamento-massa','homologacao/ciclo-completo-2026-11-24','fix/nov25-ux-syringe-consent-media-test','fix/pacote-final-teste-20261125','fix/test-vial-cover-20261125','fix/onboarding-lembretes-padrao-20261125','fix/gps-cidade-estado-teste-20261125','desenvolvimento/loja-ofertas-etiquetas-teste-20261126','desenvolvimento/campanhas-entrega-edicao-teste-20261127','desenvolvimento/pacote-campanhas-estatisticas-teste-20261127','fix/link-completo-produto-teste-20261128','integracao/json-privado-teste-20261128','homologacao/fluxo-cadastro-compra-simulado-20261129','desenvolvimento/financeiro-01-teste','fix/loja-modal-promocao-teste','fix/loja-jornada-parcelas-teste','fix/loja-responsividade-teste','experimento/tema-escuro-azul','fix/connect-canal-windows-teste-20261130','fix/campanhas-recuperacao-parcial-01430-teste','fix/campanhas-progresso-legendas-01431-teste','fix/campanhas-legenda-conjunto-01432-teste','fix/campanhas-album-homologacao-01436-teste','fix/campanhas-album-nativo-01438-teste','integracao/minha-alimentacao-004-teste'].includes(branch);
   if (integratedBranch && (process.env.VERCEL_PROJECT_ID !== 'prj_ksWxwsJyKhdR2nW2OiZkwx8hlkdq'
       || !/^[a-f0-9]{40}$/.test(process.env.VERCEL_GIT_COMMIT_SHA || ''))) {
     throw new Error('A integração financeira exige o projeto Vercel de Teste e um SHA Git.');
@@ -41,6 +42,7 @@ async function prepare() {
     captchaRequired: Boolean(captchaSiteKey),
     previewRegistration: Boolean(captchaSiteKey),
     appDisplayName: 'NeoPep Teste',
+    nutritionEnabled,
     legacyPushScope: '/neo/',
     stagingGeoEnabled: process.env.NEO_STAGING_GEO_ENABLED === '1' && !!process.env.NEO_STAGING_SERVER_SUPABASE_KEY,
     stagingBuild: /^[a-f0-9]{40}$/.test(process.env.VERCEL_GIT_COMMIT_SHA || '') ? {
@@ -91,7 +93,7 @@ html[data-theme=light] body::before{color:#142743;background:#edf0f4;border-colo
     .replace(/^(?:const CACHE_PREFIX=.*;\n)?const CACHE=.*;$/m,
       "const CACHE_PREFIX='staging-neopeptideos-shell-'+(new URL(self.registration.scope).pathname==='/neo/'?'legacy-':'root-');\nconst CACHE=CACHE_PREFIX+'pwa-v79-finalizacao-014-4';")
     .replace(/key\.startsWith\((?:'[^']+'|CACHE_PREFIX)\)/, 'key.startsWith(CACHE_PREFIX)');
-  fs.writeFileSync(serviceWorker, worker);
+  fs.writeFileSync(serviceWorker, nutritionEnabled ? worker.replace('pwa-v79-finalizacao-014-4','pwa-v79-finalizacao-014-4-nutrition-004') : worker);
 }
 
 prepare().catch(error => {
