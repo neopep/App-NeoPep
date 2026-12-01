@@ -82,10 +82,14 @@ campaignTools.push({
 });
 
 const operationId={type:'string',format:'uuid'};
-const weeklyRule=object({start:{type:'string',format:'date'},end:{type:'string',format:'date'},
- time:{type:'string',pattern:'^([01][0-9]|2[0-3]):[0-5][0-9]$'},
+const recurrenceTime={type:'string',pattern:'^([01][0-9]|2[0-3]):[0-5][0-9]$'};
+const weeklyRule={...object({start:{type:'string',format:'date'},end:{type:'string',format:'date'},
+ frequency:{enum:['weekly','daily']},time:recurrenceTime,
+ times:{type:'array',items:recurrenceTime,uniqueItems:true,minItems:1,maxItems:8},
  days:{type:'array',items:{type:'integer',minimum:0,maximum:6},uniqueItems:true,minItems:1,maxItems:7},
- count:{type:'integer',minimum:1,maximum:24}});
+ count:{type:'integer',minimum:1,maximum:24}},['start','end','count']),
+ oneOf:[{required:['time'],not:{required:['times']}},{required:['times'],not:{required:['time']}}],
+ anyOf:[{required:['days']},{required:['frequency'],properties:{frequency:{const:'daily'}}}]};
 campaignTools.push(
  {name:'prepare_operation_handoff',description:'Prepara uma confirmação de agendamento ou publicação de texto para revisão no editor de Teste.',
  annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false},

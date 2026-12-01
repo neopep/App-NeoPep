@@ -27,7 +27,7 @@ const rules=[
  ['publico_app',['configure_app_audience'],['Público, pop-up, push e frequência conforme regras nativas.']],
  ['agendar',['prepare_schedule','confirm_schedule'],['Prévia de revisão, destinos e horários; confirmação vinculada à proposta.']],
  ['publicar',['prepare_publish','confirm_publish'],['Confirmação verificável antes do envio; sugestão de conteúdo não autoriza disparo.']],
- ['recorrencia',['preview_recurrence','apply_recurrence'],['Mostrar datas exatas no fuso de Brasília.']],
+ ['recorrencia',['preview_recurrence','apply_recurrence'],['Mostrar datas exatas no fuso de Brasília. Na confirmação nativa de Teste, use frequency=daily para todos os dias ou frequency=weekly com days, e informe time ou times (até oito horários distintos). A série comporta até 24 ocorrências e exige revisão com TOTP.']],
  ['lotes',['create_draft_job','append_draft_job_items','seal_draft_job','get_draft_job_assembly','get_draft_job','run_draft_job_chunk','control_draft_job'],['Monte 1 a 60 rascunhos em partes de até seis; requisição MCP até 16 KiB. Consulte progresso de montagem e sele somente quando completo. Execute cada bloco explicitamente, sem agendar ou enviar. Preserve IDs e nunca repita resultado incerto automaticamente.']],
  ['duplicar',['duplicate_publications','copy_campaign_channel'],['Cópia cria rascunho; revisar destinos.']],
  ['gerenciar',['pause_campaign','cancel_schedule','archive_campaign'],['Respeitar histórico, estado e confirmação da ação.']]
