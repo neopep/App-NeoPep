@@ -4,7 +4,7 @@ import draft from '../contracts/tools.v1.draft.json' with {type:'json'};
 const environment={type:'string',enum:['test','production']};
 const strings={type:'array',items:{type:'string'}};
 const object=(properties,required=Object.keys(properties))=>({type:'object',properties,required,additionalProperties:false});
-export const version='1.0.0-preview.5';
+export const version='1.0.0-preview.6';
 const outputs={
  get_publication_guide:publicationGuideSchema,
  get_capabilities:object({environment,contract_version:{const:version},enabled_tools:strings,restrictions:strings}),
@@ -22,7 +22,10 @@ const nullableString={type:['string','null']};
 const nullableInteger={type:['integer','null']};
 const campaign=object({id:{type:'string'},title:{type:'string'},state,channel,next_at:nullableString,archived_at:nullableString,paused_at:nullableString});
 const selection={channel,limit:{type:'integer',minimum:1,maximum:50},offset:{type:'integer',minimum:0,maximum:10000}};
-const schedule=object({due_at:nullableString,cancelled_at:nullableString,states:strings,configured_at:nullableString,sent_at:nullableString,origin:nullableString,delivery_status:{enum:['unknown','cancelled','queued','scheduled','in_progress','needs_attention','partially_accepted','accepted','accepted_with_receipt','displayed','ended_or_cancelled','available_in_app']},message_count:nullableInteger,receipt_count:nullableInteger,group_count:nullableInteger,group_names:strings});
+const deliveryStatus={enum:['unknown','cancelled','queued','scheduled','in_progress','needs_attention','partially_accepted','accepted','accepted_with_receipt','delivered','server_ack','send_error','partial','uncertain','video_conversion_failed','paused_previous_421','deadline_reached','checking_connection','reconnecting','connection_ready','computer_offline','authentication_required','connection_delayed','displayed','ended_or_cancelled','available_in_app']};
+const waMetrics={delivery_count:nullableInteger,server_ack_count:nullableInteger,send_error_count:nullableInteger,blocked_count:nullableInteger,video_conversion_count:nullableInteger};
+const waResult=object({...waMetrics,deadline_reached:{type:['boolean','null']},group_results:{type:['array','null'],items:object({name:nullableString,status:deliveryStatus,message_count:nullableInteger,...waMetrics,delivered_at:nullableString,failed_at:nullableString})},group_results_truncated:{type:['boolean','null']}});
+const schedule=object({due_at:nullableString,cancelled_at:nullableString,states:strings,configured_at:nullableString,sent_at:nullableString,origin:nullableString,delivery_status:deliveryStatus,message_count:nullableInteger,receipt_count:nullableInteger,group_count:nullableInteger,group_names:strings,whatsapp_result:waResult},['due_at','cancelled_at','states','configured_at','sent_at','origin','delivery_status','message_count','receipt_count','group_count','group_names']);
 const publication=object({id:{type:'string'},title:{type:'string'},revision:nullableInteger,
  schedules:{type:'array',items:schedule}});
 export const campaignTools=['list_campaigns','get_campaign'].map(name=>{
@@ -30,7 +33,7 @@ export const campaignTools=['list_campaigns','get_campaign'].map(name=>{
  const source=draft.tools.find(tool=>tool.name===name);
  return {
   name,description:listing?'Listar campanhas do titular no ambiente conectado, incluindo estado e próximo horário disponível.':
-   'Consultar campanha, publicações, grupos conhecidos, datas de configuração e envio e histórico. Use include_recurrences=true para consultar recorrências. accepted_with_receipt indica aceite com recibo do executor, não comprova entrega ou leitura no WhatsApp.',
+   'Consultar campanha, publicações, grupos conhecidos, datas de configuração e envio e histórico. Use include_recurrences=true para consultar recorrências. WhatsApp: delivered confirma entrega a pelo menos um destinatário por mensagem; server_ack é recebimento pelo servidor, accepted/accepted_with_receipt são aceite sem confirmação de entrega. whatsapp_result informa prazo, contadores e resultados por grupo quando registrados. Nenhum status comprova leitura.',
   annotations:source.annotations,
   inputSchema:{
    type:'object',additionalProperties:false,

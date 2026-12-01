@@ -1,3 +1,4 @@
+import {campaignStatus,projectWhatsAppResult} from './campaign-status.mjs';
 import {testProfile} from './environments.mjs';
 const uuid=value=>typeof value==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
 const label=value=>typeof value==='string'?value.slice(0,200):'';
@@ -24,24 +25,12 @@ const sumState=row=>{
 const summary=(row,channel)=>({id:row.campaign_id,title:label(row.title),state:sumState(row),channel,
  next_at:row.archived_at||row.paused_at||!(Date.parse(row.next_at)>Date.now())||(row.pending!==undefined&&Number(row.pending)===0)?null:instant(row.next_at),
  archived_at:instant(row.archived_at),paused_at:instant(row.paused_at)});
-const detailSummary=(row,publications)=>({
+const detailSummary=(row,publications,channel)=>({
  ...row,publications:publications.length,drafts:publications.filter(p=>batches(p).length===0).length,
- problems:publications.filter(p=>batches(p).some(b=>batchStates(b).some(s=>failureStates.has(s)))).length,
+ problems:publications.filter(p=>batches(p).some(b=>channel==='whatsapp'?['uncertain','needs_attention','partial','send_error','video_conversion_failed','paused_previous_421','deadline_reached','computer_offline','authentication_required','connection_delayed'].includes(campaignStatus(b)):batchStates(b).some(s=>failureStates.has(s)))).length,
  pending:publications.filter(p=>batches(p).some(b=>!b.cancelled_at&&batchStates(b).some(s=>pendingStates.has(s)))).length,
  next_at:sortedNext(publications.flatMap(batches).filter(future))
 });
-const sendStatus=batch=>{
- const s=batchStates(batch);
- if(s.some(v=>failureStates.has(v)))return s.includes('accepted')?'partially_accepted':'needs_attention';
- if(s.includes('accepted')){
-  if(s.some(v=>v!=='accepted'))return 'partially_accepted';
-  return count(batch.message_count)>0&&count(batch.receipt_count)===batch.message_count&&instant(batch.sent_at)?'accepted_with_receipt':'accepted';
- }
- if(batch.cancelled_at||(s.length&&s.every(v=>v==='cancelled')))return 'cancelled';
- if(s.includes('started')||s.includes('leased'))return 'in_progress';
- if(s.includes('waiting'))return future(batch)?'scheduled':'queued';
- return 'unknown';
-};
 const appStatus=batch=>{
  if(batch.cancelled_at)return 'cancelled';
  if(Date.parse(batch.due_at)>Date.now())return 'scheduled';
@@ -54,9 +43,10 @@ const schedules=(row,channel)=>batches(row).slice(0,20).map(batch=>({
  due_at:instant(batch.due_at),cancelled_at:instant(batch.cancelled_at),states:batchStates(batch),
  configured_at:instant(batch.configured_at),sent_at:instant(batch.sent_at),
  origin:['publish','schedule','recurring'].includes(batch.origin)?batch.origin:null,
- delivery_status:channel==='app'?appStatus(batch):sendStatus(batch),message_count:count(batch.message_count),receipt_count:count(batch.receipt_count),
+ delivery_status:channel==='app'?appStatus(batch):campaignStatus(batch),message_count:count(batch.message_count),receipt_count:count(batch.receipt_count),
  group_count:count(batch.group_count),group_names:[...new Set((Array.isArray(batch.group_names)?batch.group_names:[])
- .filter(value=>typeof value==='string'&&value.trim()).map(label))].slice(0,100)
+ .filter(value=>typeof value==='string'&&value.trim()).map(label))].slice(0,100),
+ ...(channel==='whatsapp'?{whatsapp_result:projectWhatsAppResult(batch)}:{})
 }));
 const recurrenceDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?$/.test(value);
 
@@ -150,7 +140,7 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
     dates:(Array.isArray(row.dates)?row.dates:[]).filter(recurrenceDate).slice(0,60)
    }));
   }
-  return {campaign:summary(detailSummary(data,publications),channel),publications:publications.slice(offset,offset+limit)
+  return {campaign:summary(detailSummary(data,publications,channel),channel),publications:publications.slice(offset,offset+limit)
    .map(row=>({id:row.id,title:label(row.title),revision:Number.isSafeInteger(row.revision)?row.revision:null,schedules:schedules(row,channel)})),
    next_offset:offset+limit<publications.length&&offset+limit<=10000?offset+limit:null,history,recurrences};
  };

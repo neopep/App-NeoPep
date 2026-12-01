@@ -15,7 +15,7 @@ test('leitura consulta apenas RPC nativo fixo e remove destinatários e recibos 
  }});
  const args={channel:'whatsapp',campaign_id:id};
  assert.deepEqual(await read(principal,'get_campaign',args),{
-  campaign:{id,title:'Campanha',state:'active',channel:'whatsapp',next_at:null,archived_at:null,paused_at:null},publications:[{id,title:'Publicação',revision:2,schedules:[{due_at:null,cancelled_at:null,states:[],configured_at:null,sent_at:null,origin:null,delivery_status:'unknown',message_count:null,receipt_count:null,group_count:null,group_names:[]}]}],next_offset:null,history:[],recurrences:null
+  campaign:{id,title:'Campanha',state:'active',channel:'whatsapp',next_at:null,archived_at:null,paused_at:null},publications:[{id,title:'Publicação',revision:2,schedules:[{due_at:null,cancelled_at:null,states:[],configured_at:null,sent_at:null,origin:null,delivery_status:'unknown',message_count:null,receipt_count:null,group_count:null,group_names:[],whatsapp_result:{delivery_count:null,server_ack_count:null,send_error_count:null,blocked_count:null,video_conversion_count:null,deadline_reached:null,group_results:null,group_results_truncated:null}}]}],next_offset:null,history:[],recurrences:null
  });
  assert.equal(JSON.parse(calls[1][1].body).p_action,'get');
  await assert.rejects(read({...principal,environment:'production'},'get_campaign',args),/FORBIDDEN/);
@@ -121,3 +121,11 @@ test('App diferencia exibição e disponibilidade de envio WhatsApp',async()=>{
  assert.deepEqual(value.publications[0].schedules.map(x=>x.delivery_status),['displayed','available_in_app','ended_or_cancelled']);
  assert.equal(value.publications[0].schedules[0].receipt_count,null);
 });
+
+ test('WhatsApp detail reflects production preparation and delivery evidence',async()=>{
+ const id='11111111-1111-4111-8111-111111111111';
+ const principal={id,ownerId:id,environment:'test',campaignAdmin:true,scopes:['campaigns:read']};
+ const read=createCampaignReader({publishableKey:'fixture',sessionFor:async()=> 'session',request:async url=>url.endsWith('/user')?Response.json({id}):Response.json({campaign_id:id,title:'Campanha',publications:[{id,title:'A',revision:2,batches:[{states:['waiting'],deadline_reached:true},{states:['accepted'],message_count:1,delivery_count:1,group_results:[{name:'Grupo A',states:['accepted'],message_count:1,delivery_count:1,destination:'SECRET'}]}]}]})});
+ const result=await read(principal,'get_campaign',{channel:'whatsapp',campaign_id:id});
+ assert.equal(result.campaign.state,'needs_attention');assert.deepEqual(result.publications[0].schedules.map(s=>s.delivery_status),['deadline_reached','delivered']);assert.equal(result.publications[0].schedules[1].whatsapp_result.group_results[0].status,'delivered');assert(!JSON.stringify(result).includes('SECRET'));
+ });
