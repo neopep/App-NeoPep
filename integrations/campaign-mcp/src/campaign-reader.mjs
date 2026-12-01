@@ -4,6 +4,7 @@ import {campaignStatus,projectWhatsAppResult} from './campaign-status.mjs';
 import {projectAppReport} from './app-report.mjs';
 import {projectEditorialDraft} from './editorial-projection.mjs';
 import {testProfile} from './environments.mjs';
+import {reviewLibraryMaterial} from './library-share-review.mjs';
 const uuid=value=>typeof value==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
 const label=value=>typeof value==='string'?value.slice(0,200):'';
 const states=['archived','paused','needs_attention','scheduled','in_progress','draft','active','unknown'];
@@ -61,7 +62,7 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
    !principal.scopes?.includes('campaigns:read')||!uuid(principal.ownerId))
    throw Error('FORBIDDEN');
   const channel=input.channel;
-  if(!['app','whatsapp'].includes(channel)||!channels.includes(channel)||!['list_campaigns','get_campaign','get_publication_content','list_authorized_assets','list_destinations','get_app_campaign_report','review_publication_schedule','prepare_operation_handoff','get_operation_result','duplicate_publication_draft','copy_campaign_channel_draft','review_commercial_publication'].includes(operation))
+  if(!['app','whatsapp'].includes(channel)||!channels.includes(channel)||!['list_campaigns','get_campaign','get_publication_content','list_authorized_assets','review_library_material','list_destinations','get_app_campaign_report','review_publication_schedule','prepare_operation_handoff','get_operation_result','duplicate_publication_draft','copy_campaign_channel_draft','review_commercial_publication'].includes(operation))
    throw Error('CAPABILITY_UNAVAILABLE');
   const handoff=operation==='prepare_operation_handoff',operationResult=operation==='get_operation_result';
   const duplicate=operation==='duplicate_publication_draft',copy=operation==='copy_campaign_channel_draft';
@@ -102,7 +103,9 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
    !principal.scopes.includes('campaigns:drafts')))throw Error('CAPABILITY_UNAVAILABLE');
   if(commercial&&(!uuid(input.publication_id)||typeof input.scheduled!=='boolean'))throw Error('INVALID_INPUT');
   const listing=operation==='list_campaigns',content=operation==='get_publication_content',assets=operation==='list_authorized_assets',destinations=operation==='list_destinations';
-  if(!listing&&!assets&&!destinations&&!operationResult&&!uuid(input.campaign_id))throw Error('INVALID_INPUT');
+  const library=operation==='review_library_material';
+  if(library&&(channel!=='whatsapp'||!uuid(input.material_id)||Object.keys(input).some(k=>!['channel','material_id'].includes(k))))throw Error('INVALID_INPUT');
+  if(!listing&&!assets&&!destinations&&!library&&!operationResult&&!uuid(input.campaign_id))throw Error('INVALID_INPUT');
   if(content&&!uuid(input.publication_id))throw Error('INVALID_INPUT');
   if(assets&&(!['product','document','community'].includes(input.kind)||(input.search!==undefined&&(typeof input.search!=='string'||input.search.length>100))))throw Error('INVALID_INPUT');
   if(destinations&&channel!=='whatsapp')throw Error('CAPABILITY_UNAVAILABLE');
@@ -119,6 +122,14 @@ export function createCampaignReader({publishableKey,sessionFor,request=fetch,pr
   const options={headers,redirect:'manual'};
   const identity=await request(profile.supabaseOrigin+'/auth/v1/user',{...options,signal:AbortSignal.timeout(5000)});
   if(!identity.ok||(await identity.json()).id!==principal.ownerId)throw Error('FORBIDDEN');
+  if(library){
+   return reviewLibraryMaterial(input.material_id,async(endpoint,body)=>{
+    const response=await request(profile.supabaseOrigin+'/rest/v1/rpc/'+endpoint,{...options,signal:AbortSignal.timeout(5000),method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(response.status===403||response.status===404)throw Error('NOT_FOUND_OR_FORBIDDEN');
+    if(!response.ok)throw Error('UPSTREAM_UNAVAILABLE');
+    return response.json();
+   });
+  }
   if(handoff||operationResult){
    const p_data=handoff?{campaign_id:input.campaign_id,...(batchHandoff?{publication_ids:input.publication_ids}:{publication_id:input.publication_id}),action:input.action,...Object.fromEntries(Object.keys(operationFields||{}).map(key=>[key,input[key]])),...(recurringHandoff?{weekly_rule:input.weekly_rule}:{})}:{id:input.preview_id};
    const response=await request(profile.supabaseOrigin+'/rest/v1/rpc/neo_campaign_operation_browser_v1',{
