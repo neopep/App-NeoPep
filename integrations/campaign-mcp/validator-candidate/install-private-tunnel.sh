@@ -6,21 +6,33 @@ test "$(id -u)" != 0
 token="$HOME/.config/neopep-validator/cloudflared.token"
 test -f "$token" && test ! -L "$token" && test -O "$token" && test -s "$token"
 chmod 600 "$token"
-bin="$(command -v cloudflared)"
-test "$bin" = /usr/bin/cloudflared
+bin="$(command -v cloudflared)" || { echo "cloudflared not found" >&2; exit 1; }
+case "$bin" in
+  /usr/bin/cloudflared|/usr/local/bin/cloudflared) ;;
+  *) echo "Unexpected cloudflared path: $bin" >&2; exit 1 ;;
+esac
+test -f "$bin" && test -x "$bin" || { echo "cloudflared not executable" >&2; exit 1; }
+owner="$(stat -Lc '%u' "$bin")"
+mode="$(stat -Lc '%a' "$bin")"
+if [[ "$owner" != 0 || ! "$mode" =~ ^[0-7]{3,4}$ ]] || (( (8#$mode & 022) != 0 )); then
+  echo "cloudflared binary is not root-owned or has unsafe write permissions" >&2
+  exit 1
+fi
+echo "Using cloudflared: $bin"
+"$bin" --version
 unit=neopep-validator-tunnel-candidate.service
 dir="$HOME/.config/systemd/user"
 mkdir -p "$dir"
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
-cat > "$tmp" <<'UNIT'
+cat > "$tmp" <<UNIT
 [Unit]
 Description=NeoPep private TEST tunnel candidate
 Wants=neopep-validator-gateway-candidate.service
 After=neopep-validator-gateway-candidate.service
 [Service]
 Type=simple
-ExecStart=/usr/bin/cloudflared tunnel --protocol quic run --token-file %h/.config/neopep-validator/cloudflared.token
+ExecStart=$bin tunnel --protocol quic run --token-file %h/.config/neopep-validator/cloudflared.token
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
