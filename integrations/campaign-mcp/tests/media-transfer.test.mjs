@@ -6,17 +6,20 @@ const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const p={id:id(1),ownerId:id(2),environment:'test',campaignAdmin:true,scopes:['campaigns:read','campaigns:drafts']};
 const input={channel:'whatsapp',campaignId:id(3),publicationId:id(4),blockId:id(5),requestId:id(6),revision:0,mime:'image/jpeg',size:5,name:'fixture.jpg'};
 const bytes=new Uint8Array([255,216,255,255,217]); // signature fixture only, not a decoded JPEG
-function fixture({valid=true,corrupt=false,authorizeCurrent=async()=>true,onValidate=()=>{},onPut=()=>{},onRead=()=>{}}={}){
- let row,stored,writes=0;
+function fixture({valid=true,corrupt=false,authorizeCurrent=async()=>true,onValidate=()=>{},onPut=()=>{},onRead=()=>{},changeDuringRead=false}={}){
+ let row,stored,writes=0,objectVersion='version-1';
  const broker={async ticket(p,i,a,d){
   if(a==='issue')row={...d,ticketId:i,requestId:i,connectionId:p.id,ownerId:p.ownerId,bucket:'neo-campaign-images',path:p.ownerId+'/'+i+'.jpg',blockType:'image',state:'issued',expiresAt:new Date(Date.now()+60000).toISOString()};
   if(a==='claim')row={...row,state:'uploading',leaseId:id(9)};
-  if(a==='finish')row={...row,state:d.state,sha256:d.sha256};
+  if(a==='observe')return {...structuredClone(row),storageVersion:objectVersion};
+  if(a==='finish'&&d.state==='stored'&&d.storageVersion!==objectVersion)throw Error('object_version_changed');
+  if(a==='finish')row={...row,state:d.state,sha256:d.sha256,storageVersion:d.storageVersion};
+  if(a==='inspect'&&row.state==='stored'&&row.storageVersion!==objectVersion)throw Error('MEDIA_NOT_VERIFIED');
   return structuredClone(row);
  }};
- const storage={async put(p,plan,b){writes++;stored=new Uint8Array(b);onPut();},async read(){onRead();return corrupt?new Uint8Array(5):stored;}};
+ const storage={async put(p,plan,b){writes++;stored=new Uint8Array(b);onPut();},async read(){onRead();if(changeDuringRead)objectVersion='version-2';return corrupt?new Uint8Array(5):stored;}};
  const transfer=createMediaTransfer({broker,storage,authorizeCurrent,validateFull:async()=>{onValidate();return valid;}});
- return {transfer,writes:()=>writes};
+ return {transfer,writes:()=>writes,replace:()=>{objectVersion='version-3';}};
 }
 test('ticket transfer verifies bytes, readback hash, immutable target and no private paths in public receipt',async()=>{
  const f=fixture();const issued=await f.transfer.issue(p,input);
@@ -80,7 +83,8 @@ test('rejects an altered finish receipt and marks storage outcome uncertain',asy
  const broker={async ticket(p,i,a,d){
   if(a==='issue')row={...d,ticketId:i,requestId:i,connectionId:p.id,ownerId:p.ownerId,bucket:'neo-campaign-images',path:p.ownerId+'/'+i+'.jpg',blockType:'image',state:'issued',expiresAt:new Date(Date.now()+60000).toISOString()};
   if(a==='claim')row={...row,state:'uploading',leaseId:id(9)};
-  if(a==='finish'&&d.state==='stored')return {...row,state:'stored',sha256:d.sha256,publicationId:id(99)};
+  if(a==='observe')return {...row,storageVersion:'version-1'};
+  if(a==='finish'&&d.state==='stored')return {...row,state:'stored',sha256:d.sha256,storageVersion:d.storageVersion,publicationId:id(99)};
   if(a==='finish'&&d.state==='uncertain'){uncertain++;row={...row,state:'uncertain'};}
   return structuredClone(row);
  }};
@@ -89,4 +93,20 @@ test('rejects an altered finish receipt and marks storage outcome uncertain',asy
  await assert.rejects(transfer.upload(p,input.requestId,bytes,input.mime),/UPLOAD_UNCERTAIN/);
  assert.equal(writes,1);assert.equal(uncertain,1);
  await assert.rejects(transfer.upload(p,input.requestId,bytes,input.mime),/TICKET_NOT_AVAILABLE/);
+});
+
+
+test('a version change during readback cannot confirm a ticket even if bytes match',async()=>{
+ const f=fixture({changeDuringRead:true});await f.transfer.issue(p,input);
+ await assert.rejects(f.transfer.upload(p,input.requestId,bytes,input.mime),/UPLOAD_UNCERTAIN/);
+ assert.equal(f.writes(),1);
+ await assert.rejects(f.transfer.upload(p,input.requestId,bytes,input.mime),/TICKET_NOT_AVAILABLE/);
+});
+test('a replaced object with identical bytes cannot resolve a stored ticket',async()=>{
+ const f=fixture();await f.transfer.issue(p,input);
+ const stored=await f.transfer.upload(p,input.requestId,bytes,input.mime);
+ assert.equal(stored.storageVersion,undefined);
+ const resolved=await f.transfer.resolve(p,input.requestId,input);
+ assert.equal(resolved.storageVersion,'version-1');
+ f.replace();await assert.rejects(f.transfer.resolve(p,input.requestId,input),/MEDIA_NOT_VERIFIED/);
 });

@@ -26,7 +26,7 @@ returns jsonb language plpgsql security definer set search_path=pg_catalog as $$
 declare t neo_private.connect_ai_media_tickets; ch text; cid uuid; pid uuid; bid uuid; rev integer; mt text; sz integer; fn text; bucket text; path text; digest text; object_version text;
 begin
  if not neo_private.connect_ai_job_check(p_connection,p_owner) then raise exception 'forbidden' using errcode='42501';end if;
- if p_action not in ('issue','inspect','claim','finish') or jsonb_typeof(p_data) is distinct from 'object' then raise exception 'invalid_ticket' using errcode='22023';end if;
+ if p_action is null or p_action not in ('issue','inspect','claim','observe','finish') or jsonb_typeof(p_data) is distinct from 'object' then raise exception 'invalid_ticket' using errcode='22023';end if;
  perform pg_advisory_xact_lock(hashtextextended('connect-ai-media:'||p_ticket::text,0));
  if p_action='issue' then
   ch:=p_data->>'channel';cid:=(p_data->>'campaignId')::uuid;pid:=(p_data->>'publicationId')::uuid;bid:=(p_data->>'blockId')::uuid;rev:=(p_data->>'revision')::integer;mt:=p_data->>'mime';sz:=(p_data->>'size')::integer;fn:=p_data->>'name';
@@ -53,19 +53,28 @@ begin
  if p_action='claim' then
   if t.state<>'issued' then raise exception 'ticket_not_available' using errcode='55000';end if;
   update neo_private.connect_ai_media_tickets set state='uploading',lease_id=gen_random_uuid(),lease_until=clock_timestamp()+interval '2 minutes' where id=p_ticket returning * into t;
+ elsif p_action='observe' then
+  if t.state<>'uploading' or t.lease_id is distinct from (p_data->>'leaseId')::uuid or t.lease_until<=clock_timestamp() then raise exception 'invalid_lease' using errcode='55000';end if;
+  select o.version::text into object_version from storage.objects o
+   where o.bucket_id=bucket and o.name=path and o.metadata->>'size'=t.size_bytes::text and o.metadata->>'mimetype'=t.mime for share;
+  if nullif(object_version,'') is null then raise exception 'object_not_confirmed' using errcode='55000';end if;
  elsif p_action='finish' then
   if t.state<>'uploading' or t.lease_id is distinct from (p_data->>'leaseId')::uuid or t.lease_until<=clock_timestamp() then raise exception 'invalid_lease' using errcode='55000';end if;
   digest:=p_data->>'sha256';
   if p_data->>'state'='stored' then
    select o.version::text into object_version from storage.objects o
    where o.bucket_id=bucket and o.name=path and o.metadata->>'size'=t.size_bytes::text and o.metadata->>'mimetype'=t.mime for share;
-   if digest is null or digest !~ '^[a-f0-9]{64}$' or nullif(object_version,'') is null then raise exception 'object_not_confirmed' using errcode='55000';end if;
+   if digest is null or digest !~ '^[a-f0-9]{64}$' or nullif(object_version,'') is null or object_version is distinct from p_data->>'storageVersion' then raise exception 'object_not_confirmed' using errcode='55000';end if;
    update neo_private.connect_ai_media_tickets set state='stored',sha256=digest,storage_version=object_version,lease_id=null,lease_until=null where id=p_ticket returning * into t;
   elsif p_data->>'state'='uncertain' then
    update neo_private.connect_ai_media_tickets set state='uncertain',lease_id=null,lease_until=null where id=p_ticket returning * into t;
   else raise exception 'invalid_result' using errcode='22023';end if;
  end if;
- return jsonb_build_object('ticketId',t.id,'connectionId',t.connection_id,'ownerId',t.owner_id,'channel',t.channel,'campaignId',t.campaign_id,'publicationId',t.publication_id,'blockId',t.block_id,'requestId',t.id,'revision',t.revision,'mime',t.mime,'size',t.size_bytes,'name',t.filename,'bucket',bucket,'path',path,'blockType',case when t.mime='image/jpeg' then 'image' else 'file' end,'state',t.state,'sha256',t.sha256,'expiresAt',t.expires_at,'leaseId',case when p_action='claim' then t.lease_id else null end);
+ if t.state='stored' then
+  -- A replaced or deleted object cannot be inspected/reused as a valid stored ticket.
+  if nullif(t.storage_version,'') is null or not exists(select 1 from storage.objects o where o.bucket_id=bucket and o.name=path and o.version::text=t.storage_version and o.metadata->>'size'=t.size_bytes::text and o.metadata->>'mimetype'=t.mime) then raise exception 'object_version_changed' using errcode='55000';end if;
+ end if;
+ return jsonb_build_object('storageVersion',case when p_action='observe' then object_version when t.state='stored' then t.storage_version else null end,'ticketId',t.id,'connectionId',t.connection_id,'ownerId',t.owner_id,'channel',t.channel,'campaignId',t.campaign_id,'publicationId',t.publication_id,'blockId',t.block_id,'requestId',t.id,'revision',t.revision,'mime',t.mime,'size',t.size_bytes,'name',t.filename,'bucket',bucket,'path',path,'blockType',case when t.mime='image/jpeg' then 'image' else 'file' end,'state',t.state,'sha256',t.sha256,'expiresAt',t.expires_at,'leaseId',case when p_action='claim' then t.lease_id else null end);
 end $$;
 revoke all on function neo_private.connect_ai_media_ticket(uuid,uuid,uuid,text,jsonb) from public,anon,authenticated;
 grant execute on function neo_private.connect_ai_media_ticket(uuid,uuid,uuid,text,jsonb) to neo_connect_ai_broker;
