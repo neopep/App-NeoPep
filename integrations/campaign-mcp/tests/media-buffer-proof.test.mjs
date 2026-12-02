@@ -44,3 +44,21 @@ test('offline contract verifies the exact byte range of a typed-array view and r
   assert.throws(()=>approvedMediaBuffer(invalid,approved),/MEDIA_INTEGRITY_UNVERIFIED/);
  assert.throws(()=>approvedMediaBuffer(receipt,approved.buffer),/MEDIA_INTEGRITY_UNVERIFIED/);
 });
+
+test('dry run checks native queue order, version and every downloaded buffer',async()=>{
+ const {verifyNativeMediaSequence}=await import('../../../release/connect-ai/central-20261201/media-buffer-proof.mjs');
+ const bytes=Buffer.from('synthetic-native-bytes');
+ const sha256=createHash('sha256').update(bytes).digest('hex');
+ const binding={publicationId:'fixture',revision:3,mime:'video/mp4',size:bytes.length,sha256};
+ const approved=[
+  {...binding,ordinal:2,blockId:'one',storageVersion:'v1'},
+  {...binding,ordinal:4,blockId:'two',storageVersion:'v2'}
+ ];
+ const download=async row=>({storageVersion:row.storageVersion,bytes});
+ assert.deepEqual(await verifyNativeMediaSequence(approved,structuredClone(approved),download),[bytes,bytes]);
+ await assert.rejects(verifyNativeMediaSequence(approved,approved.slice().reverse(),download),/MEDIA_INTEGRITY_UNVERIFIED/);
+ await assert.rejects(verifyNativeMediaSequence(approved,approved,async row=>({...await download(row),storageVersion:'replaced'})),/MEDIA_INTEGRITY_UNVERIFIED/);
+ await assert.rejects(verifyNativeMediaSequence(approved,approved,async row=>row.ordinal===4?null:download(row)),/MEDIA_INTEGRITY_UNVERIFIED/);
+ const changed=Buffer.from(bytes);changed[0]^=1;
+ await assert.rejects(verifyNativeMediaSequence(approved,approved,async row=>({...await download(row),bytes:changed})),/MEDIA_INTEGRITY_UNVERIFIED/);
+});
