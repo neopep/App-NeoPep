@@ -1,0 +1,10 @@
+// Exact-anchor patch for candidate v24. Commercial gate closed by default.
+export function patchProductionCommercialRuntime(source){
+ const once=(a,b)=>{if(source.split(a).length!==2)throw Error('unexpected anchor '+a.slice(0,80));source=source.replace(a,b)};
+ once('...(mediaRuntime.editor?productionMediaEditorTools:[]),','...(mediaRuntime.editor?productionMediaEditorTools:[]),...(mediaRuntime.commercial?productionCommercialTools:[]),');
+ once('const data=params.name==="upload_campaign_file"?','const data=productionCommercialTools.some(t=>t.name===params.name)?await mediaRuntime.commercial(principal,params.name,args,guideVersion,guideReceipts):params.name==="upload_campaign_file"?');
+ once('"FILE_SOURCE_NOT_APPROVED","FILE_UNAVAILABLE"];','"FILE_SOURCE_NOT_APPROVED","FILE_UNAVAILABLE","REQUEST_CONFLICT"];');
+ once('    return result2({ content: [{ type: "text", text: JSON.stringify(value) }], structuredContent: value });','    if (mediaWrites.some(t=>t.name==="save_product_gallery_draft") && params.name==="get_publication_guide") value.operations.push({name:"galeria_comercial",requires:["list_campaign_products","get_campaign_product","save_product_gallery_draft"],available:true,rules:["Consulte produto elegivel e posicoes nativas antes de salvar. Ate seis fotos do catalogo; legenda geral na primeira. Nova publicacao comercial usa revisao zero e titulo; edicao exige revisao comercial atual. Nao converta rascunho comum. Preco, selo e link pelo editor nativo; nenhum agendamento ou envio."]});\n    return result2({ content: [{ type: "text", text: JSON.stringify(value) }], structuredContent: value });');
+ once('  if(mediaRuntime) mediaRuntime.editor=createProductionMediaEditor(', '  if(mediaRuntime && env22.NEO_CONNECT_AI_COMMERCIAL==="1") mediaRuntime.commercial=createProductionCommercialRuntime({enabled:true,mediaRuntime,publishableKey:env22.NEO_CONNECT_AI_SUPABASE_PUBLISHABLE_KEY,request});\n  if(mediaRuntime) mediaRuntime.editor=createProductionMediaEditor(');
+ return 'import {createProductionCommercialRuntime,productionCommercialTools} from "./production-commercial-runtime.mjs";\n'+source;
+}
