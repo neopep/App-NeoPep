@@ -154,3 +154,7 @@ Titular confirmou verify-final-composition.mjs no commit privado 1b7abdae009b897
 
 ## 02/12/2026 — inicialização Worker offline aprovada
 Titular confirmou WORKER_BOOT_SMOKE_OK no commit privado 37310f56600cebee3120cbc5dec62bea8a98491b: 28 módulos avaliados, 6/6 rotas e proteções, zero tentativas de rede, overlay SHA256 f4b060492bb82fd6b7e016921d13d584e932227699e426750aae21a5fee54f48. APIs process/Cloudflare simuladas, sem ambiente host, sem operações autenticadas e sem runtime Cloudflare real. Próximo: catálogo e operações autenticadas com fixtures, consentimento browser e homologação funcional controlada. Nenhum deploy, gate, DDL remoto ou alteração Windows.
+
+
+## 02/12/2026 — fronteiras MCP básica e avançada aprovadas
+Titular confirmou AUTH_HANDLER_BOUNDARY_OK no commit privado 1234149643aafda5fe2771c5d911f1c5652be5ba: 17 verificações, 11 ferramentas descobertas, 3 de escrita, identidade simulada, sem backend autenticado ou rede. Confirmou ADVANCED_BOUNDARY_OK no commit a6bbe678a5d3ac56d6c3ff36f63c5ce037cf81fb: 69 verificações, 34 ferramentas habilitadas, 60 solicitações fixture, zero mutações, zero chamadas externas, identidade simulada, transporte de mídia não ensaiado e backend real ausente. Não comprova operações positivas nem entrega. Próxima prioridade: agrupar testes positivos de edição, cópia, lotes, prévia, handoff, controle e mídia; consentimento real e homologação operacional controlada antes de release. Sem deploy, gates ou alteração Windows.
