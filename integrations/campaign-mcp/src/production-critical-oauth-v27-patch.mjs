@@ -27,6 +27,11 @@ export function patchProductionCriticalOAuth(source){
  replace('|| !["list", "register", "register_drafts", "register_media", "register_app_drafts","register_app_media","inspect", "revoke"].includes(action)', '|| !critical&&!["list", "register", "register_drafts", "register_media", "register_app_drafts","register_app_media","inspect", "revoke"].includes(action)');
  replace('profile2.supabaseOrigin + "/rest/v1/rpc/neo_connect_ai_connections", {','profile2.supabaseOrigin + "/rest/v1/rpc/"+(critical?"neo_connect_ai_register_critical_v1":"neo_connect_ai_connections"), {');
  replace('body: JSON.stringify({ p_action: action, p_id: id2, p_client: clientId, p_label: label2 })','body: JSON.stringify(critical?{p_client:clientId,p_label:label2,p_scopes:scopes}:{p_action:action,p_id:id2,p_client:clientId,p_label:label2})');
+ // Critical-only grants must be recognized even if editorial drafts are disabled.
+ // In Production always read persisted scopes; otherwise a disabled critical grant
+ // could be treated as an old read-only grant during refresh.
+ replace('profile2.name === "production" && env22.NEO_CONNECT_AI_DRAFTS === "1" ? await sql`select id,owner_id,client_id,expires_at,revoked_at,to_json(scopes) as scopes',
+  'profile2.name === "production" ? await sql`select id,owner_id,client_id,expires_at,revoked_at,to_json(scopes) as scopes');
  replace('  __name2(readSession, "readSession");\n  return {',`  __name2(readSession, "readSession");
   const criticalCandidate=profile2.name==="production"&&env22.NEO_CONNECT_AI_CRITICAL_OAUTH==="1";
   const hasCritical=scopes=>Array.isArray(scopes)&&scopes.some(s=>["campaigns:manage","campaigns:publish","connect:control"].includes(s));
