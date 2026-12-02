@@ -34,6 +34,9 @@ export function patchProductionRichControl(source){
  `    const appTicketAllowed=appRichTools&&(await appRichTools.listTools(principal)).length>0;
     const mediaWrites = [READ_SCOPE,DRAFT_SCOPE,MEDIA_SCOPE].every(s=>principal.scopes.includes(s)) ? mediaTools.map(t=>appTicketAllowed&&t.name==="create_upload_ticket"?productionMediaTicketTools(mediaOriginals,true)[0]:t) : [];`);
  replace('dispatchProductionMediaTicket(mediaRuntime,principal,params.name,args,guideVersion,guideReceipts,mediaOriginals);','dispatchProductionMediaTicket(mediaRuntime,principal,params.name,args,guideVersion,guideReceipts,mediaOriginals,Boolean(appTicketAllowed));');
+ // ChatGPT attachment adapter now requires both exact origin and path allowlists.
+ replace('let origins; try{origins=JSON.parse(env22.NEO_CONNECT_AI_CHAT_FILE_ORIGINS||"[]")}catch{origins=[]} mediaRuntime.chatFile=createProductionChatFileUpload({enabled:true,approvedOrigins:origins,',
+ 'let origins,paths; try{origins=JSON.parse(env22.NEO_CONNECT_AI_CHAT_FILE_ORIGINS||"[]");paths=JSON.parse(env22.NEO_CONNECT_AI_CHAT_FILE_PATHS||"{}")}catch{origins=[];paths={}} mediaRuntime.chatFile=createProductionChatFileUpload({enabled:true,approvedOrigins:origins,approvedPaths:paths,');
  replace('  return createHandler({ retainedCopyOptions,operationOptions,batchOptions,appRuntime,appCopy,mediaRuntime, mediaOriginals:',`  const freshSession=async(p,required)=>{
     const c=await call("connection/read",{id:p.id});
     if(c?.id!==p.id||c.ownerId!==p.ownerId||c.environment!==profile2.name||c.resource!==profile2.resource||c.revokedAt||
