@@ -70,7 +70,7 @@ BEGIN
   END IF;
   -- Shared preview table: never cross channel or owner when looking up a receipt.
   PERFORM 1 FROM neo_private.connect_production_operation_previews p WHERE p.id=(p_data->>'id')::uuid
-   AND p.owner_id=actor AND coalesce(p.intent->>'channel','whatsapp')=p_channel FOR SHARE;
+   AND p.owner_id=actor AND coalesce(p.intent->>'channel','whatsapp')=p_channel FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'handoff_forbidden' USING ERRCODE='42501'; END IF;
  END IF;
  IF p_channel='app' THEN RETURN public.neo_campaign_app_operation_browser_v1(p_phase,p_data); END IF;
