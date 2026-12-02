@@ -22,20 +22,20 @@ test('card fica acima dos canais e o diálogo conserva o formulário existente',
  assert.equal(dialog.hasAttribute('open'),true);
  assert.equal(root.querySelector('input[value=Rascunho]'),input);
  assert.equal(input.value,'Rascunho');
- assert.match(dialog.textContent,/Cloudflare.*Aguardando homologação/s);
- assert.match(dialog.textContent,/Vercel.*Planejado/s);
+ assert.match(dialog.textContent,/Servidor MCP do ambiente selecionado/);
+ assert.match(dialog.textContent,/Vercel\s*Interface administrativa/);
  const select=dialog.querySelector('[data-connect-ai-client]');
  Object.defineProperty(select,'value',{value:'claude'});
  select.dispatchEvent(new window.Event('change'));
  assert.match(dialog.querySelector('[data-connect-ai-guide]').href,/support.claude.com/);
- assert.equal(dialog.querySelectorAll('button[disabled]').length,2);
+ assert.deepEqual([...dialog.querySelectorAll('button[disabled]')].map(button=>button.textContent.trim()),['Verificar conexão']);
  assert.equal(dialog.querySelector('[data-connect-ai-address]').value,'https://connect-teste.neopep.com.br/mcp');
  const environment=dialog.querySelector('[data-connect-ai-environment]');
  Object.defineProperty(environment,'value',{value:'production'});
  environment.dispatchEvent(new window.Event('change'));
  assert.equal(dialog.querySelector('[data-connect-ai-address]').value,'https://connect.neopep.com.br/mcp');
  assert.ok(dialog.querySelector('[data-connect-ai-surface]'));
- assert.match(read('dist/admin/index.html'),/admin-connect-ai\.js\?v=5.*admin\.js\?v=132/s);
+ assert.match(read('dist/admin/index.html'),/admin-connect-ai\.js\?v=connect-ai-dedicated-v36-1/);
 });
 
 test('consentimento exige clique e conexões só são revogadas após confirmação',async()=>{
@@ -57,7 +57,7 @@ test('consentimento exige clique e conexões só são revogadas após confirmaç
  assert.equal(dialog.hasAttribute('open'),true);
  dialog.querySelector('[data-connect-ai-consent] button').click();
  await new Promise(setImmediate);
- assert.deepEqual(calls,[['approve','client_id=fixture','proof','123'],['redirect','https://client.example/callback']]);
+ assert.deepEqual(calls,[['approve','client_id=fixture','proof','123','approve'],['redirect','https://client.example/callback']]);
  const details=dialog.querySelector('[data-connect-ai-connections]');
  details.open=true;
  details.dispatchEvent(new window.Event('toggle'));
