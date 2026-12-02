@@ -21,7 +21,7 @@ export function createProductionMediaRuntime({profile,env,enabled,call,verify,au
  const authorizeCurrent=async p=>valid(p)&&await call('environment/media',{}).catch(()=>false)===true&&Boolean(await sessionFor(p.id,p.ownerId));
  const transfer=createPrivateMediaTransfer({profile,env,enableDrafts:true,call,sessionFor,authorizeCurrent,request});
  if(!transfer)return undefined;
- return {transfer,authorizeCurrent,handler:createProductionMediaHttp({enabled:true,productionOriginals:env.NEO_CONNECT_AI_PRODUCTION_ORIGINALS==='1',authorize,transfer})};
+ return {transfer,authorizeCurrent,sessionFor,handler:createProductionMediaHttp({enabled:true,productionOriginals:env.NEO_CONNECT_AI_PRODUCTION_ORIGINALS==='1',authorize,transfer})};
 }
 const id={type:'string',format:'uuid'};
 const object=(properties,required=Object.keys(properties))=>({type:'object',properties,required,additionalProperties:false});
