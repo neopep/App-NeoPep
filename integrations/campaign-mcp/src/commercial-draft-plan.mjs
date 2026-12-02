@@ -68,3 +68,44 @@ export async function prepareProductionCommercialDraft(principal,current,selecti
  const product=await rpc('neo_campaign_product_draft_v1',{p_action:'get',p_data:{id:selection.productId}});
  return prepareCommercialGallery({draft:current.draft,ownerId:principal.ownerId,selection,product});
 }
+
+// Internal Production adapter. It only invokes draft save and the native
+// preview. The caller supplies a fresh authorization check for the connection.
+export function createProductionCommercialWriter({enabled=false,rpcFor,authorizeCurrent}={}){
+ if(!enabled)return undefined;
+ if(typeof rpcFor!=='function'||typeof authorizeCurrent!=='function')throw Error('INVALID_CONFIGURATION');
+ return async(principal,{campaignId,publicationId,requestId,revision,selection}={})=>{
+  if(principal?.environment!=='production'||principal.campaignAdmin!==true||principal.revoked||
+   !['campaigns:read','campaigns:drafts'].every(scope=>principal.scopes?.includes(scope))||
+   await authorizeCurrent(principal)!==true)throw Error('FORBIDDEN');
+  if(![campaignId,publicationId,requestId].every(uuid)||!Number.isSafeInteger(revision)||revision<1)
+   throw Error('INVALID_DRAFT');
+  const rpc=await rpcFor(principal);
+  const central=(p_action,p_data)=>rpc('neo_campaign_central_v1',{p_action,p_data});
+  const locator={campaign_id:campaignId,publication_id:publicationId};
+  const campaign=await central('get',{campaign_id:campaignId});
+  if(campaign?.campaign_id!==campaignId||!Object.hasOwn(campaign,'deleted_at')||campaign.deleted_at||
+   campaign.archived_at||campaign.paused_at||!Array.isArray(campaign.publications))throw Error('DRAFT_LOCKED');
+  const entry=campaign.publications.find(row=>row.id===publicationId&&!row.deleted_at);
+  if(!entry||!Array.isArray(entry.batches)||entry.batches.length||entry.legacy_dispatch)throw Error('DRAFT_LOCKED');
+  const saved=await central('load',locator);
+  if(entry.revision!==revision||saved?.revision!==revision||saved.channel!=='whatsapp'||
+   saved.editor_id!==(entry.editor_id??entry.id))throw Error('REVISION_CONFLICT');
+  const current={channel:'whatsapp',ownerId:principal.ownerId,revision,status:'draft',draft:saved.draft};
+  const draft=await prepareProductionCommercialDraft(principal,current,selection,rpc);
+  if(await authorizeCurrent(principal)!==true)throw Error('FORBIDDEN');
+  const receipt=await central('product_save',{...locator,channel:'whatsapp',editor_id:saved.editor_id,
+   request_id:requestId,revision,draft});
+  if(receipt?.revision!==revision+1)throw Error('DRAFT_NOT_CONFIRMED');
+  // Preview is a distinct read after the native mutation. A preview outage
+  // must not turn a confirmed write into an invitation to repeat the save.
+  let preview='unavailable';
+  try{
+   if(await authorizeCurrent(principal)===true){
+    const result=await central('product_preview',{...locator,revision:receipt.revision,scheduled:false});
+    if(result?.preview_valid===true)preview='available';
+   }
+  }catch{}
+  return {revision:receipt.revision,preview};
+ };
+}

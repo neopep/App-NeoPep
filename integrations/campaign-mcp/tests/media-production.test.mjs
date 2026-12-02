@@ -185,3 +185,60 @@ test('Production media edits preserve native album IDs and move captions using t
   [[second,'fixture/second.jpg','Nova'],[first,'fixture/first.jpg','']]);
  assert.throws(()=>prepareProductionMediaEdit({...edit,revision:2}),/INVALID_DRAFT/);
 });
+
+test('commercial writer saves the native product revision and never republishes when preview fails',async()=>{
+ const {createProductionCommercialWriter}=await import('../src/commercial-draft-plan.mjs');
+ const product=id(60),publicationId=target.publicationId,campaignId=target.campaignId;
+ const calls=[];
+ let authorized=true,revokedOnLookup=false;
+ const writer=createProductionCommercialWriter({enabled:true,authorizeCurrent:async()=>authorized,rpcFor:async()=>async(name,args)=>{
+  calls.push(args.p_action);
+  if(name==='neo_campaign_product_draft_v1'){
+   if(revokedOnLookup)authorized=false;
+   return {id:product,gallery:['fixture/one.jpg'],price_cents:200,offer:{price_cents:100,original_price_cents:200}};
+  }
+  assert.equal(name,'neo_campaign_central_v1');
+  if(args.p_action==='get')return {campaign_id:campaignId,deleted_at:null,publications:[{id:publicationId,revision:1,batches:[]}]};
+  if(args.p_action==='load')return {channel:'whatsapp',revision:1,editor_id:publicationId,draft:{blocks:[]}};
+  if(args.p_action==='product_save'){
+   assert.equal(args.p_data.revision,1);
+   assert.equal(args.p_data.draft.blocks[0].ref,product);
+   return {revision:2};
+  }
+  if(args.p_action==='product_preview')throw Error('temporary');
+  assert.fail('unexpected action');
+ }});
+ const input={campaignId,publicationId,revision:1,requestId:id(61),selection:{productId:product,blockId:id(62),photos:[{index:0}]}};
+ assert.deepEqual(await writer(principal,input),{revision:2,preview:'unavailable'});
+ assert.deepEqual(calls,['get','load','get','product_save','product_preview']);
+ await assert.rejects(writer(principal,{...input,revision:2}),/REVISION_CONFLICT/);
+ revokedOnLookup=true;
+ await assert.rejects(writer(principal,input),/FORBIDDEN/);
+ assert.equal(calls.filter(action=>action==='product_save').length,1);
+});
+
+test('MCP integration seam uses the owner-checked native load and refuses revocation before editing',async()=>{
+ const {createProductionMediaOperations}=await import('../src/production-media-mcp-adapter.mjs');
+ const publicationId=target.publicationId,campaignId=target.campaignId;
+ const input={campaignId,publicationId,requestId:id(70),revision:1,
+  mediaCaption:{blockId:id(71),mode:'none'}};
+ let revoked=false,revokeDuringLoad=false,writes=0;
+ const ops=createProductionMediaOperations({enabled:true,authorizeCurrent:async()=>!revoked,
+  resolveMedia:async()=>assert.fail('unexpected upload'),rpcFor:async()=>assert.fail('unexpected catalog'),
+  loadDraft:async()=>{
+   if(revokeDuringLoad)revoked=true;
+   return {campaignId,publicationId,ownerId:principal.ownerId,channel:'whatsapp',revision:1,status:'draft',
+    draft:{blocks:[{id:id(71),type:'image',text:'Manual',media_path:'unchanged'}]}};
+  },writeMedia:async(_principal,operation,tickets)=>{
+   writes++;
+   assert.equal(tickets.size,0);
+   assert.equal(operation.p_data.draft.blocks[0].media_path,'unchanged');
+   assert.equal(operation.p_data.draft.blocks[0].text,'');
+   return {revision:2};
+  },writeCommercial:async()=>assert.fail('unexpected commercial write')
+ });
+ assert.deepEqual(await ops.edit(principal,input),{revision:2});
+ revokeDuringLoad=true;
+ await assert.rejects(ops.edit(principal,input),/FORBIDDEN/);
+ assert.equal(writes,1);
+});

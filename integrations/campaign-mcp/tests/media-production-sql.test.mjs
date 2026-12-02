@@ -119,6 +119,25 @@ test('closed Production JPEG SQL contract validates lease, connection and Storag
    assert.equal(storedOriginal.draft.blocks[0].name,'sintetico.'+ext);
    assert.equal(storedOriginal.draft.blocks[0].media_path,claimed.path);
   }
+  const material=id(61),document=id(62),libraryPub=id(63);
+  await db.exec(`
+   create function public.neo_campaign_editor_v1(text,jsonb) returns jsonb language sql as
+    $$select jsonb_build_array(jsonb_build_object('id','${material}','label','Material autorizado'))$$;
+   create function public.neo_library(text,jsonb) returns jsonb language sql as
+    $$select case when current_setting('fixture.library_allowed',true)='yes'
+      then jsonb_build_object('material',jsonb_build_object('id','${material}')) end$$;
+  `);
+  const withLibrary={...save,publication_id:libraryPub,request_id:id(64),draft:{...save.draft,blocks:[
+   {id:document,type:'document',ref:material,reference_search:'Material',text:'Legenda'}
+  ]}};
+  await assert.rejects(write(withLibrary),{code:'55000'});
+  await db.exec("select set_config('fixture.library_allowed','yes',false)");
+  await assert.rejects(write({...withLibrary,draft:{...withLibrary.draft,blocks:[
+   {...withLibrary.draft.blocks[0],media_path:'forged'}
+  ]}}),{code:'22023'});
+  assert.deepEqual(await write(withLibrary),{revision:1});
+  const {rows:[library]}=await db.query('select draft from neo_private.campaign_editor_versions where editor_id=$1',[libraryPub]);
+  assert.deepEqual(library.draft.blocks,[{id:document,type:'document',ref:material,label:'Material autorizado',text:'Legenda'}]);
   await db.exec("update neo_private.connect_ai_connections set revoked_at=now()");
   await assert.rejects(call('inspect'),{code:'42501'});
   await db.exec(readFileSync(new URL('../../../release/connect-ai/central-20261201/drafts-jpeg.production.rollback.sql',import.meta.url),'utf8'));

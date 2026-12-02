@@ -1,7 +1,7 @@
 // Prepares the existing native draft format. The reviewed server writer must
 // enforce the same revision, ownership and ticket bindings when saving.
 import {prepareAlbumDraftEdit,prepareCompositionEdit,prepareMediaCaptionEdit,reviewGeneralCaptions} from './draft-plan.mjs';
-import {bindReferenceAddition,splitReferenceAddition} from './draft-reference-blocks.mjs';
+import {bindReferenceAddition,splitReferenceAddition,validateReference} from './draft-reference-blocks.mjs';
 import {prepareStagedDraftAddition} from './staged-draft-media.mjs';
 import {productionProfile} from './environments.mjs';
 
@@ -29,6 +29,14 @@ export function prepareProductionMediaEdit({current,campaignId,publicationId,req
   throw Error('INVALID_DRAFT');
  const {draft}=prepareCompositionEdit({...edit.composition,revision,current});
  return {p_action:'save',p_data:{campaign_id:campaignId,publication_id:publicationId,request_id:requestId,revision,draft}};
+}
+
+// Leave the catalog lookup to the authenticated SQL transaction and do
+// not forward labels, file paths or download permissions from the client.
+export function productionLibrarySelector(reference){
+ const item=validateReference(reference);
+ if(item.type!=='document')throw Error('INVALID_DRAFT');
+ return {id:item.blockId,type:'document',ref:item.id,text:item.caption,reference_search:item.search};
 }
 
 // A fresh upload is serialized as a selector. Only the SQL writer may turn it

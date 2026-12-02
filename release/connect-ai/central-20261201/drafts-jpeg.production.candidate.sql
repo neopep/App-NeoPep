@@ -27,7 +27,7 @@ declare
  request_key uuid; publication uuid; expected_revision integer; input_hash bytea;
  draft jsonb; block jsonb; old_block jsonb; native_blocks jsonb:='[]'::jsonb;
  block_ids uuid[]:='{}'; ticket_ids uuid[]:='{}'; block_key uuid; ticket_key uuid;
- source_path text; source_name text; originals_allowed boolean; result jsonb;
+ source_path text; source_name text; reference_id uuid; catalog jsonb; material jsonb; originals_allowed boolean; result jsonb;
 begin
  if actor is null or auth.jwt()->>'iss' is distinct from 'https://cpslafpzjtbpmoxxysaa.supabase.co/auth/v1'
   or not coalesce(neo_private.campaign_admin_allowed(),false) then
@@ -118,6 +118,26 @@ begin
     if not neo_private.campaign_original_valid(actor,block) then
      raise exception 'media_not_verified' using errcode='55000';end if;
    end if;
+  elsif block ? 'reference_search' then
+   if block->>'type' is distinct from 'document' or (block-array['id','type','text','ref','reference_search'])<>'{}'::jsonb
+    or jsonb_typeof(block->'reference_search') is distinct from 'string'
+    or length(btrim(block->>'reference_search')) not between 1 and 100
+    or jsonb_typeof(block->'text') is distinct from 'string' or length(block->>'text')>1000
+    or block->>'text' ~* 'https?://|www[.]|/storage/v1/|[?&](token|signature|apikey|x-amz-[^=]*)='
+    or (old_block is not null and (old_block->>'type' is distinct from 'document' or old_block->>'ref' is distinct from block->>'ref'))
+   then raise exception 'invalid_reference' using errcode='22023';end if;
+   reference_id:=(block->>'ref')::uuid;
+   if reference_id is null or to_regprocedure('public.neo_campaign_editor_v1(text,jsonb)') is null
+    or to_regprocedure('public.neo_library(text,jsonb)') is null
+   then raise exception 'reference_unavailable' using errcode='55000';end if;
+   catalog:=public.neo_campaign_editor_v1('catalog',jsonb_build_object('kind','document','search',btrim(block->>'reference_search')));
+   if jsonb_typeof(catalog) is distinct from 'array' then raise exception 'reference_unavailable' using errcode='55000';end if;
+   select min(r->>'label') into source_name from jsonb_array_elements(catalog) r where r->>'id'=reference_id::text
+    having count(*)=1;
+   material:=public.neo_library('get',jsonb_build_object('id',reference_id));
+   if nullif(btrim(source_name),'') is null or material#>>'{material,id}' is distinct from reference_id::text
+   then raise exception 'reference_unavailable' using errcode='55000';end if;
+   block:=(block-'reference_search')||jsonb_build_object('label',left(source_name,200));
   elsif block->>'type'='text' then
    if (block-array['id','type','text','layout'])<>'{}'::jsonb or jsonb_typeof(block->'text') is distinct from 'string'
     or length(btrim(block->>'text')) not between 1 and 2000
