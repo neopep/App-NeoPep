@@ -143,3 +143,45 @@ test('Production JPEG writer forwards only the ticket and attempts one native mu
  await assert.rejects(writer({...principal,environment:'test'},operation,binding),/FORBIDDEN/);
  assert.equal(writes,2);
 });
+
+test('Production commercial composition uses the authorized current offer and native editable gallery',async()=>{
+ const {prepareProductionCommercialDraft}=await import('../src/commercial-draft-plan.mjs');
+ const productId=id(42),blockId=id(43);
+ const current={ownerId:principal.ownerId,channel:'whatsapp',status:'draft',revision:2,draft:{blocks:[]}};
+ const selection={productId,blockId,photos:[{index:1,caption:' Segunda '},{index:0}],
+  generalCaption:{id:'01432001-0000-4000-8000-000000000001',text:'Geral'}};
+ let calls=0,expired=false;
+ const rpc=async(name,args)=>{
+  calls++;
+  assert.equal(name,'neo_campaign_product_draft_v1');
+  assert.deepEqual(args,{p_action:'get',p_data:{id:productId}});
+  return {id:productId,gallery:['fixture/one.jpg','fixture/two.jpg'],price_cents:200,
+   offer:{price_cents:100,original_price_cents:200,valid_until:expired?'2000-01-01T00:00:00Z':null}};
+ };
+ const draft=await prepareProductionCommercialDraft(principal,current,selection,rpc);
+ assert.deepEqual(draft.blocks[0].product_media,[
+  {source:'gallery',path:'fixture/two.jpg',caption:'Segunda'},{source:'gallery',path:'fixture/one.jpg',caption:''}
+ ]);
+ assert.equal(draft.blocks[0].ref,productId);
+ assert.equal(draft.blocks[1].id,selection.generalCaption.id);
+ assert.equal(draft.blocks[0].price_cents,undefined);
+ await assert.rejects(prepareProductionCommercialDraft(principal,{...current,ownerId:id(99)},selection,rpc),/INVALID_DRAFT/);
+ assert.equal(calls,1);
+ expired=true;
+ await assert.rejects(prepareProductionCommercialDraft(principal,current,selection,rpc),/REFERENCE_UNAVAILABLE/);
+});
+
+test('Production media edits preserve native album IDs and move captions using the latest manual revision',async()=>{
+ const {prepareProductionMediaEdit}=await import('../src/production-rich-draft.mjs');
+ const first=id(5),second=id(6),albumId=id(8),requestId=id(9);
+ const context={campaignId:target.campaignId,publicationId:target.publicationId,revision:3};
+ const current={...context,channel:'whatsapp',status:'draft',draft:{blocks:[
+  {id:first,type:'image',album_id:albumId,text:'Manual',media_path:'fixture/first.jpg'},
+  {id:second,type:'image',album_id:albumId,text:'',media_path:'fixture/second.jpg'}
+ ]}};
+ const edit={...context,current,requestId,albumEdit:{albumId,items:[{id:second,text:'Nova'},{id:first,text:''}]}};
+ const result=prepareProductionMediaEdit(edit);
+ assert.deepEqual(result.p_data.draft.blocks.map(({id,media_path,text})=>[id,media_path,text]),
+  [[second,'fixture/second.jpg','Nova'],[first,'fixture/first.jpg','']]);
+ assert.throws(()=>prepareProductionMediaEdit({...edit,revision:2}),/INVALID_DRAFT/);
+});

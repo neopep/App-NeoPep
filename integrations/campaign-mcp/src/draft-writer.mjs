@@ -1,9 +1,10 @@
+import {prepareCommercialGallery} from './commercial-draft-plan.mjs';
 import {destinationSelector} from './destination-catalog.mjs';
 import {splitReferenceAddition,resolveReferenceBlock,bindReferenceAddition} from './draft-reference-blocks.mjs';
 import {reviewAppSettings} from './app-settings-plan.mjs';
 import {prepareStagedDraftAddition} from './staged-draft-media.mjs';
 import {testProfile} from './environments.mjs';
-import {prepareDraftCreation,prepareDraftAddition,prepareDraftTextEdit,prepareMediaCaptionEdit,prepareAlbumDraftEdit,prepareCompositionEdit,reviewGeneralCaptions} from './draft-plan.mjs';
+import {prepareDraftCreation,prepareDraftAddition,prepareDraftTextEdit,prepareMediaCaptionEdit,prepareAlbumDraftEdit,prepareCompositionEdit} from './draft-plan.mjs';
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(v);
 const actions=new Set(['create','app_create','get','app_get','load','app_load','save','app_save','product_save']);
 const known=new Set(['INVALID_DRAFT','FORBIDDEN','AUTH_REQUIRED','NOT_FOUND_OR_FORBIDDEN','REVISION_CONFLICT','DRAFT_LOCKED','REQUEST_CONFLICT','UPSTREAM_UNAVAILABLE','MEDIA_NOT_VERIFIED','INVALID_CAPTION','INVALID_ALBUM','INVALID_APP_SETTINGS','REFERENCE_UNAVAILABLE','DESTINATION_UNAVAILABLE']);
@@ -104,64 +105,16 @@ export function createDraftWriter({publishableKey,sessionFor,request=fetch,profi
      if(loaded?.revision!==item.revision||loaded.channel!==channel||loaded.editor_id!==(current.editor_id??current.id))throw Error('REVISION_CONFLICT');
      const currentDraft={channel,campaignId,publicationId:item.publicationId,revision:loaded.revision,status:'draft',draft:loaded.draft};
      if(Object.hasOwn(item,'productGallery')){
-      const {blockId,productId,photos,generalCaption}=item.productGallery;
-      if(!Array.isArray(loaded.draft?.blocks))throw Error('INVALID_DRAFT');
-      const found=loaded.draft.blocks.find(b=>b.id===blockId);
-      if(found&&(found.type!=='product_draft'||found.ref!==productId||!Array.isArray(found.product_media)))
-       throw Error('INVALID_DRAFT');
+      const {productId}=item.productGallery;
       const response=await request(profile.supabaseOrigin+'/rest/v1/rpc/neo_campaign_product_draft_v1',{
        method:'POST',headers:{...headers,'Content-Type':'application/json'},redirect:'manual',signal:AbortSignal.timeout(5000),
        body:JSON.stringify({p_action:'get',p_data:{id:productId}})
       });
       if(!response.ok)throw Error('REFERENCE_UNAVAILABLE');
       const product=await response.json();
-      if(product?.id!==productId||!Array.isArray(product.gallery))throw Error('REFERENCE_UNAVAILABLE');
-      const offer=product.offer;
-      if(offer&&(!Number.isSafeInteger(offer.price_cents)||offer.price_cents<1||
-       !Number.isSafeInteger(product.price_cents)||offer.original_price_cents!==product.price_cents||
-       offer.price_cents>=product.price_cents||offer.valid_until!=null&&!(Date.parse(offer.valid_until)>Date.now())))
-       throw Error('REFERENCE_UNAVAILABLE');
-      const used=new Set();
-      const product_media=photos.map(photo=>{
-       shape(photo,['index','existingIndex','caption']);
-       const useArt=Object.hasOwn(photo,'existingIndex');
-       const index=useArt?photo.existingIndex:photo.index;
-       if(!Number.isInteger(index)||index<0||index>11||useArt&&Object.hasOwn(photo,'index'))
-        throw Error('INVALID_DRAFT');
-       const art=useArt?found?.product_media?.[index]:null;
-       const path=useArt?art?.path:product.gallery[index];
-       if(typeof path!=='string'||!path||used.has(path))throw Error('INVALID_DRAFT');
-       if(useArt&&(art.source!=='custom'||!uuid(art.id)||path!==principal.ownerId+'/'+art.id+'.jpg'||
-        art.wa_copy_ready!==true))throw Error('MEDIA_NOT_VERIFIED');
-       const snapshot=art?.offer_snapshot;
-       if(snapshot&&(!offer||snapshot.price_cents!==offer.price_cents||
-        snapshot.original_price_cents!==offer.original_price_cents||
-        (snapshot.valid_until??null)!==(offer.valid_until??null)))throw Error('REFERENCE_UNAVAILABLE');
-       const caption=Object.hasOwn(photo,'caption')?photo.caption:art?.caption??'';
-       if(typeof caption!=='string'||caption.trim().length>1000||
-        /(https?:\/\/|www\.|\/storage\/v1\/|[?&](token|signature|apikey)=)/i.test(caption))
-        throw Error('INVALID_DRAFT');
-       used.add(path);
-       return {...(art||{source:'gallery',path}),caption:caption.trim()};
-      });
-      const block={...found,id:blockId,type:'product_draft',product_version:1,ref:productId,text:found?.text??'',product_media,album_native:true};
-      const blocks=found?loaded.draft.blocks.map(b=>b.id===blockId?block:b):[...loaded.draft.blocks,block];
-      if(generalCaption!==undefined){
-       shape(generalCaption,['id','text']);
-       const {id,text}=generalCaption;
-       if(!uuid(id)||!/^(01432001|01432002|01421000)-/.test(id)||typeof text!=='string'||
-        !text.trim()||text.trim().length>1000)throw Error('INVALID_CAPTION');
-       const index=blocks.indexOf(block)+1;
-       const next=blocks[index];
-       const replace=next?.type==='text'&&/^(01432001|01432002|01421000)-/.test(next.id);
-       if(blocks.some((b,i)=>b.id===id&&(!replace||i!==index)))throw Error('INVALID_CAPTION');
-       blocks.splice(index,replace?1:0,{id,type:'text',text:text.trim()});
-      }
-      if(blocks.length>32||blocks.some(b=>!['text','link','image','file','product_draft'].includes(b.type)))
-       throw Error('INVALID_DRAFT');
-      reviewGeneralCaptions(blocks);
+      const commercialDraft=prepareCommercialGallery({draft:loaded.draft,ownerId:principal.ownerId,selection:item.productGallery,product});
       op={p_action:'product_save',p_data:{channel,editor_id:loaded.editor_id,campaign_id:campaignId,
-       publication_id:item.publicationId,request_id:item.requestId,revision:item.revision,draft:{...loaded.draft,blocks}}};
+       publication_id:item.publicationId,request_id:item.requestId,revision:item.revision,draft:commercialDraft}};
      }else if(Object.hasOwn(item,'destinations')){
       const response=await request(profile.supabaseOrigin+'/rest/v1/rpc/neo_campaign_wa_sync',{
        method:'POST',headers:{...headers,'Content-Type':'application/json'},redirect:'manual',signal:AbortSignal.timeout(5000),

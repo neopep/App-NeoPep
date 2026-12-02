@@ -1,6 +1,6 @@
 // Prepares the existing native draft format. The reviewed server writer must
 // enforce the same revision, ownership and ticket bindings when saving.
-import {reviewGeneralCaptions} from './draft-plan.mjs';
+import {prepareAlbumDraftEdit,prepareCompositionEdit,prepareMediaCaptionEdit,reviewGeneralCaptions} from './draft-plan.mjs';
 import {bindReferenceAddition,splitReferenceAddition} from './draft-reference-blocks.mjs';
 import {prepareStagedDraftAddition} from './staged-draft-media.mjs';
 import {productionProfile} from './environments.mjs';
@@ -14,6 +14,21 @@ export async function prepareProductionRichDraft(principal,input,{resolveMedia,r
  const full=references.length?await bindReferenceAddition(operation,references,rpc):operation;
  reviewGeneralCaptions(full.p_data.draft.blocks);
  return full;
+}
+
+// current is the owner-checked native load, never a snapshot received from MCP.
+export function prepareProductionMediaEdit({current,campaignId,publicationId,requestId,revision,...edit}){
+ const keys=Object.keys(edit);
+ if(keys.length!==1||!['mediaCaption','albumEdit','composition'].includes(keys[0])||
+  current?.channel!=='whatsapp'||current.campaignId!==campaignId||current.publicationId!==publicationId||
+  current.revision!==revision||current.status!=='draft')throw Error('INVALID_DRAFT');
+ const context={channel:'whatsapp',current,campaignId,publicationId,requestId,revision};
+ if(edit.mediaCaption)return prepareMediaCaptionEdit({...edit.mediaCaption,...context});
+ if(edit.albumEdit)return prepareAlbumDraftEdit({...context,albumEdit:edit.albumEdit});
+ if(!edit.composition||Object.keys(edit.composition).some(key=>!['orderedIds','textBlocks'].includes(key)))
+  throw Error('INVALID_DRAFT');
+ const {draft}=prepareCompositionEdit({...edit.composition,revision,current});
+ return {p_action:'save',p_data:{campaign_id:campaignId,publication_id:publicationId,request_id:requestId,revision,draft}};
 }
 
 // A fresh upload is serialized as a selector. Only the SQL writer may turn it
