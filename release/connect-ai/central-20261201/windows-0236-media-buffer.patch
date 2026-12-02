@@ -1,0 +1,81 @@
+--- a/connect/windows/Connect.cs
++++ b/connect/windows/Connect.cs
+@@ -530,6 +530,15 @@
+             return data;
+         }
+     }
++    static bool MatchesApprovedCampaignBuffer(byte[] bytes,string expected) {
++        if(bytes==null||String.IsNullOrEmpty(expected)||
++           !System.Text.RegularExpressions.Regex.IsMatch(expected,@"\A[a-f0-9]{64}\z",
++               System.Text.RegularExpressions.RegexOptions.CultureInvariant))return false;
++        using(var sha=System.Security.Cryptography.SHA256.Create()){
++            return String.Equals(BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","").ToLowerInvariant(),
++                expected,StringComparison.Ordinal);
++        }
++    }
+     async Task TickRichCampaign(WhatsApp window,Guid connection) {
+         // Em ambos os perfis, a fila rica exige opt-in local, JWT do ambiente e gate/allowlist do servidor.
+         if(updateRequested||installingUpdate||Value(local,"campaign_worker_enabled")!="1"||!deviceApproved||!SessionReady()||!window.CampaignSessionReady)return;
+@@ -542,7 +551,7 @@
+             &&await Task.Run(()=>PreviewToolReady(runtime));
+         if(updateRequested||installingUpdate||whatsapp!=window||window.CampaignConnection!=connection||!deviceApproved||!SessionReady()||!window.CampaignSessionReady||Value(local,"campaign_worker_enabled")!="1")return;
+         // Album capability is explicit; the server still checks owner, device, destination and media.
+-        var lease=await RichCampaign("claim",new {originals_v1=true,originals_25mb=true,originals_mov=true,originals_50mb=true,native_video_v1=nativeVideoReady,album_v1=true});
++        var lease=await RichCampaign("claim",new {originals_v1=true,originals_25mb=true,originals_mov=true,originals_50mb=true,native_video_v1=nativeVideoReady,album_v1=true,verified_media_buffer_v1=true});
+         if(lease==null)return;
+         var id=Value(lease,"id");var fence=Value(lease,"fence");
+         var started=false;
+@@ -550,16 +559,19 @@
+         Dictionary<string,object> albumReceipt=null;
+         try {
+             var dispatchClock=System.Diagnostics.Stopwatch.StartNew();
+-            var job=await RichCampaign("start",new {id=id,fence=fence,originals_v1=true,originals_25mb=true,originals_mov=true,originals_50mb=true,native_video_v1=nativeVideoReady,album_v1=true});
++            var job=await RichCampaign("start",new {id=id,fence=fence,originals_v1=true,originals_25mb=true,originals_mov=true,originals_50mb=true,native_video_v1=nativeVideoReady,album_v1=true,verified_media_buffer_v1=true});
+             if(job==null)return;
+             started=true;
+             Guid request;
+             if(whatsapp==window&&window.CampaignConnection==connection&&window.CampaignSessionReady
+                 &&Guid.TryParse(fence,out request)){
+                 var kind=Value(job,"kind");
++                var verifyBuffer=String.Equals(Value(job,"media_integrity_required"),"true",StringComparison.OrdinalIgnoreCase);
++                if(verifyBuffer)outcome=Tuple.Create("refused",(string)null);
+                 if(kind=="image"||(kind=="product"&&!String.IsNullOrEmpty(Value(job,"media_path")))){
+                     var bytes=await LoadRichCampaignJpeg(Value(job,"media_bucket"),Value(job,"media_path"));
+-                    if(whatsapp==window&&window.CampaignSessionReady)
++                    if((!verifyBuffer||MatchesApprovedCampaignBuffer(bytes,Value(job,"transport_sha256")))
++                       &&whatsapp==window&&window.CampaignSessionReady)
+                         outcome=await window.DispatchCampaignImageAsync(request,Value(job,"group_jid"),Value(job,"text"),bytes);
+                 }else if(kind=="album"){
+                     object raw;
+@@ -571,10 +583,13 @@
+                         if(row==null||items.Count>=4||Value(row,"text").Length>1000)throw new InvalidOperationException();
+                         var bucket=Value(row,"media_bucket");if(String.IsNullOrEmpty(bucket))bucket="neo-campaign-images";
+                         var bytes=await LoadRichCampaignJpeg(bucket,Value(row,"media_path"));
++                        if(verifyBuffer&&!MatchesApprovedCampaignBuffer(bytes,Value(row,"transport_sha256"))){
++                            items.Clear();break;
++                        }
+                         items.Add(new Dictionary<string,object>{{"image",Convert.ToBase64String(bytes)},{"text",Value(row,"text")}});
+                     }
+-                    if(items.Count<2||items.Count>4)throw new InvalidOperationException();
+-                    if(whatsapp==window&&window.CampaignConnection==connection&&window.CampaignSessionReady&&deviceApproved&&SessionReady()&&Value(local,"campaign_worker_enabled")=="1"){
++                    if((items.Count<2&&!verifyBuffer)||items.Count>4)throw new InvalidOperationException();
++                    if(items.Count>=2&&whatsapp==window&&window.CampaignConnection==connection&&window.CampaignSessionReady&&deviceApproved&&SessionReady()&&Value(local,"campaign_worker_enabled")=="1"){
+                         var result=await window.DispatchCampaignAlbumAsync(request,Value(job,"group_jid"),items);
+                         outcome=Tuple.Create(result.Item1,result.Item2);albumReceipt=result.Item3;
+                     }
+@@ -582,11 +597,13 @@
+                     var mime=Value(job,"original_mime");var name=Value(job,"original_name");
+                     var bytes=await LoadRichCampaignOriginal(Value(job,"media_bucket"),Value(job,"media_path"),mime);
+                     outcome=Tuple.Create("refused",(string)null);
+-                    if(mime=="video/mp4"||mime=="video/quicktime"){
++                    if(verifyBuffer&&!MatchesApprovedCampaignBuffer(bytes,Value(job,"source_sha256")))bytes=null;
++                    if(bytes!=null&&(mime=="video/mp4"||mime=="video/quicktime")){
+                         try{bytes=await PrepareNativeCampaignVideo(bytes);mime="video/mp4";name="video.mp4";}
+                         catch{Record("campaign_video_conversion_failed");outcome=Tuple.Create("refused","video_conversion");bytes=null;}
+                     }
+-                    if(bytes!=null&&dispatchClock.Elapsed.TotalSeconds<85&&!updateRequested&&!installingUpdate&&whatsapp==window&&window.CampaignConnection==connection&&window.CampaignSessionReady&&deviceApproved&&SessionReady()&&Value(local,"campaign_worker_enabled")=="1")
++                    if(bytes!=null&&(!verifyBuffer||MatchesApprovedCampaignBuffer(bytes,Value(job,"transport_sha256")))
++                       &&dispatchClock.Elapsed.TotalSeconds<85&&!updateRequested&&!installingUpdate&&whatsapp==window&&window.CampaignConnection==connection&&window.CampaignSessionReady&&deviceApproved&&SessionReady()&&Value(local,"campaign_worker_enabled")=="1")
+                         outcome=await window.DispatchCampaignFileAsync(request,Value(job,"group_jid"),Value(job,"text"),bytes,mime,name);
+                 }else if(kind=="text"||kind=="link"||kind=="product"||kind=="document"||kind=="community"){
+                     outcome=await window.DispatchCampaignTextAsync(request,Value(job,"group_jid"),Value(job,"text"),true);

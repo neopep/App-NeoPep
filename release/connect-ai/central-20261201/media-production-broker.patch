@@ -1,0 +1,23 @@
+--- a/integrations/campaign-mcp/src/session-broker.mjs
++++ b/integrations/campaign-mcp/src/session-broker.mjs
+@@ -56,7 +56,19 @@
+   return checked.ownerId===ownerId&&checked.data?.id===id&&!checked.data.revoked_at&&checked.data.scopes?.includes('campaigns:drafts')===true;
+  }
+  const jobBroker=createDraftJobBroker({sql,authorize:async(id,ownerId)=>env.NEO_CONNECT_AI_JOBS==='1'&&await authorizedDraftConnection(id,ownerId)});
+- const mediaBroker=createMediaBroker({sql,authorize:async(id,ownerId)=>env.NEO_CONNECT_AI_MEDIA==='1'&&await authorizedDraftConnection(id,ownerId)});
++ const mediaBroker=createMediaBroker({sql,authorize:async(id,ownerId)=>{
++  if(env.NEO_CONNECT_AI_MEDIA!=='1')return false;
++  if(profile.name==='test')return authorizedDraftConnection(id,ownerId);
++  if(profile.name!=='production'||env.NEO_CONNECT_AI_ENABLED!=='1'||env.NEO_CONNECT_AI_DRAFTS!=='1'||
++     env.NEO_CONNECT_AI_PRODUCTION_JPEG!=='1')return false;
++  const row=await getConnection(id);
++  if(!liveConnection(row)||row.owner_id!==ownerId)return false;
++  const token=await readSession(id,ownerId);
++  if(!token||containsStepUp(token))return false;
++  const checked=await verify(token,'inspect',{id});
++  return checked.ownerId===ownerId&&checked.data?.id===id&&!checked.data.revoked_at&&
++   ['campaigns:read','campaigns:drafts'].every(scope=>checked.data.scopes?.includes(scope));
++ }});
+  return {
+   verifyDatabase,draftsAllowed,
+   close:()=>sql.end({timeout:2}),
