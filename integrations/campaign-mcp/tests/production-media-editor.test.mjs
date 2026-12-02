@@ -1,0 +1,31 @@
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+const source=readFileSync(new URL('../src/production-media-editor.mjs',import.meta.url),'utf8');
+const code=source.replace(/^import .*;\n/gm,'').replace('export function','function');
+const compile=new Function("prepareProductionRichDraft","createProductionJpegWriter","prepareProductionMediaEdit","reviewGeneralCaptions","structuredClone","AbortSignal",code+"\nreturn createProductionMediaEditor;");
+async function acceptance(compile){
+ const id=n=>'00000000-0000-0000-0000-'+String(n).padStart(12,'0');
+ const assert=(v,msg)=>{if(!v)throw Error(msg)};
+ const equal=(a,b)=>assert(JSON.stringify(a)===JSON.stringify(b),'mismatch '+JSON.stringify([a,b]));
+ const reject=async(fn,msg)=>{try{await fn()}catch(e){equal(e.message,msg);return}throw Error('expected '+msg)};
+ const clone=x=>JSON.parse(JSON.stringify(x));
+ let saved=[],resolved=[],calls=[],gate=true,locked=false;
+ const p={id:id(1),ownerId:id(2),environment:'production',campaignAdmin:true,expiresAt:Date.now()+60000,scopes:['campaigns:read','campaigns:drafts','campaigns:media']};
+ const target={campaignId:id(3),publicationId:id(4),requestId:id(5),revision:2};
+ const prior={title:'Fixture',groups:[],planned_local:'',audience:'all',timezone:'America/Sao_Paulo',blocks:[{id:id(6),type:'text',text:'original'}]};
+ const make=compile(async()=>{throw Error('unused new draft fixture')},()=>async(_p,op,tickets)=>{saved.push({op:clone(op),tickets:[...tickets]});return {revision:op.p_data.revision+1}},()=>{throw Error('unused edit fixture')},()=>{},clone,{timeout:()=>null});
+ const editor=make({runtime:{authorizeCurrent:async()=>gate,transfer:{resolve:async(_p,t,target)=>{resolved.push({t,target});return {state:'stored_and_validated',blockType:'image',path:p.ownerId+'/'+t+'.jpg'}}}},sessionFor:async()=> 'fixture',publishableKey:'fixture',request:async(_u,options)=>{const x=JSON.parse(options.body);calls.push(x);return {ok:true,json:async()=>x.p_action==='get'?{campaign_id:target.campaignId,deleted_at:null,publications:[{id:target.publicationId,revision:2,batches:locked?[{}]:[]}]}:{revision:2,channel:'whatsapp',editor_id:target.publicationId,draft:prior}}}});
+ const block={id:id(7),mediaTicketId:id(8),text:'caption'};
+ await reject(()=>editor.append({...p,scopes:p.scopes.slice(0,2)},{...target,blocks:[block]}),'FORBIDDEN');equal(calls.length,0);
+ await reject(()=>editor.append(p,{...target,revision:3,blocks:[block]}),'REVISION_CONFLICT');equal(resolved.length,0);
+ locked=true;await reject(()=>editor.append(p,{...target,blocks:[block]}),'REVISION_CONFLICT');locked=false;
+ await reject(()=>editor.append(p,{...target,blocks:[{...block,id:id(6)}]}),'INVALID_DRAFT');
+ const result=await editor.append(p,{...target,blocks:[block]});
+ equal(result,{publicationId:target.publicationId,revision:3,status:'draft_saved_or_reused'});
+ equal(saved[0].op.p_data.draft.blocks[0],prior.blocks[0]);equal(prior.blocks.length,1);equal(resolved[0].target.revision,2);equal(saved[0].tickets,[[id(7),id(8)]]);
+ await reject(()=>editor.append(p,{...target,blocks:[{...block,mediaTicketId:id(7),albumId:id(9)}]}),'INVALID_DRAFT');
+ equal(saved.length,1);
+ gate=false;await reject(()=>editor.append(p,{...target,blocks:[block]}),'FORBIDDEN');equal(saved.length,1);
+ return ['old scopes','wrong revision','locked publication','duplicate block','append preserves prior draft and revision','single-photo album rejected','closed gate'];
+}
+test('seven isolated append and authorization scenarios',async()=>{if((await acceptance(compile)).length!==7)throw Error('incomplete');});
