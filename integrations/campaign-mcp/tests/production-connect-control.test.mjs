@@ -227,3 +227,22 @@ test('Production destination listing issues selectors only for currently eligibl
     selection_limit: 30
   });
 });
+
+test('private control adapter does not interpret a lease as reconnection',async()=>{
+ const {createProductionConnectControl}=await import('../src/production-connect-control.mjs');
+ const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ let calls=0;
+ const p={environment:'production',campaignAdmin:true,id:id(1),ownerId:id(2),scopes:['campaigns:read']};
+ const args={deviceId:id(3),connectionId:id(4),requestId:id(5),confirmed:true};
+ const control=createProductionConnectControl({enabled:true,authorizeCurrent:async()=>true,rpc:async(_p,name,request)=>{
+  calls++;
+  assert.equal(name,'neo_connect_ai_windows_v1');
+  assert.deepEqual(request,{p_connection_id:p.id,p_action:'reconnect',p_data:{device_id:id(3),connection_id:id(4),request_id:id(5)}});
+  return {request_id:id(5),state:'claimed'};
+ }});
+ await assert.rejects(control(p,'reconnect',args),/FORBIDDEN/);
+ p.scopes.push('connect:control');
+ await assert.rejects(control(p,'reconnect',{...args,confirmed:false}),/INVALID_COMMAND/);
+ assert.deepEqual(await control(p,'reconnect',args),{requestId:id(5),state:'claimed',connected:false});
+ assert.equal(calls,1);
+});

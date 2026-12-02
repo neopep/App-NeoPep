@@ -16,9 +16,9 @@ test('produção preserva byte a byte o cliente publicado, fora do adaptador fin
  const connectAiAdapter=cloud.match(/^ async campaignOperationBrowser\([\s\S]*?(?=^ async campaignEditor\()/m)?.[0]||'';
  assert.equal(crypto.createHash('sha256').update(connectAiAdapter).digest('hex'),'0e8643f1f5bee91ca1e9f3b7c822b5299cfd3299de2ed15a872b9d62b8b4a339');
  const consentAdapter=cloud.match(/^ async approveConnectAI\([\s\S]*?(?=^ async campaignImageURL\()/m)?.[0]||'';
- assert.equal(crypto.createHash('sha256').update(consentAdapter).digest('hex'),'b01ca0294c614a13e7e053828774891a08e87c4a2e7bd615bdd9a7cf470712a5');
+ assert.equal(crypto.createHash('sha256').update(consentAdapter).digest('hex'),'2100ba0c0cf466dc3c556496423fb608e25114be4ce9c94bb1dad7aac8fb3df3');
  const publishedConsent=consentAdapter.replace(",permission='approve'",'')
-  .replace(/^  const wantsDrafts=.*\n^  if\(permission!==.*\n/m,'')
+  .replace(/^  const scope=.*\n(?:^  const wants.*\n){4}^  if\(\(scope.*\n/m,'')
   .replace("'X-Neo-Consent':permission","'X-Neo-Consent':'approve'");
  const preserved=cloud.replace(consentAdapter,publishedConsent).replace(connectAiAdapter,'').replace(nutritionAdapter,'').replace(deadlineAdapter,'').replace(deadlineStatus,'').replace(campaignAdapter,'').replace(timeout,timeout.split('.abortSignal')[0]).replace(/ \/\/ BEGIN isolated installment demand adapter\n[\s\S]*? \/\/ END isolated installment demand adapter\n/,'');
  const blob=crypto.createHash('sha1').update('blob '+Buffer.byteLength(preserved)+'\0').update(preserved).digest('hex');
