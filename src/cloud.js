@@ -62,7 +62,8 @@ const api={configured,connectTestEnabled:connectEnabled,
   if(version!==identityVersion)throw Error('A conta mudou.');
   return result;
  },
- async approveConnectAI(query,proof,expires,permission='approve'){
+ get connectAIDedicatedAvailable(){return official&&connectAIHost()==='https://connect.neopep.com.br'&&config.connectAiDedicatedConsent===true},
+ async approveConnectAI(query,proof,expires,permission='approve',dedicatedPassword,captchaToken){
   if(!api.connectAIAvailable)throw Error('Operação indisponível.');
   const version=identityVersion,account=user?.id;
   const {session}=ok(await need().auth.getSession());
@@ -76,8 +77,22 @@ const parts=scope.split(' '), order=['campaigns:read','campaigns:drafts','campai
   const productionOnly=critical||parts.includes(order[2])||parts.includes(order[3]);
   const action=critical?'approve_critical':parts.includes(order[3])?(parts.includes(order[2])?'approve_app_media':'approve_app_drafts'):parts.includes(order[2])?'approve_media':parts.includes(order[1])?'approve_drafts':'approve';
   if(!canonical||target.searchParams.getAll('scope').length>1||permission!==action||!['https://connect.neopep.com.br','https://connect-teste.neopep.com.br'].includes(target.origin)||(productionOnly&&target.origin!=='https://connect.neopep.com.br'))throw Error('Permissão não autorizada.');
-    const response=await fetch(target,{method:'POST',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',
-   headers:{Authorization:'Bearer '+session.access_token,'X-Neo-Consent':permission,'X-Neo-Csrf':proof,'X-Neo-Expires':expires}});
+  let dedicated;
+  if(dedicatedPassword!==undefined){
+   if(!api.connectAIDedicatedAvailable||!user?.email||typeof dedicatedPassword!=='string'||!dedicatedPassword)throw Error('Login dedicado indisponível.');
+   if(config.captchaRequired===true&&(typeof captchaToken!=='string'||!captchaToken))throw Error('Conclua a verificação de segurança.');
+   const credentialClient=createClient(config.supabaseUrl,config.supabasePublishableKey,{auth:{
+    persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'neo-connect-ai-dedicated'
+   }});
+   const {data,error}=await credentialClient.auth.signInWithPassword({email:user.email,password:dedicatedPassword,options:{captchaToken}});
+   dedicatedPassword=undefined;captchaToken=undefined;
+   const credential=data?.session;
+   if(error||version!==identityVersion||user?.id!==account||credential?.user?.id!==account||
+      !credential.access_token||!credential.refresh_token)throw Error('Não foi possível confirmar o login dedicado.');
+   dedicated={accessToken:credential.access_token,refreshToken:credential.refresh_token};
+  }
+    const response=await fetch(target,{...(dedicated?{body:JSON.stringify(dedicated)}:{}),method:'POST',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',
+   headers:{...(dedicated?{'X-Neo-Session-Mode':'dedicated','Content-Type':'application/json'}:{}),Authorization:'Bearer '+session.access_token,'X-Neo-Consent':permission,'X-Neo-Csrf':proof,'X-Neo-Expires':expires}});
   if(!response.ok||version!==identityVersion)throw Error('Não foi possível autorizar. Reinicie pelo cliente.');
   const {redirect}=await response.json();
   if(version!==identityVersion)throw Error('A conta mudou.');
