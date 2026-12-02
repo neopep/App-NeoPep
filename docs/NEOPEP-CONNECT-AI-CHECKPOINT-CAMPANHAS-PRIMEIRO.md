@@ -162,3 +162,7 @@ Titular confirmou AUTH_HANDLER_BOUNDARY_OK no commit privado 1234149643aafda5fe2
 
 ## 02/12/2026 — operações positivas avançadas aprovadas
 Titular confirmou ADVANCED_POSITIVE_FIXTURE_OK no commit privado 91cf79246fe1ac8a12c24614ec3c330837aba751: 17 verificações, 65 chamadas fixture, zero rede. App rich save, prévia/cópia inativa, lotes e recorrência App/WA, handoff e status App/WA, diagnóstico e solicitação reconexão/sync, sem confirmação/disparo. Backend e entrega reais não testados; transporte mídia não testado. Próximos: mídia binária/Storage, consentimento browser e homologação operacional controlada, release e paridade Teste. Sem deploy, gates, DDL remoto ou alteração Windows.
+
+
+## 02/12/2026 — transporte binário local aprovado
+Titular confirmou MEDIA_BINARY_FIXTURE_OK no commit privado 31e96d7e039ab6fbdf0963fa7968ecdadc9e9556: 20 verificações, três objetos em disco descartável, SHA256 real, rejeição de validador, replay, revisão, gate, token e origem browser; limpeza confirmada. Arquivos sintéticos, validador e provedor Storage simulados, sem entrega real. Próximo: validar serviço de formatos real, Storage e consentimento autenticado, homologação operacional controlada. Sem deploy ou alterações nos ambientes ativos.
