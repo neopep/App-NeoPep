@@ -92,8 +92,7 @@ async function scenario(browser,options){
   await page.setViewportSize(full);
   await dialog.locator('[name=message]').evaluate(el=>{el.focus();el.setSelectionRange(4,9);el.dispatchEvent(new Event('select'));});
   await dialog.getByRole('button',{name:'Adicionar conteúdo'}).click();
-  await dialog.getByRole('button',{name:'Formatar seleção',exact:true}).click();
-  await dialog.getByRole('button',{name:'Aplicar negrito'}).click();
+  await dialog.getByRole('button',{name:'Negrito',exact:true}).click();
   await dialog.getByRole('button',{name:'Adicionar texto'}).click();
   assert.equal(await dialog.locator('.neo-structured-text strong').textContent(),'mundo');
   await dialog.locator('.structured-bubble-actions summary').first().click();
@@ -118,6 +117,7 @@ async function scenario(browser,options){
   assert.equal(await dialog.locator('[data-editor-image]').locator('..').locator('[data-block-text]').textContent(),'Legenda da foto');
   await l.click();
   assert.equal(await dialog.locator('[data-editor-image]').locator('..').locator('[data-block-text]').textContent(),'Legenda da foto');
+  assert.equal(await l.getAttribute('aria-pressed'),'true');
   await dialog.getByRole('button',{name:'Salvar legenda do bloco'}).click();
   await dialog.getByRole('button',{name:'Adicionar conteúdo'}).click();
   await dialog.getByRole('button',{name:'Biblioteca',exact:true}).click();

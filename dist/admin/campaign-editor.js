@@ -476,9 +476,12 @@
   const preview=$('[data-editor-preview]'),connection=$('[data-structured-connection]');
   const objectUrls=new Set(),localMedia=new Map(),sheet=$('[data-editor-sheet]');let pickingVideo=false,pickingAlbum=false,mediaSelectionBusy=false,replacingImage=null;
   const isTyping=element=>element?.matches('textarea,input:not([type=checkbox]):not([type=radio]):not([type=file]),[contenteditable]:not([contenteditable=false])');
-  function dismissKeyboard(){
+  let deferCaptionCommit=false;
+  function dismissKeyboard(deferCommit=false){
    const focused=document.activeElement;
-   if(dialog.contains(focused)&&isTyping(focused))focused.blur();
+   if(!dialog.contains(focused)||!isTyping(focused))return;
+   deferCaptionCommit=deferCommit;
+   try{focused.blur();}finally{deferCaptionCommit=false;}
   }
   let sheetTrigger=null,catalogKind='document',catalogGallery=false,captionTarget=state.captionTarget||null,pendingDispatch=null;
   const products=new Map(),draftProducts=new Map(),contentPreviews=new Map(),previewAbort=new AbortController();let shopCatalog,communityFeed,openedReference=false;
@@ -2365,8 +2368,8 @@
   }
   dialog.addEventListener('input',event=>{if(event.target.dataset.generalCaption){pendingGeneralCaptions.set(event.target.dataset.generalCaption,event.target.value);saveLocal();}});
   dialog.addEventListener('focusout',event=>{
-   if(readOnly||saving||dispatching||preparingDispatch||!current())return;
-   if(event.target.dataset.generalCaption||(event.target===message&&!event.relatedTarget?.closest?.('[data-format],.structured-draft-actions button,[data-editor=expand]')))flushCaptions();
+   if(readOnly||saving||dispatching||preparingDispatch||deferCaptionCommit||!current())return;
+   if(event.target.dataset.generalCaption||(event.target===message&&!event.relatedTarget?.closest?.('[data-format],.structured-draft-actions button,[data-editor=expand],[data-editor=caption],[data-editor=text]')))flushCaptions();
   });
   dialog.addEventListener('pointerup',()=>{captionPointerDown=false;if(captionDirty)queueCaptionRepaint();});
   dialog.addEventListener('pointercancel',()=>{captionPointerDown=false;if(captionDirty)queueCaptionRepaint();});
@@ -2421,7 +2424,7 @@
    const format=control.dataset.format;
    if(format){toggleFormat(format);return;}
    const action=control.dataset.editor,controlIndex=Number(control.dataset.index),blockId=renderedBlockIds[controlIndex];
-   if(action)dismissKeyboard();
+   if(action)dismissKeyboard(['text','caption','expand'].includes(action));
    if(!['text','caption','expand'].includes(action)&&!flushCaptions())return;
    const index=draft.blocks.findIndex(b=>b.id===blockId),block=draft.blocks[index];
    if(action==='transfer_general_live'){transferGeneralCaption(control,null);return;}
