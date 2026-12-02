@@ -22,3 +22,20 @@ test('Connect AI consentimento: leitura e rascunhos são explícitos e não inte
  await assert.rejects(()=>foreign.approve(drafts,'proof','expiry','approve_drafts'));
  assert.equal(foreign.requests.length,0);
 });
+
+test('mídia exige consentimento explícito e origem de Produção, sem ampliar rascunhos',async()=>{
+ const f=fixture(),media='scope=campaigns%3Aread+campaigns%3Adrafts+campaigns%3Amedia',drafts='scope=campaigns%3Aread+campaigns%3Adrafts';
+ await assert.rejects(()=>f.approve(media,'proof','expiry'));
+ await assert.rejects(()=>f.approve(media,'proof','expiry','approve_drafts'));
+ await assert.rejects(()=>f.approve(drafts,'proof','expiry','approve_media'));
+ await assert.rejects(()=>f.approve('scope=campaigns%3Amedia','proof','expiry','approve_media'));
+ assert.equal(f.requests.length,0);
+ await f.approve(media,'proof','expiry','approve_media');
+ assert.equal(f.requests[0].opts.headers['X-Neo-Consent'],'approve_media');
+ assert.equal(f.requests[0].opts.redirect,'error');
+ const staging=fixture('https://connect-teste.neopep.com.br');
+ await assert.rejects(()=>staging.approve(media,'proof','expiry','approve_media'));
+ assert.equal(staging.requests.length,0);
+ await staging.approve(drafts,'proof','expiry','approve_drafts');
+ assert.equal(staging.requests.length,1);
+});
