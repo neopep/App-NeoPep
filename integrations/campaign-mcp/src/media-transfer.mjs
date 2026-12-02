@@ -30,7 +30,7 @@ function verifiedPlan(p,t,id,environment,productionOriginals,productionApp){
 export function createMediaTransfer({broker,storage,authorizeCurrent,validateFull,environment='test',productionOriginals=false,productionApp=false}){
  if(typeof authorizeCurrent!=='function'||typeof validateFull!=='function'||!broker||!storage)throw Error('INVALID_CONFIGURATION');
  const gate=async p=>{if(!allowed(p,environment)||await authorizeCurrent(p)!==true)throw Error('FORBIDDEN');};
- return {
+ const transfer = {
   async issue(p,input){
    await gate(p);const plan=stagedPlan(p,input,environment,productionOriginals,productionApp);
    const t=await broker.ticket(p,plan.requestId,'issue',{channel:plan.channel,campaignId:plan.campaignId,publicationId:plan.publicationId,blockId:plan.blockId,revision:plan.revision,mime:plan.mime,size:plan.size,name:plan.name});
@@ -90,8 +90,30 @@ export function createMediaTransfer({broker,storage,authorizeCurrent,validateFul
    if(JSON.stringify(verifiedPlan(p,confirmed,id,environment,productionOriginals,productionApp))!==JSON.stringify(plan)||confirmed.state!=='stored'||confirmed.storageVersion!==t.storageVersion||confirmed.sha256!==t.sha256)throw Error('MEDIA_NOT_VERIFIED');
    await gate(p);
    return {...plan,state:'stored_and_validated',sha256:t.sha256,storageVersion:t.storageVersion};
+  },
+  // Internal copy seam for a reserved destination draft. No direct Storage copy
+  // or caller-supplied path: validate both bindings and write a fresh object.
+  async copyBoundMedia(p,sourceId,sourceTarget,destination){
+   if(!uuid(sourceId)||!uuid(destination?.requestId)||sourceId===destination.requestId||
+    sourceTarget?.channel===destination.channel)throw Error('INVALID_MEDIA');
+   const source=await transfer.resolve(p,sourceId,sourceTarget);
+   const request={...destination,mime:source.mime,size:source.size,name:source.name};
+   const issued=await transfer.issue(p,request);
+   if(issued.state==='stored'){
+    const saved=await transfer.resolve(p,request.requestId,request);
+    if(saved.sha256!==source.sha256)throw Error('MEDIA_NOT_VERIFIED');
+    return saved;
+   }
+   if(issued.state!=='issued')throw Error('TICKET_NOT_AVAILABLE');
+   const bytes=new Uint8Array(await storage.read(p,source));
+   if(bytes.length!==source.size||await hash(bytes)!==source.sha256)throw Error('MEDIA_NOT_VERIFIED');
+   const current=await transfer.resolve(p,sourceId,sourceTarget);
+   if(current.storageVersion!==source.storageVersion||current.sha256!==source.sha256)throw Error('MEDIA_NOT_VERIFIED');
+   await transfer.upload(p,request.requestId,bytes,source.mime);
+   return transfer.resolve(p,request.requestId,request);
   }
  };
+ return transfer;
 }
 export function createNativeMediaStorage({publishableKey,sessionFor,request=fetch,profile=testProfile,productionOriginals=false,productionApp=false}){
  const environment=profile?.name;

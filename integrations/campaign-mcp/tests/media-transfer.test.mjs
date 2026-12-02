@@ -110,3 +110,38 @@ test('a replaced object with identical bytes cannot resolve a stored ticket',asy
  assert.equal(resolved.storageVersion,'version-1');
  f.replace();await assert.rejects(f.transfer.resolve(p,input.requestId,input),/MEDIA_NOT_VERIFIED/);
 });
+
+test('cross-channel copy reserves a new private object and reuses a verified destination on replay',async()=>{
+ const rows=new Map(), objects=new Map();
+ const broker={async ticket(actor,key,action,data){
+  let row=rows.get(key);
+  if(action==='issue'&&!row)row={...data,ticketId:key,requestId:key,connectionId:actor.id,ownerId:actor.ownerId,
+   bucket:'neo-campaign-images',path:actor.ownerId+'/'+key+'.jpg',blockType:'image',state:'issued',
+   expiresAt:new Date(Date.now()+60000).toISOString()};
+  if(action==='claim'){
+   if(row.state!=='issued')throw Error('TICKET_NOT_AVAILABLE');
+   row={...row,state:'uploading',leaseId:id(99)};
+  }
+  if(action==='observe')return {...row,storageVersion:key};
+  if(action==='finish')row={...row,state:data.state,sha256:data.sha256,storageVersion:data.storageVersion};
+  rows.set(key,row);
+  return structuredClone(row);
+ }};
+ const storage={async put(_actor,plan,value){
+  assert.ok(!objects.has(plan.path));
+  objects.set(plan.path,new Uint8Array(value));
+ },async read(_actor,plan){return objects.get(plan.path);}};
+ const transfer=createMediaTransfer({broker,storage,authorizeCurrent:async()=>true,validateFull:async()=>true});
+ const destination={channel:'app',campaignId:id(7),publicationId:id(8),blockId:id(11),requestId:id(12),revision:0};
+ await transfer.issue(p,input);
+ const uploaded=await transfer.upload(p,input.requestId,bytes,input.mime);
+ const copied=await transfer.copyBoundMedia(p,input.requestId,input,destination);
+ assert.equal(copied.sha256,uploaded.sha256);
+ assert.equal(copied.path,p.ownerId+'/'+destination.requestId+'.jpg');
+ assert.deepEqual(await transfer.copyBoundMedia(p,input.requestId,input,destination),copied);
+ assert.equal(objects.size,2);
+ await assert.rejects(transfer.copyBoundMedia(p,input.requestId,input,{...destination,publicationId:id(21)}),/MEDIA_NOT_VERIFIED/);
+ objects.delete(p.ownerId+'/'+input.requestId+'.jpg');
+ assert.equal(objects.size,1);
+ assert.deepEqual(await transfer.resolve(p,destination.requestId,destination),copied);
+});
