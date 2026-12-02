@@ -15,7 +15,7 @@ export function createMediaValidator(binding,secret,environment='test',productio
   if(plan?.environment!==environment||environment==='production'&&mime!=='image/jpeg'&&!productionOriginals||!(bytes instanceof Uint8Array)||!limit||!bytes.length||bytes.length>limit||plan.size!==bytes.length)return false;
   try{
    const copy=Uint8Array.from(bytes),sha256=await hash(copy);
-   const response=await binding.fetch(new Request('http://127.0.0.1:8788/validate',{
+   const response=await binding.fetch(new Request(environment==='production'?'http://127.0.0.1:8790/validate':'http://127.0.0.1:8788/validate',{
     method:'POST',headers:{'Content-Type':mime,'x-neo-validation-policy':POLICY,Authorization:'Bearer '+secret},
     body:copy,redirect:'manual',signal:AbortSignal.timeout(30000)
    }));
