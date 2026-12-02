@@ -140,8 +140,19 @@ test('cross-channel copy reserves a new private object and reuses a verified des
  assert.equal(copied.path,p.ownerId+'/'+destination.requestId+'.jpg');
  assert.deepEqual(await transfer.copyBoundMedia(p,input.requestId,input,destination),copied);
  assert.equal(objects.size,2);
+ const concurrent={...destination,blockId:id(31),requestId:id(32)};
+ const results=await Promise.allSettled([
+  transfer.copyBoundMedia(p,input.requestId,input,concurrent),
+  transfer.copyBoundMedia(p,input.requestId,input,concurrent)
+ ]);
+ assert.ok(results.some(result=>result.status==='fulfilled'));
+ assert.ok(results.every(result=>result.status==='fulfilled'||result.reason.message==='TICKET_NOT_AVAILABLE'));
+ assert.equal(objects.size,3);
+ const recovered=await transfer.copyBoundMedia(p,input.requestId,input,concurrent);
+ assert.equal(recovered.sha256,copied.sha256);
+ assert.equal(objects.size,3);
  await assert.rejects(transfer.copyBoundMedia(p,input.requestId,input,{...destination,publicationId:id(21)}),/MEDIA_NOT_VERIFIED/);
  objects.delete(p.ownerId+'/'+input.requestId+'.jpg');
- assert.equal(objects.size,1);
+ assert.equal(objects.size,2);
  assert.deepEqual(await transfer.resolve(p,destination.requestId,destination),copied);
 });

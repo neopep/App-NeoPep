@@ -87,7 +87,7 @@ begin
   if jsonb_array_length(v.draft->'blocks') not between 1 and 32
    or exists(select 1 from jsonb_array_elements(v.draft->'blocks') b
     where coalesce(b->>'type','') not in ('text','link','image','file','document','product')
-     or b ? 'album_id' or b->>'id' ~ '^(01432001|01432002)-'
+     or b ? 'album_id' or (b->>'type'='document' and b ? 'media_path') or b->>'id' ~ '^(01432001|01432002)-'
      or (b->>'type'='link' and coalesce(b->>'url','') !~ '^https://[^/@[:space:]?#]+([/?#][^[:space:]]*)?$'))
   then raise exception 'connect_ai_copy_incompatible_block' using errcode='22023';end if;
   perform neo_private.connect_ai_validate_rich_blocks(actor,v.draft->'blocks');

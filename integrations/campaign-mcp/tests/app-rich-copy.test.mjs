@@ -105,6 +105,9 @@ test('candidate App save and native copy preserve verified media and reject drif
   await db.exec("update storage.objects set version='v1'; select set_config('fixture.drop_block','yes',false)");
   await assert.rejects(duplicate(request),{code:'55000'});
   await db.exec("select set_config('fixture.drop_block','no',false)");
+  await db.exec(`update neo_private.campaign_editor_versions set draft=jsonb_set(draft,'{blocks,2,media_path}','"synthetic/reference.jpg"')`);
+  await assert.rejects(duplicate(request),{code:'22023'});
+  await db.exec(`update neo_private.campaign_editor_versions set draft=draft #- '{blocks,2,media_path}'`);
   const whatsapp=await duplicate(request);
   assert.equal((await duplicate(request)).campaign_id,whatsapp.campaign_id);
   const [{editor_id:otherPub}]=(await db.query('select editor_id from neo_private.campaign_editor_versions where source_id=$1',[whatsapp.campaign_id])).rows;
@@ -148,10 +151,16 @@ test('copy preview pinpoints incompatible blocks and never exposes private paths
  const draft={audience:'all',groups:[],planned_local:'',blocks:[
   {id:id(5),type:'image',media_path:'private/path'},
   {id:id(6),type:'image',album_id:id(7),media_path:'private/album'},
-  {id:'01432001-0000-4000-8000-000000000001',type:'text',text:'Legenda'}
+  {id:'01432001-0000-4000-8000-000000000001',type:'text',text:'Legenda'},
+  {id:id(8),type:'product_draft',product_media:[{path:'private/gallery'}]},
+  {id:id(9),type:'document',media_path:'private/cover'},
+  {id:'01421000-0000-4000-8000-000000000001',type:'text',text:'Legenda separada'}
  ]};
  const result=reviewProductionRichCopy('whatsapp',[{publicationId:id(2),revision:3,draft}]);
  assert.equal(result.state,'incompatible');
- assert.deepEqual(result.publications[0].issues,[{position:2,reason:'unsupported_block'},{position:3,reason:'unsupported_block'}]);
+ assert.deepEqual(result.publications[0].issues,[
+  {position:2,reason:'native_album_not_verified'},{position:3,reason:'attached_caption_not_verified'},
+  {position:4,reason:'commercial_gallery_not_verified'},{position:5,reason:'library_cover_retention_not_verified'}
+ ]);
  assert.doesNotMatch(JSON.stringify(result),/private/);
 });

@@ -53,8 +53,14 @@ export function reviewProductionRichCopy(channel,publications){
    issues.push({reason:'channel_configuration'});
   if(!draft.blocks.length||draft.blocks.length>32)issues.push({reason:'block_limit'});
   for(const [index,block] of draft.blocks.entries()){
-   if(!block||!compatible.has(block.type)||Object.hasOwn(block,'album_id')||markers.test(block.id??''))
-    issues.push({position:index+1,reason:'unsupported_block'});
+   let reason;
+   if(!block)reason='unsupported_block';
+   else if(Object.hasOwn(block,'album_id'))reason='native_album_not_verified';
+   else if(markers.test(block.id??''))reason='attached_caption_not_verified';
+   else if(block.type==='product_draft')reason='commercial_gallery_not_verified';
+   else if(block.type==='document'&&Object.hasOwn(block,'media_path'))reason='library_cover_retention_not_verified';
+   else if(!compatible.has(block.type))reason='unsupported_block';
+   if(reason)issues.push({position:index+1,reason});
   }
   return {publicationId,revision,issues};
  });
