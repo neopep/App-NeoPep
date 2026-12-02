@@ -1,9 +1,10 @@
 // Isolated runtime integration fixture: mock transfer/HTTP boundary, no real network.
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
+import {createProductionNativeRetainedCopy} from '../src/production-copy-retention.mjs';
 const source=readFileSync(new URL('../src/production-media-runtime.mjs',import.meta.url),'utf8');
-const code=source.replace("import {createPrivateMediaTransfer} from './media-validator.mjs';\n","").replace("import {createProductionMediaHttp} from './production-media-http.mjs';\n","").replaceAll("export function ","function ").replaceAll("export async function ","async function ");
-const compile=new Function("createPrivateMediaTransfer","createProductionMediaHttp",code+"\nreturn {createProductionMediaRuntime,productionMediaTicketTools,dispatchProductionMediaTicket};");
+const code=source.replace("import {createPrivateMediaTransfer} from './media-validator.mjs';\n","").replace("import {createProductionMediaHttp} from './production-media-http.mjs';\n","").replace("import {createProductionNativeRetainedCopy} from './production-copy-retention.mjs';\n","").replaceAll("export function ","function ").replaceAll("export async function ","async function ");
+const compile=new Function("createPrivateMediaTransfer","createProductionMediaHttp","createProductionNativeRetainedCopy",code+"\nreturn {createProductionMediaRuntime,productionMediaTicketTools,dispatchProductionMediaTicket};");
 async function acceptance(compile){
  const check=(v,msg)=>{if(!v)throw Error(msg)};
  const eq=(a,b)=>check(JSON.stringify(a)===JSON.stringify(b),JSON.stringify([a,b]));
@@ -14,7 +15,7 @@ async function acceptance(compile){
  const profile={name:'production',resource:'https://connect.neopep.com.br/mcp'};
  let conn={id,ownerId,environment:'production',resource:profile.resource,expiresAt:Date.now()+60000,scopes:scope};
  let v={ownerId,data:{id,scopes:scope}};
- const {createProductionMediaRuntime:make,productionMediaTicketTools:catalog,dispatchProductionMediaTicket:dispatch}=compile(options=>{hooks=options;return {issue:async(p,args)=>{issues++;check(await options.authorizeCurrent(p),"unauthorized");return args},status:async(p,id)=>{lookups++;check(await options.authorizeCurrent(p),"unauthorized");return {ticketId:id}}};},options=>options);
+ const {createProductionMediaRuntime:make,productionMediaTicketTools:catalog,dispatchProductionMediaTicket:dispatch}=compile(options=>{hooks=options;return {issue:async(p,args)=>{issues++;check(await options.authorizeCurrent(p),"unauthorized");return args},status:async(p,id)=>{lookups++;check(await options.authorizeCurrent(p),"unauthorized");return {ticketId:id}}};},options=>options,createProductionNativeRetainedCopy);
  const config={profile,env:{NEO_CONNECT_AI_PRODUCTION_ORIGINALS:'0'},enabled:true,call:async(path)=>{if(path==='environment/media')return gate;if(path==='connection/read'){reads++;return conn;}if(path==='session/read')return token?'fixture':null;throw Error('unknown path')},verify:async()=>v,authorize:async()=>p,request:()=>{throw Error('unexpected network')}};
  const results=[];
  async function test(name,fn){await fn();results.push(name)}

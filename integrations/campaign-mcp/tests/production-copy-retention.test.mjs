@@ -20,6 +20,12 @@ test('cross-channel adaptations require explicit album and caption choices',()=>
  ]);
  assert.equal(blocks[0].album_id,id(3));
  assert.throws(()=>adaptRichCopyBlocks([{id:id(4),type:'document',media_path:'private'}]),/COPY_NATIVE_REFERENCE_UNAVAILABLE/);
+ const gallery={id:id(4),type:'product_draft',ref:id(5),text:'Oferta',product_media:[{caption:'Foto'}]};
+ const cover={id:id(6),type:'document',ref:id(9),text:'Leia mais',media_path:'private'};
+ assert.throws(()=>adaptRichCopyBlocks([gallery,cover],{referenceGallery:true}),/COPY_NATIVE_REFERENCE_UNAVAILABLE/);
+ assert.deepEqual(adaptRichCopyBlocks([gallery,cover],{referenceGallery:true,referenceLibraryCover:true}),[
+  {id:id(4),type:'product',ref:id(5),text:'Oferta'},{id:id(6),type:'document',ref:id(9),text:'Leia mais'}
+ ]);
 });
 
 test('retained copy resumes stable tickets, rechecks authority, and finalizes only complete copies',async()=>{

@@ -1,6 +1,7 @@
 // Production integration: no permission is inherited from an old textual connection.
 import {createPrivateMediaTransfer} from './media-validator.mjs';
 import {createProductionMediaHttp} from './production-media-http.mjs';
+import {createProductionNativeRetainedCopy} from './production-copy-retention.mjs';
 const scopes=['campaigns:read','campaigns:drafts','campaigns:media'];
 const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const valid=p=>p?.environment==='production'&&p.campaignAdmin===true&&!p.revoked&&
@@ -34,7 +35,19 @@ export function createProductionMediaRuntime({profile,env,enabled,call,verify,au
  const transfer=createPrivateMediaTransfer({profile,env,enableDrafts:true,call,sessionFor,authorizeCurrent,request,
   productionApp:appRichEnabled===true,readCopySource});
  if(!transfer)return undefined;
- return {transfer,authorizeCurrent,sessionFor,handler:createProductionMediaHttp({enabled:true,productionOriginals:env.NEO_CONNECT_AI_PRODUCTION_ORIGINALS==='1',authorize,transfer})};
+ const retainedCopy=createProductionNativeRetainedCopy({enabled:env.NEO_CONNECT_AI_RETAINED_COPY==='1'&&appRichEnabled===true,
+  authorizeCurrent,transfer,rpc:async(p,name,data)=>{
+   const token=await sessionFor(p.id,p.ownerId);
+   if(!token)throw Error('FORBIDDEN');
+   const response=await request(profile.supabaseOrigin+'/rest/v1/rpc/'+name,{
+    method:'POST',redirect:'error',signal:AbortSignal.timeout(15_000),
+    headers:{Authorization:'Bearer '+token,apikey:env.NEO_CONNECT_AI_SUPABASE_PUBLISHABLE_KEY,'Content-Type':'application/json'},
+    body:JSON.stringify(data)
+   });
+   if(!response.ok)throw Error('RETAINED_COPY_UNAVAILABLE');
+   return response.json();
+  }});
+ return {transfer,authorizeCurrent,sessionFor,...(retainedCopy?{retainedCopy}:{}),handler:createProductionMediaHttp({enabled:true,productionOriginals:env.NEO_CONNECT_AI_PRODUCTION_ORIGINALS==='1',authorize,transfer})};
 }
 const id={type:'string',format:'uuid'};
 const object=(properties,required=Object.keys(properties))=>({type:'object',properties,required,additionalProperties:false});
