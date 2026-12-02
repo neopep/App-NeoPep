@@ -70,7 +70,7 @@ const api={configured,connectTestEnabled:connectEnabled,
   const target=new URL('/oauth/authorize',connectAIHost());
   target.search=query;
   const response=await fetch(target,{method:'POST',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',
-   headers:{Authorization:'Bearer '+session.access_token,'X-Neo-Consent':'approve','X-Neo-Csrf':proof,'X-Neo-Expires':expires}});
+   headers:{Authorization:'Bearer '+session.access_token,'X-Neo-Consent':target.origin==='https://connect-teste.neopep.com.br'&&target.searchParams.get('scope')==='campaigns:read campaigns:drafts'?'approve_drafts':'approve','X-Neo-Csrf':proof,'X-Neo-Expires':expires}});
   if(!response.ok||version!==identityVersion)throw Error('Não foi possível autorizar. Reinicie pelo cliente.');
   const {redirect}=await response.json();
   if(version!==identityVersion)throw Error('A conta mudou.');
