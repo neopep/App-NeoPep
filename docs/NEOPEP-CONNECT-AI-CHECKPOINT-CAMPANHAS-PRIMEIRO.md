@@ -158,3 +158,7 @@ Titular confirmou WORKER_BOOT_SMOKE_OK no commit privado 37310f56600cebee3120cbc
 
 ## 02/12/2026 — fronteiras MCP básica e avançada aprovadas
 Titular confirmou AUTH_HANDLER_BOUNDARY_OK no commit privado 1234149643aafda5fe2771c5d911f1c5652be5ba: 17 verificações, 11 ferramentas descobertas, 3 de escrita, identidade simulada, sem backend autenticado ou rede. Confirmou ADVANCED_BOUNDARY_OK no commit a6bbe678a5d3ac56d6c3ff36f63c5ce037cf81fb: 69 verificações, 34 ferramentas habilitadas, 60 solicitações fixture, zero mutações, zero chamadas externas, identidade simulada, transporte de mídia não ensaiado e backend real ausente. Não comprova operações positivas nem entrega. Próxima prioridade: agrupar testes positivos de edição, cópia, lotes, prévia, handoff, controle e mídia; consentimento real e homologação operacional controlada antes de release. Sem deploy, gates ou alteração Windows.
+
+
+## 02/12/2026 — operações positivas avançadas aprovadas
+Titular confirmou ADVANCED_POSITIVE_FIXTURE_OK no commit privado 91cf79246fe1ac8a12c24614ec3c330837aba751: 17 verificações, 65 chamadas fixture, zero rede. App rich save, prévia/cópia inativa, lotes e recorrência App/WA, handoff e status App/WA, diagnóstico e solicitação reconexão/sync, sem confirmação/disparo. Backend e entrega reais não testados; transporte mídia não testado. Próximos: mídia binária/Storage, consentimento browser e homologação operacional controlada, release e paridade Teste. Sem deploy, gates, DDL remoto ou alteração Windows.
