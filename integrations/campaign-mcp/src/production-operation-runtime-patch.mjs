@@ -50,6 +50,9 @@ export function patchProductionOperationRuntime(source){
     }
   }:undefined;
   return createHandler({ operationOptions,batchOptions,appRuntime,appCopy,mediaRuntime, mediaOriginals:`);
+ // Guide receipt is not a write grant. Native writers continue to enforce their own scopes.
+ replace('p.scopes?.includes("campaigns:read") && p.scopes?.includes("campaigns:drafts"), "valid");',
+  'p.scopes?.includes("campaigns:read") && (p.scopes?.includes("campaigns:drafts")||p.scopes?.includes("campaigns:publish")||p.scopes?.includes("campaigns:manage")), "valid");');
  // Guide receipts must be available for critical-only grants without drafts.
  replace('guideReceipts: enableDrafts ? createGuideReceipts(csrfKey) : void 0',
   'guideReceipts: (enableDrafts||operationEnabled) ? createGuideReceipts(csrfKey) : void 0');
