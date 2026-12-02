@@ -35,7 +35,7 @@ test('card fica acima dos canais e o diálogo conserva o formulário existente',
  environment.dispatchEvent(new window.Event('change'));
  assert.equal(dialog.querySelector('[data-connect-ai-address]').value,'https://connect.neopep.com.br/mcp');
  assert.ok(dialog.querySelector('[data-connect-ai-surface]'));
- assert.match(read('dist/admin/index.html'),/admin-connect-ai\.js\?v=8.*admin\.js\?v=campanhas-finalizacao-014-3/s);
+ assert.match(read('dist/admin/index.html'),/admin-connect-ai\.js\?v=9.*admin\.js\?v=campanhas-finalizacao-014-3/s);
 });
 
 test('consentimento exige clique e conexões só são revogadas após confirmação',async()=>{

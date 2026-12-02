@@ -2,22 +2,24 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {adaptRichCopyBlocks, createProductionRetainedCopy} from '../src/production-copy-retention.mjs';
 
+const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+
 test('cross-channel adaptations require explicit album and caption choices',()=>{
  const blocks=[
-  {id:'image-1',type:'image',album_id:'set',text:'Primeira'},
-  {id:'image-2',type:'image',album_id:'set',text:'Segunda'},
-  {id:'01432001-caption',type:'text',text:'Geral'},
-  {id:'01421000-caption',type:'text',text:'Separada'}
+  {id:id(1),type:'image',album_id:id(3),text:'Primeira'},
+  {id:id(2),type:'image',album_id:id(3),text:'Segunda'},
+  {id:'01432001-0000-4000-8000-000000000001',type:'text',text:'Geral'},
+  {id:'01421000-0000-4000-8000-000000000001',type:'text',text:'Separada'}
  ];
  assert.throws(()=>adaptRichCopyBlocks(blocks),/COPY_CAPTION_APPROVAL_REQUIRED/);
  assert.throws(()=>adaptRichCopyBlocks(blocks,{foldCaptions:true}),/COPY_ALBUM_APPROVAL_REQUIRED/);
  assert.deepEqual(adaptRichCopyBlocks(blocks,{foldCaptions:true,sequentialAlbum:true}),[
-  {id:'image-1',type:'image',text:'Primeira\n\nGeral',layout:'caption'},
-  {id:'image-2',type:'image',text:'Segunda'},
+  {id:id(1),type:'image',text:'Primeira\n\nGeral',layout:'caption'},
+  {id:id(2),type:'image',text:'Segunda'},
   blocks[3]
  ]);
- assert.equal(blocks[0].album_id,'set');
- assert.throws(()=>adaptRichCopyBlocks([{id:'library',type:'document',media_path:'private'}]),/COPY_NATIVE_REFERENCE_UNAVAILABLE/);
+ assert.equal(blocks[0].album_id,id(3));
+ assert.throws(()=>adaptRichCopyBlocks([{id:id(4),type:'document',media_path:'private'}]),/COPY_NATIVE_REFERENCE_UNAVAILABLE/);
 });
 
 test('retained copy resumes stable tickets, rechecks authority, and finalizes only complete copies',async()=>{

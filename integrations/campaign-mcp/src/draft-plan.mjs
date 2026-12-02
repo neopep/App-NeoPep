@@ -117,7 +117,7 @@ export function prepareAlbumDraftEdit({channel,campaignId,publicationId,requestI
 
 const captionPrefixes={ '01421000':'separate','01432001':'first','01432002':'last' };
 
-function validateComposition(blocks){
+export function validateComposition(blocks){
  if(!blocks.length||blocks.length>32||new Set(blocks.map(b=>b.id)).size!==blocks.length||
   blocks.some(b=>typeof b.id!=='string'||!uuid.test(b.id)))throw Error('INVALID_DRAFT');
  const albums=new Map();

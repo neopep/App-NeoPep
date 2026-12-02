@@ -1,8 +1,9 @@
 // Candidate coordinator. The native adapter must atomically reserve destination
 // IDs and finalize only from its locked, owner-bound reservation.
-import {reviewGeneralCaptions} from './draft-plan.mjs';
+import {reviewGeneralCaptions,validateComposition} from './draft-plan.mjs';
 
 export function adaptRichCopyBlocks(blocks, {sequentialAlbum=false, foldCaptions=false}={}){
+ validateComposition(blocks);
  const captions=reviewGeneralCaptions(blocks);
  const attached=captions.filter(caption=>caption.mode!=='separate');
  if(attached.length&&!foldCaptions)throw Error('COPY_CAPTION_APPROVAL_REQUIRED');

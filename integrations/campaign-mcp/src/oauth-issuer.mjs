@@ -49,8 +49,9 @@ export function createIssuer({issuer,resource,key,keyId,publicJwk,clients,store,
    if(!identity?.connectionId||identity.campaignAdmin!==true)throw invalid();
    if(registered(identity.scopes??[READ_SCOPE])!==normalize(requestedScope))throw invalid();
    const code=secret();
-   await store.registerCode({digest:await digest(code),connectionId:identity.connectionId,clientId,
+   const saved=await store.registerCode({digest:await digest(code),connectionId:identity.connectionId,clientId,
     redirectUri,challenge,scope:normalize(requestedScope),expiresAt:Date.now()+120000});
+   if(saved===false)throw invalid();
    return code;
   },
   async exchange(fields){

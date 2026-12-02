@@ -110,6 +110,13 @@ export async function openSessionBroker(env,request=fetch,connect=postgres,profi
     if(liveConnection(row)&&scopes)result={id:row.id,ownerId:row.owner_id,clientId:row.client_id,expiresAt:Date.parse(row.expires_at),
      environment:profile.name,resource:profile.resource,scopes};
    }else if(p==='/grant/register'){
+    const gates=await criticalGates();
+    if(gates){
+     const connection=await getConnection(d.connectionId);
+     const scope=productionScopePolicy(gates).normalize(connection?.scopes?.join(' '));
+     if(!liveConnection(connection)||connection.client_id!==d.clientId||!scope||scope!==d.scope)
+      return Response.json(false);
+    }
     await sql`insert into neo_private.connect_ai_oauth_grants (digest,connection_id,kind,redirect_uri,challenge,expires_at)
      values (${d.digest},${d.connectionId},'code',${d.redirectUri},${d.challenge},${new Date(d.expiresAt)})`;
     result=true;
