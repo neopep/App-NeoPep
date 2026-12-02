@@ -109,15 +109,55 @@ window.NeoAdminConnectAI=(()=>{
   panel.querySelector('[data-consent-scope]').textContent='Permissões solicitadas em '+environmentNames[localEnvironment]+': '+requested.join('; ')+'. '+(critical?'Operações críticas exigem confirmação separada no NeoPep. Este consentimento não dispara campanhas.':'Não autoriza agendamento, disparos ou operações críticas.');
   approve.textContent=critical?'Autorizar permissões solicitadas':parts.length>1?'Autorizar leitura e permissões solicitadas':'Autorizar leitura';
   if(!canonical||params.getAll('scope').length>1||(productionOnly&&localEnvironment!=='production')||!proof||!expires){approve.disabled=true;status.textContent='Solicitação inválida ou escopo indisponível. Reinicie pelo cliente.';}
+  let password,choice,challenge,widget=null,token='',issued=0,closed=false,loading;
+  const resetChallenge=()=>{token='';issued=0;if(widget!==null&&window.turnstile)window.turnstile.reset(widget);};
+  if(cloud.connectAIDedicatedAvailable&&!approve.disabled){
+   const opt=document.createElement('label');
+   choice=document.createElement('input');choice.type='checkbox';choice.checked=false;
+   opt.append(choice,document.createTextNode(' Manter a conexão autorizada com sessão dedicada renovável'));
+   approve.before(opt);
+   const label=document.createElement('label');label.hidden=true;
+   label.textContent='Confirme sua senha do NeoPep para criar a sessão dedicada';
+   password=document.createElement('input');password.type='password';password.autocomplete='current-password';
+   label.append(password);approve.before(label);
+   challenge=document.createElement('div');challenge.hidden=true;approve.before(challenge);
+   choice.addEventListener('change',async()=>{
+    label.hidden=!choice.checked;challenge.hidden=!choice.checked;resetChallenge();
+    if(!choice.checked){password.value='';return;}
+    if(!window.NEO_CONFIG?.captchaRequired)return;
+    if(widget!==null)return;
+    try{
+     if(!window.turnstile){
+      if(!loading)loading=new Promise((resolve,reject)=>{
+       const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+       script.async=true;script.onload=resolve;script.onerror=()=>{loading=null;script.remove();reject(Error('Verificação indisponível.'));};document.head.append(script);
+      });
+      await loading;
+     }
+     if(closed||!choice.checked||widget!==null)return;
+     widget=window.turnstile.render(challenge,{sitekey:window.NEO_CONFIG.captchaSiteKey,theme:'auto',size:'flexible',
+      callback:value=>{if(!closed&&choice.checked){token=value;issued=Date.now();}},
+      'expired-callback':()=>{token='';issued=0;},'error-callback':()=>{token='';issued=0;status.textContent='Verificação indisponível. Tente novamente.';}});
+    }catch{status.textContent='Não foi possível carregar a verificação de segurança.';}
+   });
+  }
   approve.addEventListener('click',async()=>{
    if(approve.disabled)return;
    approve.disabled=true;
-   try{window.location.assign(await cloud.approveConnectAI(query,proof,expires,action));}
-   catch{status.textContent='A autorização falhou ou expirou. Reinicie pelo cliente.';}
+   try{
+    const args=[query,proof,expires,action];
+    if(choice?.checked){
+     if(!password.value){approve.disabled=false;status.textContent='Informe sua senha para autorizar.';return;}
+     if(window.NEO_CONFIG?.captchaRequired&&(!token||Date.now()-issued>=240000)){resetChallenge();approve.disabled=false;status.textContent='Conclua a verificação de segurança.';return;}
+     args.push(password.value,token);password.value='';token='';issued=0;
+    }
+    window.location.assign(await cloud.approveConnectAI(...args));
+   }catch{resetChallenge();status.textContent='A autorização falhou ou expirou. Reinicie pelo cliente.';}
   });
   dialog.addEventListener('close',()=>{
    for(const key of ['connectAiRequest','connectAiCsrf','connectAiExpires'])current.searchParams.delete(key);
    window.history.replaceState(window.history.state,'',current.href);
+   closed=true;if(password)password.value='';token='';issued=0;if(widget!==null&&window.turnstile)window.turnstile.remove(widget);
    panel.hidden=true;
   },{once:true});
   dialog.showModal();
