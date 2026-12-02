@@ -39,3 +39,16 @@ test('mídia exige consentimento explícito e origem de Produção, sem ampliar 
  await staging.approve(drafts,'proof','expiry','approve_drafts');
  assert.equal(staging.requests.length,1);
 });
+
+test('App and App plus media require the exact Production consent action',async()=>{
+ const f=fixture(),app='scope=campaigns%3Aread+campaigns%3Adrafts+campaigns%3Aapp-drafts';
+ const combined='scope=campaigns%3Aread+campaigns%3Adrafts+campaigns%3Amedia+campaigns%3Aapp-drafts';
+ await assert.rejects(()=>f.approve(combined,'proof','expiry','approve_app_drafts'));
+ await assert.rejects(()=>f.approve(app,'proof','expiry','approve_app_media'));
+ await f.approve(app,'proof','expiry','approve_app_drafts');
+ await f.approve(combined,'proof','expiry','approve_app_media');
+ assert.deepEqual(f.requests.map(x=>x.opts.headers['X-Neo-Consent']),['approve_app_drafts','approve_app_media']);
+ const staging=fixture('https://connect-teste.neopep.com.br');
+ await assert.rejects(()=>staging.approve(combined,'proof','expiry','approve_app_media'));
+ assert.equal(staging.requests.length,0);
+});

@@ -108,7 +108,8 @@ window.NeoAdminConnectAI=(()=>{
   approve.addEventListener('click',async()=>{
    if(approve.disabled)return;
    approve.disabled=true;
-   try{window.location.assign(await cloud.approveConnectAI(query,proof,expires,appMedia?'approve_app_media':appDrafts?'approve_app_drafts':media?'approve_media':textDrafts?'approve_drafts':'approve'));}
+   const action=appMedia?'approve_app_media':appDrafts?'approve_app_drafts':media?'approve_media':textDrafts?'approve_drafts':null;
+   try{window.location.assign(action?await cloud.approveConnectAI(query,proof,expires,action):await cloud.approveConnectAI(query,proof,expires));}
    catch{status.textContent='A autorização falhou ou expirou. Reinicie pelo cliente.';}
   });
   dialog.addEventListener('close',()=>{

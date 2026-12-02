@@ -4,7 +4,7 @@ const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}
 const shape=(v,keys)=>{if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!keys.includes(k)))throw Error('INVALID_DRAFT');};
 // Native catalog data only. The caller must revalidate inside the authorized
 // save/preview contract before any publication or scheduling.
-export function prepareCommercialGallery({draft,ownerId,selection,product,now=Date.now()}){
+export function prepareCommercialGallery({draft,ownerId,selection,product,now=Date.now(),catalogLimit=12}){
  const {blockId,productId,photos,generalCaption}=selection??{};
  if(!uuid(ownerId)||!uuid(blockId)||!uuid(productId)||!Array.isArray(photos)||photos.length<1||photos.length>12||
   !Array.isArray(draft?.blocks))throw Error('INVALID_DRAFT');
@@ -22,7 +22,7 @@ export function prepareCommercialGallery({draft,ownerId,selection,product,now=Da
   shape(photo,['index','existingIndex','caption']);
   const useArt=Object.hasOwn(photo,'existingIndex');
   const index=useArt?photo.existingIndex:photo.index;
-  if(!Number.isInteger(index)||index<0||index>11||useArt&&Object.hasOwn(photo,'index'))
+  if(!Number.isInteger(index)||index<0||index>=(useArt?12:catalogLimit)||useArt&&Object.hasOwn(photo,'index'))
    throw Error('INVALID_DRAFT');
   const art=useArt?found?.product_media?.[index]:null;
   const path=useArt?art?.path:product.gallery[index];
@@ -66,7 +66,7 @@ export async function prepareProductionCommercialDraft(principal,current,selecti
   !Number.isSafeInteger(current.revision)||current.revision<1||!uuid(selection?.productId)||typeof rpc!=='function')
   throw Error('INVALID_DRAFT');
  const product=await rpc('neo_campaign_product_draft_v1',{p_action:'get',p_data:{id:selection.productId}});
- return prepareCommercialGallery({draft:current.draft,ownerId:principal.ownerId,selection,product});
+ return prepareCommercialGallery({draft:current.draft,ownerId:principal.ownerId,selection,product,catalogLimit:6});
 }
 
 // Internal Production adapter. It only invokes draft save and the native
