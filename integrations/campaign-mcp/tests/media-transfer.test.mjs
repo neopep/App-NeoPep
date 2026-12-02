@@ -152,7 +152,20 @@ test('cross-channel copy reserves a new private object and reuses a verified des
  assert.equal(recovered.sha256,copied.sha256);
  assert.equal(objects.size,3);
  await assert.rejects(transfer.copyBoundMedia(p,input.requestId,input,{...destination,publicationId:id(21)}),/MEDIA_NOT_VERIFIED/);
+ // Real drafts advance past the revision that originally issued the ticket.
+ const saved={...input,revision:3};
+ const newDestination={...destination,blockId:id(35),requestId:id(36)};
+ const copyFromSaved=createMediaTransfer({broker,storage,authorizeCurrent:async()=>true,validateFull:async()=>true,
+  readCopySource:async(_actor,key,binding)=>{
+   assert.equal(key,input.requestId);
+   assert.equal(binding.revision,3);
+   return {ticketId:key,uploadRevision:0,revision:3,mime:input.mime,size:input.size,
+    name:input.name,sha256:uploaded.sha256,storageVersion:key};
+  }
+ });
+ const fromSaved=await copyFromSaved.copyBoundMedia(p,input.requestId,saved,newDestination);
  objects.delete(p.ownerId+'/'+input.requestId+'.jpg');
- assert.equal(objects.size,2);
+ assert.equal(objects.size,3);
+ assert.deepEqual(await copyFromSaved.resolve(p,newDestination.requestId,newDestination),fromSaved);
  assert.deepEqual(await transfer.resolve(p,destination.requestId,destination),copied);
 });
