@@ -116,3 +116,30 @@ test('Production draft combines ordered JPEGs, native caption marker and authori
  authorized=false;
  await assert.rejects(prepareProductionRichDraft(principal,input,services),/REFERENCE_UNAVAILABLE/);
 });
+
+test('Production JPEG writer forwards only the ticket and attempts one native mutation per call',async()=>{
+ const {createProductionJpegWriter}=await import('../src/production-rich-draft.mjs');
+ let status=200,writes=0;
+ const writer=createProductionJpegWriter({enabled:true,publishableKey:'fixture',sessionFor:async()=> 'fixture',
+  request:async(url,opts)=>{
+   assert.equal(new URL(url).origin,productionProfile.supabaseOrigin);
+   assert.equal(opts.redirect,'manual');
+   if(url.endsWith('/auth/v1/user'))return Response.json({id:principal.ownerId});
+   writes++;
+   assert.ok(url.endsWith('/rest/v1/rpc/neo_connect_ai_jpeg_draft_v1'));
+   const args=JSON.parse(opts.body);
+   assert.equal(args.p_connection_id,principal.id);
+   assert.deepEqual(args.p_data.draft.blocks,[{id:jpeg.blockId,type:'image',text:'Legenda',ticket_id:jpeg.requestId}]);
+   return status===200?Response.json({revision:2}):Response.json({code:'40001'},{status});
+  }});
+ assert.equal(createProductionJpegWriter(),undefined);
+ const operation={p_action:'save',p_data:{revision:1,draft:{blocks:[
+  {id:jpeg.blockId,type:'image',text:'Legenda',media_path:'private-placeholder'}
+ ]}}};
+ const binding=new Map([[jpeg.blockId,jpeg.requestId]]);
+ assert.deepEqual(await writer(principal,operation,binding),{revision:2});
+ status=409;
+ await assert.rejects(writer(principal,operation,binding),/REVISION_CONFLICT/);
+ await assert.rejects(writer({...principal,environment:'test'},operation,binding),/FORBIDDEN/);
+ assert.equal(writes,2);
+});

@@ -14,3 +14,19 @@ A preparação isolada de rascunho usa os blocos nativos, preserva IDs, ordem e 
 - Antes da homologação real, verificar hashes SQL, ACL/RLS do bucket, bindings privados e alcance da retenção. Executar em modo sem despacho com fixtures. Testar abertura e edição nos dois sentidos. Provar a integridade dos bytes até a leitura pelo executor antes de autorizar publicação. Para PDF, MP4 e galeria comercial, revisar separadamente os contratos e limites efetivos do editor, validador e executor. Preservar a frente Windows.
 
 A suíte SQL usa esquema sintético descartável com hashes dos stubs somente no ensaio. Ela não comprova que as estruturas reais permaneçam iguais. As solicitações do scanner, broker e Storage no teste JavaScript são simuladas.
+
+## Gravador JPEG candidato
+
+Instale, em ensaio descartável, os tickets JPEG com gate fechado antes de `drafts-jpeg.production.candidate.sql`. O SQL confere o hash da Central e não substitui o gravador textual. O novo contrato é `neo_connect_ai_jpeg_draft_v1(p_connection_id uuid,p_data jsonb)`. Para foto nova, envie apenas `ticket_id` no bloco. Para foto carregada do editor, preserve os campos nativos e altere somente legenda e modo. O servidor inspeciona Storage e ticket na transação, valida a revisão e chama `neo_campaign_central_v1('save', ...)`. Horário e destinos são vazios na criação e preservados em edições. Lotes existentes e revisões privadas de produto bloqueiam a gravação. O replay aceita a mesma operação na revisão resultante, sem criar nova revisão. A RPC não tem ação de despacho.
+
+`productionJpegWriteArgs` monta esse envelope e retira caminhos dos blocos com tickets. O router deverá autorizar o cliente antes de aceitar o envelope e encaminhar ao novo RPC sem alterar o catálogo de texto, após revisão coordenada. A reversão retira a permissão do RPC e mantém rascunhos e recibos. Para desativar também a transferência, utilize a reversão de tickets e feche os gates da rota.
+
+O contrato candidato aceita fotos JPEG e textos novos, e preserva blocos já presentes que não foram alterados. A escrita de novos produtos, referências da Biblioteca, PDF e MP4 requer validação própria no servidor. A composição local desses seletores não autoriza persistência nem publicação. O ensaio usa uma Central simulada com o mesmo envelope e revisões, e precisa ser repetido contra o contrato efetivo antes da instalação.
+
+O módulo também oferece `createProductionJpegWriter`, desativado por padrão. Quando configurado, verifica a identidade no endpoint oficial de Produção e faz uma única chamada à RPC dedicada. Em resultado incerto o cliente deve ler a revisão e só repetir a mesma operação com a mesma chave de idempotência.
+
+## Ensaio de integridade até o executor
+
+Use uma foto sintética com SHA-256 conhecido. Após salvar pelo RPC, confira que o objeto apontado pelo bloco nativo coincide com o ticket e que o Storage mantém a versão registrada. Com despacho bloqueado e em ambiente isolado, prepare a fila pela rotina nativa, compare por ocorrência e posição a revisão salva, os IDs dos blocos e a versão do objeto. Teste substituição pelos mesmos bytes, por bytes diferentes e remoção. Antes de qualquer envio, obtenha o JPEG pela rota efetivamente usada pelo Windows e compare o SHA-256 do buffer, sem baixar uma segunda cópia para envio. Confira retenção até estado terminal e teste que uma falha impede a chamada ao transporte.
+
+A versão registrada no ticket valida a gravação do rascunho, mas não fixa bytes até execução. Se a rota do Windows não tiver retenção imutável, a alternativa separada em `media-buffer-proof.mjs` exige digest, tamanho e MIME por item e uma capacidade nova do executor. Nenhum executor foi modificado.

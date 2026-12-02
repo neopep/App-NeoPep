@@ -8,7 +8,10 @@ test('closed Production JPEG SQL contract validates lease, connection and Storag
  try{
   await db.exec(`
    create role anon; create role authenticated; create role neo_connect_ai_broker;
-   create schema neo_private; create schema storage;
+   create schema neo_private; create schema storage; create schema auth;
+   create function auth.uid() returns uuid language sql as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+   create function auth.jwt() returns jsonb language sql as $$select '{"iss":"https://cpslafpzjtbpmoxxysaa.supabase.co/auth/v1"}'::jsonb$$;
+   create function neo_private.campaign_admin_allowed() returns boolean language sql as 'select true';
    create table neo_private.connect_ai_environment(project_ref text, drafts_enabled boolean);
    insert into neo_private.connect_ai_environment values('cpslafpzjtbpmoxxysaa',true);
    create table storage.buckets(id text, public boolean);
@@ -23,15 +26,25 @@ test('closed Production JPEG SQL contract validates lease, connection and Storag
    create table neo_private.campaign_wa_rich_batches(editor_id uuid);
    create table neo_private.campaign_weekly_series(source_publication uuid);
    create table neo_private.campaign_product_revisions(editor_id uuid);
-   create table neo_private.campaign_editor_versions(editor_id uuid, owner_id uuid, revision integer, channel text);
+   create table neo_private.campaign_editor_versions(editor_id uuid, owner_id uuid, revision integer, channel text, draft jsonb);
    create function public.neo_connect_ai_text_draft_v1(uuid,text,jsonb) returns jsonb language sql as 'select null::jsonb';
-   create function public.neo_campaign_central_v1(text,jsonb) returns jsonb language sql as 'select null::jsonb';
+   create function public.neo_campaign_central_v1(p_action text,p_data jsonb) returns jsonb language plpgsql as $$
+   declare publication uuid:=(p_data->>'publication_id')::uuid; next_revision int:=(p_data->>'revision')::int+1;
+   begin
+    assert p_action='save';
+    if next_revision=1 then insert into neo_private.campaign_central_publications values(publication,
+     (p_data->>'campaign_id')::uuid,publication,null);end if;
+    insert into neo_private.campaign_editor_versions values(publication,auth.uid(),next_revision,'whatsapp',p_data->'draft');
+    return jsonb_build_object('revision',next_revision);
+   end$$;
   `);
   const [{text_hash,central_hash}]=(await db.query(`select
    md5(pg_get_functiondef('public.neo_connect_ai_text_draft_v1(uuid,text,jsonb)'::regprocedure)) text_hash,
    md5(pg_get_functiondef('public.neo_campaign_central_v1(text,jsonb)'::regprocedure)) central_hash`)).rows;
   const candidate=readFileSync(new URL('../../../release/connect-ai/central-20261201/media-tickets-jpeg.production.candidate.sql',import.meta.url),'utf8');
   await db.exec(candidate.replaceAll('ee655cd06f56c0995be209b434dd33df',text_hash).replace('c41b803181c6863f83940268cc4ea3b2',central_hash));
+  const writer=readFileSync(new URL('../../../release/connect-ai/central-20261201/drafts-jpeg.production.candidate.sql',import.meta.url),'utf8');
+  await db.exec(writer.replaceAll('c41b803181c6863f83940268cc4ea3b2',central_hash));
   const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
   const connection=id(1),owner=id(2),ticket=id(3),campaignId=id(4),publicationId=id(5),blockId=id(6);
   const call=async(action,data={},actor=owner)=>(await db.query(
@@ -56,10 +69,36 @@ test('closed Production JPEG SQL contract validates lease, connection and Storag
   const finish={leaseId,state:'stored',sha256:'a'.repeat(64),storageVersion:'v1'};
   await assert.rejects(call('finish',{...finish,storageVersion:'wrong'}),{code:'55000'});
   assert.equal((await call('finish',finish)).storageVersion,'v1');
+  const write=async request=>(await db.query('select public.neo_connect_ai_jpeg_draft_v1($1,$2) value',[connection,request])).rows[0].value;
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)",[owner]);
+  const save={campaign_id:campaignId,publication_id:publicationId,request_id:id(20),revision:0,draft:{
+   title:'Sintético',timezone:'America/Sao_Paulo',audience:'all',groups:[],planned_local:'',
+   blocks:[{id:blockId,type:'image',text:'Primeira legenda',ticket_id:ticket}]
+  }};
   await db.exec("update storage.objects set version='v2'");
+  await assert.rejects(write(save),{code:'55000'});
   await assert.rejects(call('inspect'),{code:'55000'});
+  await db.exec("update storage.objects set version='v1'");
+  assert.deepEqual(await write(save),{revision:1});
+  assert.deepEqual(await write(save),{revision:1});
+  const {rows:[native]}=await db.query("select draft from neo_private.campaign_editor_versions where revision=1");
+  assert.equal(native.draft.blocks[0].media_path,path);
+  assert.equal(native.draft.blocks[0].ticket_id,undefined);
+  await db.query("select public.neo_campaign_central_v1('save',$1)",[{...save,revision:1,draft:native.draft}]);
+  const edit={...save,request_id:id(21),revision:2,draft:{...native.draft,blocks:[{...native.draft.blocks[0],text:''}]}};
+  await assert.rejects(write({...edit,revision:1}),{code:'40001'});
+  await assert.rejects(write({...edit,draft:{...edit.draft,blocks:[{...edit.draft.blocks[0],media_path:'fake'}]}}),{code:'55000'});
+  const competing={...edit,request_id:id(22),draft:{...edit.draft,title:'Outra revisão'}};
+  const attempts=await Promise.allSettled([write(edit),write(competing)]);
+  assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1);
+  assert.equal(attempts.find(x=>x.status==='rejected').reason.code,'40001');
+  assert.deepEqual(await write(attempts[0].status==='fulfilled'?edit:competing),{revision:3});
+  await assert.rejects(write(save),{code:'40001'});
   await db.exec("update neo_private.connect_ai_connections set revoked_at=now()");
   await assert.rejects(call('inspect'),{code:'42501'});
+  await db.exec(readFileSync(new URL('../../../release/connect-ai/central-20261201/drafts-jpeg.production.rollback.sql',import.meta.url),'utf8'));
+  assert.equal((await db.query(`select has_function_privilege('authenticated',
+   'public.neo_connect_ai_jpeg_draft_v1(uuid,jsonb)','execute') allowed`)).rows[0].allowed,false);
   await db.exec(readFileSync(new URL('../../../release/connect-ai/central-20261201/media-tickets-jpeg.production.rollback.sql',import.meta.url),'utf8'));
   const {rows:[rollback]}=await db.query(`select media_enabled,
    has_function_privilege('neo_connect_ai_broker','neo_private.connect_ai_media_ticket(uuid,uuid,uuid,text,jsonb)','execute') as broker_exec,
