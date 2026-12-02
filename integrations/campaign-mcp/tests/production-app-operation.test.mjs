@@ -30,8 +30,8 @@ async function fixture(t) {
  insert into neo_private.campaign_app_groups values ('${campaign}','${owner}',null,null);
  create table neo_private.campaign_app_publications(id uuid, campaign_id uuid, deleted_at timestamptz);
  insert into neo_private.campaign_app_publications values ('${publication}','${campaign}',null);
- create table neo_private.campaign_editor_versions(editor_id uuid, owner_id uuid, channel text, revision int, draft jsonb);
- insert into neo_private.campaign_editor_versions values ('${publication}','${owner}','app',1,
+ create table neo_private.campaign_editor_versions(editor_id uuid, source_id uuid, owner_id uuid, channel text, revision int, draft jsonb);
+ insert into neo_private.campaign_editor_versions values ('${publication}','${campaign}','${owner}','app',1,
  '{"title":"Fixture","app_settings":{"audience":"all","targets":[],"push_requested":false,"popup_enabled":true,"frequency_hours":24,"max_views":1,"priority":0,"weekdays":[0,1,2,3,4,5,6],"opens_at":"00:00","closes_at":"24:00","ends_local":""},"blocks":[{"type":"text","text":"Fixture"}]}');
  create table neo_private.campaign_dispatch_config(singleton boolean, app_enabled boolean);
  insert into neo_private.campaign_dispatch_config values(true,false);

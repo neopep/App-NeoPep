@@ -41,7 +41,7 @@ function projectStatus(value) {
 
 // The host must reload the connection and its owner before calling the Production RPC
 // with a fresh delegated user JWT. The browser calls review, arm and confirm independently.
-export function createProductionOperationHandoff({enabled = false, authorizeCurrent, rpc}) {
+export function createProductionOperationHandoff({enabled = false, authorizeCurrent, rpc, appRpc}) {
  if (typeof rpc !== 'function') throw TypeError('Production operation RPC callback required');
  if (enabled === true && typeof authorizeCurrent !== 'function') throw TypeError('Current grant verifier required');
  return async (principal, tool, input) => {
@@ -50,7 +50,33 @@ export function createProductionOperationHandoff({enabled = false, authorizeCurr
    principal.revoked || !uuid(principal.id) || !uuid(principal.ownerId) || !Array.isArray(principal.scopes) || !principal.scopes.includes('campaigns:read')) {
    throw Error('FORBIDDEN');
   }
-  if (!record(input) || input.channel !== 'whatsapp') throw Error('INVALID_INPUT');
+  if (!record(input) || !['whatsapp', 'app'].includes(input.channel)) throw Error('INVALID_INPUT');
+  const app = input.channel === 'app';
+  if (app && typeof appRpc !== 'function') throw Error('INVALID_INPUT');
+  const request = app ? appRpc : rpc;
+
+  if (app) {
+   const requiredScope = ['campaigns:publish'];
+   if (!principal.scopes.includes(requiredScope[0])) throw Error('FORBIDDEN');
+   if (tool === 'get_operation_result') {
+    if (!uuid(input.preview_id) || Object.keys(input).some(key => !['channel', 'preview_id'].includes(key))) {
+     throw Error('INVALID_INPUT');
+    }
+    if (await authorizeCurrent(principal, requiredScope) !== true) throw Error('FORBIDDEN');
+    return projectStatus(await request(principal, 'status', {id: input.preview_id}));
+   }
+   const {action, campaign_id, publication_id, request_id} = input;
+   if (tool !== 'prepare_operation_handoff') throw Error('CAPABILITY_UNAVAILABLE');
+   if (!['publish', 'schedule', 'activate'].includes(action) || ![campaign_id, publication_id, request_id].every(uuid) ||
+    Object.keys(input).some(key => !['channel', 'action', 'campaign_id', 'publication_id', 'request_id'].includes(key))) {
+    throw Error('INVALID_INPUT');
+   }
+   if (await authorizeCurrent(principal, requiredScope) !== true) throw Error('FORBIDDEN');
+   const preview = await request(principal, 'preview', {action: 'app_' + action, campaign_id, publication_id, request_id});
+   if (!uuid(preview?.id)) throw Error('UPSTREAM_UNAVAILABLE');
+   return {preview_id: preview.id, state: preview.result ? projectStatus(preview.result).state : 'pending',
+    instruction: 'Confira a operação App na Central de Campanhas, usando a sessão autenticada e o seu autenticador.'};
+  }
 
   if (tool === 'get_operation_result') {
    if (!principal.scopes.includes('campaigns:publish') && !principal.scopes.includes('campaigns:manage')) {

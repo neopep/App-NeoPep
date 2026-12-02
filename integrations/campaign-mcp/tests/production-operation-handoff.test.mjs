@@ -68,3 +68,28 @@ test('handoff rejects revoked grants and rechecks current scope before preview o
  await assert.rejects(run(principal, 'get_operation_result', result), /FORBIDDEN/);
  assert.deepEqual(calls, [[id, ['campaigns:publish']], [id, ['campaigns:publish', 'campaigns:manage']]]);
 });
+
+test('App handoff supports only native proposals and status with a current publish grant', async () => {
+ let granted = true;
+ const calls = [];
+ const run = createProductionOperationHandoff({
+  enabled: true,
+  authorizeCurrent: async (_actor, scopes) => granted && scopes.length === 1 && scopes[0] === 'campaigns:publish',
+  rpc: () => assert.fail('App must never invoke WhatsApp RPC'),
+  appRpc: async (_actor, phase, data) => {
+   calls.push([phase, data]);
+   return phase === 'preview' ? {id, snapshot:{private:true}} : {state:'registered', batch_id:id};
+  }
+ });
+ const command = {...schedule, channel:'app', request_id:id};
+ assert.equal((await run(principal, 'prepare_operation_handoff', command)).preview_id, id);
+ assert.deepEqual(await run(principal, 'get_operation_result', {...result, channel:'app'}), {state:'registered', batch_id:id});
+ await assert.rejects(run(principal, 'prepare_operation_handoff', {...command, confirmed:true}), /INVALID_INPUT/);
+ await assert.rejects(run(principal, 'confirm', command), /CAPABILITY_UNAVAILABLE/);
+ granted = false;
+ await assert.rejects(run(principal, 'get_operation_result', {...result, channel:'app'}), /FORBIDDEN/);
+ assert.deepEqual(calls, [
+  ['preview', {action:'app_schedule', campaign_id:id, publication_id:id, request_id:id}],
+  ['status', {id}]
+ ]);
+});

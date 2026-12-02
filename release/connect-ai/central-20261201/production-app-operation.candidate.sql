@@ -141,7 +141,7 @@ begin
  if not found then raise exception 'app_operation_unavailable' using errcode='42501'; end if;
  perform pg_advisory_xact_lock(hashtextextended('campaign-editor:'||publication_key::text,0));
  select * into draft_row from neo_private.campaign_editor_versions
- where editor_id=publication_key and owner_id=actor and channel='app' order by revision desc limit 1;
+ where editor_id=publication_key and source_id=campaign_key and owner_id=actor and channel='app' order by revision desc limit 1;
  if not found then raise exception 'app_operation_unavailable' using errcode='42501'; end if;
 
  settings := draft_row.draft->'app_settings';
@@ -161,7 +161,11 @@ begin
  end if;
  -- Until storage retention and reference permissions are proven, use the native renderer for text and links.
  blocks := neo_private.campaign_popup_blocks(actor,draft_row.draft->'blocks');
- if exists(select 1 from jsonb_array_elements(blocks) b where b->>'type' not in ('text','link')) then
+ if jsonb_typeof(blocks) is distinct from 'array' or jsonb_array_length(blocks)=0
+  or jsonb_typeof(draft_row.draft->'blocks') is distinct from 'array'
+  or jsonb_array_length(blocks)<>jsonb_array_length(draft_row.draft->'blocks')
+  or exists(select 1 from jsonb_array_elements(draft_row.draft->'blocks') b
+    where coalesce(b->>'type','') not in ('text','link')) then
   raise exception 'app_operation_content_unverified' using errcode='55000';
  end if;
 
