@@ -22,14 +22,14 @@ export function validateStagedDraftAddition(principal,input){
  }
  return native;
 }
-export async function prepareStagedDraftAddition(principal,input,resolve){
+export async function prepareStagedDraftAddition(principal,input,resolve,environment='test'){
  if(typeof resolve!=='function')throw Error('INVALID_DRAFT');
  const native=validateStagedDraftAddition(principal,input);
  const groups=new Map();
  for(let i=0;i<input.blocks.length;i++){
   const b=input.blocks[i];if(!Object.hasOwn(b,'mediaTicketId'))continue;
   const target={channel:input.channel,campaignId:input.campaignId,publicationId:input.publicationId,blockId:b.id,revision:0};
-  const receipt=verifyStagedReceipt(principal,await resolve(principal,b.mediaTicketId,target),b.mediaTicketId,target);
+  const receipt=verifyStagedReceipt(principal,await resolve(principal,b.mediaTicketId,target),b.mediaTicketId,target,environment);
   const type=receipt.blockType;
   if(!['image','file'].includes(type)||type==='file'&&input.channel!=='whatsapp')throw Error('INVALID_DRAFT');
   const out={id:b.id,type,text:b.text,media_path:receipt.path,layout:b.text.trim()?'caption':'separate'};

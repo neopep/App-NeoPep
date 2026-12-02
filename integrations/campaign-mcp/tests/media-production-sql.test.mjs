@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import {PGlite} from '@electric-sql/pglite';
+
+test('closed Production JPEG SQL contract validates lease, connection and Storage version in a disposable database',async()=>{
+ const db=new PGlite();
+ try{
+  await db.exec(`
+   create role anon; create role authenticated; create role neo_connect_ai_broker;
+   create schema neo_private; create schema storage;
+   create table neo_private.connect_ai_environment(project_ref text, drafts_enabled boolean);
+   insert into neo_private.connect_ai_environment values('cpslafpzjtbpmoxxysaa',true);
+   create table storage.buckets(id text, public boolean);
+   insert into storage.buckets values('neo-campaign-images',false);
+   create table storage.objects(bucket_id text,name text,version text,metadata jsonb);
+   create table neo_private.connect_ai_connections(id uuid primary key,owner_id uuid,revoked_at timestamptz,expires_at timestamptz,scopes text[]);
+   create table neo_private.connect_ai_sessions(connection_id uuid,expires_at timestamptz);
+   create table neo_private.admin_members(user_id uuid);
+   create table neo_private.campaign_central_groups(campaign_id uuid,owner_id uuid,deleted_at timestamptz,archived_at timestamptz,paused_at timestamptz);
+   create table neo_private.campaign_central_publications(id uuid,campaign_id uuid,editor_id uuid,deleted_at timestamptz);
+   create table neo_private.campaign_dispatch_batch(editor_id uuid);
+   create table neo_private.campaign_wa_rich_batches(editor_id uuid);
+   create table neo_private.campaign_weekly_series(source_publication uuid);
+   create table neo_private.campaign_product_revisions(editor_id uuid);
+   create table neo_private.campaign_editor_versions(editor_id uuid, owner_id uuid, revision integer, channel text);
+   create function public.neo_connect_ai_text_draft_v1(uuid,text,jsonb) returns jsonb language sql as 'select null::jsonb';
+   create function public.neo_campaign_central_v1(text,jsonb) returns jsonb language sql as 'select null::jsonb';
+  `);
+  const [{text_hash,central_hash}]=(await db.query(`select
+   md5(pg_get_functiondef('public.neo_connect_ai_text_draft_v1(uuid,text,jsonb)'::regprocedure)) text_hash,
+   md5(pg_get_functiondef('public.neo_campaign_central_v1(text,jsonb)'::regprocedure)) central_hash`)).rows;
+  const candidate=readFileSync(new URL('../../../release/connect-ai/central-20261201/media-tickets-jpeg.production.candidate.sql',import.meta.url),'utf8');
+  await db.exec(candidate.replaceAll('ee655cd06f56c0995be209b434dd33df',text_hash).replace('c41b803181c6863f83940268cc4ea3b2',central_hash));
+  const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+  const connection=id(1),owner=id(2),ticket=id(3),campaignId=id(4),publicationId=id(5),blockId=id(6);
+  const call=async(action,data={},actor=owner)=>(await db.query(
+   'select neo_private.connect_ai_media_ticket($1,$2,$3,$4,$5) as value',[connection,actor,ticket,action,data])).rows[0].value;
+  await assert.rejects(call('inspect'),{code:'42501'});
+  await db.exec("update neo_private.connect_ai_environment set media_enabled=true");
+  await db.query("insert into neo_private.connect_ai_connections values($1,$2,null,now()+interval '1 hour',array['campaigns:read','campaigns:drafts'])",[connection,owner]);
+  await db.query("insert into neo_private.connect_ai_sessions values($1,now()+interval '1 hour')",[connection]);
+  await db.query("insert into neo_private.admin_members values($1)",[owner]);
+  await db.query("insert into neo_private.campaign_central_groups values($1,$2,null,null,null)",[campaignId,owner]);
+  const payload={campaignId,publicationId,blockId,revision:0,channel:'whatsapp',mime:'image/jpeg',size:100,name:'sintetico.jpg'};
+  await assert.rejects(call('issue',{...payload,mime:'application/pdf'}),{code:'22023'});
+  assert.deepEqual(await call('issue',payload),await call('issue',payload));
+  await assert.rejects(call('issue',{...payload,blockId:id(7)}),{code:'23505'});
+  await assert.rejects(call('inspect',{},id(9)),{code:'42501'});
+  const {leaseId,path}=await call('claim');
+  await assert.rejects(call('claim'),{code:'55000'});
+  await assert.rejects(call('observe',{leaseId}),{code:'55000'});
+  await db.query("insert into storage.objects values('neo-campaign-images',$1,'v1','{\"size\":100,\"mimetype\":\"image/jpeg\"}')",[path]);
+  const observed=await call('observe',{leaseId});
+  assert.equal(observed.storageVersion,'v1');
+  const finish={leaseId,state:'stored',sha256:'a'.repeat(64),storageVersion:'v1'};
+  await assert.rejects(call('finish',{...finish,storageVersion:'wrong'}),{code:'55000'});
+  assert.equal((await call('finish',finish)).storageVersion,'v1');
+  await db.exec("update storage.objects set version='v2'");
+  await assert.rejects(call('inspect'),{code:'55000'});
+  await db.exec("update neo_private.connect_ai_connections set revoked_at=now()");
+  await assert.rejects(call('inspect'),{code:'42501'});
+  await db.exec(readFileSync(new URL('../../../release/connect-ai/central-20261201/media-tickets-jpeg.production.rollback.sql',import.meta.url),'utf8'));
+  const {rows:[rollback]}=await db.query(`select media_enabled,
+   has_function_privilege('neo_connect_ai_broker','neo_private.connect_ai_media_ticket(uuid,uuid,uuid,text,jsonb)','execute') as broker_exec,
+   (select count(*)::int from neo_private.connect_ai_media_tickets) as retained
+   from neo_private.connect_ai_environment`);
+  assert.deepEqual(rollback,{media_enabled:false,broker_exec:false,retained:1});
+
+ }finally{await db.close();}
+});

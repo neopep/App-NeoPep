@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {test} from 'node:test';
+import {productionProfile,testProfile} from '../src/environments.mjs';
+import {createPrivateMediaTransfer} from '../src/media-validator.mjs';
+import {prepareStagedDraftAddition} from '../src/staged-draft-media.mjs';
+
+const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const principal={environment:'production',id:id(1),ownerId:id(2),campaignAdmin:true,scopes:['campaigns:read','campaigns:drafts']};
+const bytes=Uint8Array.of(255,216,255,255,217);
+const sha256=createHash('sha256').update(bytes).digest('hex');
+const target={channel:'whatsapp',campaignId:id(3),publicationId:id(4),revision:0};
+const jpeg={...target,blockId:id(5),requestId:id(5),mime:'image/jpeg',name:'ficticio.jpg',size:bytes.length};
+
+test('Production JPEG requires its private validator and keeps storage and tickets in Production',async()=>{
+ let row,stored,writes=0,version='synthetic-1',valid=true;
+ const env={NEO_CONNECT_AI_ENABLED:'1',NEO_CONNECT_AI_DRAFTS:'1',NEO_CONNECT_AI_MEDIA:'1',
+  NEO_CONNECT_AI_SUPABASE_PUBLISHABLE_KEY:'fixture',NEO_CONNECT_AI_PRODUCTION_JPEG:'1',
+  NEO_CONNECT_AI_PRODUCTION_VALIDATOR_SECRET:'a'.repeat(64),PRODUCTION_PRIVATE_VALIDATOR:{fetch:async req=>{
+   assert.deepEqual(new Uint8Array(await req.arrayBuffer()),bytes);
+   return Response.json({policy:'neopep-media-validation-v1',mime:jpeg.mime,size:bytes.length,sha256,
+    valid,fullParse:true,contentSafety:true});
+  }}};
+ const opts={profile:productionProfile,env,enableDrafts:true,authorizeCurrent:async()=>true,
+  sessionFor:async()=> 'fixture',call:async(route,{id:connectionId,ownerId,ticketId,action,data})=>{
+   assert.equal(route,'media/ticket');
+   assert.equal(ownerId,principal.ownerId);
+   if(action==='issue')row={...data,requestId:ticketId,ticketId,connectionId,ownerId,bucket:'neo-campaign-images',
+    path:ownerId+'/'+ticketId+'.jpg',blockType:'image',state:'issued',expiresAt:new Date(Date.now()+60000).toISOString()};
+   if(action==='claim')row={...row,state:'uploading',leaseId:id(7)};
+   if(action==='observe')return {...row,storageVersion:version};
+   if(action==='finish')row={...row,state:data.state,sha256:data.sha256,storageVersion:version};
+   if(action==='inspect'&&row.state==='stored'&&row.storageVersion!==version)throw Error('MEDIA_NOT_VERIFIED');
+   return structuredClone(row);
+  },request:async(url,opts)=>{
+   assert.equal(new URL(url).origin,productionProfile.supabaseOrigin);
+   if(url.endsWith('/auth/v1/user'))return Response.json({id:principal.ownerId});
+   if(opts.method==='POST'){assert.equal(opts.headers['x-upsert'],'false');writes++;stored=new Uint8Array(opts.body);return Response.json({});}
+   return new Response(stored);
+  }};
+ assert.equal(createPrivateMediaTransfer({...opts,env:{...env,NEO_CONNECT_AI_PRODUCTION_JPEG:'0'}}),undefined);
+ assert.equal(createPrivateMediaTransfer({...opts,env:{...env,PRIVATE_VALIDATOR:env.PRODUCTION_PRIVATE_VALIDATOR,PRODUCTION_PRIVATE_VALIDATOR:null}}),undefined);
+ assert.equal(createPrivateMediaTransfer({...opts,profile:{...productionProfile,supabaseOrigin:testProfile.supabaseOrigin}}),undefined);
+ const transfer=createPrivateMediaTransfer(opts);
+ await assert.rejects(transfer.issue({...principal,environment:'test'},jpeg),/FORBIDDEN/);
+ await assert.rejects(transfer.issue(principal,{...jpeg,mime:'video/mp4'}),/INVALID_MEDIA/);
+ await assert.rejects(transfer.issue(principal,{...jpeg,mime:'application/pdf'}),/INVALID_MEDIA/);
+ await assert.rejects(transfer.issue(principal,{...jpeg,channel:'app'}),/INVALID_MEDIA/);
+ await assert.rejects(transfer.issue(principal,{...jpeg,size:1048577}),/INVALID_MEDIA/);
+ await transfer.issue(principal,jpeg);
+ valid=false;
+ await assert.rejects(transfer.upload(principal,jpeg.requestId,bytes,jpeg.mime),/INVALID_MEDIA/);
+ assert.equal(writes,0);
+ valid=true;
+ const receipt=await transfer.upload(principal,jpeg.requestId,bytes,jpeg.mime);
+ assert.equal(receipt.sha256,sha256);
+ assert.equal(receipt.path,undefined);
+ assert.equal(receipt.storageVersion,undefined);
+ assert.equal((await transfer.resolve(principal,jpeg.requestId,jpeg)).storageVersion,version);
+ version='synthetic-2';
+ await assert.rejects(transfer.resolve(principal,jpeg.requestId,jpeg),/MEDIA_NOT_VERIFIED/);
+ assert.equal(writes,1);
+});
+
+test('Production draft composition preserves photos, album order and separate text under canonical receipts',async()=>{
+ const albumId=id(8),textId=id(9);
+ const {revision,...addition}=target;
+ const input={...addition,requestId:id(10),title:'Sintético',blocks:[
+  {id:id(5),mediaTicketId:id(5),albumId,text:'Legenda da primeira foto'},
+  {id:id(6),mediaTicketId:id(6),albumId,text:''},
+  {id:textId,text:'Texto separado'}
+ ]};
+ const resolve=async(p,ticket,binding)=>({
+  ...binding,environment:'production',ownerId:p.ownerId,connectionId:p.id,requestId:ticket,
+  bucket:'neo-campaign-images',path:p.ownerId+'/'+ticket+'.jpg',blockType:'image',limit:1048576,
+  mime:'image/jpeg',name:'ficticio.jpg',size:bytes.length,sha256,storageVersion:'synthetic-1',state:'stored_and_validated'
+ });
+ await assert.rejects(prepareStagedDraftAddition(principal,input,resolve),/MEDIA_NOT_VERIFIED/);
+ const draft=(await prepareStagedDraftAddition(principal,input,resolve,'production')).p_data.draft;
+ assert.deepEqual(draft.blocks.map(({id,type,text,album_id})=>[id,type,text,album_id]),[
+  [id(5),'image','Legenda da primeira foto',albumId],[id(6),'image','',albumId],[textId,'text','Texto separado',undefined]
+ ]);
+ await assert.rejects(prepareStagedDraftAddition(principal,input,async(...args)=>({...await resolve(...args),storageVersion:null}),'production'),/MEDIA_NOT_VERIFIED/);
+});
+
+test('Production draft combines ordered JPEGs, native caption marker and authorized references',async()=>{
+ const {prepareProductionRichDraft}=await import('../src/production-rich-draft.mjs');
+ const marker='01432001-0000-4000-8000-000000000001',albumId=id(8),material=id(12),product=id(13);
+ const {revision,...addition}=target;
+ const input={...addition,requestId:id(10),title:'Sintético',blocks:[
+  {id:id(5),mediaTicketId:id(5),albumId,text:'Individual'},
+  {id:id(6),mediaTicketId:id(6),albumId,text:''},
+  {id:marker,text:'Geral'},
+  {id:id(11),text:'Legenda',reference:{id:material,type:'document',search:'Fictício'}},
+  {id:id(14),text:'',reference:{id:product,type:'product',search:'Fictício'}}
+ ]};
+ let authorized=true;
+ const services={
+  resolveMedia:async(p,ticket,binding)=>({
+   ...binding,environment:'production',ownerId:p.ownerId,connectionId:p.id,requestId:ticket,
+   bucket:'neo-campaign-images',path:p.ownerId+'/'+ticket+'.jpg',blockType:'image',limit:1048576,
+   mime:'image/jpeg',name:'ficticio.jpg',size:bytes.length,sha256,storageVersion:'synthetic-1',state:'stored_and_validated'
+  }),
+  rpc:async(name,args)=>{
+   if(name==='neo_library')return authorized?{material:{id:material}}:null;
+   assert.equal(name,'neo_campaign_editor_v1');
+   return args.p_data.kind==='document'?[{id:material,label:'Documento fictício'}]:[{id:product,label:'Produto fictício'}];
+  }
+ };
+ const {p_data:{draft}}=await prepareProductionRichDraft(principal,input,services);
+ assert.deepEqual(draft.blocks.map(({type,text,ref})=>[type,text,ref]),[
+  ['image','Individual',undefined],['image','',undefined],['text','Geral',undefined],
+  ['document','Legenda',material],['product','',product]
+ ]);
+ assert.equal(draft.blocks[2].id,marker);
+ authorized=false;
+ await assert.rejects(prepareProductionRichDraft(principal,input,services),/REFERENCE_UNAVAILABLE/);
+});
