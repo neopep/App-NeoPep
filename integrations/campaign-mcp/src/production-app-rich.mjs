@@ -10,15 +10,17 @@ export function createProductionAppRich({enabled=false,authorizeCurrent,rpc}={})
    await authorizeCurrent(principal)!==true)throw Error('FORBIDDEN');
   return rpc(principal,name,{p_connection_id:principal.id,...args});
  }
+ async function persist(principal,action,{campaignId,publicationId,requestId,revision,draft}){
+  if(![campaignId,publicationId,requestId].every(uuid)||!Number.isSafeInteger(revision)||revision<0||
+   !Array.isArray(draft?.blocks)||!draft.blocks.length||draft.blocks.length>32)throw Error('INVALID_DRAFT');
+  const result=await call(principal,'neo_connect_ai_app_rich_draft_v1',{p_action:action,
+   p_data:{campaign_id:campaignId,publication_id:publicationId,request_id:requestId,revision,draft}});
+  if(result?.revision!==revision+1)throw Error('DRAFT_NOT_CONFIRMED');
+  return {publicationId,revision:result.revision};
+ }
  return {
-  async save(principal,{campaignId,publicationId,requestId,revision,draft}){
-   if(![campaignId,publicationId,requestId].every(uuid)||!Number.isSafeInteger(revision)||revision<0||
-    !Array.isArray(draft?.blocks)||!draft.blocks.length||draft.blocks.length>32)throw Error('INVALID_DRAFT');
-   const result=await call(principal,'neo_connect_ai_app_rich_draft_v1',{p_action:'save',
-    p_data:{campaign_id:campaignId,publication_id:publicationId,request_id:requestId,revision,draft}});
-   if(result?.revision!==revision+1)throw Error('DRAFT_NOT_CONFIRMED');
-   return {publicationId,revision:result.revision};
-  },
+  save:(principal,input)=>persist(principal,'save',input),
+  configure:(principal,input)=>persist(principal,'configure',input),
   async copy(principal,{campaignId,requestId,channel,confirmed,revisions}){
    if(![campaignId,requestId].every(uuid)||!['app','whatsapp'].includes(channel)||confirmed!==true||
     !revisions||typeof revisions!=='object'||Array.isArray(revisions))throw Error('INVALID_DRAFT');

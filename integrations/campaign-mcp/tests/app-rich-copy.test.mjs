@@ -75,6 +75,10 @@ test('candidate App save and native copy preserve verified media and reject drif
   const [{central,copy}]=(await db.query(`select
    md5(pg_get_functiondef('public.neo_campaign_central_v1(text,jsonb)'::regprocedure)) central,
    md5(pg_get_functiondef('neo_private.campaign_copy_channel(jsonb)'::regprocedure)) copy`)).rows;
+  const appNative=sqlFile('pacote-final-20261125/campaign_official_app_popup_candidate.sql');
+  const settingsStart=appNative.indexOf('create function neo_private.campaign_app_settings_valid');
+  const settingsEnd=appNative.indexOf('revoke all on function neo_private.campaign_app_settings_valid',settingsStart);
+  await db.exec(appNative.slice(settingsStart,settingsEnd));
   await db.exec(candidate('rich-assets'));
   const fixtureHashes=source=>source.replaceAll('c41b803181c6863f83940268cc4ea3b2',central).replaceAll('3c618dbcbda0c8081b5390b10a23ffae',copy);
   await db.exec(fixtureHashes(candidate('app-rich-draft')));
@@ -112,6 +116,13 @@ test('candidate App save and native copy preserve verified media and reject drif
   assert.deepEqual(rows[0],rows[2]);
   const [{queued}]=(await db.query('select (select count(*) from neo_private.campaign_wa_rich_batches)+(select count(*) from neo_private.campaign_app_official_batches) queued')).rows;
   assert.equal(Number(queued),0);
+  const configure=async input=>(await db.query("select public.neo_connect_ai_app_rich_draft_v1($1,'configure',$2) v",[conn,input])).rows[0].v;
+  const settings={audience:'all',targets:[],popup_enabled:true,push_requested:true,frequency_hours:24,max_views:2,
+   priority:10,weekdays:[1,3],opens_at:'08:00',closes_at:'18:00',ends_local:''};
+  const configuration={...payload,request_id:id(23),revision:1,draft:{...rows[0].draft,app_settings:settings}};
+  await assert.rejects(configure({...configuration,draft:{...configuration.draft,title:'Tentativa de edição junto'}}),{code:'22023'});
+  assert.deepEqual(await configure(configuration),{revision:2});
+  assert.deepEqual(await configure(configuration),{revision:2});
  }finally{await db.close();}
 });
 

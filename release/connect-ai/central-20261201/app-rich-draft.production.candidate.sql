@@ -23,7 +23,7 @@ declare
  previous neo_private.campaign_editor_versions;
  receipt neo_private.connect_ai_app_rich_receipts;
  block jsonb; blocks jsonb:='[]'; prior jsonb; ticket neo_private.connect_ai_media_tickets; result jsonb; catalog jsonb; label text;
- payload jsonb;
+ payload jsonb; settings jsonb; authorized_plans jsonb;
  revision_key integer;
 begin
  if actor is null or auth.jwt()->>'iss' is distinct from 'https://cpslafpzjtbpmoxxysaa.supabase.co/auth/v1'
@@ -36,7 +36,7 @@ begin
  where c.id=p_connection_id and c.owner_id=actor and c.revoked_at is null and c.expires_at>now()
  and s.expires_at>now() and c.scopes @> array['campaigns:read','campaigns:drafts','campaigns:media','campaigns:app-drafts']::text[] for share of c,s;
  if not found then raise exception 'connect_ai_drafts_scope_required' using errcode='42501';end if;
- if jsonb_typeof(p_data) is distinct from 'object' or p_action is null or p_action not in ('create','save') then
+ if jsonb_typeof(p_data) is distinct from 'object' or p_action is null or p_action not in ('create','save','configure') then
   raise exception 'connect_ai_text_invalid' using errcode='22023';
  end if;
  if p_action='create' then
@@ -73,15 +73,30 @@ begin
   select * into receipt from neo_private.connect_ai_app_rich_receipts where request_id=(p_data->>'request_id')::uuid;
   if found then
    if receipt.owner_id is distinct from actor or receipt.connection_id is distinct from p_connection_id
-    or receipt.publication_id is distinct from pub.id or receipt.request_hash is distinct from sha256(convert_to(p_data::text,'UTF8'))
+    or receipt.publication_id is distinct from pub.id or receipt.request_hash is distinct from sha256(convert_to(jsonb_build_array(p_action,p_data)::text,'UTF8'))
     or previous.revision is distinct from receipt.revision then raise exception 'connect_ai_revision_changed' using errcode='40001';end if;
    return jsonb_build_object('revision',receipt.revision);
   end if;
   if previous.revision is distinct from revision_key or revision_key<1 then
    raise exception 'connect_ai_revision_changed' using errcode='40001';end if;
-  if (previous.draft-'blocks'-'title') is distinct from (payload-'blocks'-'title') then
+  if p_action='configure' then
+   settings:=payload->'app_settings';
+   if (previous.draft-'app_settings') is distinct from (payload-'app_settings')
+    or jsonb_typeof(settings) is distinct from 'object'
+    or coalesce(settings->>'audience','') not in ('all','plan','segment')
+    or to_regprocedure('neo_private.campaign_app_settings_valid(jsonb)') is null
+   then raise exception 'invalid_app_settings' using errcode='22023';end if;
+   if not coalesce(neo_private.campaign_app_settings_valid(settings),false)
+   then raise exception 'invalid_app_settings' using errcode='22023';end if;
+   if settings->>'audience'='plan' then
+    authorized_plans:=public.neo_campaign_app_report_014('plans','{}'::jsonb);
+    if jsonb_typeof(authorized_plans) is distinct from 'array' or exists(
+      select 1 from jsonb_array_elements_text(settings->'targets') as plan(code) where not authorized_plans ? plan.code)
+    then raise exception 'invalid_app_settings' using errcode='22023';end if;
+   end if;
+  elsif (previous.draft-'blocks'-'title') is distinct from (payload-'blocks'-'title') then
    raise exception 'connect_ai_draft_locked' using errcode='55000';end if;
- elsif revision_key<>0 or exists(select 1 from neo_private.campaign_editor_versions where editor_id=(p_data->>'publication_id')::uuid)
+ elsif p_action='configure' or revision_key<>0 or exists(select 1 from neo_private.campaign_editor_versions where editor_id=(p_data->>'publication_id')::uuid)
   or (payload-array['title','blocks','groups','planned_local','timezone','audience'])<>'{}'::jsonb
   or payload->>'planned_local' is distinct from '' or payload->>'timezone' is distinct from 'America/Sao_Paulo'
   or payload->>'audience' is distinct from 'all' then raise exception 'connect_ai_app_rich_invalid' using errcode='22023';end if;
@@ -127,8 +142,13 @@ begin
  perform neo_private.connect_ai_validate_rich_blocks(actor,blocks);
  result:=public.neo_campaign_central_v1('app_save',jsonb_set(p_data,'{draft,blocks}',blocks));
  if (result->>'revision')::integer is distinct from revision_key+1 then raise exception 'connect_ai_revision_changed' using errcode='40001';end if;
+ if exists(select 1 from neo_private.campaign_editor_versions ev join neo_private.campaigns c on c.id=ev.campaign_id
+  where ev.editor_id=(p_data->>'publication_id')::uuid and ev.revision=revision_key+1
+   and (c.status<>'draft' or c.popup_enabled or c.push_requested or c.whatsapp_enabled))
+  or exists(select 1 from neo_private.campaign_app_official_batches where editor_id=(p_data->>'publication_id')::uuid)
+ then raise exception 'unexpected_app_activation' using errcode='55000';end if;
  insert into neo_private.connect_ai_app_rich_receipts values((p_data->>'request_id')::uuid,actor,p_connection_id,
-  (p_data->>'publication_id')::uuid,sha256(convert_to(p_data::text,'UTF8')),revision_key+1);
+  (p_data->>'publication_id')::uuid,sha256(convert_to(jsonb_build_array(p_action,p_data)::text,'UTF8')),revision_key+1);
  return jsonb_build_object('revision',revision_key+1);
 end $function$;
 revoke all on function public.neo_connect_ai_app_rich_draft_v1(uuid,text,jsonb) from public,anon;
