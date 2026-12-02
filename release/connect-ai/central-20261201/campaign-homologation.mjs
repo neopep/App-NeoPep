@@ -34,7 +34,7 @@ if (mode === 'local') {
     ['MCP', 'npm', ['--prefix', 'integrations/campaign-mcp', 'test']],
     ['Aplicativo', 'npm', ['test']],
     ['MP4 convertido', process.execPath, ['release/connect-ai/central-20261201/prove-converted-video.mjs']],
-    ...['campaign-central', 'connect-ai-consent', 'campaign-editor', 'campaign-product-selector'].map(name =>
+    ...['campaign-central', 'connect-ai-consent', 'connect-ai-app-operation', 'campaign-editor', 'campaign-product-selector'].map(name =>
       [name, process.execPath, ['tests/' + name + '-browser.cjs']])
   ];
   const results = steps.map(step => run(...step));

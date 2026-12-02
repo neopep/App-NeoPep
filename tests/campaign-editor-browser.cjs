@@ -147,7 +147,7 @@ async function scenario(browser,options){
   await dialog.getByRole('button',{name:/Produto público/}).click();
   await dialog.locator('.structured-product img').last().waitFor();
   assert.match(await dialog.locator('.structured-product').last().textContent(),/24,90/);
-  assert.equal(await dialog.locator('.structured-product a').last().getAttribute('href'),'https://teste.app.neopep.com.br/?produto=produto-publico#loja');
+  assert.equal(await dialog.locator('.neo-structured-bubble:has(.structured-product) .neo-wa-link').last().textContent(),'https://teste.app.neopep.com.br/?produto=produto-publico#loja');
   await dialog.getByRole('button',{name:'Grupos',exact:true}).click();
   await dialog.getByLabel(/Grupo um/).check();
   assert.equal(await dialog.getByLabel(/Grupo dois/).count(),0);
@@ -169,12 +169,12 @@ async function scenario(browser,options){
   await dialog.getByText('Diagnóstico indisponível. Despacho bloqueado.').waitFor();
   await dialog.getByRole('button',{name:'Fechar painel'}).click();
   await dialog.getByRole('button',{name:'Publicação e agendamento'}).click();
-  assert.equal(await dialog.getByRole('button',{name:'Publicar agora'}).isDisabled(),true);
-  assert.equal(await dialog.getByRole('button',{name:'Programar',exact:true}).isDisabled(),true);
-  await dialog.getByRole('button',{name:'Ver prévia (sem enviar)'}).click();
-  assert.match(await dialog.locator('[data-editor-simulation]').textContent(),/Nenhuma mensagem foi enviada/);
+  assert.match(await dialog.locator('[data-dispatch-gate]').textContent(),/WhatsApp em simulação/);
+  assert.equal(await dialog.getByRole('button',{name:'Confirmar',exact:true}).count(),0);
+  await dialog.getByRole('button',{name:'Ver prévia',exact:true}).click();
+  assert.match(await dialog.locator('[data-visual-review]').textContent(),/nenhuma publicação enviada/);
   assert.equal(await page.evaluate(()=>calls.some(([action])=>action==='schedule_whatsapp')),false);
-  await dialog.getByRole('button',{name:'Fechar painel'}).click();
+  await dialog.getByRole('button',{name:'Voltar à edição',exact:true}).click();
   await dialog.getByRole('button',{name:'Registrar rascunho na Central'}).click();
   await dialog.getByText(/Não foi possível confirmar o registro/).waitFor();
   await dialog.getByRole('button',{name:'Registrar rascunho na Central'}).click();
