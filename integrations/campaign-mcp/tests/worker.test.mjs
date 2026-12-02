@@ -55,7 +55,9 @@ test('leitura nativa exige adaptação explícita, escopo e ambiente do principa
   return {items:[]};
  };
  const handler=createHandler({authorize:async()=>auth,readCampaign});
- assert.equal((await (await invoke(handler,'tools/list')).json()).result.tools.length,9);
+ const advertised=(await (await invoke(handler,'tools/list')).json()).result.tools;
+ assert.ok(advertised.some(tool=>tool.name==='list_campaigns'));
+ assert.ok(advertised.every(tool=>tool.securitySchemes[0].scopes.join(' ')==='campaigns:read'));
  const params={name:'list_campaigns',arguments:{channel:'whatsapp'}};
  assert.deepEqual((await (await invoke(handler,'tools/call',params)).json()).result.structuredContent,{items:[]});
  await invoke(handler,'tools/call',{...params,arguments:{...params.arguments,owner:'other'}});
@@ -71,7 +73,7 @@ test('catálogo não anuncia destinos WhatsApp para canal App isolado',async()=>
  assert.deepEqual(result.find(t=>t.name==='get_campaign').inputSchema.properties.channel.enum,['app']);
 });
 
-test('escrita anunciada somente com escopo novo, ambiente Teste e adaptador ativo',async()=>{
+test('escrita descoberta em Teste e executada somente com consentimento e adaptador ativo',async()=>{
  let calls=0;const writeDraft=async()=>{calls++;return {status:'draft_created_or_reused'};};
  let principal=auth;
  const key=await crypto.subtle.importKey('raw',new Uint8Array(32).fill(1),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
@@ -79,8 +81,14 @@ test('escrita anunciada somente com escopo novo, ambiente Teste e adaptador ativ
  const guideReceipts=createGuideReceipts(key,{now:()=>clock});
  const handler=createHandler({authorize:async()=>principal,writeDraft,guideReceipts});
  const params={name:'create_campaign_draft',arguments:{channel:'app',title:'Fixture',requestId:'11111111-1111-4111-8111-111111111111'}};
- assert.ok(!(await (await invoke(handler,'tools/list')).json()).result.tools.some(t=>t.name===params.name));
- assert.equal((await (await invoke(handler,'tools/call',params)).json()).error.code,-32602);
+ const tool=(await (await invoke(handler,'tools/list')).json()).result.tools.find(t=>t.name===params.name);
+ assert.deepEqual(tool.securitySchemes,[{type:'oauth2',scopes:['campaigns:read','campaigns:drafts']}]);
+ assert.deepEqual(tool._meta.securitySchemes,tool.securitySchemes);
+ const denied=(await (await invoke(handler,'tools/call',params)).json()).result;
+ assert.equal(denied.isError,true);
+ assert.match(denied._meta['mcp/www_authenticate'][0],/insufficient_scope.*campaigns:read campaigns:drafts/);
+ assert.equal(calls,0);
+
  principal={...auth,scopes:['campaigns:read','campaigns:drafts']};
  assert.match((await (await invoke(handler,'tools/call',params)).json()).result.content[0].text,/GUIDE_REFRESH_REQUIRED/);
  const guide=(await (await invoke(handler,'tools/call',{name:'get_publication_guide',arguments:{}})).json()).result.structuredContent;

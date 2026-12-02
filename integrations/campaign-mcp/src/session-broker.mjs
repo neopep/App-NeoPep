@@ -1,3 +1,4 @@
+import {connectionScope,READ_SCOPE} from './scopes.mjs';
 import {createMediaBroker} from './media-broker.mjs';
 import {createDraftJobBroker} from './draft-job-broker.mjs';
 import {testProfile} from './environments.mjs';
@@ -103,9 +104,14 @@ export async function openSessionBroker(env,request=fetch,connect=postgres,profi
     if(!token)return Response.json(null);
     const checked=await verify(token,'inspect',{id:row.id});
     if(checked.ownerId!==row.owner_id||!checked.data||checked.data.revoked_at)return Response.json(null);
+    const drafts=await draftsAllowed();
+    const scopes=drafts?row.scopes??[READ_SCOPE]:[READ_SCOPE];
+    const scope=connectionScope(scopes,drafts);
+    if(!scope)return Response.json(null);
+    if(d.requestedScope!=null&&d.requestedScope!==scope)return Response.json({invalidScope:true});
     const [query]=await sql`select neo_private.connect_ai_rotate_grant(
      ${d.digest},${d.kind},${d.clientId},${d.redirectUri},${d.challenge},${d.nextDigest}) as rotated`;
-    result=query.rotated?{...query.rotated,scopes:await draftsAllowed()?row.scopes??['campaigns:read']:['campaigns:read']}:null;
+    result=query.rotated?{...query.rotated,scopes}:null;
    }else return new Response(null,{status:404});
    return Response.json(result);
   }
