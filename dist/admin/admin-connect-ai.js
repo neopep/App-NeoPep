@@ -65,7 +65,13 @@ window.NeoAdminConnectAI=(()=>{
     for(const row of rows){
      const item=document.createElement('li');
      const state=row.revoked_at?'Revogada':Date.parse(row.expires_at)<=Date.now()?'Expirada':'Ativa';
-     const permissions=Array.isArray(row.scopes)&&row.scopes.includes('campaigns:drafts')?'Leitura e rascunhos':'Somente leitura';
+     const listed=Array.isArray(row.scopes)?row.scopes:[];
+     const permissions=[
+      listed.includes('campaigns:drafts')?'Leitura e rascunhos':'Leitura',
+      listed.includes('campaigns:media')?'Mídias':'',listed.includes('campaigns:app-drafts')?'Rascunhos App':'',
+      listed.includes('campaigns:manage')?'Gerenciamento':'',listed.includes('campaigns:publish')?'Publicação':'',
+      listed.includes('connect:control')?'Controle do Connect':''
+     ].filter(Boolean).join(', ');
      item.textContent=row.client_id+' · '+state+' · '+permissions+' ';
      if(state==='Ativa'){
       const button=document.createElement('button');
@@ -104,11 +110,21 @@ window.NeoAdminConnectAI=(()=>{
   if(appDrafts||appMedia){panel.querySelector('[data-consent-description]').textContent='Permitir leitura, rascunhos textuais de WhatsApp e App, e duplicação textual entre canais'+(appMedia?', incluindo mídias autorizadas no WhatsApp':'')+' em Produção? Não autoriza agendamento, disparo, ativação de pop-up/push, públicos ou exclusão.';approve.textContent=appMedia?'Autorizar rascunhos App, WhatsApp e mídias':'Autorizar rascunhos App e WhatsApp';}
   if(media){panel.querySelector('[data-consent-description]').textContent='Permitir consulta, criação e edição de rascunhos de WhatsApp com mídias autorizadas no NeoPep Produção? Arquivos serão validados antes de armazenar. Não autoriza agendamento, disparo, seleção de grupos ou exclusão.';approve.textContent='Autorizar leitura, rascunhos e mídias';}
   if(textDrafts){panel.querySelector('[data-consent-description]').textContent='Permitir consulta e criação/edição de rascunhos textuais de WhatsApp no NeoPep '+environmentNames[localEnvironment]+'? Não autoriza agendamento, disparo, seleção de grupos ou transferência de mídia.';approve.textContent='Autorizar leitura e rascunhos';}
-  if((scope!=='campaigns:read'&&!textDrafts&&!media&&!appDrafts&&!appMedia)||!proof||!expires){approve.disabled=true;status.textContent='Solicitação inválida ou escopo indisponível. Reinicie pelo cliente.';}
+  const criticalLabels={'campaigns:manage':'preparar cancelamentos e pausas','campaigns:publish':'preparar publicações e agendamentos','connect:control':'solicitar reconexão e atualização de grupos'};
+  const parts=scope.split(' ');
+  const critical=localEnvironment==='production'&&window.NEO_CONFIG?.campaignCriticalOAuthConsent===true&&
+   /^campaigns:read(?: campaigns:drafts(?: campaigns:media)?(?: campaigns:app-drafts)?)?(?: campaigns:manage)?(?: campaigns:publish)?(?: connect:control)?$/.test(scope)&&
+   parts.some(value=>Object.hasOwn(criticalLabels,value));
+  if(critical){
+   const capabilities=parts.slice(1).map(value=>criticalLabels[value]||({'campaigns:drafts':'editar rascunhos','campaigns:media':'transferir mídias autorizadas','campaigns:app-drafts':'editar rascunhos App'})[value]);
+   panel.querySelector('[data-consent-description]').textContent='Autorizar em Produção: consultar campanhas, '+capabilities.join(', ')+'. Publicação e agendamento exigem confirmação do administrador no NeoPep.';
+   approve.textContent='Autorizar as permissões listadas';
+  }
+  if((scope!=='campaigns:read'&&!textDrafts&&!media&&!appDrafts&&!appMedia&&!critical)||!proof||!expires){approve.disabled=true;status.textContent='Solicitação inválida ou escopo indisponível. Reinicie pelo cliente.';}
   approve.addEventListener('click',async()=>{
    if(approve.disabled)return;
    approve.disabled=true;
-   const action=appMedia?'approve_app_media':appDrafts?'approve_app_drafts':media?'approve_media':textDrafts?'approve_drafts':null;
+   const action=critical?'approve_critical':appMedia?'approve_app_media':appDrafts?'approve_app_drafts':media?'approve_media':textDrafts?'approve_drafts':null;
    try{window.location.assign(action?await cloud.approveConnectAI(query,proof,expires,action):await cloud.approveConnectAI(query,proof,expires));}
    catch{status.textContent='A autorização falhou ou expirou. Reinicie pelo cliente.';}
   });

@@ -1,4 +1,5 @@
-import {READ_SCOPE, DRAFT_SCOPE, allowedScope, connectionScope} from './scopes.mjs';
+import {READ_SCOPE, DRAFT_SCOPE, allowedScope, productionScopePolicy} from './scopes.mjs';
+import {productionProfile} from './environments.mjs';
 import {SignJWT} from 'jose';
 import {challengeS256} from './pkce.mjs';
 import {neoCimdClientAllowed} from './cimd-client.mjs';
@@ -12,11 +13,15 @@ const isSecret=value=>typeof value==='string'&&/^[0-9a-f]{64}$/.test(value);
 const ok=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store','Pragma':'no-cache'}});
 const invalid=()=>Error('INVALID_GRANT');
 
-export function createIssuer({issuer,resource,key,keyId,publicJwk,clients,store,confirmNeoPepSession,enableDrafts=false}){
+export function createIssuer({issuer,resource,key,keyId,publicJwk,clients,store,confirmNeoPepSession,enableDrafts=false,productionScopeGates}){
  if(new URL(issuer).protocol!=='https:'||new URL(resource).protocol!=='https:'||!key||!keyId||
   !(clients instanceof Map)||!store||typeof confirmNeoPepSession!=='function')throw Error('Invalid issuer configuration');
  const drafts=enableDrafts===true&&new URL(issuer).origin==='https://connect-teste.neopep.com.br';
- const scopesSupported=drafts?[READ_SCOPE,DRAFT_SCOPE]:[READ_SCOPE];
+ const production=issuer===productionProfile.issuerOrigin&&resource===productionProfile.resource;
+ const policy=production&&productionScopeGates?productionScopePolicy(productionScopeGates):null;
+ const normalize=value=>policy?policy.normalize(value):allowedScope(value,drafts);
+ const registered=scopes=>Array.isArray(scopes)?normalize(scopes.join(' ')):null;
+ const scopesSupported=policy?.supported??(drafts?[READ_SCOPE,DRAFT_SCOPE]:[READ_SCOPE]);
  const metadata={issuer,authorization_endpoint:issuer+'/oauth/authorize',token_endpoint:issuer+'/oauth/token',
   jwks_uri:issuer+'/.well-known/jwks.json',response_types_supported:['code'],
   grant_types_supported:['authorization_code','refresh_token'],code_challenge_methods_supported:['S256'],
@@ -28,17 +33,24 @@ export function createIssuer({issuer,resource,key,keyId,publicJwk,clients,store,
  const protectedResource={resource,authorization_servers:[issuer],scopes_supported:scopesSupported};
  const allowClient=(clientId,redirectUri)=>neoCimdClientAllowed(clients,clientId,redirectUri);
  return {
-  metadata,protectedResource,jwks,
+  metadata,protectedResource,jwks,normalizeScope:normalize,criticalConsent:policy?.consent,
+  consentAction:scope=>{
+   if(policy?.consent(scope))return 'approve_critical';
+   const scopes=scope.split(' ');
+   if(scopes.includes('campaigns:app-drafts'))return scopes.includes('campaigns:media')?'approve_app_media':'approve_app_drafts';
+   if(scopes.includes('campaigns:media'))return 'approve_media';
+   return scopes.includes(DRAFT_SCOPE)?'approve_drafts':'approve';
+  },
   // Call only behind the host's explicit consent and CSRF-protected session flow.
   async issueCode({session,clientId,redirectUri,challenge,method,requestedResource,requestedScope,consent}){
-   if(consent!==true||!await allowClient(clientId,redirectUri)||requestedResource!==resource||!allowedScope(requestedScope,drafts)||
+   if(consent!==true||!await allowClient(clientId,redirectUri)||requestedResource!==resource||!normalize(requestedScope)||
      method!=='S256'||typeof challenge!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(challenge))throw invalid();
    const identity=await confirmNeoPepSession(session,{clientId,resource});
    if(!identity?.connectionId||identity.campaignAdmin!==true)throw invalid();
-   if(connectionScope(identity.scopes??[READ_SCOPE],drafts)!==allowedScope(requestedScope,drafts))throw invalid();
+   if(registered(identity.scopes??[READ_SCOPE])!==normalize(requestedScope))throw invalid();
    const code=secret();
    await store.registerCode({digest:await digest(code),connectionId:identity.connectionId,clientId,
-    redirectUri,challenge,expiresAt:Date.now()+120000});
+    redirectUri,challenge,scope:normalize(requestedScope),expiresAt:Date.now()+120000});
    return code;
   },
   async exchange(fields){
@@ -51,15 +63,15 @@ export function createIssuer({issuer,resource,key,keyId,publicJwk,clients,store,
    if(!isSecret(previous)||!await allowClient(clientId,redirectUri))throw invalid();
    let challenge=null;
    if(codeGrant){try{challenge=await challengeS256(fields.code_verifier);}catch{throw invalid();}}
-   const requestedScope=fields.scope===undefined?null:allowedScope(fields.scope,drafts);
+   const requestedScope=fields.scope===undefined?null:normalize(fields.scope);
    if(fields.scope!==undefined&&!requestedScope)throw Error('INVALID_SCOPE');
    const next=secret();
    const grant=await store.rotate({digest:await digest(previous),kind:codeGrant?'code':'refresh',
     clientId,redirectUri,challenge,nextDigest:await digest(next),requestedScope});
    if(grant?.invalidScope)throw Error('INVALID_SCOPE');
    if(!grant?.id||!grant.ownerId)throw invalid();
-   const scope=connectionScope(grant.scopes??[READ_SCOPE],drafts);
-   if(!scope||(fields.scope!==undefined&&allowedScope(fields.scope,drafts)!==scope))throw invalid();
+   const scope=registered(grant.scopes??[READ_SCOPE]);
+   if(!scope||(fields.scope!==undefined&&normalize(fields.scope)!==scope))throw invalid();
    const token=await new SignJWT({connection_id:grant.id,client_id:clientId,scope})
     .setProtectedHeader({alg:'ES256',kid:keyId,typ:'at+jwt'}).setIssuer(issuer).setAudience(resource)
     .setSubject(grant.ownerId).setIssuedAt().setExpirationTime('5m').sign(key);

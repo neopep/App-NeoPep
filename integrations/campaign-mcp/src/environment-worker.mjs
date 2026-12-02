@@ -53,7 +53,7 @@ export async function environmentHandler(profile,env,request=fetch){
  if(!/^[a-fA-F0-9]{64}$/.test(env.NEO_CONNECT_AI_CSRF_KEY))throw Error('CSRF_CONFIGURATION');
  const csrfBytes=Uint8Array.from(env.NEO_CONNECT_AI_CSRF_KEY.match(/../g),byte=>parseInt(byte,16));
  const csrfKey=await crypto.subtle.importKey('raw',csrfBytes,{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
- const verify=createNeoSession({publishableKey:env.NEO_CONNECT_AI_SUPABASE_PUBLISHABLE_KEY,request,profile});
+ const verify=createNeoSession({publishableKey:env.NEO_CONNECT_AI_SUPABASE_PUBLISHABLE_KEY,request,profile,productionOAuthCandidate:env.NEO_CONNECT_AI_CRITICAL_OAUTH==='1'});
  const sessions=new Map(); // Per-request, never global.
  async function activeSession(id,ownerId){
   if(sessions.has(id))return sessions.get(id);
@@ -64,17 +64,22 @@ export async function environmentHandler(profile,env,request=fetch){
   sessions.set(id,token);
   return token;
  }
+ const productionScopeGates=profile.name==='production'&&env.NEO_CONNECT_AI_CRITICAL_OAUTH==='1'
+  ?await call('environment/critical-oauth',{}):null;
  const oauth=createIssuer({issuer:issuerOrigin,resource,key,keyId:env.NEO_CONNECT_AI_KEY_ID,publicJwk,clients,
-  enableDrafts,confirmNeoPepSession:async session=>session,
+  enableDrafts,productionScopeGates,confirmNeoPepSession:async session=>session,
   store:{registerCode:data=>call('grant/register',data),rotate:data=>call('grant/rotate',data)}});
  const consent=createConsentHandler({issuer:oauth,clients,approvalOrigin,csrfKey,sessionFor:async(token,{clientId,proof,scope=READ_SCOPE})=>{
   let claim;
   try{claim=await call('consent/claim',{proof});}catch{console.warn('NEO_OAUTH: claim_backend_failed');throw Error('CONSENT_CLAIM_FAILED');}
   if(claim!==true){console.warn('NEO_OAUTH: claim_rejected');return null;}
   console.log('NEO_OAUTH: claim_ok');
-  const wantsDrafts=scope===READ_SCOPE+' '+DRAFT_SCOPE;
-  if(wantsDrafts&&!enableDrafts)return null;
-  const {ownerId,data}=await verify(token,wantsDrafts?'register_drafts':'register',{clientId,label:wantsDrafts?'NeoPep Connect AI – Rascunhos Teste':'NeoPep Connect AI'});
+  const actions={approve:'register',approve_drafts:'register_drafts',approve_media:'register_media',
+   approve_app_drafts:'register_app_drafts',approve_app_media:'register_app_media',approve_critical:'register_critical'};
+  const action=actions[oauth.consentAction(scope)];
+  const {ownerId,data}=await verify(token,action,{clientId,scopes:scope.split(' '),
+   label:action==='register_critical'?'NeoPep Connect AI – Operações de campanhas':
+    action==='register_drafts'&&profile.name==='test'?'NeoPep Connect AI – Rascunhos Teste':'NeoPep Connect AI'});
   if(!data?.id){console.warn('NEO_OAUTH: connection_id_missing');return null;}
   if(await call('session/bind',{id:data.id,ownerId,token})!==true){console.warn('NEO_OAUTH: bind_rejected');return null;}
   console.log('NEO_OAUTH: bind_ok');

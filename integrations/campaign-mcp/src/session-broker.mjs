@@ -1,4 +1,4 @@
-import {connectionScope,READ_SCOPE} from './scopes.mjs';
+import {connectionScope,productionScopePolicy,READ_SCOPE} from './scopes.mjs';
 import {createMediaBroker} from './media-broker.mjs';
 import {createDraftJobBroker} from './draft-job-broker.mjs';
 import {testProfile} from './environments.mjs';
@@ -31,8 +31,20 @@ export async function openSessionBroker(env,request=fetch,connect=postgres,profi
  }
  const verify=createNeoSession({publishableKey:env.NEO_CONNECT_AI_SUPABASE_PUBLISHABLE_KEY,request,profile});
  const aad=(id,ownerId)=>encoder.encode(JSON.stringify([id,ownerId]));
+ const criticalCandidate=profile.name==='production'&&env.NEO_CONNECT_AI_CRITICAL_OAUTH==='1';
+ async function criticalGates(){
+  if(!criticalCandidate)return null;
+  const [row]=await sql`select drafts_enabled,media_enabled,app_read_enabled,app_drafts_enabled,
+   critical_manage_enabled,critical_publish_enabled,critical_control_enabled
+   from neo_private.connect_ai_environment where project_ref=${profile.project}`;
+  if(!row)return null;
+  return {'campaigns:drafts':row.drafts_enabled===true,'campaigns:media':row.media_enabled===true,
+   'campaigns:app-drafts':row.app_read_enabled===true&&row.app_drafts_enabled===true,
+   'campaigns:manage':row.critical_manage_enabled===true,'campaigns:publish':row.critical_publish_enabled===true,
+   'connect:control':row.critical_control_enabled===true};
+ }
  async function getConnection(id){
-  const [row]=profile.name==='test'&&env.NEO_CONNECT_AI_DRAFTS==='1'
+  const [row]=criticalCandidate||profile.name==='test'&&env.NEO_CONNECT_AI_DRAFTS==='1'
    ?await sql`select id,owner_id,client_id,expires_at,revoked_at,to_json(scopes) as scopes from neo_private.connect_ai_connections where id=${id}`
    :await sql`select id,owner_id,client_id,expires_at,revoked_at from neo_private.connect_ai_connections where id=${id}`;
   return row;
@@ -68,6 +80,8 @@ export async function openSessionBroker(env,request=fetch,connect=postgres,profi
    if(p==='/media/ticket')return mediaBroker(d);
    if(p==='/environment/drafts'){
     result=await draftsAllowed();
+   }else if(p==='/environment/critical-oauth'){
+    result=await criticalGates();
    }else if(p==='/consent/claim'){
     const digest=hex(await crypto.subtle.digest('SHA-256',encoder.encode(d.proof)));
     await sql`delete from neo_private.connect_ai_consent_claims where expires_at<now()`;
@@ -75,7 +89,7 @@ export async function openSessionBroker(env,request=fetch,connect=postgres,profi
      values (${digest},now()+interval '2 minutes') on conflict do nothing returning proof`;
     result=rows.length===1;
    }else if(p==='/session/bind'){
-    if(profile.name==='test'&&containsStepUp(d.token))return Response.json(false);
+    if((profile.name==='test'||criticalCandidate)&&containsStepUp(d.token))return Response.json(false);
     const expiry=new Date(decodeJwt(d.token).exp*1000);
     const iv=crypto.getRandomValues(new Uint8Array(12));
     const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(d.id,d.ownerId)},key,encoder.encode(d.token));
@@ -90,8 +104,11 @@ export async function openSessionBroker(env,request=fetch,connect=postgres,profi
     result=await readSession(d.id,d.ownerId);
    }else if(p==='/connection/read'){
     const row=await getConnection(d.id);
-    if(liveConnection(row))result={id:row.id,ownerId:row.owner_id,clientId:row.client_id,expiresAt:Date.parse(row.expires_at),
-     environment:profile.name,resource:profile.resource,scopes:await draftsAllowed()?row.scopes??['campaigns:read']:['campaigns:read']};
+    const gates=await criticalGates();
+    const scopes=gates?(productionScopePolicy(gates).normalize(row?.scopes?.join(' '))?.split(' ')??null):
+     (await draftsAllowed()?row?.scopes??[READ_SCOPE]:[READ_SCOPE]);
+    if(liveConnection(row)&&scopes)result={id:row.id,ownerId:row.owner_id,clientId:row.client_id,expiresAt:Date.parse(row.expires_at),
+     environment:profile.name,resource:profile.resource,scopes};
    }else if(p==='/grant/register'){
     await sql`insert into neo_private.connect_ai_oauth_grants (digest,connection_id,kind,redirect_uri,challenge,expires_at)
      values (${d.digest},${d.connectionId},'code',${d.redirectUri},${d.challenge},${new Date(d.expiresAt)})`;
@@ -105,8 +122,11 @@ export async function openSessionBroker(env,request=fetch,connect=postgres,profi
     const checked=await verify(token,'inspect',{id:row.id});
     if(checked.ownerId!==row.owner_id||!checked.data||checked.data.revoked_at)return Response.json(null);
     const drafts=await draftsAllowed();
-    const scopes=drafts?row.scopes??[READ_SCOPE]:[READ_SCOPE];
-    const scope=connectionScope(scopes,drafts);
+    const gates=await criticalGates();
+    const scopes=gates?row.scopes:drafts?row.scopes??[READ_SCOPE]:[READ_SCOPE];
+    const scope=gates?productionScopePolicy(gates).normalize(scopes?.join(' ')):connectionScope(scopes,drafts);
+    if(gates&&(!Array.isArray(checked.data.scopes)||productionScopePolicy(gates).normalize(checked.data.scopes.join(' '))!==scope))
+     return Response.json(null);
     if(!scope)return Response.json(null);
     if(d.requestedScope!=null&&d.requestedScope!==scope)return Response.json({invalidScope:true});
     const [query]=await sql`select neo_private.connect_ai_rotate_grant(

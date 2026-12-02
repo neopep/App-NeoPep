@@ -9,6 +9,7 @@ const base64url=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).repla
 export function createConsentHandler({issuer,clients,approvalOrigin,csrfKey,sessionFor}){
  const resource=issuer.protectedResource.resource;
  const drafts=new URL(resource).origin==='https://connect-teste.neopep.com.br'&&issuer.metadata?.scopes_supported?.includes(DRAFT_SCOPE);
+ const normalize=issuer.normalizeScope??(value=>allowedScope(value,drafts));
  if(new URL(approvalOrigin).origin!==approvalOrigin||new URL(approvalOrigin).protocol!=='https:'||
   typeof sessionFor!=='function'||!csrfKey)throw Error('Invalid consent configuration');
  async function challenge(params,expires){
@@ -20,10 +21,10 @@ export function createConsentHandler({issuer,clients,approvalOrigin,csrfKey,sess
   const p=Object.fromEntries(allowedKeys.map(key=>[key,params.get(key)]));
   if(p.response_type!=='code'||!p.redirect_uri||!await neoCimdClientAllowed(clients,p.client_id,p.redirect_uri)||
    p.code_challenge_method!=='S256'||!/^[A-Za-z0-9_-]{43}$/.test(p.code_challenge||'')||
-   p.resource!==resource||!allowedScope(p.scope,drafts)||!p.state||p.state.length>512)return null;
+   p.resource!==resource||!normalize(p.scope)||!p.state||p.state.length>512)return null;
   const redirect=new URL(p.redirect_uri);
   if(redirect.hash||redirect.username||redirect.password)return null;
-  p.scope=allowedScope(p.scope,drafts);
+  p.scope=normalize(p.scope);
   return p;
  }
  return async request=>{
@@ -45,7 +46,7 @@ export function createConsentHandler({issuer,clients,approvalOrigin,csrfKey,sess
   const cors={...noStore,'Access-Control-Allow-Origin':approvalOrigin,Vary:'Origin'};
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{...cors,
    'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Authorization,X-Neo-Consent,X-Neo-Csrf,X-Neo-Expires'}});
-  if(request.method!=='POST'||request.headers.get('x-neo-consent')!==(p.scope.includes(DRAFT_SCOPE)?'approve_drafts':'approve'))return fail(403);
+  if(request.method!=='POST'||request.headers.get('x-neo-consent')!==(issuer.consentAction?.(p.scope)??(p.scope.includes(DRAFT_SCOPE)?'approve_drafts':'approve')))return fail(403);
   const expires=Number(request.headers.get('x-neo-expires'));
   const proof=request.headers.get('x-neo-csrf')||'';
   if(!Number.isSafeInteger(expires)||expires<=Date.now()||expires>Date.now()+120000||

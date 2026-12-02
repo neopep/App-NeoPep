@@ -104,3 +104,56 @@ test('OAuth usa transação SQL para troca única, rotação e revogação por r
   await assert.rejects(db.query('select ciphertext from neo_private.connect_ai_sessions'),{code:'42501'});
  }finally{await db.close();}
 });
+
+test('candidate Production consent binds exact critical scopes through PKCE and refresh', async()=>{
+ const {privateKey,publicKey}=await generateKeyPair('ES256');
+ const {issuerOrigin:issuer,resource}=productionProfile;
+ const redirectUri='https://client.invalid/callback';
+ const codeVerifier='a'.repeat(43);
+ const requestScope='campaigns:read campaigns:drafts campaigns:media campaigns:manage campaigns:publish connect:control';
+ const grants=new Map();
+ let scopes=['campaigns:read'], revoked=false, connectionId='old';
+ const store={
+  async registerCode(data){grants.set(data.digest,{...data,kind:'code',scopes:[...scopes]});},
+  async rotate(input){
+   const grant=grants.get(input.digest);
+   if(!grant||revoked||input.kind!==grant.kind||grant.clientId!==input.clientId||
+    (input.kind==='code'&&(input.redirectUri!==grant.redirectUri||input.challenge!==grant.challenge)))return null;
+   if(input.requestedScope&&input.requestedScope!==grant.scope)return {invalidScope:true};
+   grants.delete(input.digest);
+   grants.set(input.nextDigest,{...grant,kind:'refresh'});
+   return {id:grant.connectionId,ownerId:'fixture-owner',scopes:grant.scopes};
+  }
+ };
+ const config={issuer,resource,key:privateKey,keyId:'fixture',clients:new Map([['fixture',[redirectUri]]]),store,
+  confirmNeoPepSession:async()=>({campaignAdmin:true,connectionId,scopes})};
+ const gates=Object.fromEntries(requestScope.split(' ').slice(1).map(scope=>[scope,true]));
+ const oauth=createIssuer({...config,productionScopeGates:gates});
+ const approval={session:'fixture',clientId:'fixture',redirectUri,challenge:await challengeS256(codeVerifier),
+  method:'S256',requestedResource:resource,consent:true};
+ assert.deepEqual(createIssuer(config).metadata.scopes_supported,['campaigns:read']);
+ assert.equal(oauth.criticalConsent(requestScope),'approve_critical');
+ const oldCode=await oauth.issueCode({...approval,requestedScope:'campaigns:read'});
+ await assert.rejects(oauth.issueCode({...approval,requestedScope:requestScope}),/INVALID_GRANT/);
+ const exchange=code=>oauth.exchange({grant_type:'authorization_code',client_id:'fixture',resource,redirect_uri:redirectUri,code_verifier:codeVerifier,code});
+ const old=await exchange(oldCode);
+ connectionId='fresh';
+ scopes=requestScope.split(' ');
+ await assert.rejects(oauth.issueCode({...approval,requestedScope:requestScope,consent:false}),/INVALID_GRANT/);
+ const fresh=await exchange(await oauth.issueCode({...approval,requestedScope:requestScope}));
+ const claims=(await jwtVerify(fresh.access_token,publicKey,{issuer,audience:resource})).payload;
+ assert.equal(claims.scope,requestScope);
+ assert.equal(claims.connection_id,'fresh');
+ const refresh=(value,scope)=>oauth.exchange({grant_type:'refresh_token',client_id:'fixture',refresh_token:value,...(scope?{scope}:{})});
+ await assert.rejects(refresh(old.refresh_token,requestScope),/INVALID_SCOPE/);
+ assert.equal((await refresh(old.refresh_token)).scope,'campaigns:read');
+ const renewed=await refresh(fresh.refresh_token);
+ assert.equal(renewed.scope,requestScope);
+ await assert.rejects(refresh(fresh.refresh_token),/INVALID_GRANT/);
+ revoked=true;
+ await assert.rejects(refresh(renewed.refresh_token),/INVALID_GRANT/);
+ assert.equal(oauth.normalizeScope('campaigns:read campaigns:media'),null);
+ assert.equal(oauth.normalizeScope('campaigns:read connect:control connect:control'),null);
+ assert.equal(createIssuer({...config,issuer:'https://connect-teste.neopep.com.br',
+  resource:'https://connect-teste.neopep.com.br/mcp',productionScopeGates:gates}).normalizeScope('campaigns:read connect:control'),null);
+});

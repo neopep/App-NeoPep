@@ -1,11 +1,16 @@
 import {testProfile} from './environments.mjs';
 const tokenPattern=/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
-export function createNeoSession({publishableKey,request=fetch,profile=testProfile}){
+export function createNeoSession({publishableKey,request=fetch,profile=testProfile,productionOAuthCandidate=false}){
  if(!publishableKey)throw Error('NEOPEP_CONFIGURATION_REQUIRED');
- return async (token,action,{id=null,clientId=null,label=null}={})=>{
+ return async (token,action,{id=null,clientId=null,label=null,scopes=null}={})=>{
+  const production=profile.name==='production'&&productionOAuthCandidate===true;
+  const normal=['list','register','inspect','revoke'].includes(action);
+  const drafts=action==='register_drafts'&&(profile.name==='test'||production);
+  const productionOnly=production&&(['register_media','register_app_drafts','register_app_media'].includes(action)||
+   action==='register_critical'&&Array.isArray(scopes));
   if(typeof token!=='string'||token.length>8192||!tokenPattern.test(token)||
-     !['list','register','register_drafts','inspect','revoke'].includes(action)||(action==='register_drafts'&&profile.name!=='test'))throw Error('NEOPEP_SESSION_REQUIRED');
+     !(normal||drafts||productionOnly))throw Error('NEOPEP_SESSION_REQUIRED');
   const headers={apikey:publishableKey,Authorization:'Bearer '+token};
   const options={headers,redirect:'manual',signal:AbortSignal.timeout(5000)};
   let identity;
@@ -14,9 +19,11 @@ export function createNeoSession({publishableKey,request=fetch,profile=testProfi
   console.log('NEO_OAUTH: identity_ok');
   const {id:ownerId}=await identity.json();
   if(typeof ownerId!=='string'||!ownerId)throw Error('NEOPEP_SESSION_REQUIRED');
-  const response=await request(profile.supabaseOrigin+'/rest/v1/rpc/neo_connect_ai_connections',{
+  const critical=action==='register_critical';
+  const rpc=critical?'neo_connect_ai_register_critical_v1':'neo_connect_ai_connections';
+  const response=await request(profile.supabaseOrigin+'/rest/v1/rpc/'+rpc,{
    ...options,method:'POST',headers:{...headers,'Content-Type':'application/json'},
-   body:JSON.stringify({p_action:action,p_id:id,p_client:clientId,p_label:label})
+   body:JSON.stringify(critical?{p_client:clientId,p_label:label,p_scopes:scopes}:{p_action:action,p_id:id,p_client:clientId,p_label:label})
   });
   if(!response.ok){console.warn('NEO_OAUTH: connection_http_'+response.status);throw Error('NEOPEP_CONNECTION_UNAVAILABLE');}
   console.log('NEO_OAUTH: connection_rpc_ok');
