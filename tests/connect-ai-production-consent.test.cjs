@@ -39,3 +39,27 @@ test('mídia exige consentimento explícito e origem de Produção, sem ampliar 
  await staging.approve(drafts,'proof','expiry','approve_drafts');
  assert.equal(staging.requests.length,1);
 });
+
+test('consentimento integral: todas as combinações canônicas, ações exatas e isolamento de ambiente',async()=>{
+ const order=['campaigns:read','campaigns:drafts','campaigns:media','campaigns:app-drafts','campaigns:manage','campaigns:publish','connect:control'];
+ const prod=fixture(),stage=fixture('https://connect-teste.neopep.com.br'),foreign=fixture('https://fixture.invalid');
+ let accepted=0;
+ for(let mask=0;mask<64;mask++){
+  const s=[order[0],...order.slice(1).filter((_,i)=>mask&(1<<i))],q=new URLSearchParams({scope:s.join(' ')}).toString();
+  const [read,drafts,media,app,manage,publish,control]=order.map(x=>s.includes(x));
+  const critical=manage||publish||control, valid=(!(media||app)||drafts);
+  const action=critical?'approve_critical':app?(media?'approve_app_media':'approve_app_drafts'):media?'approve_media':drafts?'approve_drafts':'approve';
+  if(valid){await prod.approve(q,'proof','expiry',action);accepted++;assert.equal(prod.requests.at(-1).opts.headers['X-Neo-Consent'],action);}
+  else await assert.rejects(()=>prod.approve(q,'proof','expiry',action));
+  await assert.rejects(()=>prod.approve(q,'proof','expiry',action==='approve'?'approve_critical':'approve'));
+  if(valid&&!critical&&!media&&!app)await stage.approve(q,'proof','expiry',action);
+  else await assert.rejects(()=>stage.approve(q,'proof','expiry',action));
+  await assert.rejects(()=>foreign.approve(q,'proof','expiry',action));
+ }
+ assert.equal(accepted,40);assert.equal(prod.requests.length,40);assert.equal(stage.requests.length,2);assert.equal(foreign.requests.length,0);
+ for(const scope of ['campaigns:read campaigns:read','campaigns:read unknown','campaigns:drafts campaigns:read','campaigns:read  campaigns:drafts','campaigns:publish']){
+  await assert.rejects(()=>prod.approve(new URLSearchParams({scope}).toString(),'proof','expiry','approve_critical'));
+ }
+ await assert.rejects(()=>prod.approve('scope=campaigns%3Aread&scope=campaigns%3Aread','proof','expiry','approve'));
+ assert.equal(prod.requests.length,40);
+});
