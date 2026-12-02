@@ -10,6 +10,7 @@ export function patchProductionConsolidation(source){
  replace('(writes.length||operationTools.some(t=>t.name.startsWith("prepare_")))&&guideReceipts?.issue',
  '(writes.length||mediaWrites.length||appWrites.length||richTools.length||retainedTools.length||batchTools.some(t=>!t.annotations?.readOnlyHint)||operationTools.some(t=>t.name.startsWith("prepare_")))&&guideReceipts?.issue');
  replace('      draft_blocks: 32,','      draft_blocks: 32,\n      app_rich_blocks:12,');
+ replace('draft_blocks: { const: 32 }, text_limit:', 'draft_blocks: { const: 32 }, app_rich_blocks: { const: 12 }, text_limit:');
  replace('var guideVersion = "2026-11-27.3";', 'var guideVersion = "2026-12-02.1";');
  const anchor='    return result2({ content: [{ type: "text", text: JSON.stringify(value) }], structuredContent: value });';
  replace(anchor,`    if(params.name==="get_capabilities"){
