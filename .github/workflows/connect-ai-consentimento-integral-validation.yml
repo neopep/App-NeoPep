@@ -1,0 +1,25 @@
+name: Homologacao isolada Connect AI consentimento
+on:
+  push:
+    branches:
+      - homologacao/connect-ai-consentimento-integral-20261202
+permissions:
+  contents: read
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run check
+      - run: node --check dist/admin/admin-connect-ai.js
+      - run: node --test tests/connect-ai-production-consent.test.cjs
+      - run: npm test
