@@ -13,7 +13,8 @@ function fixture(){
  const broker={async ticket(principal,ticketId,action,data){
   if(action==='issue')row={...data,ticketId,requestId:ticketId,ownerId:principal.ownerId,connectionId:principal.id,bucket:'neo-campaign-images',path:principal.ownerId+'/'+ticketId+'.jpg',blockType:'image',state:'issued',expiresAt:new Date(Date.now()+60000).toISOString()};
   if(action==='claim')row={...row,state:'uploading',leaseId:id(9)};
-  if(action==='finish')row={...row,state:data.state,sha256:data.sha256};
+  if(action==='observe')return {...row,storageVersion:'fixture-version'};
+  if(action==='finish')row={...row,state:data.state,sha256:data.sha256,storageVersion:data.storageVersion};
   return structuredClone(row);
  }};
  const validateFull=createMediaValidator({async fetch(req){

@@ -60,7 +60,7 @@ test('album revision preserves four photos and revised order; both native queues
    if(url.endsWith('/user'))return Response.json({id:owner});
    const {p_action,p_data}=JSON.parse(options.body);
    if(p_action==='get')return Response.json({campaign_id:editor,deleted_at:null,publications:[{id:editor,revision:currentRevision,batches:[]}]});
-   if(p_action==='load')return Response.json({editor_id:editor,channel:'whatsapp',revision:currentRevision,draft:await rpc('load')});
+   if(['load','connect_ai_load'].includes(p_action))return Response.json({editor_id:editor,channel:'whatsapp',revision:currentRevision,draft:await rpc('load')});
    assert.equal(p_action,'save');
    assert.equal(p_data.revision,currentRevision);
    await rpc('save',{...p_data.draft,revision:currentRevision+1});

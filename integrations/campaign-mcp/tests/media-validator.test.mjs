@@ -59,7 +59,8 @@ test('composed transfer blocks storage on VPC failure and checks stored bytes on
    assert.equal(path,'media/ticket');assert.equal(connectionId,principal.id);assert.equal(ownerId,principal.ownerId);
    if(action==='issue')row={...data,ticketId,requestId:ticketId,connectionId,ownerId,bucket:'neo-campaign-images',path:ownerId+'/'+ticketId+'.jpg',blockType:'image',state:'issued',expiresAt:new Date(Date.now()+60000).toISOString()};
    if(action==='claim')row={...row,state:'uploading',leaseId:id(7)};
-   if(action==='finish')row={...row,state:data.state,sha256:data.sha256};
+   if(action==='observe')return {...row,storageVersion:'fixture-version'};
+   if(action==='finish')row={...row,state:data.state,sha256:data.sha256,storageVersion:data.storageVersion};
    return structuredClone(row);
   },
   request:async(url,opts)=>{

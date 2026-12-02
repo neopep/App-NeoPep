@@ -56,6 +56,7 @@ do $$
 declare
  actor uuid:='00000000-0000-0000-0000-000000000001';
  session_key uuid:=gen_random_uuid();
+ totp_epoch bigint:=extract(epoch from now())::bigint-10;
  publication uuid:=gen_random_uuid();
  args jsonb;
  second_publication uuid:=gen_random_uuid();
@@ -79,7 +80,7 @@ begin
  insert into auth.sessions(id,user_id) values(session_key,actor);
  perform set_config('request.jwt.claims',jsonb_build_object(
   'iss','https://qnuluspqfazdppciermw.supabase.co/auth/v1','session_id',session_key,'aal','aal2',
-  'amr',jsonb_build_array(jsonb_build_object('method','totp','timestamp',extract(epoch from now())::bigint-10)))::text,true);
+  'amr',jsonb_build_array(jsonb_build_object('method','totp','timestamp',totp_epoch)))::text,true);
  update neo_private.connect_campaign_operation_gate set enabled=true,owner_id=actor,media_execution_verified=false where singleton;
  args:=public.neo_campaign_central_v1('create',jsonb_build_object('title','Galeria isolada','request_id',gen_random_uuid()))
   ||jsonb_build_object('publication_id',publication);
@@ -161,64 +162,72 @@ begin
  assert result->>'batch_id'=claim->>'id';
  assert current_setting('neo_test.commercial_published',true)=claim->>'id';
  update neo_private.connect_campaign_operation_gate set media_execution_verified=false where singleton;
- -- A genuine isolated pending batch backs the commercial cancellation double.
- queued:=public.test_campaign_central_native('schedule',args||jsonb_build_object(
-  'publication_id',second_publication,'request_id',gen_random_uuid(),'revision',1,
-  'local_time',fixture_draft->>'planned_local','confirmed',true));
- -- Replacement is previewed without persisting the private revision or cancelling the old batch.
  begin
-  new_local:=to_char((now()+interval '4 days') at time zone 'America/Sao_Paulo','YYYY-MM-DD"T"HH24:MI');
-  replacement_intent:=args||jsonb_build_object('action','replace_schedule','publication_id',second_publication,'batch_id',queued->'batch_id','new_local',new_local);
-  perform set_config('neo_test.expired_offer','yes',true);
+  -- A genuine isolated pending batch backs the commercial cancellation double.
+  queued:=public.test_campaign_central_native('schedule',args||jsonb_build_object(
+   'publication_id',second_publication,'request_id',gen_random_uuid(),'revision',1,
+   'local_time',fixture_draft->>'planned_local','confirmed',true));
+  -- Replacement is previewed without persisting the private revision or cancelling the old batch.
   begin
-   perform public.neo_campaign_operation_browser_v1('preview',replacement_intent);
-   raise exception 'expired commercial offer accepted';
-  exception when sqlstate '55000' then assert sqlerrm='campaign_operation_commercial_unavailable';end;
-  perform set_config('neo_test.expired_offer','no',true);
-  replacement:=public.neo_campaign_operation_browser_v1('preview',replacement_intent);
-  assert replacement->'commercial'='true'::jsonb and replacement->>'new_local'=new_local;
-  assert replacement->'messages'->>0='text · Oferta fictícia';
-  assert nullif(current_setting('neo_test.replacement_local',true),'') is null;
-  assert (public.test_campaign_central_native('load',replacement_intent)->>'revision')::int=1;
-  replacement_claim:=jsonb_build_object('id',replacement->'id');
-  perform pg_temp.test_arm_campaign(replacement_claim);
-  begin
-   perform public.neo_campaign_operation_browser_v1('confirm',replacement_claim);
-   raise exception 'commercial replacement bypassed media gate';
-  exception when sqlstate '55000' then assert sqlerrm='campaign_operation_media_execution_unverified';end;
-  update neo_private.connect_campaign_operation_gate set media_execution_verified=true where singleton;
-  perform set_config('neo_test.commercial_fingerprint',repeat('b',64),true);
-  begin
-   perform public.neo_campaign_operation_browser_v1('confirm',replacement_claim);
-   raise exception 'changed commercial offer accepted';
-  exception when serialization_failure then assert sqlerrm='campaign_operation_preview_changed';end;
-  perform set_config('neo_test.commercial_fingerprint',repeat('a',64),true);
-  perform set_config('neo_test.fail_commercial_replace','yes',true);
-  begin
-   perform public.neo_campaign_operation_browser_v1('confirm',replacement_claim);
-   raise exception 'simulated failure was ignored';
-  exception when sqlstate '55000' then assert sqlerrm='simulated_native_replace_failure';end;
-  assert nullif(current_setting('neo_test.replacement_local',true),'') is null;
-  assert exists(select 1 from neo_private.campaign_wa_rich_batches where id=(queued->>'batch_id')::uuid and cancelled_at is null);
-  assert not exists(select 1 from neo_private.connect_campaign_operation_confirmations where id=(replacement_claim->>'id')::uuid);
-  assert (public.test_campaign_central_native('load',replacement_intent)->>'revision')::int=1;
-  perform set_config('neo_test.fail_commercial_replace','no',true);
-  result:=public.neo_campaign_operation_browser_v1('confirm',replacement_claim);
-  assert result->>'batch_id'=replacement_claim->>'id';
+   new_local:=to_char((now()+interval '4 days') at time zone 'America/Sao_Paulo','YYYY-MM-DD"T"HH24:MI');
+   replacement_intent:=args||jsonb_build_object('action','replace_schedule','publication_id',second_publication,'batch_id',queued->'batch_id','new_local',new_local);
+   perform set_config('neo_test.expired_offer','yes',true);
+   begin
+    perform public.neo_campaign_operation_browser_v1('preview',replacement_intent);
+    raise exception 'expired commercial offer accepted';
+   exception when sqlstate '55000' then assert sqlerrm='campaign_operation_commercial_unavailable';end;
+   perform set_config('neo_test.expired_offer','no',true);
+   replacement:=public.neo_campaign_operation_browser_v1('preview',replacement_intent);
+   assert replacement->'commercial'='true'::jsonb and replacement->>'new_local'=new_local;
+   assert replacement->'messages'->>0='text · Oferta fictícia';
+   assert nullif(current_setting('neo_test.replacement_local',true),'') is null;
+   assert (public.test_campaign_central_native('load',replacement_intent)->>'revision')::int=1;
+   replacement_claim:=jsonb_build_object('id',replacement->'id');
+   perform pg_temp.test_arm_campaign(replacement_claim);
+   perform set_config('request.jwt.claims',jsonb_set(current_setting('request.jwt.claims')::jsonb,
+    '{amr,0,timestamp}',to_jsonb(totp_epoch+1))::text,true);
+   begin
+    perform public.neo_campaign_operation_browser_v1('confirm',replacement_claim);
+    raise exception 'commercial replacement bypassed media gate';
+   exception when sqlstate '55000' then assert sqlerrm='campaign_operation_media_execution_unverified';end;
+   update neo_private.connect_campaign_operation_gate set media_execution_verified=true where singleton;
+   perform set_config('neo_test.commercial_fingerprint',repeat('b',64),true);
+   begin
+    perform public.neo_campaign_operation_browser_v1('confirm',replacement_claim);
+    raise exception 'changed commercial offer accepted';
+   exception when serialization_failure then assert sqlerrm='campaign_operation_preview_changed';end;
+   perform set_config('neo_test.commercial_fingerprint',repeat('a',64),true);
+   perform set_config('neo_test.fail_commercial_replace','yes',true);
+   begin
+    perform public.neo_campaign_operation_browser_v1('confirm',replacement_claim);
+    raise exception 'simulated failure was ignored';
+   exception when sqlstate '55000' then assert sqlerrm='simulated_native_replace_failure';end;
+   assert nullif(current_setting('neo_test.replacement_local',true),'') is null;
+   assert exists(select 1 from neo_private.campaign_wa_rich_batches where id=(queued->>'batch_id')::uuid and cancelled_at is null);
+   assert not exists(select 1 from neo_private.connect_campaign_operation_confirmations where id=(replacement_claim->>'id')::uuid);
+   assert (public.test_campaign_central_native('load',replacement_intent)->>'revision')::int=1;
+   perform set_config('neo_test.fail_commercial_replace','no',true);
+   result:=public.neo_campaign_operation_browser_v1('confirm',replacement_claim);
+   assert result->>'batch_id'=replacement_claim->>'id';
+   assert exists(select 1 from neo_private.campaign_wa_rich_batches where id=(queued->>'batch_id')::uuid and cancelled_at is not null);
+   assert exists(select 1 from neo_private.campaign_wa_rich_batches where id=(result->>'batch_id')::uuid and due_at=new_local::timestamp at time zone 'America/Sao_Paulo' and revision=2);
+   assert result=public.neo_campaign_operation_browser_v1('confirm',replacement_claim);
+   raise sqlstate 'Z0020';
+  exception when sqlstate 'Z0020' then null;
+  end;
+  cancellation:=public.neo_campaign_operation_browser_v1('preview',args||jsonb_build_object(
+   'action','cancel','publication_id',second_publication,'batch_id',queued->'batch_id'));
+  cancellation_claim:=jsonb_build_object('id',cancellation->'id');
+  perform pg_temp.test_arm_campaign(cancellation_claim);
+  perform set_config('request.jwt.claims',jsonb_set(current_setting('request.jwt.claims')::jsonb,
+   '{amr,0,timestamp}',to_jsonb(totp_epoch+2))::text,true);
+  result:=public.neo_campaign_operation_browser_v1('confirm',cancellation_claim);
+  assert result->>'state'='cancelled' and result->>'batch_id'=queued->>'batch_id';
   assert exists(select 1 from neo_private.campaign_wa_rich_batches where id=(queued->>'batch_id')::uuid and cancelled_at is not null);
-  assert exists(select 1 from neo_private.campaign_wa_rich_batches where id=(result->>'batch_id')::uuid and due_at=new_local::timestamp at time zone 'America/Sao_Paulo' and revision=2);
-  assert result=public.neo_campaign_operation_browser_v1('confirm',replacement_claim);
-  raise sqlstate 'Z0020';
- exception when sqlstate 'Z0020' then null;
+  assert result=public.neo_campaign_operation_browser_v1('confirm',cancellation_claim);
+  raise sqlstate 'Z0021';
+ exception when sqlstate 'Z0021' then null;
  end;
- cancellation:=public.neo_campaign_operation_browser_v1('preview',args||jsonb_build_object(
-  'action','cancel','publication_id',second_publication,'batch_id',queued->'batch_id'));
- cancellation_claim:=jsonb_build_object('id',cancellation->'id');
- perform pg_temp.test_arm_campaign(cancellation_claim);
- result:=public.neo_campaign_operation_browser_v1('confirm',cancellation_claim);
- assert result->>'state'='cancelled' and result->>'batch_id'=queued->>'batch_id';
- assert exists(select 1 from neo_private.campaign_wa_rich_batches where id=(queued->>'batch_id')::uuid and cancelled_at is not null);
- assert result=public.neo_campaign_operation_browser_v1('confirm',cancellation_claim);
 end;
 $$;
 
