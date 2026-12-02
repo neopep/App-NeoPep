@@ -14,7 +14,7 @@ test('produção preserva byte a byte o cliente publicado, fora do adaptador fin
  const nutritionAdapter=cloud.match(/^ async nutritionCleanPhotos\(\)[\s\S]*?(?=^ async community\()/m)?.[0]||'';
  assert.equal(crypto.createHash('sha256').update(nutritionAdapter).digest('hex'),'efaf25f1e91933ee30c1e3ba6d72a9097c172a40d50bee452309d9072a70da4a');
  const connectAiAdapter=cloud.match(/^ async campaignOperationBrowser\([\s\S]*?(?=^ async campaignEditor\()/m)?.[0]||'';
- assert.equal(crypto.createHash('sha256').update(connectAiAdapter).digest('hex'),'0e8643f1f5bee91ca1e9f3b7c822b5299cfd3299de2ed15a872b9d62b8b4a339');
+ assert.equal(crypto.createHash('sha256').update(connectAiAdapter).digest('hex'),'6ce89b1d3930adaf191d692219aafb78f7c3a4fbaf5b3f2dcc602a4f7d308e34');
  const consentAdapter=cloud.match(/^ async approveConnectAI\([\s\S]*?(?=^ async campaignImageURL\()/m)?.[0]||'';
  assert.equal(crypto.createHash('sha256').update(consentAdapter).digest('hex'),'2100ba0c0cf466dc3c556496423fb608e25114be4ce9c94bb1dad7aac8fb3df3');
  const publishedConsent=consentAdapter.replace(",permission='approve'",'')

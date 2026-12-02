@@ -155,7 +155,7 @@ const api={configured,connectTestEnabled:connectEnabled,
   return result;
  },
  async campaignOperationBrowser(phase,data){
-  if(window.NEO_CONFIG?.campaignOperationConfirmation!==true||!['preview','review','arm','confirm'].includes(phase))
+  if(!(window.NEO_CONFIG?.campaignOperationConfirmation===true||(official&&location.origin==='https://app.neopep.com.br'&&window.NEO_CONFIG?.campaignProductionOperationConfirmation===true))||!['preview','review','arm','confirm'].includes(phase))
    throw Error('Confirmação de homologação indisponível.');
   const version=identityVersion;
   const result=ok(await need().rpc('neo_campaign_operation_browser_v1',{p_phase:phase,p_data:data}));
@@ -163,7 +163,7 @@ const api={configured,connectTestEnabled:connectEnabled,
   return result;
  },
  async confirmCampaignOperation(id){
-  if(window.NEO_CONFIG?.campaignOperationConfirmation!==true)throw Error('Confirmação indisponível.');
+  if(!(window.NEO_CONFIG?.campaignOperationConfirmation===true||(official&&location.origin==='https://app.neopep.com.br'&&window.NEO_CONFIG?.campaignProductionOperationConfirmation===true)))throw Error('Confirmação indisponível.');
   const sdk=need(),version=identityVersion,account=user?.id;
   const current=()=>version===identityVersion&&user?.id===account;
   const factors=ok(await sdk.auth.mfa.listFactors());

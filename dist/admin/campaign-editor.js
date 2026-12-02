@@ -1289,8 +1289,9 @@
    return {editor_id:state.editorId,revision:state.revision,local_time:scheduled?draft.planned_local:null,
     confirmed:true,destination_count:testGate.destinations,audience_key:testGate.audience_key,...(replacesBatch?{replaces_batch:replacesBatch}:{})};
   }
-  const connectAiHandoffAvailable=()=>Boolean(publication&&staging&&testWA&&channel==='whatsapp'&&
-   window.NEO_CONFIG?.campaignOperationConfirmation===true);
+  const connectAiHandoffAvailable=()=>Boolean(publication&&testWA&&channel==='whatsapp'&&
+   ((staging&&window.NEO_CONFIG?.campaignOperationConfirmation===true)||
+    (officialWA&&window.location.origin==='https://app.neopep.com.br'&&window.NEO_CONFIG?.campaignProductionOperationConfirmation===true)));
   if(connectAiHandoffAvailable()){
    const reviewControl=document.createElement('button');
    reviewControl.type='button';reviewControl.className='secondary';reviewControl.textContent='Revisar código';
@@ -1307,7 +1308,7 @@
      const matchesCurrent=item=>item.publication_id===publication.id&&item.revision===state.revision;
      if(proposal?.campaign_id!==publication.campaignId||(batch
       ? !Array.isArray(proposal.publications)||!proposal.publications.every(validItem)||!proposal.publications.some(matchesCurrent)
-      : !['publish','schedule','recurrence','replace_schedule','pause','resume','retry'].includes(proposal.action)||!matchesCurrent(proposal)||!validItem(proposal)||
+      : !['publish','schedule','recurrence','replace_schedule','cancel','pause','resume','retry'].includes(proposal.action)||!matchesCurrent(proposal)||!validItem(proposal)||
        (proposal.action==='recurrence'&&!Array.isArray(proposal.weekly_dates))))
       throw Error('Prévia indisponível.');
      openBrowserProposal(proposal,reviewControl);
@@ -1322,12 +1323,12 @@
     $('[data-confirm-summary]').textContent=items.length+' publicações · Horários de São Paulo';
     $('[data-confirm-content]').textContent=items.map(item=>
      [item.planned_local.replace('T',' '),item.title,...item.destinations,...item.messages].join(' · ')).join('\n\n');
-   }else if(['replace_schedule','pause','resume','retry'].includes(proposal.action)){
-    const questions={replace_schedule:'Substituir o agendamento?',pause:'Pausar esta campanha?',resume:'Retomar esta campanha?',retry:'Recuperar somente as mensagens elegíveis?'};
+   }else if(['replace_schedule','cancel','pause','resume','retry'].includes(proposal.action)){
+    const questions={replace_schedule:'Substituir o agendamento?',cancel:'Cancelar este agendamento?',pause:'Pausar esta campanha?',resume:'Retomar esta campanha?',retry:'Recuperar somente as mensagens elegíveis?'};
     $('[data-confirm-question]').textContent=questions[proposal.action];
     $('[data-confirm-summary]').textContent=[proposal.title,...proposal.destinations].filter(Boolean).join(' · ');
     const details=proposal.action==='replace_schedule'?['Anterior: '+proposal.planned_local,'Novo: '+proposal.new_local+' (São Paulo)']:
-      proposal.action==='retry'?[proposal.pending_count+' mensagens elegíveis']:[];
+      proposal.action==='retry'?[proposal.pending_count+' mensagens elegíveis']:proposal.action==='cancel'?[proposal.pending_count+' mensagens pendentes']:[];
     $('[data-confirm-content]').textContent=[...details,...proposal.messages].join('\n');
    }else if(proposal.action==='recurrence'){
     $('[data-confirm-question]').textContent='Confirmar a série semanal?';
@@ -1347,6 +1348,10 @@
    try{
     const result=await cloud.confirmCampaignOperation(proposal.id);
     if(!current()||!result)return;
+    if(proposal.action==='cancel'){
+     if(result.state!=='cancelled'||!result.batch_id)throw Error('Resultado indisponível.');
+     tell('Agendamento cancelado.');onSaved?.();dialog.close();return;
+    }
     if(['pause','resume'].includes(proposal.action)){
      if(result.state!==(proposal.action==='pause'?'paused':'resumed'))throw Error('Resultado indisponível.');
      tell(proposal.action==='pause'?'Campanha pausada.':'Campanha retomada.');onSaved?.();dialog.close();return;
