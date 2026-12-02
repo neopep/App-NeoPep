@@ -69,7 +69,7 @@ window.NeoAdminConnectAI=(()=>{
      const item=document.createElement('li');
      const state=row.revoked_at?'Revogada':Date.parse(row.expires_at)<=Date.now()?'Expirada':'Ativa';
      const scopes=Array.isArray(row.scopes)?row.scopes:[];
-     const permissions=['Leitura',...(scopes.includes('campaigns:drafts')?['rascunhos WhatsApp']:[]),...(scopes.includes('campaigns:media')?['mídias']:[]),...(scopes.includes('campaigns:app-drafts')?['rascunhos App e duplicação textual']:[])].join(' · ');
+     const permissions=['Leitura',...(scopes.includes('campaigns:drafts')?['rascunhos WhatsApp']:[]),...(scopes.includes('campaigns:media')?['mídias']:[]),...(scopes.includes('campaigns:app-drafts')?['rascunhos App e duplicação textual']:[]),...(scopes.includes('campaigns:manage')?['gerenciamento']:[]),...(scopes.includes('campaigns:publish')?['publicação com confirmação']:[]),...(scopes.includes('connect:control')?['controle Windows']:[])].join(' · ');
      item.textContent=row.client_id+' · '+state+' · '+permissions+' ';
      if(state==='Ativa'){
       const button=document.createElement('button');
@@ -99,18 +99,20 @@ window.NeoAdminConnectAI=(()=>{
   panel.hidden=false;
   panel.querySelector('[data-consent-client]').textContent=params.get('client_id')||'Cliente externo';
   const scope=params.get('scope')||'campaigns:read';
-  const textDrafts=scope==='campaigns:read campaigns:drafts';
-  const media=scope==='campaigns:read campaigns:drafts campaigns:media'&&localEnvironment==='production';
-  const appDrafts=scope==='campaigns:read campaigns:drafts campaigns:app-drafts'&&localEnvironment==='production';
-  const appMedia=scope==='campaigns:read campaigns:drafts campaigns:media campaigns:app-drafts'&&localEnvironment==='production';
-  if(appDrafts||appMedia){panel.querySelector('[data-consent-scope]').textContent='Permitir leitura, rascunhos textuais de WhatsApp e App, e duplicação textual entre canais'+(appMedia?', incluindo mídias autorizadas no WhatsApp':'')+' em Produção? Não autoriza agendamento, disparo, ativação de pop-up/push, públicos ou exclusão.';approve.textContent=appMedia?'Autorizar rascunhos App, WhatsApp e mídias':'Autorizar rascunhos App e WhatsApp';}
-  if(media){panel.querySelector('[data-consent-scope]').textContent='Permitir consulta, criação e edição de rascunhos de WhatsApp com mídias autorizadas no NeoPep Produção? Arquivos serão validados antes de armazenar. Não autoriza agendamento, disparo, seleção de grupos ou exclusão.';approve.textContent='Autorizar leitura, rascunhos e mídias';}
-  if(textDrafts){panel.querySelector('[data-consent-scope]').textContent='Permitir consulta e criação/edição de rascunhos textuais de WhatsApp no NeoPep '+environmentNames[localEnvironment]+'? Não autoriza agendamento, disparo, seleção de grupos ou transferência de mídia.';approve.textContent='Autorizar leitura e rascunhos';}
-  if((scope!=='campaigns:read'&&!textDrafts&&!media&&!appDrafts&&!appMedia)||!proof||!expires){approve.disabled=true;status.textContent='Solicitação inválida ou escopo indisponível. Reinicie pelo cliente.';}
+  const parts=scope.split(' '), order=['campaigns:read','campaigns:drafts','campaigns:media','campaigns:app-drafts','campaigns:manage','campaigns:publish','connect:control'];
+  const canonical=parts.length===new Set(parts).size&&parts[0]===order[0]&&parts.every(x=>order.includes(x))&&order.filter(x=>parts.includes(x)).join(' ')===scope&&(!(parts.includes(order[2])||parts.includes(order[3]))||parts.includes(order[1]));
+  const critical=parts.some(x=>order.slice(4).includes(x));
+  const productionOnly=critical||parts.includes(order[2])||parts.includes(order[3]);
+  const action=critical?'approve_critical':parts.includes(order[3])?(parts.includes(order[2])?'approve_app_media':'approve_app_drafts'):parts.includes(order[2])?'approve_media':parts.includes(order[1])?'approve_drafts':'approve';
+  const labels={'campaigns:read':'Consultar campanhas','campaigns:drafts':'Criar e editar rascunhos WhatsApp','campaigns:media':'Anexar mídias autorizadas e validadas','campaigns:app-drafts':'Criar e editar rascunhos App e duplicar entre canais conforme os recursos habilitados','campaigns:manage':'Solicitar alterações de campanhas, inclusive cancelamento, com confirmação no NeoPep','campaigns:publish':'Preparar agendamentos e publicações App e WhatsApp, com revisão e confirmação no NeoPep','connect:control':'Consultar diagnóstico e solicitar reconexão e sincronização Windows'};
+  const requested=parts.map(x=>labels[x]).filter(Boolean);
+  panel.querySelector('[data-consent-scope]').textContent='Permissões solicitadas em '+environmentNames[localEnvironment]+': '+requested.join('; ')+'. '+(critical?'Operações críticas exigem confirmação separada no NeoPep. Este consentimento não dispara campanhas.':'Não autoriza agendamento, disparos ou operações críticas.');
+  approve.textContent=critical?'Autorizar permissões solicitadas':parts.length>1?'Autorizar leitura e permissões solicitadas':'Autorizar leitura';
+  if(!canonical||params.getAll('scope').length>1||(productionOnly&&localEnvironment!=='production')||!proof||!expires){approve.disabled=true;status.textContent='Solicitação inválida ou escopo indisponível. Reinicie pelo cliente.';}
   approve.addEventListener('click',async()=>{
    if(approve.disabled)return;
    approve.disabled=true;
-   try{window.location.assign(await cloud.approveConnectAI(query,proof,expires,appMedia?'approve_app_media':appDrafts?'approve_app_drafts':media?'approve_media':textDrafts?'approve_drafts':'approve'));}
+   try{window.location.assign(await cloud.approveConnectAI(query,proof,expires,action));}
    catch{status.textContent='A autorização falhou ou expirou. Reinicie pelo cliente.';}
   });
   dialog.addEventListener('close',()=>{
