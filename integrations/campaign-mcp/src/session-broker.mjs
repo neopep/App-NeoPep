@@ -33,7 +33,7 @@ export async function openSessionBroker(env,request=fetch,connect=postgres,profi
  const aad=(id,ownerId)=>encoder.encode(JSON.stringify([id,ownerId]));
  async function getConnection(id){
   const [row]=profile.name==='test'&&env.NEO_CONNECT_AI_DRAFTS==='1'
-   ?await sql`select id,owner_id,client_id,expires_at,revoked_at,scopes from neo_private.connect_ai_connections where id=${id}`
+   ?await sql`select id,owner_id,client_id,expires_at,revoked_at,to_json(scopes) as scopes from neo_private.connect_ai_connections where id=${id}`
    :await sql`select id,owner_id,client_id,expires_at,revoked_at from neo_private.connect_ai_connections where id=${id}`;
   return row;
  }
