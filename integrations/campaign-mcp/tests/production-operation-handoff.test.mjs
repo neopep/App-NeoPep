@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {createProductionOperationHandoff} from '../src/production-operation-handoff.mjs';
+
+const id = '00000000-0000-0000-0000-000000000001';
+const principal = {environment: 'production', campaignAdmin: true, ownerId: id,
+ scopes: ['campaigns:read', 'campaigns:publish']};
+const schedule = {channel: 'whatsapp', action: 'schedule', campaign_id: id, publication_id: id};
+const result = {channel: 'whatsapp', preview_id: id};
+
+test('Production handoff is closed by default and fails validation before calling RPC', async () => {
+ const rpc = () => assert.fail('RPC must not be called');
+ const run = createProductionOperationHandoff({enabled: true, rpc});
+ const prepare = 'prepare_operation_handoff';
+ await assert.rejects(createProductionOperationHandoff({rpc})(principal, prepare, schedule), /CAPABILITY_UNAVAILABLE/);
+ await assert.rejects(run({...principal, environment: 'test'}, prepare, schedule), /FORBIDDEN/);
+ await assert.rejects(run({...principal, scopes: ['campaigns:read', 'campaigns:drafts']}, prepare, schedule), /FORBIDDEN/);
+ await assert.rejects(run(principal, prepare, {...schedule, confirmed: true}), /INVALID_INPUT/);
+ await assert.rejects(run(principal, prepare, {...schedule, channel: 'app'}), /INVALID_INPUT/);
+ await assert.rejects(run(principal, 'confirm', result), /CAPABILITY_UNAVAILABLE/);
+ await assert.rejects(run(principal, prepare, {channel: 'whatsapp', campaign_id: id,
+  action: 'schedule_batch', publication_ids: [id, id]}), /INVALID_INPUT/);
+ await assert.rejects(run({...principal, scopes: ['campaigns:read', 'campaigns:manage']}, prepare,
+  {...schedule, action: 'resume', expected_enabled: false}), /FORBIDDEN/);
+});
+
+test('Production handoff calls only preview and status and projects public fields', async () => {
+ const calls = [];
+ const run = createProductionOperationHandoff({enabled: true, rpc: async (actor, phase, data) => {
+  assert.equal(actor, principal);
+  calls.push({phase, data});
+  if (phase === 'preview') return {id, messages: ['private snapshot'], fingerprint: 'private'};
+  return {state: 'registered', publications: [{state: 'registered', publication_id: id, batch_id: id, draft: 'private'}],
+   series_id: id, private: true};
+ }});
+ const preview = await run(principal, 'prepare_operation_handoff', schedule);
+ assert.deepEqual(Object.keys(preview).sort(), ['instruction', 'preview_id', 'state']);
+ assert.equal(preview.preview_id, id);
+ assert.equal(preview.state, 'pending');
+ assert.match(preview.instruction, /app\.neopep\.com\.br/);
+ assert.deepEqual(await run(principal, 'get_operation_result', result), {
+  state: 'registered', series_id: id, publications: [{state: 'registered', publication_id: id, batch_id: id}]
+ });
+ assert.deepEqual(calls, [
+  {phase: 'preview', data: {action: 'schedule', campaign_id: id, publication_id: id}},
+  {phase: 'status', data: {id}}
+ ]);
+});
+
+test('invalid native receipts are rejected', async () => {
+ const run = createProductionOperationHandoff({enabled: true, rpc: async () => ({state: 'registered'})});
+ await assert.rejects(run(principal, 'prepare_operation_handoff', schedule), /UPSTREAM_UNAVAILABLE/);
+ await assert.rejects(run(principal, 'get_operation_result', result), /UPSTREAM_UNAVAILABLE/);
+});
