@@ -72,7 +72,9 @@ const api={configured,connectTestEnabled:connectEnabled,
   const scope=target.searchParams.get('scope')||'campaigns:read';
   const wantsDrafts=scope==='campaigns:read campaigns:drafts';
   const wantsMedia=scope==='campaigns:read campaigns:drafts campaigns:media';
-  if((scope!=='campaigns:read'&&!wantsDrafts&&!wantsMedia)||permission!==(wantsMedia?'approve_media':wantsDrafts?'approve_drafts':'approve')||(wantsMedia&&target.origin!=='https://connect.neopep.com.br')||(wantsDrafts&&!['https://connect.neopep.com.br','https://connect-teste.neopep.com.br'].includes(target.origin)))throw Error('Permissão não autorizada.');
+  const wantsApp=scope==='campaigns:read campaigns:drafts campaigns:app-drafts';
+  const wantsAppMedia=scope==='campaigns:read campaigns:drafts campaigns:media campaigns:app-drafts';
+  if((scope!=='campaigns:read'&&!wantsDrafts&&!wantsMedia&&!wantsApp&&!wantsAppMedia)||permission!==(wantsAppMedia?'approve_app_media':wantsApp?'approve_app_drafts':wantsMedia?'approve_media':wantsDrafts?'approve_drafts':'approve')||((wantsMedia||wantsApp||wantsAppMedia)&&target.origin!=='https://connect.neopep.com.br')||(wantsDrafts&&!['https://connect.neopep.com.br','https://connect-teste.neopep.com.br'].includes(target.origin)))throw Error('Permissão não autorizada.');
   const response=await fetch(target,{method:'POST',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',
    headers:{Authorization:'Bearer '+session.access_token,'X-Neo-Consent':permission,'X-Neo-Csrf':proof,'X-Neo-Expires':expires}});
   if(!response.ok||version!==identityVersion)throw Error('Não foi possível autorizar. Reinicie pelo cliente.');
