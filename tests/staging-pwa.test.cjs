@@ -71,8 +71,8 @@ test('staging installs at the root and keeps the former launch and worker routes
     URL, self: { registration: { scope }, addEventListener() {} }
   });
   assert.notEqual(cache('https://test.example/'), cache('https://test.example/neo/'));
-  assert.match(cache('https://test.example/'),/pwa-v79-finalizacao-014-4$/);
-  assert.match(cache('https://test.example/neo/'),/pwa-v79-finalizacao-014-4$/);
+  assert.match(cache('https://test.example/'),/pwa-v79-finalizacao-014-4-caption-focus$/);
+  assert.match(cache('https://test.example/neo/'),/pwa-v79-finalizacao-014-4-caption-focus$/);
   assert.match(read('sw.js'),/'appearance\.js'/);
   assert.match(read('sw.js'),/'library-video\.js','library-files\.js'/);
   for(const file of ['index.html','neo/index.html']){
@@ -85,7 +85,7 @@ test('staging installs at the root and keeps the former launch and worker routes
   build({...nutrition,VERCEL_PROJECT_ID:'prj_ksWxwsJyKhdR2nW2OiZkwx8hlkdq'});
   vm.runInNewContext(read('config.js'),{window});
   assert.equal(window.NEO_CONFIG.nutritionEnabled,true);
-  assert.match(cache('https://test.example/'),/pwa-v79-finalizacao-014-4-nutrition-004$/);
+  assert.match(cache('https://test.example/'),/pwa-v79-finalizacao-014-4-caption-focus-nutrition-004$/);
   assert.match(read('sw.js'),/'nutrition\.js'/);
   const { rewrites, headers } = JSON.parse(fs.readFileSync('vercel.json'));
   assert.ok(rewrites.some(rule => rule.source === '/neo/sw.js' && rule.destination === '/sw.js'));

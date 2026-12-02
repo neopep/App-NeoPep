@@ -23,18 +23,21 @@ test('push de campanha usa texto local e abre somente o Início',async()=>{
 
 test('PWA serve a revisão exata da ficha offline sem aceitar parâmetros arbitrários',async()=>{
  const handlers={},cached=new Response('bundle offline'),scope='https://app.test/neo/';
+ const {document}=parseHTML(fs.readFileSync('dist/index.html','utf8'));
+ const shop=document.querySelector('script[src^="shop.js?v="]').getAttribute('src');
+ const style=document.querySelector('link[href^="style.css?v="]').getAttribute('href');
  const ctx={URL,Response,Request,Set,self:{location:{origin:'https://app.test'},registration:{scope},addEventListener:(type,fn)=>handlers[type]=fn},
-  caches:{open:async()=>({match:async request=>[scope+'shop.js?v=tema-escuro-azul-4',scope+'style.css?v=campanhas-finalizacao-014-3'].includes(request.url)?cached.clone():null})},
+  caches:{open:async()=>({match:async request=>[scope+shop,scope+style].includes(request.url)?cached.clone():null})},
   fetch:async()=>{throw Error('offline');}};
  vm.runInNewContext(fs.readFileSync('dist/sw.js','utf8'),ctx);
  let response;
- handlers.fetch({request:new Request(scope+'shop.js?v=tema-escuro-azul-4'),respondWith:value=>response=value});
+ handlers.fetch({request:new Request(scope+shop),respondWith:value=>response=value});
  assert.equal(await (await response).text(),'bundle offline');
  response=null;
- handlers.fetch({request:new Request(scope+'style.css?v=campanhas-finalizacao-014-3'),respondWith:value=>response=value});
+ handlers.fetch({request:new Request(scope+style),respondWith:value=>response=value});
  assert.equal(await (await response).text(),'bundle offline');
  response=null;
- handlers.fetch({request:new Request(scope+'shop.js?v=tema-escuro-azul-4&code=private'),respondWith:value=>response=value});
+ handlers.fetch({request:new Request(scope+shop+'&code=private'),respondWith:value=>response=value});
  assert.equal(response,null);
 });
 

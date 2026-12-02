@@ -93,7 +93,11 @@ test('deployment rebuilds client bundle from tracked source, preventing stale di
  const config=JSON.parse(read('vercel.json'));
  const scripts=JSON.parse(read('package.json')).scripts;
  const build=read('scripts/build.cjs');
- assert.match(config.buildCommand,/npm run build/);
+ const campaignBuildCommand='node scripts/campaign-finalizacao-014-check.cjs';
+ if(config.buildCommand===campaignBuildCommand){
+  const campaignBuild=read(campaignBuildCommand.slice('node '.length));
+  assert.match(campaignBuild,/\[\s*"npm",\s*"run",\s*"build"\s*\]/);
+ }else assert.match(config.buildCommand,/npm run build/);
  assert.match(scripts.build,/scripts\/build\.cjs/);
  assert.match(build,/entryPoints: \['src\/cloud\.js'\]/);
  assert.match(build,/outfile: 'dist\/cloud\.js'/);

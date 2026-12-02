@@ -6,6 +6,7 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42
  try{
   for(const [label,options,theme] of [['desktop',{viewport:{width:1280,height:900}},'light'],['iphone',devices['iPhone X'],'dark']]){
    const page=await browser.newPage(options);
+   page.setDefaultTimeout(5000);
    await page.route('https://fixture.test/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="app"><button id="start">Abrir</button><button id="app-start">Abrir App</button></div></html>'}));
    await page.route('https://fixture-storage.test/**',route=>route.fulfill({contentType:'image/png',headers:{'Access-Control-Allow-Origin':'*'},body:png}));
    await page.goto('https://fixture.test/');
@@ -69,18 +70,18 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42
    await media.first().waitFor();
    assert.equal(await media.count(),2);
    await media.first().locator('img').waitFor();
-   await media.first().getByRole('button',{name:'Editar legenda da foto 1'}).click();
+   await media.first().getByRole('button',{name:'Adicionar legenda · foto 1'}).click();
    assert.equal(await typingFocused(),false);
    await dialog.locator('[name=message]').fill('Legenda individual do produto');
    await dialog.locator('[data-editor=text]').click();
-   assert.match(await media.first().innerText(),/Legenda individual do produto/);
+   await media.first().getByText('Legenda individual do produto',{exact:true}).waitFor();
    const productCaption=dialog.locator('[data-general-caption]');
    await productCaption.fill('Legenda geral do produto');
-   await dialog.getByRole('button',{name:'Salvar legenda geral'}).click();
-   assert.equal(await dialog.locator('[data-block-text]').filter({hasText:'Legenda geral do produto'}).count(),1);
+   await productCaption.blur();
+   await dialog.locator('.structured-attached-caption').getByText('Legenda geral do produto',{exact:true}).waitFor();
    await media.first().locator('[data-product-replace]').setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:png});
    await page.waitForFunction(()=>[...document.querySelectorAll('.structured-product-photo img')].some(img=>img.src.startsWith('blob:')));
-   assert.match(await media.first().innerText(),/Legenda individual do produto/);
+   await media.first().getByText('Legenda individual do produto',{exact:true}).waitFor();
    await media.first().getByRole('button',{name:'Remover imagem 1'}).click();
    assert.equal(await media.count(),1);
    assert.equal(await typingFocused(),false);
@@ -106,20 +107,20 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42
    await pictures.nth(3).waitFor();
    assert.equal(await pictures.count(),4);
    assert.equal(await typingFocused(),false);
-   assert.match(await dialog.locator('.structured-photo-set').innerText(),/uma mensagem por imagem/);
-   assert.equal(await dialog.getByText('Converter em fotos individuais').count(),0);
+   assert.match(await dialog.locator('.structured-photo-set').innerText(),/Álbum nativo · fotos agrupadas/);
+   assert.equal(await pictures.first().getByText('Converter em fotos individuais').count(),1);
    const general=dialog.locator('.structured-photo-set [data-general-caption]');
    await general.fill('Legenda após as quatro fotos');
-   await dialog.locator('.structured-photo-set').getByRole('button',{name:'Salvar legenda geral'}).click();
+   await general.blur();
    assert.equal(await typingFocused(),false);
-   assert.equal(await dialog.locator('.structured-photo-set + article [data-block-text]').textContent(),'Legenda após as quatro fotos');
-   await pictures.first().locator('summary').click();
-   await pictures.first().getByRole('button',{name:'Editar legenda',exact:true}).click();
+   await dialog.locator('.structured-attached-caption').getByText('Legenda após as quatro fotos',{exact:true}).waitFor();
+
+   await pictures.first().getByRole('button',{name:'Editar legenda individual da foto',exact:true}).click();
    assert.equal(await typingFocused(),false);
    assert.equal(await pictures.first().evaluate(el=>el.classList.contains('structured-caption-target')),true);
    await message.fill('Legenda da primeira foto');
    await dialog.locator('[data-editor=text]').click();
-   assert.equal(await pictures.first().locator('[data-block-text]').textContent(),'Legenda da primeira foto');
+   await pictures.first().getByText('Legenda da primeira foto',{exact:true}).waitFor();
    assert.equal(await typingFocused(),false);
    if(options.hasTouch){
     const full=page.viewportSize();
@@ -142,8 +143,8 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42
    await page.locator('#start').click();
    assert.equal(await dialog.locator('.structured-photo-set [data-general-caption]').inputValue(),'Legenda após as quatro fotos');
    await dialog.locator('.structured-photo-set [data-general-caption]').fill('');
-   await dialog.locator('.structured-photo-set').getByRole('button',{name:'Salvar legenda geral'}).click();
-   assert.equal(await dialog.locator('[data-block-text]').filter({hasText:'Legenda após as quatro fotos'}).count(),0);
+   await general.blur();
+   await dialog.locator('.structured-attached-caption').getByText('Legenda após as quatro fotos',{exact:true}).waitFor({state:'hidden'});
    await dialog.locator('[data-editor=close]').click();
    await page.locator('#app-start').click();
    if(await dialog.getByRole('button',{name:'Salvar nome e continuar'}).isVisible()){

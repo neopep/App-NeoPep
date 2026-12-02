@@ -2560,7 +2560,7 @@
     const photo=block.product_media[Number(control.dataset.slot)];
     if(!photo)return;
     if(productPhotoEditing&&message.value!==(productPhotoEditing.photo.caption||'')){tell('Salve a legenda da foto atual antes de trocar.');return;}
-    productPhotoEditing={block,photo};captionTarget=block.id;message.value=photo.caption||'';render();message.focus({preventScroll:true});changed();return;
+    productPhotoEditing={block,photo};captionTarget=block.id;message.value=photo.caption||'';render();changed();return;
    }
    if(action?.startsWith('product_')&&productDraft(block)){
     if(readOnly||mediaSelectionBusy)return;
@@ -2646,7 +2646,7 @@
     captionTarget=block.id;render();changed();return;
    }
    if(action==='edit'&&block){
-    if(captionTypes.includes(block.type)){captionTarget=block.id;if(selectCaption(block))message.focus({preventScroll:true});return;}
+    if(captionTypes.includes(block.type)){captionTarget=block.id;selectCaption(block);return;}
     if(editing!==block.id&&message.value.trim()){tell('Conclua o texto em edição antes de trocar de bloco.');return;}
     editing=block.id;message.value=block.text||'';
     composeAction();changed();
