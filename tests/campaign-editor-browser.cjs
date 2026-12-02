@@ -186,7 +186,7 @@ async function scenario(browser,options){
   await dialog.getByRole('button',{name:'Configurações',exact:true}).click();
   await dialog.getByRole('button',{name:'Criar versão App'}).click();
   await dialog.getByRole('heading',{name:'Rascunho App'}).waitFor();
-  await dialog.getByRole('button',{name:'Público',exact:true}).click();
+  await dialog.getByRole('button',{name:'Públicos, planos e exibição',exact:true}).click();
   await dialog.getByText('Somente as contas de homologação autorizadas no servidor. Esta campanha não envia push.').waitFor();
   await dialog.getByRole('button',{name:'Fechar painel'}).click();
   await dialog.getByRole('button',{name:'Registrar rascunho na Central'}).click();
