@@ -9,12 +9,13 @@ const fail=(code,status)=>json({error:code},status);
 const valid=p=>p?.environment==='production'&&p.campaignAdmin===true&&!p.revoked&&Number.isFinite(p.expiresAt)&&p.expiresAt>Date.now()&&scope.every(s=>p.scopes?.includes(s));
 async function readExact(req,length){
  if(!req.body)throw Error('INVALID_MEDIA');
- const reader=req.body.getReader(),bytes=new Uint8Array(length);let off=0;
+ const reader=req.body.getReader(),bytes=new Uint8Array(length);let off=0,timer;
+ const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('BODY_TIMEOUT')),15000);});
  try{
-  for(;;){const {done,value}=await reader.read();if(done)break;if(value.length>length-off)throw Error('INVALID_MEDIA');bytes.set(value,off);off+=value.length;}
+  for(;;){const {done,value}=await Promise.race([reader.read(),deadline]);if(done)break;if(value.length>length-off)throw Error('INVALID_MEDIA');bytes.set(value,off);off+=value.length;}
   if(off!==length)throw Error('INVALID_MEDIA');
   return bytes;
- }finally{void reader.cancel().catch(()=>{});}
+ }finally{clearTimeout(timer);void reader.cancel().catch(()=>{});}
 }
 export function createProductionMediaHttp({enabled=false,productionOriginals=false,authorize,transfer}={}){
  if(!enabled)return undefined;
@@ -29,7 +30,7 @@ export function createProductionMediaHttp({enabled=false,productionOriginals=fal
   if(!token)return fail('AUTH_REQUIRED',401);
   let p;try{p=await authorize(token);}catch{return fail('AUTH_UNAVAILABLE',503);}
   if(!valid(p))return fail('FORBIDDEN',403);
-  const id=match[1],upload=match[2]==='content';
+  const id=match[1].toLowerCase(),upload=Boolean(match[2]);
   if((upload&&req.method!=='PUT')||(!upload&&req.method!=='GET'))return new Response(null,{status:405,headers:{...headers,Allow:upload?'PUT':'GET'}});
   try{
    const t=await transfer.status(p,id);
@@ -43,7 +44,7 @@ export function createProductionMediaHttp({enabled=false,productionOriginals=fal
    if(!valid(fresh)||fresh.id!==p.id||fresh.ownerId!==p.ownerId)return fail('FORBIDDEN',403);
    return json(await transfer.upload(fresh,id,bytes,mime),200);
   }catch(e){
-   const errors={FORBIDDEN:403,AUTH_REQUIRED:401,INVALID_MEDIA:400,TICKET_NOT_AVAILABLE:409,MEDIA_NOT_VERIFIED:409,UPLOAD_UNCERTAIN:503};
+   const errors={FORBIDDEN:403,AUTH_REQUIRED:401,INVALID_MEDIA:400,BODY_TIMEOUT:408,TICKET_NOT_AVAILABLE:409,MEDIA_NOT_VERIFIED:409,UPLOAD_UNCERTAIN:503};
    const code=Object.hasOwn(errors,e?.message)?e.message:'UPSTREAM_UNAVAILABLE';
    return fail(code,errors[code]??503);
   }
