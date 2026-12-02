@@ -1,5 +1,6 @@
 name: Homologacao isolada Connect AI consentimento
 on:
+  workflow_dispatch:
   push:
     branches:
       - homologacao/connect-ai-consentimento-integral-20261202
@@ -22,4 +23,5 @@ jobs:
       - run: npm run check
       - run: node --check dist/admin/admin-connect-ai.js
       - run: node --test tests/connect-ai-production-consent.test.cjs
+      - run: node --test tests/connect-ai-consent-ui.test.cjs tests/production-payment-preservation.test.cjs
       - run: npm test
