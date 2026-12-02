@@ -1,5 +1,5 @@
 // Offline candidate for a single approved publication revision.
-import {verifyNativeMediaSequence} from './media-buffer-proof.mjs';
+import {approvedMediaBuffer, verifyNativeMediaSequence} from './media-buffer-proof.mjs';
 
 const receiptFields = [
   'publicationId', 'revision', 'blockId', 'ordinal', 'storageVersion',
@@ -58,4 +58,13 @@ export async function verifyExecutionMediaManifest(manifest, queued, download) {
   });
 
   return verifyNativeMediaSequence(approved.entries, queueSnapshot, download);
+}
+
+// Candidate seam after the existing converter. The output receipt belongs to a
+// trusted conversion record and binds the exact approved source and revision.
+export function verifyConvertedExecutionVideo(source, outputReceipt, transportBytes) {
+  requireIntegrity(source?.mime === 'video/mp4' && outputReceipt?.mime === 'video/mp4');
+  requireIntegrity(receiptFields.every(field => outputReceipt.source?.[field] === source[field]));
+  createExecutionMediaManifest([source]);
+  return approvedMediaBuffer(outputReceipt, transportBytes);
 }
