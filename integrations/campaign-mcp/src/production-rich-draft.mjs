@@ -5,12 +5,12 @@ import {bindReferenceAddition,splitReferenceAddition} from './draft-reference-bl
 import {prepareStagedDraftAddition} from './staged-draft-media.mjs';
 import {productionProfile} from './environments.mjs';
 
-export async function prepareProductionRichDraft(principal,input,{resolveMedia,rpc}){
+export async function prepareProductionRichDraft(principal,input,{resolveMedia,rpc,productionOriginals=false}){
  if(principal?.environment!=='production'||principal.campaignAdmin!==true||principal.revoked||
   !['campaigns:read','campaigns:drafts'].every(scope=>principal.scopes?.includes(scope)))
   throw Error('FORBIDDEN');
  const {input:canonical,references}=splitReferenceAddition(input);
- const operation=await prepareStagedDraftAddition(principal,canonical,resolveMedia,'production');
+ const operation=await prepareStagedDraftAddition(principal,canonical,resolveMedia,'production',productionOriginals);
  const full=references.length?await bindReferenceAddition(operation,references,rpc):operation;
  reviewGeneralCaptions(full.p_data.draft.blocks);
  return full;
@@ -18,26 +18,26 @@ export async function prepareProductionRichDraft(principal,input,{resolveMedia,r
 
 // A fresh upload is serialized as a selector. Only the SQL writer may turn it
 // into a private object path. Previously loaded blocks retain their native form.
-export function productionJpegWriteArgs(principal,operation,ticketByBlock){
+export function productionJpegWriteArgs(principal,operation,ticketByBlock,productionOriginals=false){
  if(principal?.environment!=='production'||!(ticketByBlock instanceof Map)||
   operation?.p_action!=='save'||!Array.isArray(operation.p_data?.draft?.blocks))throw Error('INVALID_DRAFT');
  const blocks=operation.p_data.draft.blocks.map(block=>{
   if(!ticketByBlock.has(block.id))return block;
-  if(block.type!=='image')throw Error('INVALID_DRAFT');
+  if(block.type!=='image'&&!(productionOriginals&&block.type==='file'))throw Error('INVALID_DRAFT');
   const {id,type,text,album_id}=block;
   return {id,type,text,...(album_id?{album_id}:{}),ticket_id:ticketByBlock.get(id)};
  });
  return {p_connection_id:principal.id,p_data:{...operation.p_data,draft:{...operation.p_data.draft,blocks}}};
 }
 
-export function createProductionJpegWriter({enabled=false,publishableKey,sessionFor,request=fetch}={}){
+export function createProductionJpegWriter({enabled=false,publishableKey,sessionFor,request=fetch,productionOriginals=false}={}){
  if(!enabled)return undefined;
  if(typeof publishableKey!=='string'||!publishableKey||typeof sessionFor!=='function')throw Error('INVALID_CONFIGURATION');
  return async(principal,operation,ticketByBlock)=>{
   if(principal?.environment!=='production'||principal.campaignAdmin!==true||principal.revoked||
    !['campaigns:read','campaigns:drafts'].every(scope=>principal.scopes?.includes(scope)))
    throw Error('FORBIDDEN');
-  const args=productionJpegWriteArgs(principal,operation,ticketByBlock);
+  const args=productionJpegWriteArgs(principal,operation,ticketByBlock,productionOriginals);
   const token=await sessionFor(principal.id,principal.ownerId);
   if(!token)throw Error('AUTH_REQUIRED');
   const headers={apikey:publishableKey,Authorization:'Bearer '+token};

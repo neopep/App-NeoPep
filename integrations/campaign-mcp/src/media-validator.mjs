@@ -8,11 +8,11 @@ const LIMITS=Object.freeze({'image/jpeg':1048576,'application/pdf':5242880,'vide
 const RECEIPT_LIMIT=2048;
 const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
 
-export function createMediaValidator(binding,secret,environment='test'){
+export function createMediaValidator(binding,secret,environment='test',productionOriginals=false){
  if(typeof binding?.fetch!=='function'||typeof secret!=='string'||!/^[a-f0-9]{64}$/.test(secret))return undefined;
  return async(plan,bytes)=>{
   const mime=plan?.mime,limit=Object.hasOwn(LIMITS,mime)?LIMITS[mime]:0;
-  if(plan?.environment!==environment||environment==='production'&&mime!=='image/jpeg'||!(bytes instanceof Uint8Array)||!limit||!bytes.length||bytes.length>limit||plan.size!==bytes.length)return false;
+  if(plan?.environment!==environment||environment==='production'&&mime!=='image/jpeg'&&!productionOriginals||!(bytes instanceof Uint8Array)||!limit||!bytes.length||bytes.length>limit||plan.size!==bytes.length)return false;
   try{
    const copy=Uint8Array.from(bytes),sha256=await hash(copy);
    const response=await binding.fetch(new Request('http://127.0.0.1:8788/validate',{
@@ -43,12 +43,13 @@ export function createPrivateMediaTransfer({profile,env,enableDrafts,call,sessio
  if(environment!==expected.name||profile.project!==expected.project||profile.supabaseOrigin!==expected.supabaseOrigin||
     (production&&env.NEO_CONNECT_AI_PRODUCTION_JPEG!=='1')||
     enableDrafts!==true||env.NEO_CONNECT_AI_MEDIA!=='1'||env.NEO_CONNECT_AI_DRAFTS!=='1'||env.NEO_CONNECT_AI_ENABLED!=='1')return undefined;
+ const productionOriginals=production&&env.NEO_CONNECT_AI_PRODUCTION_ORIGINALS==='1';
  const validateFull=createMediaValidator(production?env.PRODUCTION_PRIVATE_VALIDATOR:env.PRIVATE_VALIDATOR,
-  production?env.NEO_CONNECT_AI_PRODUCTION_VALIDATOR_SECRET:env.NEO_CONNECT_AI_VALIDATOR_SECRET,environment);
+  production?env.NEO_CONNECT_AI_PRODUCTION_VALIDATOR_SECRET:env.NEO_CONNECT_AI_VALIDATOR_SECRET,environment,productionOriginals);
  if(!validateFull)return undefined;
  return createMediaTransfer({
   broker:createMediaBrokerClient(call),
-  storage:createNativeMediaStorage({publishableKey:env.NEO_CONNECT_AI_SUPABASE_PUBLISHABLE_KEY,sessionFor,request,profile}),
-  authorizeCurrent,validateFull,environment
+  storage:createNativeMediaStorage({publishableKey:env.NEO_CONNECT_AI_SUPABASE_PUBLISHABLE_KEY,sessionFor,request,profile,productionOriginals}),
+  authorizeCurrent,validateFull,environment,productionOriginals
  });
 }

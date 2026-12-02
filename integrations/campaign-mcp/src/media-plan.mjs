@@ -2,13 +2,15 @@
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(v);
 const rules=Object.freeze({'image/jpeg':{bucket:'neo-campaign-images',ext:'jpg',limit:5242880,block:'image'},'application/pdf':{bucket:'neo-campaign-originals',ext:'pdf',limit:5242880,block:'file'},'video/mp4':{bucket:'neo-campaign-originals',ext:'mp4',limit:5242880,block:'file'}});
 const fail=()=>{throw Error('INVALID_MEDIA');};
-export function planUpload(principal,input,environment='test'){
+export function planUpload(principal,input,environment='test',productionOriginals=false){
  if(!['test','production'].includes(environment)||principal?.environment!==environment||principal.campaignAdmin!==true||!principal.scopes?.includes('campaigns:drafts')||!uuid(principal.ownerId)||!uuid(principal.id))throw Error('FORBIDDEN');
  if(!input||Object.keys(input).some(k=>!['campaignId','publicationId','blockId','requestId','revision','mime','size','name'].includes(k)))fail();
  const {campaignId,publicationId,blockId,requestId,revision,mime,size,name}=input;
- if(environment==='production'&&(mime!=='image/jpeg'||size>1048576))fail();
+ if(environment==='production'&&(mime==='image/jpeg'?size>1048576:!productionOriginals||size<8))fail();
  const r=typeof mime==='string'&&Object.hasOwn(rules,mime)?rules[mime]:null;if(!r||![campaignId,publicationId,blockId,requestId].every(uuid)||!Number.isSafeInteger(revision)||revision<0||!Number.isSafeInteger(size)||size<1||size>r.limit||typeof name!=='string'||!name.trim()||name.length>160||/[/\\\u0000-\u001f]/.test(name))fail();
- return {environment,ownerId:principal.ownerId,connectionId:principal.id,campaignId,publicationId,blockId,requestId,revision,mime,size,name,bucket:r.bucket,path:principal.ownerId+'/'+requestId+'.'+r.ext,blockType:r.block,limit:environment==='production'?1048576:r.limit};
+ if(environment==='production'&&mime!=='image/jpeg'&&
+  (name.trim().length>120||/[:*?"<>|]/.test(name)||!name.toLowerCase().endsWith('.'+r.ext)))fail();
+ return {environment,ownerId:principal.ownerId,connectionId:principal.id,campaignId,publicationId,blockId,requestId,revision,mime,size,name,bucket:r.bucket,path:principal.ownerId+'/'+requestId+'.'+r.ext,blockType:r.block,limit:environment==='production'&&mime==='image/jpeg'?1048576:r.limit};
 }
 export async function inspectUpload(plan,bytes,declaredMime){
  if(!plan||typeof plan.mime!=='string'||!Object.hasOwn(rules,plan.mime)||declaredMime!==plan.mime||!(bytes instanceof Uint8Array)||bytes.length!==plan.size||bytes.length>rules[plan.mime].limit)fail();

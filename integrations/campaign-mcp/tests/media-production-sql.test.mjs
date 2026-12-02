@@ -94,6 +94,31 @@ test('closed Production JPEG SQL contract validates lease, connection and Storag
   assert.equal(attempts.find(x=>x.status==='rejected').reason.code,'40001');
   assert.deepEqual(await write(attempts[0].status==='fulfilled'?edit:competing),{revision:3});
   await assert.rejects(write(save),{code:'40001'});
+  const nativeOriginals=readFileSync(new URL('../../../release/pacote-final-20261125/campaign_official_app_popup_candidate.sql',import.meta.url),'utf8');
+  await db.exec(nativeOriginals.slice(nativeOriginals.indexOf('create function neo_private.campaign_original_valid'),
+   nativeOriginals.indexOf('create function neo_private.campaign_app_settings_valid')));
+  await db.exec("insert into storage.buckets values('neo-campaign-originals',false); update neo_private.connect_ai_environment set media_originals_enabled=true");
+  for(const [index,mime,ext] of [[0,'application/pdf','pdf'],[1,'video/mp4','mp4']]){
+   const originalTicket=id(30+index),originalPub=id(32+index),originalBlock=id(34+index);
+   const media=async(action,data={})=>(await db.query(
+    'select neo_private.connect_ai_media_ticket($1,$2,$3,$4,$5) value',[connection,owner,originalTicket,action,data])).rows[0].value;
+   const original={...payload,publicationId:originalPub,blockId:originalBlock,mime,name:'sintetico.'+ext};
+   await assert.rejects(media('issue',{...original,size:5242881}),{code:'22023'});
+   await media('issue',original);
+   const claimed=await media('claim');
+   assert.equal(claimed.bucket,'neo-campaign-originals');
+   assert.equal(claimed.path,owner+'/'+originalTicket+'.'+ext);
+   await db.query("insert into storage.objects values('neo-campaign-originals',$1,'original-v1',$2)",[claimed.path,{size:100,mimetype:mime}]);
+   const versioned=await media('observe',{leaseId:claimed.leaseId});
+   await media('finish',{leaseId:claimed.leaseId,state:'stored',sha256:'a'.repeat(64),storageVersion:versioned.storageVersion});
+   const request={...save,publication_id:originalPub,request_id:id(36+index),draft:{...save.draft,
+    blocks:[{id:originalBlock,type:'file',text:'Legenda',ticket_id:originalTicket}]}};
+   await assert.rejects(write({...request,draft:{...request.draft,blocks:[{...request.draft.blocks[0],type:'image'}]}}),{code:'55000'});
+   assert.deepEqual(await write(request),{revision:1});
+   const {rows:[storedOriginal]}=await db.query('select draft from neo_private.campaign_editor_versions where editor_id=$1',[originalPub]);
+   assert.equal(storedOriginal.draft.blocks[0].name,'sintetico.'+ext);
+   assert.equal(storedOriginal.draft.blocks[0].media_path,claimed.path);
+  }
   await db.exec("update neo_private.connect_ai_connections set revoked_at=now()");
   await assert.rejects(call('inspect'),{code:'42501'});
   await db.exec(readFileSync(new URL('../../../release/connect-ai/central-20261201/drafts-jpeg.production.rollback.sql',import.meta.url),'utf8'));
@@ -104,7 +129,7 @@ test('closed Production JPEG SQL contract validates lease, connection and Storag
    has_function_privilege('neo_connect_ai_broker','neo_private.connect_ai_media_ticket(uuid,uuid,uuid,text,jsonb)','execute') as broker_exec,
    (select count(*)::int from neo_private.connect_ai_media_tickets) as retained
    from neo_private.connect_ai_environment`);
-  assert.deepEqual(rollback,{media_enabled:false,broker_exec:false,retained:1});
+  assert.deepEqual(rollback,{media_enabled:false,broker_exec:false,retained:3});
 
  }finally{await db.close();}
 });

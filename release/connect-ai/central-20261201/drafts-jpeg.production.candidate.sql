@@ -27,12 +27,12 @@ declare
  request_key uuid; publication uuid; expected_revision integer; input_hash bytea;
  draft jsonb; block jsonb; old_block jsonb; native_blocks jsonb:='[]'::jsonb;
  block_ids uuid[]:='{}'; ticket_ids uuid[]:='{}'; block_key uuid; ticket_key uuid;
- source_path text; result jsonb;
+ source_path text; source_name text; originals_allowed boolean; result jsonb;
 begin
  if actor is null or auth.jwt()->>'iss' is distinct from 'https://cpslafpzjtbpmoxxysaa.supabase.co/auth/v1'
   or not coalesce(neo_private.campaign_admin_allowed(),false) then
   raise exception 'connect_ai_admin_required' using errcode='42501';end if;
- perform 1 from neo_private.connect_ai_environment where project_ref='cpslafpzjtbpmoxxysaa' and drafts_enabled and media_enabled for share;
+ select media_originals_enabled into originals_allowed from neo_private.connect_ai_environment where project_ref='cpslafpzjtbpmoxxysaa' and drafts_enabled and media_enabled for share;
  if not found then raise exception 'connect_ai_media_disabled' using errcode='42501';end if;
  perform 1 from neo_private.connect_ai_connections c join neo_private.connect_ai_sessions s on s.connection_id=c.id
  where c.id=p_connection_id and c.owner_id=actor and c.revoked_at is null and c.expires_at>now()
@@ -89,30 +89,41 @@ begin
    where value->>'id'=block_key::text;
   if block ? 'ticket_id' then
    ticket_key:=(block->>'ticket_id')::uuid;
-   if ticket_key is null or ticket_key=any(ticket_ids) or block->>'type' is distinct from 'image'
+   if ticket_key is null or ticket_key=any(ticket_ids) or coalesce(block->>'type','') not in ('image','file')
+    or (block->>'type'='file' and (not originals_allowed or block ? 'album_id'))
     or (block-array['id','type','text','ticket_id','album_id'])<>'{}'::jsonb
     or jsonb_typeof(block->'text') is distinct from 'string' or length(block->>'text')>1000
     or (block ? 'album_id' and ticket_key<>block_key)
-    or (old_block is not null and old_block->>'type' is distinct from 'image')
+    or (old_block is not null and old_block->>'type' is distinct from block->>'type')
     then raise exception 'invalid_block' using errcode='22023';end if;
-   source_path:=actor::text||'/'||ticket_key::text||'.jpg';
-   perform 1 from neo_private.connect_ai_media_tickets t join storage.objects o
-    on o.bucket_id='neo-campaign-images' and o.name=source_path and o.version::text=t.storage_version
-    and o.metadata->>'mimetype'=t.mime and o.metadata->>'size'=t.size_bytes::text
+   select o.name,t.filename into source_path,source_name from neo_private.connect_ai_media_tickets t join storage.objects o
+    on o.bucket_id=case when t.mime='image/jpeg' then 'neo-campaign-images' else 'neo-campaign-originals' end
+    and o.name=actor::text||'/'||ticket_key::text||case t.mime when 'image/jpeg' then '.jpg' when 'application/pdf' then '.pdf' when 'video/mp4' then '.mp4' end
+    and o.version::text=t.storage_version and o.metadata->>'mimetype'=t.mime and o.metadata->>'size'=t.size_bytes::text
    where t.id=ticket_key and t.owner_id=actor and t.connection_id=p_connection_id and t.channel='whatsapp'
     and t.campaign_id=parent.campaign_id and t.publication_id=publication and t.block_id=block_key
     and t.revision=expected_revision and t.state='stored' and t.expires_at>clock_timestamp()
-    and t.mime='image/jpeg' and t.sha256~'^[a-f0-9]{64}$' for share of t,o;
+    and t.mime in ('image/jpeg','application/pdf','video/mp4')
+    and (t.mime='image/jpeg')=(block->>'type'='image')
+    and t.sha256~'^[a-f0-9]{64}$' for share of t,o;
    if not found then raise exception 'media_not_verified' using errcode='55000';end if;
    ticket_ids:=array_append(ticket_ids,ticket_key);
    block:=(block-'ticket_id')||jsonb_build_object('media_path',source_path,
     'layout',case when nullif(btrim(block->>'text'),'') is null then 'separate' else 'caption' end);
+   if block->>'type'='file' then
+    block:=block||jsonb_build_object('name',source_name);
+    if not exists(select 1 from storage.buckets where id='neo-campaign-originals' and not public)
+     or to_regprocedure('neo_private.campaign_original_valid(uuid,jsonb)') is null
+    then raise exception 'originals_unavailable' using errcode='55000';end if;
+    if not neo_private.campaign_original_valid(actor,block) then
+     raise exception 'media_not_verified' using errcode='55000';end if;
+   end if;
   elsif block->>'type'='text' then
    if (block-array['id','type','text','layout'])<>'{}'::jsonb or jsonb_typeof(block->'text') is distinct from 'string'
     or length(btrim(block->>'text')) not between 1 and 2000
     or (old_block is not null and old_block->>'type' is distinct from 'text')
     then raise exception 'invalid_block' using errcode='22023';end if;
-  elsif block->>'type'='image' then
+  elsif block->>'type' in ('image','file') then
    if old_block is null or (old_block-'text'-'layout') is distinct from (block-'text'-'layout')
     or jsonb_typeof(block->'text') is distinct from 'string' or length(block->>'text')>1000
     then raise exception 'media_not_verified' using errcode='55000';end if;
