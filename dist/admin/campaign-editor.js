@@ -1292,9 +1292,11 @@
    return {editor_id:state.editorId,revision:state.revision,local_time:scheduled?draft.planned_local:null,
     confirmed:true,destination_count:testGate.destinations,audience_key:testGate.audience_key,...(replacesBatch?{replaces_batch:replacesBatch}:{})};
   }
-  const connectAiHandoffAvailable=()=>Boolean(publication&&testWA&&channel==='whatsapp'&&
+  const appConnectAiHandoff=channel==='app'&&!staging&&window.location.origin==='https://app.neopep.com.br'&&
+   window.NEO_CONFIG?.campaignProductionAppOperationConfirmation===true;
+  const connectAiHandoffAvailable=()=>Boolean(publication&&(appConnectAiHandoff||testWA&&channel==='whatsapp'&&
    ((staging&&window.NEO_CONFIG?.campaignOperationConfirmation===true)||
-    (officialWA&&window.location.origin==='https://app.neopep.com.br'&&window.NEO_CONFIG?.campaignProductionOperationConfirmation===true)));
+    (officialWA&&window.location.origin==='https://app.neopep.com.br'&&window.NEO_CONFIG?.campaignProductionOperationConfirmation===true))));
   if(connectAiHandoffAvailable()){
    const reviewControl=document.createElement('button');
    reviewControl.type='button';reviewControl.className='secondary';reviewControl.textContent='Revisar código';
@@ -1304,11 +1306,18 @@
     const id=window.prompt('Informe o código de revisão da publicação.')?.trim();
     if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[0-9a-f]{12}$/i.test(id||''))return;
     try{
-     const proposal=await cloud.campaignOperationBrowser('review',{id});
+     const proposal=await cloud.campaignOperationBrowser('review',{id},channel);
      if(!current()||!draftIsClean()||sheet.hidden||sheet.dataset.activePane!=='schedule')return;
      const validItem=item=>Array.isArray(item?.messages)&&Array.isArray(item.destinations);
      const batch=proposal?.action==='schedule_batch';
      const matchesCurrent=item=>item.publication_id===publication.id&&item.revision===state.revision;
+     if(appConnectAiHandoff){
+      if(proposal?.campaign_id!==publication.campaignId||!matchesCurrent(proposal)||
+       !['app_publish','app_schedule','app_activate'].includes(proposal.action)||!Array.isArray(proposal.blocks)||
+       !proposal.blocks.length||!proposal.settings||proposal.action==='app_schedule'&&!proposal.planned_local)
+       throw Error('Prévia App indisponível.');
+      openBrowserProposal(proposal,reviewControl);return;
+     }
      if(proposal?.campaign_id!==publication.campaignId||(batch
       ? !Array.isArray(proposal.publications)||!proposal.publications.every(validItem)||!proposal.publications.some(matchesCurrent)
       : !['publish','schedule','recurrence','replace_schedule','cancel','pause','resume','retry'].includes(proposal.action)||!matchesCurrent(proposal)||!validItem(proposal)||
@@ -1320,7 +1329,22 @@
   }
   function openBrowserProposal(proposal,trigger){
    pendingDispatch=proposal;
-   if(proposal.action==='schedule_batch'){
+   if(appConnectAiHandoff){
+    const settings=proposal.settings, when=proposal.planned_local?.replace('T',' ');
+    const audience=({all:'Público geral',plan:'Planos',segment:'Segmentos'})[settings.audience]||settings.audience;
+    $('[data-confirm-question]').textContent=when?'Confirmar o agendamento App?':'Confirmar a publicação App agora?';
+    $('[data-confirm-summary]').textContent=[proposal.title,when?when+' (São Paulo)':'Agora',audience].join(' · ');
+    $('[data-confirm-content]').textContent=[
+     ...(settings.targets||[]),
+     settings.popup_enabled?'Pop-up ativo':'Pop-up desativado',
+     settings.push_requested?'Push solicitado':'Sem push',
+     'Horário de exibição: '+settings.opens_at+'–'+settings.closes_at,
+     'Frequência: '+settings.frequency_hours+' h. Limite: '+settings.max_views+' visualizações. Prioridade: '+settings.priority+'.',
+     settings.weekdays?.length?'Dias (0 = domingo): '+settings.weekdays.join(', '):'',
+     settings.ends_local?'Encerramento: '+settings.ends_local.replace('T',' '):'',
+     ...proposal.blocks.map(block=>[block.text,block.url].filter(Boolean).join('\n'))
+    ].filter(Boolean).join('\n');
+   }else if(proposal.action==='schedule_batch'){
     const items=[...proposal.publications].sort((a,b)=>a.planned_local.localeCompare(b.planned_local));
     $('[data-confirm-question]').textContent='Confirmar todos os agendamentos do cronograma?';
     $('[data-confirm-summary]').textContent=items.length+' publicações · Horários de São Paulo';
@@ -1349,7 +1373,7 @@
    if(dispatching||saving||!current()||(proposal.action!=='schedule_batch'&&proposal.revision!==state.revision))return;
    dispatching=true;
    try{
-    const result=await cloud.confirmCampaignOperation(proposal.id);
+    const result=await cloud.confirmCampaignOperation(proposal.id,channel);
     if(!current()||!result)return;
     if(proposal.action==='cancel'){
      if(result.state!=='cancelled'||!result.batch_id)throw Error('Resultado indisponível.');

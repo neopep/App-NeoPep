@@ -49,6 +49,7 @@ async function scenario(browser,options){
     campaignEditor:async(action,payload)=>{
      window.calls.push([action,payload]);
      if(action==='catalog')return payload.kind==='product'?[{id:'produto-publico',label:'Produto público',price_cents:2490}]:[{id:'catalog-1',label:'Material autorizado'}];
+     if(action==='public_offer')return {id:payload.id,price_cents:2490};
      if(action==='save'){
       if(window.failSave){window.failSave=false;throw Error('resposta perdida');}
       return {revision:payload.revision+1,campaign_id:'remote'};
@@ -136,9 +137,10 @@ async function scenario(browser,options){
   await composer.fill('');
   await dialog.getByRole('button',{name:'Adicionar conteúdo'}).click();
   await dialog.getByRole('button',{name:'Comunidade',exact:true}).click();
-  await dialog.getByLabel('Buscar referências').fill('habitos');
-  await dialog.getByRole('button',{name:'Buscar',exact:true}).click();
+  await dialog.getByRole('searchbox',{name:'Buscar referências',exact:true}).fill('habitos');
+  await dialog.getByRole('button',{name:'Buscar referências',exact:true}).click();
   await dialog.getByRole('button',{name:/Encontro sobre hábitos/}).click();
+  await dialog.getByRole('button',{name:'Manter referência à publicação',exact:true}).click();
   assert.equal(await dialog.getByText(/Encontro privado/).count(),0);
   await dialog.getByRole('button',{name:'Adicionar conteúdo'}).click();
   await dialog.getByRole('button',{name:'Produto',exact:true}).click();
