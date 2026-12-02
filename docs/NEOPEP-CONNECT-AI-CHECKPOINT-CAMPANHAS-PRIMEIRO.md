@@ -166,3 +166,7 @@ Titular confirmou ADVANCED_POSITIVE_FIXTURE_OK no commit privado 91cf79246fe1ac8
 
 ## 02/12/2026 — transporte binário local aprovado
 Titular confirmou MEDIA_BINARY_FIXTURE_OK no commit privado 31e96d7e039ab6fbdf0963fa7968ecdadc9e9556: 20 verificações, três objetos em disco descartável, SHA256 real, rejeição de validador, replay, revisão, gate, token e origem browser; limpeza confirmada. Arquivos sintéticos, validador e provedor Storage simulados, sem entrega real. Próximo: validar serviço de formatos real, Storage e consentimento autenticado, homologação operacional controlada. Sem deploy ou alterações nos ambientes ativos.
+
+
+## 02/12/2026 — artefato consolidado materializado
+Titular confirmou RELEASE_ARTIFACT_READY no commit privado 4a4b79aa004b75dd64efbb03d3cabb7b15ad1bf9: 28 módulos materializados em release-consolidated, overlay SHA256 f4b060492bb82fd6b7e016921d13d584e932227699e426750aae21a5fee54f48, manifesto gerado, deployed=false. Gateway Production ativo e portas 8788/8790 localhost confirmadas pelo titular; Cloudflare v17 100% e túnel saudável com 4 conexões confirmados em consulta anterior. Próximo: preparar upload versionado preservando bindings e flags, sem direcionar tráfego; verificar pré-condições SQL, consentimento e Storage real antes de ativação. Nenhum deploy ou alteração operacional.
