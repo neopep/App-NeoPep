@@ -27,7 +27,7 @@ function verifiedPlan(p,t,id,environment,productionOriginals,productionApp){
  if(t.bucket!==expected.bucket||t.path!==expected.path||t.blockType!==expected.blockType)throw Error('MEDIA_NOT_VERIFIED');
  return expected;
 }
-export function createMediaTransfer({broker,storage,authorizeCurrent,validateFull,environment='test',productionOriginals=false,productionApp=false}){
+export function createMediaTransfer({broker,storage,authorizeCurrent,validateFull,environment='test',productionOriginals=false,productionApp=false,readCopySource}){
  if(typeof authorizeCurrent!=='function'||typeof validateFull!=='function'||!broker||!storage)throw Error('INVALID_CONFIGURATION');
  const gate=async p=>{if(!allowed(p,environment)||await authorizeCurrent(p)!==true)throw Error('FORBIDDEN');};
  const transfer = {
@@ -96,7 +96,18 @@ export function createMediaTransfer({broker,storage,authorizeCurrent,validateFul
   async copyBoundMedia(p,sourceId,sourceTarget,destination){
    if(!uuid(sourceId)||!uuid(destination?.requestId)||sourceId===destination.requestId||
     sourceTarget?.channel===destination.channel)throw Error('INVALID_MEDIA');
-   const source=await transfer.resolve(p,sourceId,sourceTarget);
+   await gate(p);
+   async function loadSource(){
+    if(typeof readCopySource!=='function')return transfer.resolve(p,sourceId,sourceTarget);
+    const receipt=await readCopySource(p,sourceId,sourceTarget);
+    if(receipt?.ticketId!==sourceId||receipt.revision!==sourceTarget.revision||
+     !Number.isSafeInteger(receipt.uploadRevision)||receipt.uploadRevision<0||
+     !version(receipt.storageVersion)||!/^[a-f0-9]{64}$/.test(receipt.sha256))throw Error('MEDIA_NOT_VERIFIED');
+    const plan=stagedPlan(p,{...sourceTarget,revision:receipt.uploadRevision,requestId:sourceId,
+     mime:receipt.mime,size:receipt.size,name:receipt.name},environment,productionOriginals,productionApp);
+    return {...plan,storageVersion:receipt.storageVersion,sha256:receipt.sha256};
+   }
+   const source=await loadSource();
    const request={...destination,mime:source.mime,size:source.size,name:source.name};
    const issued=await transfer.issue(p,request);
    if(issued.state==='stored'){
@@ -107,7 +118,7 @@ export function createMediaTransfer({broker,storage,authorizeCurrent,validateFul
    if(issued.state!=='issued')throw Error('TICKET_NOT_AVAILABLE');
    const bytes=new Uint8Array(await storage.read(p,source));
    if(bytes.length!==source.size||await hash(bytes)!==source.sha256)throw Error('MEDIA_NOT_VERIFIED');
-   const current=await transfer.resolve(p,sourceId,sourceTarget);
+   const current=await loadSource();
    if(current.storageVersion!==source.storageVersion||current.sha256!==source.sha256)throw Error('MEDIA_NOT_VERIFIED');
    await transfer.upload(p,request.requestId,bytes,source.mime);
    return transfer.resolve(p,request.requestId,request);

@@ -36,7 +36,7 @@ export function createMediaValidator(binding,secret,environment='test',productio
 
 // No public route; use existing broker, ownership checks and private Storage.
 // Missing validator configuration must not disable unrelated text operations.
-export function createPrivateMediaTransfer({profile,env,enableDrafts,call,sessionFor,authorizeCurrent,request=fetch,productionApp=false}){
+export function createPrivateMediaTransfer({profile,env,enableDrafts,call,sessionFor,authorizeCurrent,request=fetch,productionApp=false,readCopySource}){
  const environment=profile?.name;
  const production=environment==='production';
  const expected=production?productionProfile:testProfile;
@@ -50,6 +50,6 @@ export function createPrivateMediaTransfer({profile,env,enableDrafts,call,sessio
  return createMediaTransfer({
   broker:createMediaBrokerClient(call),
   storage:createNativeMediaStorage({publishableKey:env.NEO_CONNECT_AI_SUPABASE_PUBLISHABLE_KEY,sessionFor,request,profile,productionOriginals,productionApp}),
-  authorizeCurrent,validateFull,environment,productionOriginals,productionApp
+  authorizeCurrent,validateFull,environment,productionOriginals,productionApp,readCopySource
  });
 }

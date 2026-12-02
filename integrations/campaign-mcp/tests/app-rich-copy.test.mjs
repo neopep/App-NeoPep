@@ -83,6 +83,7 @@ test('candidate App save and native copy preserve verified media and reject drif
   const fixtureHashes=source=>source.replaceAll('c41b803181c6863f83940268cc4ea3b2',central).replaceAll('3c618dbcbda0c8081b5390b10a23ffae',copy);
   await db.exec(fixtureHashes(candidate('app-rich-draft')));
   await db.exec(fixtureHashes(candidate('copy-rich')));
+  await db.exec(candidate('copy-source'));
   const write=async input=>(await db.query("select public.neo_connect_ai_app_rich_draft_v1($1,'save',$2) v",[conn,input])).rows[0].v;
   const duplicate=async input=>(await db.query('select public.neo_connect_ai_copy_rich_v1($1,$2) v',[conn,input])).rows[0].v;
   const payload={campaign_id:parent,publication_id:pub,request_id:id(10),revision:0,draft:{
@@ -96,6 +97,14 @@ test('candidate App save and native copy preserve verified media and reject drif
   await db.exec('update neo_private.connect_ai_environment set app_rich_drafts_enabled=true,copy_rich_enabled=true');
   assert.deepEqual(await write(payload),{revision:1});
   assert.deepEqual(await write(payload),{revision:1});
+  const readSource=async revision=>(await db.query("select public.neo_connect_ai_copy_source_v1($1,$2,$3,'app',$4,$5,$6) v",
+   [conn,parent,pub,revision,photo,ticket])).rows[0].v;
+  await assert.rejects(readSource(0),{code:'40001'});
+  const receipt=await readSource(1);
+  assert.equal(receipt.uploadRevision,0);
+  assert.equal(receipt.revision,1);
+  assert.equal(receipt.storageVersion,'v1');
+  assert.ok(!Object.hasOwn(receipt,'path'));
   const request={campaign_id:parent,channel:'app',request_id:id(11),confirmed:true,revisions:{[pub]:1}};
   await assert.rejects(duplicate({...request,revisions:{[pub]:2}}),{code:'40001'});
   await db.exec("select set_config('fixture.library_revoked','yes',false)");

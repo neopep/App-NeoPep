@@ -19,7 +19,20 @@ export function createProductionMediaRuntime({profile,env,enabled,call,verify,au
   return token;
  };
  const authorizeCurrent=async p=>valid(p)&&await call('environment/media',{}).catch(()=>false)===true&&Boolean(await sessionFor(p.id,p.ownerId));
- const transfer=createPrivateMediaTransfer({profile,env,enableDrafts:true,call,sessionFor,authorizeCurrent,request,productionApp:appRichEnabled===true});
+ const readCopySource=env.NEO_CONNECT_AI_RETAINED_COPY==='1'?async(p,ticket,source)=>{
+  const token=await sessionFor(p.id,p.ownerId);
+  if(!token)throw Error('FORBIDDEN');
+  const response=await request(profile.supabaseOrigin+'/rest/v1/rpc/neo_connect_ai_copy_source_v1',{
+   method:'POST',redirect:'error',signal:AbortSignal.timeout(5000),
+   headers:{Authorization:'Bearer '+token,apikey:env.NEO_CONNECT_AI_SUPABASE_PUBLISHABLE_KEY,'Content-Type':'application/json'},
+   body:JSON.stringify({p_connection:p.id,p_campaign:source.campaignId,p_publication:source.publicationId,
+    p_channel:source.channel,p_revision:source.revision,p_block:source.blockId,p_ticket:ticket})
+  });
+  if(!response.ok)throw Error('MEDIA_NOT_VERIFIED');
+  return response.json();
+ }:undefined;
+ const transfer=createPrivateMediaTransfer({profile,env,enableDrafts:true,call,sessionFor,authorizeCurrent,request,
+  productionApp:appRichEnabled===true,readCopySource});
  if(!transfer)return undefined;
  return {transfer,authorizeCurrent,sessionFor,handler:createProductionMediaHttp({enabled:true,productionOriginals:env.NEO_CONNECT_AI_PRODUCTION_ORIGINALS==='1',authorize,transfer})};
 }
