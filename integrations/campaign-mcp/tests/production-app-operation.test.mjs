@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {PGlite} from '@electric-sql/pglite';
@@ -11,10 +13,7 @@ const nativeSettings = readFileSync(new URL('../../../release/pacote-final-20261
 const issuer = 'https://cpslafpzjtbpmoxxysaa.supabase.co/auth/v1';
 const intent = {action:'app_publish', campaign_id:campaign, publication_id:publication, request_id:request};
 
-async function fixture(t) {
- const db = new PGlite();
- t.after(() => db.close());
- await db.exec(`
+const databaseFixture = `
  create role anon; create role authenticated; create role service_role;
  create schema neo_private; create schema auth;
  create function auth.jwt() returns jsonb language sql as $$ select current_setting('fixture.claims')::jsonb $$;
@@ -53,7 +52,12 @@ async function fixture(t) {
    from neo_private.native_fixture);
  end;
  $$;
- `);
+ `;
+
+async function fixture(t) {
+ const db = new PGlite();
+ t.after(() => db.close());
+ await db.exec(databaseFixture);
  await db.exec(sql('candidate'));
  const claims = async overrides => db.query("select set_config('fixture.claims',$1,false)", [JSON.stringify({
   sub:owner, iss:issuer, session_id:session, aal:'aal1', ...overrides
@@ -139,4 +143,45 @@ test('changed revisions, expired approvals, unverified push, and replay are reje
   select '${owner}','{"action":"publish"}','wa',clock_timestamp(),'${session}',
    floor(extract(epoch from clock_timestamp()))`);
  await assert.rejects(rpc('confirm', {id:activation.id}), /totp_once/);
+});
+
+test('two independent PostgreSQL connections consume one App approval', {
+ skip:process.env.NEO_LOCAL_POSTGRES_RACE !== '1',
+ timeout:45_000
+}, async t => {
+ const exec = promisify(execFile);
+ const env = {...process.env};
+ for (const key of ['DOCKER_HOST','DOCKER_CONTEXT','DOCKER_TLS','DOCKER_TLS_VERIFY','DOCKER_CERT_PATH']) delete env[key];
+ const docker = async (...args) => (await exec('docker', ['--host=unix:///var/run/docker.sock', ...args],
+  {env, timeout:20_000})).stdout.trim();
+ const image = 'postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d';
+ const container = await docker('run','-d','--pull=never','--rm','--network','none',
+  '-e','POSTGRES_HOST_AUTH_METHOD=trust',image);
+ t.after(async () => docker('stop','-t','1',container));
+ await docker('exec',container,'sh','-c',
+  'for i in $(seq 1 30); do pg_isready -h 127.0.0.1 -U postgres && exit 0; sleep 0.25; done; exit 1');
+ const command = (...statements) => docker('exec',container,'psql','-XqtA','-U','postgres','-v','ON_ERROR_STOP=1',
+  ...statements.flatMap(statement => ['-c',statement]));
+ const claimSpec = {sub:owner, iss:issuer, session_id:session, aal:'aal1'};
+ const claim = spec => `set fixture.claims to '${JSON.stringify(spec)}';`;
+ const rpc = (phase, data) => `select public.neo_campaign_app_operation_browser_v1('${phase}','${JSON.stringify(data)}');`;
+ await command(databaseFixture, sql('candidate'),
+  `update neo_private.connect_production_app_operation_gate set enabled=true,owner_id='${owner}';
+   update neo_private.campaign_dispatch_config set app_enabled=true;`);
+ const preview = JSON.parse(await command(claim(claimSpec), rpc('preview',intent)));
+ const ref = {id:preview.id};
+ await command(claim(claimSpec), rpc('review',ref), rpc('arm',ref),
+  "update neo_private.connect_production_operation_previews set armed_at=clock_timestamp()-interval '5 seconds'");
+ const ts = Number(await command('select floor(extract(epoch from clock_timestamp()))'));
+ const fresh = claim({...claimSpec,aal:'aal2',amr:[{method:'totp',timestamp:ts}]});
+ const output = await Promise.all([
+  command(fresh,'begin','select pg_backend_pid()',rpc('confirm',ref),'select pg_sleep(1)','commit'),
+  command(fresh,'begin','select pg_backend_pid()',rpc('confirm',ref),'select pg_sleep(1)','commit')
+ ]);
+ const [[pidA, receiptA], [pidB, receiptB]] = output.map(response => response.split('\n'));
+ assert.notEqual(pidA,pidB);
+ assert.deepEqual(JSON.parse(receiptA),JSON.parse(receiptB));
+ assert.equal(JSON.parse(receiptA).state,'registered');
+ assert.equal(await command('select count(*) from neo_private.native_calls'),'1');
+ assert.equal(await command('select count(*) from neo_private.connect_production_operation_previews where confirmed_totp_at is not null'),'1');
 });

@@ -6,9 +6,9 @@ import {fileURLToPath} from 'node:url';
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const mode = process.argv[2] ?? 'local';
 
-function run(label, command, args) {
+function run(label, command, args, env = process.env) {
   console.log('\n' + label);
-  const result = spawnSync(command, args, {cwd: root, stdio: 'inherit'});
+  const result = spawnSync(command, args, {cwd: root, stdio: 'inherit', env});
   return {label, status: result.status ?? 1};
 }
 
@@ -40,6 +40,10 @@ if (mode === 'local') {
   const results = steps.map(step => run(...step));
   console.log(JSON.stringify(results, null, 2));
   process.exitCode = results.some(result => result.status !== 0) ? 1 : 0;
+} else if (mode === 'postgres-race') {
+  process.exitCode = run('Concorrência em PostgreSQL descartável', process.execPath,
+    ['--test', 'integrations/campaign-mcp/tests/production-app-operation.test.mjs'],
+    {...process.env, NEO_LOCAL_POSTGRES_RACE: '1'}).status;
 } else if (mode === 'providers') {
   const account = input('NEO_CF_ACCOUNT', /^[a-f0-9]{32}$/);
   const script = input('NEO_CF_WORKER', /^[a-z0-9-]+$/);
@@ -71,6 +75,6 @@ if (mode === 'local') {
     ? result.value : {error: result.reason.message}), null, 2));
   process.exitCode = results.some(result => result.status === 'rejected') ? 1 : 0;
 } else {
-  console.error('Usage: node campaign-homologation.mjs [local|providers]');
+  console.error('Usage: node campaign-homologation.mjs [local|postgres-race|providers]');
   process.exitCode = 2;
 }
