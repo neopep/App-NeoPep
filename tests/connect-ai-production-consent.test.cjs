@@ -1,0 +1,24 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const source=fs.readFileSync('src/cloud.js','utf8');
+const method=source.match(/^ async approveConnectAI\([^\n]*\n[\s\S]*?^ \},\n/m)?.[0];
+assert.ok(method);
+function fixture(origin='https://connect.neopep.com.br'){
+ const requests=[];
+ const context={URL,api:{connectAIAvailable:true},identityVersion:1,user:{id:'fixture'},need:()=>({auth:{getSession:async()=>({session:{user:{id:'fixture'},access_token:'synthetic'}})}}),ok:x=>x,connectAIHost:()=>origin,fetch:async(url,opts)=>{requests.push({url:URL.prototype.toString.call(url),opts});return {ok:true,json:async()=>({redirect:'https://fixture.invalid'})}},validateConnectAIReturn:(_target,redirect)=>redirect};
+ const approve=vm.runInNewContext('({'+method+'}).approveConnectAI',context);
+ return {approve,requests};
+}
+test('Connect AI consentimento: leitura e rascunhos são explícitos e não intercambiáveis',async()=>{
+ const f=fixture(), read='scope=campaigns%3Aread', drafts='scope=campaigns%3Aread+campaigns%3Adrafts';
+ await f.approve(read,'proof','expiry');
+ assert.equal(f.requests[0].opts.headers['X-Neo-Consent'],'approve');
+ await f.approve(drafts,'proof','expiry','approve_drafts');
+ assert.equal(f.requests[1].opts.headers['X-Neo-Consent'],'approve_drafts');
+ await assert.rejects(()=>f.approve(drafts,'proof','expiry'));
+ await assert.rejects(()=>f.approve(read,'proof','expiry','approve_drafts'));
+ await assert.rejects(()=>f.approve('scope=campaigns%3Apublish','proof','expiry','approve_drafts'));
+ assert.equal(f.requests.length,2);
+ const foreign=fixture('https://fixture.invalid');
+ await assert.rejects(()=>foreign.approve(drafts,'proof','expiry','approve_drafts'));
+ assert.equal(foreign.requests.length,0);
+});
