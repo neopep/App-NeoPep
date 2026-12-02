@@ -41,12 +41,13 @@ function projectStatus(value) {
 
 // The host must reload the connection and its owner before calling the Production RPC
 // with a fresh delegated user JWT. The browser calls review, arm and confirm independently.
-export function createProductionOperationHandoff({enabled = false, rpc}) {
+export function createProductionOperationHandoff({enabled = false, authorizeCurrent, rpc}) {
  if (typeof rpc !== 'function') throw TypeError('Production operation RPC callback required');
+ if (enabled === true && typeof authorizeCurrent !== 'function') throw TypeError('Current grant verifier required');
  return async (principal, tool, input) => {
   if (enabled !== true) throw Error('CAPABILITY_UNAVAILABLE');
   if (principal?.environment !== 'production' || principal.campaignAdmin !== true ||
-   !uuid(principal.ownerId) || !Array.isArray(principal.scopes) || !principal.scopes.includes('campaigns:read')) {
+   principal.revoked || !uuid(principal.id) || !uuid(principal.ownerId) || !Array.isArray(principal.scopes) || !principal.scopes.includes('campaigns:read')) {
    throw Error('FORBIDDEN');
   }
   if (!record(input) || input.channel !== 'whatsapp') throw Error('INVALID_INPUT');
@@ -58,6 +59,7 @@ export function createProductionOperationHandoff({enabled = false, rpc}) {
    if (!uuid(input.preview_id) || Object.keys(input).some(key => !['channel', 'preview_id'].includes(key))) {
     throw Error('INVALID_INPUT');
    }
+   if (await authorizeCurrent(principal, ['campaigns:publish', 'campaigns:manage']) !== true) throw Error('FORBIDDEN');
    return projectStatus(await rpc(principal, 'status', {id: input.preview_id}));
   }
 
@@ -72,6 +74,7 @@ export function createProductionOperationHandoff({enabled = false, rpc}) {
   }
 
   const {channel, ...intent} = input;
+  if (await authorizeCurrent(principal, [scope]) !== true) throw Error('FORBIDDEN');
   const preview = await rpc(principal, 'preview', intent);
   if (!uuid(preview?.id)) throw Error('UPSTREAM_UNAVAILABLE');
   return {
