@@ -7,34 +7,40 @@ const allowed=(p,environment)=>['test','production'].includes(environment)&&p?.e
 const publicTicket=t=>({ticketId:t.ticketId,state:t.state,mime:t.mime,size:t.size,expiresAt:t.expiresAt,...(t.state==='stored'?{sha256:t.sha256}:{})});
 const version=v=>typeof v==='string'&&v.length>0&&v.length<=128&&/^[a-zA-Z0-9_-]+$/.test(v);
 const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
-export function stagedPlan(p,input,environment='test',productionOriginals=false){
+export function stagedPlan(p,input,environment='test',productionOriginals=false,productionApp=false){
  if(!allowed(p,environment))throw Error('FORBIDDEN');
  if(!input||!['app','whatsapp'].includes(input.channel))throw Error('INVALID_MEDIA');
  const {channel,...fields}=input;
- if(environment==='production'&&channel!=='whatsapp'||channel==='app'&&fields.mime!=='image/jpeg'||fields.mime==='image/jpeg'&&fields.size>1048576)throw Error('INVALID_MEDIA');
+ if(channel==='app'){
+  if(environment==='production'&&!productionApp)throw Error('INVALID_MEDIA');
+  if(environment==='production'&&(!p.scopes.includes('campaigns:media')||!p.scopes.includes('campaigns:app-drafts')))
+   throw Error('FORBIDDEN');
+  if(environment==='test'&&fields.mime!=='image/jpeg')throw Error('INVALID_MEDIA');
+ }
+ if(fields.mime==='image/jpeg'&&fields.size>1048576)throw Error('INVALID_MEDIA');
  const plan=planUpload(p,fields,environment,productionOriginals);
  return {...plan,channel};
 }
-function verifiedPlan(p,t,id,environment,productionOriginals){
+function verifiedPlan(p,t,id,environment,productionOriginals,productionApp){
  if(!t||t.ticketId!==id||t.requestId!==id||t.connectionId!==p.id||t.ownerId!==p.ownerId||!Number.isFinite(Date.parse(t.expiresAt))||Date.parse(t.expiresAt)<=Date.now())throw Error('MEDIA_NOT_VERIFIED');
- const expected=stagedPlan(p,{channel:t.channel,campaignId:t.campaignId,publicationId:t.publicationId,blockId:t.blockId,requestId:id,revision:t.revision,mime:t.mime,size:t.size,name:t.name},environment,productionOriginals);
+ const expected=stagedPlan(p,{channel:t.channel,campaignId:t.campaignId,publicationId:t.publicationId,blockId:t.blockId,requestId:id,revision:t.revision,mime:t.mime,size:t.size,name:t.name},environment,productionOriginals,productionApp);
  if(t.bucket!==expected.bucket||t.path!==expected.path||t.blockType!==expected.blockType)throw Error('MEDIA_NOT_VERIFIED');
  return expected;
 }
-export function createMediaTransfer({broker,storage,authorizeCurrent,validateFull,environment='test',productionOriginals=false}){
+export function createMediaTransfer({broker,storage,authorizeCurrent,validateFull,environment='test',productionOriginals=false,productionApp=false}){
  if(typeof authorizeCurrent!=='function'||typeof validateFull!=='function'||!broker||!storage)throw Error('INVALID_CONFIGURATION');
  const gate=async p=>{if(!allowed(p,environment)||await authorizeCurrent(p)!==true)throw Error('FORBIDDEN');};
  return {
   async issue(p,input){
-   await gate(p);const plan=stagedPlan(p,input,environment,productionOriginals);
+   await gate(p);const plan=stagedPlan(p,input,environment,productionOriginals,productionApp);
    const t=await broker.ticket(p,plan.requestId,'issue',{channel:plan.channel,campaignId:plan.campaignId,publicationId:plan.publicationId,blockId:plan.blockId,revision:plan.revision,mime:plan.mime,size:plan.size,name:plan.name});
-   const issuedPlan=verifiedPlan(p,t,plan.requestId,environment,productionOriginals);
+   const issuedPlan=verifiedPlan(p,t,plan.requestId,environment,productionOriginals,productionApp);
    if(JSON.stringify(issuedPlan)!==JSON.stringify(plan))throw Error('MEDIA_NOT_VERIFIED');
    return publicTicket(t);
   },
   async status(p,id){
    await gate(p);if(!uuid(id))throw Error('INVALID_MEDIA');
-   const t=await broker.ticket(p,id,'inspect',{});verifiedPlan(p,t,id,environment,productionOriginals);return publicTicket(t);
+   const t=await broker.ticket(p,id,'inspect',{});verifiedPlan(p,t,id,environment,productionOriginals,productionApp);return publicTicket(t);
   },
   async upload(p,id,bytes,mime){
    // Snapshot synchronously, before any awaited authorization or broker call.
@@ -42,7 +48,7 @@ export function createMediaTransfer({broker,storage,authorizeCurrent,validateFul
    if(!(bytes instanceof Uint8Array)||bytes.length<1||bytes.length>5242880)throw Error('INVALID_MEDIA');
    const content=new Uint8Array(bytes);
    await gate(p);if(!uuid(id))throw Error('INVALID_MEDIA');
-   const t=await broker.ticket(p,id,'inspect',{}),plan=verifiedPlan(p,t,id,environment,productionOriginals);
+   const t=await broker.ticket(p,id,'inspect',{}),plan=verifiedPlan(p,t,id,environment,productionOriginals,productionApp);
    if(t.state!=='issued')throw Error('TICKET_NOT_AVAILABLE');
    const checked=await inspectUpload(plan,content,mime);
    // The validator receives a separate copy and cannot retain a reference to storage bytes.
@@ -51,7 +57,7 @@ export function createMediaTransfer({broker,storage,authorizeCurrent,validateFul
    if(await hash(validationBytes)!==checked.sha256||await hash(content)!==checked.sha256)throw Error('INVALID_MEDIA');
    await gate(p);
    const claim=await broker.ticket(p,id,'claim',{});
-   const claimedPlan=verifiedPlan(p,claim,id,environment,productionOriginals);
+   const claimedPlan=verifiedPlan(p,claim,id,environment,productionOriginals,productionApp);
    if(JSON.stringify(claimedPlan)!==JSON.stringify(plan))throw Error('MEDIA_NOT_VERIFIED');
    if(claim.state!=='uploading'||!uuid(claim.leaseId))throw Error('TICKET_NOT_AVAILABLE');
    try{
@@ -59,13 +65,13 @@ export function createMediaTransfer({broker,storage,authorizeCurrent,validateFul
     await storage.put(p,plan,content);
     await gate(p);
     const observed=await broker.ticket(p,id,'observe',{leaseId:claim.leaseId});
-    const observedPlan=verifiedPlan(p,observed,id,environment,productionOriginals);
+    const observedPlan=verifiedPlan(p,observed,id,environment,productionOriginals,productionApp);
     if(JSON.stringify(observedPlan)!==JSON.stringify(plan)||observed.state!=='uploading'||!version(observed.storageVersion))throw Error('MEDIA_NOT_VERIFIED');
     const stored=await storage.read(p,plan);
     if(!(stored instanceof Uint8Array)||stored.length!==plan.size||await hash(stored)!==checked.sha256)throw Error('MEDIA_NOT_VERIFIED');
     await gate(p);
     const done=await broker.ticket(p,id,'finish',{leaseId:claim.leaseId,state:'stored',sha256:checked.sha256,storageVersion:observed.storageVersion});
-    const finishedPlan=verifiedPlan(p,done,id,environment,productionOriginals);
+    const finishedPlan=verifiedPlan(p,done,id,environment,productionOriginals,productionApp);
     if(JSON.stringify(finishedPlan)!==JSON.stringify(plan)||done.state!=='stored'||done.sha256!==checked.sha256||done.storageVersion!==observed.storageVersion)throw Error('MEDIA_NOT_VERIFIED');
     return publicTicket(done);
    }catch{
@@ -75,25 +81,25 @@ export function createMediaTransfer({broker,storage,authorizeCurrent,validateFul
   },
   async resolve(p,id,target){
    await gate(p);if(!uuid(id)||!target||typeof target!=='object')throw Error('INVALID_MEDIA');
-   const t=await broker.ticket(p,id,'inspect',{}),plan=verifiedPlan(p,t,id,environment,productionOriginals);
+   const t=await broker.ticket(p,id,'inspect',{}),plan=verifiedPlan(p,t,id,environment,productionOriginals,productionApp);
    if(t.state!=='stored'||!version(t.storageVersion)||!/^[a-f0-9]{64}$/.test(t.sha256)||['channel','campaignId','publicationId','blockId','revision'].some(k=>target[k]!==plan[k]))throw Error('MEDIA_NOT_VERIFIED');
    const stored=await storage.read(p,plan);
    if(!(stored instanceof Uint8Array)||stored.length!==plan.size||await hash(stored)!==t.sha256)throw Error('MEDIA_NOT_VERIFIED');
    await gate(p);
    const confirmed=await broker.ticket(p,id,'inspect',{});
-   if(JSON.stringify(verifiedPlan(p,confirmed,id,environment,productionOriginals))!==JSON.stringify(plan)||confirmed.state!=='stored'||confirmed.storageVersion!==t.storageVersion||confirmed.sha256!==t.sha256)throw Error('MEDIA_NOT_VERIFIED');
+   if(JSON.stringify(verifiedPlan(p,confirmed,id,environment,productionOriginals,productionApp))!==JSON.stringify(plan)||confirmed.state!=='stored'||confirmed.storageVersion!==t.storageVersion||confirmed.sha256!==t.sha256)throw Error('MEDIA_NOT_VERIFIED');
    await gate(p);
    return {...plan,state:'stored_and_validated',sha256:t.sha256,storageVersion:t.storageVersion};
   }
  };
 }
-export function createNativeMediaStorage({publishableKey,sessionFor,request=fetch,profile=testProfile,productionOriginals=false}){
+export function createNativeMediaStorage({publishableKey,sessionFor,request=fetch,profile=testProfile,productionOriginals=false,productionApp=false}){
  const environment=profile?.name;
  const expectedProfile=environment==='production'?productionProfile:testProfile;
  if(environment!==expectedProfile.name||profile.project!==expectedProfile.project||profile.supabaseOrigin!==expectedProfile.supabaseOrigin||!publishableKey||typeof sessionFor!=='function')throw Error('INVALID_CONFIGURATION');
  async function context(p,plan){
   if(!allowed(p,environment)||plan.environment!==environment||plan.ownerId!==p.ownerId||plan.connectionId!==p.id||!uuid(plan.requestId))throw Error('FORBIDDEN');
-  const expected=stagedPlan(p,{channel:plan.channel,campaignId:plan.campaignId,publicationId:plan.publicationId,blockId:plan.blockId,requestId:plan.requestId,revision:plan.revision,mime:plan.mime,size:plan.size,name:plan.name},environment,productionOriginals);
+  const expected=stagedPlan(p,{channel:plan.channel,campaignId:plan.campaignId,publicationId:plan.publicationId,blockId:plan.blockId,requestId:plan.requestId,revision:plan.revision,mime:plan.mime,size:plan.size,name:plan.name},environment,productionOriginals,productionApp);
   if(plan.path!==expected.path||plan.bucket!==expected.bucket)throw Error('INVALID_MEDIA');
   const token=await sessionFor(p.id,p.ownerId);if(!token)throw Error('AUTH_REQUIRED');
   const headers={apikey:publishableKey,Authorization:'Bearer '+token};

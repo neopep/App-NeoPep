@@ -5,7 +5,7 @@ const scopes=['campaigns:read','campaigns:drafts','campaigns:media'];
 const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const valid=p=>p?.environment==='production'&&p.campaignAdmin===true&&!p.revoked&&
  uuid.test(p.id||'')&&uuid.test(p.ownerId||'')&&Number.isFinite(p.expiresAt)&&p.expiresAt>Date.now()&&scopes.every(s=>p.scopes?.includes(s));
-export function createProductionMediaRuntime({profile,env,enabled,call,verify,authorize,request=fetch}){
+export function createProductionMediaRuntime({profile,env,enabled,call,verify,authorize,request=fetch,appRichEnabled=false}){
  if(profile?.name!=='production'||enabled!==true)return undefined;
  if([call,verify,authorize].some(fn=>typeof fn!=='function'))throw Error('INVALID_CONFIGURATION');
  // Deliberately do not reuse the per-request session cache for media mutations.
@@ -19,7 +19,7 @@ export function createProductionMediaRuntime({profile,env,enabled,call,verify,au
   return token;
  };
  const authorizeCurrent=async p=>valid(p)&&await call('environment/media',{}).catch(()=>false)===true&&Boolean(await sessionFor(p.id,p.ownerId));
- const transfer=createPrivateMediaTransfer({profile,env,enableDrafts:true,call,sessionFor,authorizeCurrent,request});
+ const transfer=createPrivateMediaTransfer({profile,env,enableDrafts:true,call,sessionFor,authorizeCurrent,request,productionApp:appRichEnabled===true});
  if(!transfer)return undefined;
  return {transfer,authorizeCurrent,sessionFor,handler:createProductionMediaHttp({enabled:true,productionOriginals:env.NEO_CONNECT_AI_PRODUCTION_ORIGINALS==='1',authorize,transfer})};
 }
@@ -27,18 +27,19 @@ const id={type:'string',format:'uuid'};
 const object=(properties,required=Object.keys(properties))=>({type:'object',properties,required,additionalProperties:false});
 const ticket=object({ticketId:id,state:{type:'string'},mime:{type:'string'},size:{type:'integer'},expiresAt:{type:'string'},sha256:{type:'string'}},['ticketId','state','mime','size','expiresAt']);
 const guide={guideVersion:{type:'string'},guideReceipt:{type:'string'}};
-export function productionMediaTicketTools(originals=false){
+export function productionMediaTicketTools(originals=false,appRich=false){
  return [
- {name:'create_upload_ticket',description:'Reserve um ticket para arquivo autorizado em rascunho WhatsApp. Não transfere, anexa, agenda ou publica. Reutilize requestId em tentativas.',annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},inputSchema:object({channel:{const:'whatsapp'},campaignId:id,publicationId:id,blockId:id,requestId:id,revision:{type:'integer',minimum:0},mime:{enum:originals?['image/jpeg','application/pdf','video/mp4']:['image/jpeg']},size:{type:'integer',minimum:1,maximum:originals?5242880:1048576},name:{type:'string',minLength:1,maxLength:160},...guide}),outputSchema:ticket},
+ {name:'create_upload_ticket',description:'Reserve um ticket para arquivo autorizado em rascunho do canal selecionado. Não transfere, anexa, agenda ou publica. Reutilize requestId em tentativas.',annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},inputSchema:object({channel:appRich?{enum:['whatsapp','app']}:{const:'whatsapp'},campaignId:id,publicationId:id,blockId:id,requestId:id,revision:{type:'integer',minimum:0},mime:{enum:originals?['image/jpeg','application/pdf','video/mp4']:['image/jpeg']},size:{type:'integer',minimum:1,maximum:originals?5242880:1048576},name:{type:'string',minLength:1,maxLength:160},...guide}),outputSchema:ticket},
  {name:'get_upload_ticket',description:'Consultar estado do próprio ticket de mídia. Stored significa arquivo validado e armazenado, não anexado ou publicado.',annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false},inputSchema:object({ticketId:id}),outputSchema:ticket}
  ];
 }
-export async function dispatchProductionMediaTicket(runtime,principal,name,args,guideVersion,receipts,originals=false){
+export async function dispatchProductionMediaTicket(runtime,principal,name,args,guideVersion,receipts,originals=false,appRich=false){
  if(!runtime||!valid(principal))throw Error('FORBIDDEN');
- const tool=productionMediaTicketTools(originals).find(t=>t.name===name);
+ const tool=productionMediaTicketTools(originals,appRich).find(t=>t.name===name);
  if(!tool||!args||typeof args!=='object'||Array.isArray(args)||tool.inputSchema.required.some(k=>!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(tool.inputSchema.properties,k)))throw Error('INVALID_MEDIA');
  if(name==='get_upload_ticket')return runtime.transfer.status(principal,args.ticketId);
  if(args.guideVersion!==guideVersion||!await receipts?.verify(principal,args.guideReceipt).catch(()=>false))throw Error('GUIDE_REFRESH_REQUIRED');
+ if(args.channel==='app'&&(!appRich||!principal.scopes.includes('campaigns:app-drafts')))throw Error('FORBIDDEN');
  const {guideVersion:ignoredVersion,guideReceipt:ignoredReceipt,...payload}=args;
  return runtime.transfer.issue(principal,payload);
 }

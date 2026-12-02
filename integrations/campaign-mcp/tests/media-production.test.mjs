@@ -242,3 +242,15 @@ test('MCP integration seam uses the owner-checked native load and refuses revoca
  await assert.rejects(ops.edit(principal,input),/FORBIDDEN/);
  assert.equal(writes,1);
 });
+
+test('App tickets stay off by default and require both dedicated Production scopes',async()=>{
+ const {stagedPlan}=await import('../src/media-transfer.mjs');
+ const input={...jpeg,channel:'app'};
+ const media={...principal,scopes:[...principal.scopes,'campaigns:media']};
+ assert.throws(()=>stagedPlan(media,input,'production',true),/INVALID_MEDIA/);
+ assert.throws(()=>stagedPlan(media,input,'production',true,true),/FORBIDDEN/);
+ const both={...media,scopes:[...media.scopes,'campaigns:app-drafts']};
+ assert.equal(stagedPlan(both,input,'production',true,true).channel,'app');
+ assert.equal(stagedPlan(both,{...input,mime:'application/pdf',name:'sintetico.pdf',size:100},'production',true,true).bucket,'neo-campaign-originals');
+ assert.throws(()=>stagedPlan(both,{...input,mime:'video/mp4',name:'sintetico.mp4',size:5242881},'production',true,true),/INVALID_MEDIA/);
+});
