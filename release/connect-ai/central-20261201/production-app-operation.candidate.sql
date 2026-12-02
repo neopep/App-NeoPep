@@ -32,8 +32,9 @@ create table neo_private.connect_production_app_operation_gate (
  owner_id uuid,
  enabled boolean not null default false,
  push_verified boolean not null default false,
+ media_verified boolean not null default false,
  check (not enabled or owner_id is not null),
- check (not push_verified or enabled)
+ check (not (push_verified or media_verified) or enabled)
 );
 insert into neo_private.connect_production_app_operation_gate(singleton) values (true);
 alter table neo_private.connect_production_app_operation_gate enable row level security;
@@ -56,6 +57,8 @@ declare
  draft_row neo_private.campaign_editor_versions;
  settings jsonb;
  blocks jsonb;
+ media_manifest jsonb:='[]'::jsonb;
+ push_body text;
  plans jsonb;
  scheduled_local text;
  starts_at timestamptz;
@@ -159,14 +162,37 @@ begin
  if settings->'push_requested'='true'::jsonb and not gate.push_verified then
   raise exception 'app_operation_push_unverified' using errcode='55000';
  end if;
- -- Until storage retention and reference permissions are proven, use the native renderer for text and links.
+ -- Media requires a gate separate from App publication and Push.
  blocks := neo_private.campaign_popup_blocks(actor,draft_row.draft->'blocks');
  if jsonb_typeof(blocks) is distinct from 'array' or jsonb_array_length(blocks)=0
   or jsonb_typeof(draft_row.draft->'blocks') is distinct from 'array'
   or jsonb_array_length(blocks)<>jsonb_array_length(draft_row.draft->'blocks')
   or exists(select 1 from jsonb_array_elements(draft_row.draft->'blocks') b
-    where coalesce(b->>'type','') not in ('text','link')) then
+    where coalesce(b->>'type','') not in ('text','link','image','file')) then
   raise exception 'app_operation_content_unverified' using errcode='55000';
+ end if;
+ if exists(select 1 from jsonb_array_elements(draft_row.draft->'blocks') b where b->>'type' in ('image','file')) then
+  if not gate.media_verified
+   or to_regprocedure('neo_private.connect_ai_validate_rich_blocks(uuid,jsonb)') is null then
+   raise exception 'app_operation_media_unverified' using errcode='55000';
+  end if;
+  perform neo_private.connect_ai_validate_rich_blocks(actor,draft_row.draft->'blocks');
+  select coalesce(jsonb_agg(jsonb_build_object('block_id',b.value->>'id','ordinal',b.ordinality,
+    'sha256',t.sha256,'version',t.storage_version,'mime',t.mime,'size',t.size_bytes) order by b.ordinality),'[]')
+    into media_manifest
+   from jsonb_array_elements(draft_row.draft->'blocks') with ordinality b
+   join neo_private.connect_ai_media_tickets t on t.owner_id=actor and t.state='stored' and
+    b.value->>'media_path'=actor::text||'/'||t.id::text||
+     case t.mime when 'image/jpeg' then '.jpg' when 'application/pdf' then '.pdf' when 'video/mp4' then '.mp4' end
+   where b.value->>'type' in ('image','file');
+  if jsonb_array_length(media_manifest) is distinct from
+   (select count(*)::integer from jsonb_array_elements(draft_row.draft->'blocks') b where b->>'type' in ('image','file'))
+  then raise exception 'app_operation_media_unverified' using errcode='55000'; end if;
+ end if;
+ if settings->'push_requested'='true'::jsonb then
+  select left(coalesce(string_agg(b.value->>'text',E'\n\n' order by b.ordinality),''),2000) into push_body
+   from jsonb_array_elements(blocks) with ordinality b;
+  if btrim(push_body)='' then push_body:='Conteúdo da campanha'; end if;
  end if;
 
  if action_name='app_schedule' then
@@ -184,7 +210,7 @@ begin
  end if;
  snapshot := jsonb_build_object('action',action_name,'environment','production','campaign_id',campaign_key,
   'publication_id',publication_key,'revision',draft_row.revision,'draft',draft_row.draft,
-  'blocks',blocks,'settings',settings,'planned_local',scheduled_local,
+  'blocks',blocks,'media_manifest',media_manifest,'push_body',push_body,'settings',settings,'planned_local',scheduled_local,
   'starts_at_epoch',extract(epoch from starts_at),'ends_at_epoch',extract(epoch from ends_at),'timezone','America/Sao_Paulo');
  fingerprint_value := encode(sha256(convert_to(snapshot::text,'UTF8')),'hex');
  if proposed.id is not null and proposed.fingerprint is distinct from fingerprint_value then

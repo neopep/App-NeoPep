@@ -37,6 +37,9 @@ const databaseFixture = `
  create function neo_private.campaign_admin_allowed() returns boolean language sql as $$ select true $$;
  ${nativeSettings}
  create function neo_private.campaign_popup_blocks(uuid,jsonb) returns jsonb language sql as $$ select $2 $$;
+ create table neo_private.connect_ai_media_tickets(id uuid,owner_id uuid,state text,sha256 text,storage_version text,mime text,size_bytes bigint);
+ create function neo_private.connect_ai_validate_rich_blocks(uuid,jsonb) returns void language sql as $$ select $$;
+
  create function neo_private.campaign_wall_time(text,text) returns timestamptz language sql as
   $$ select $1::timestamp at time zone $2 $$;
  create function public.neo_campaign_dispatch_admin_v1(text,jsonb) returns jsonb language sql as $$ select null::jsonb $$;
@@ -184,4 +187,24 @@ test('two independent PostgreSQL connections consume one App approval', {
  assert.equal(JSON.parse(receiptA).state,'registered');
  assert.equal(await command('select count(*) from neo_private.native_calls'),'1');
  assert.equal(await command('select count(*) from neo_private.connect_production_operation_previews where confirmed_totp_at is not null'),'1');
+});
+
+test('media and native push body are independently gated and bound to the approved App snapshot',async t=>{
+ const {db,rpc,enable,reviewed}=await fixture(t);
+ await enable();
+ const asset=uuid(70);
+ await db.query(`insert into neo_private.connect_ai_media_tickets values($1,$2,'stored',repeat('a',64),'v1','image/jpeg',42)`,[asset,owner]);
+ const block={id:uuid(71),type:'image',media_path:owner+'/'+asset+'.jpg',text:'Legenda'};
+ await db.query("update neo_private.campaign_editor_versions set draft=jsonb_set(draft,'{blocks}',(draft->'blocks')||jsonb_build_array($1::jsonb))",[block]);
+ await assert.rejects(rpc('preview',intent),/media_unverified/);
+ await db.exec("update neo_private.connect_production_app_operation_gate set media_verified=true; update neo_private.campaign_editor_versions set draft=jsonb_set(draft,'{app_settings,push_requested}','true')");
+ await assert.rejects(rpc('preview',intent),/push_unverified/);
+ await db.exec('update neo_private.connect_production_app_operation_gate set push_verified=true');
+ const preview=await rpc('preview',intent);
+ assert.equal(preview.push_body,'Fixture\n\nLegenda');
+ assert.deepEqual(preview.media_manifest,[{block_id:block.id,ordinal:2,mime:'image/jpeg',sha256:'a'.repeat(64),version:'v1',size:42}]);
+ await reviewed(preview.id);
+ await db.exec("update neo_private.connect_ai_media_tickets set storage_version='v2'");
+ await assert.rejects(rpc('confirm',{id:preview.id}),/preview_changed/);
+ assert.equal((await db.query('select count(*)::int as n from neo_private.native_calls')).rows[0].n,0);
 });

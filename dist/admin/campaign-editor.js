@@ -1338,6 +1338,8 @@
      ...(settings.targets||[]),
      settings.popup_enabled?'Pop-up ativo':'Pop-up desativado',
      settings.push_requested?'Push solicitado':'Sem push',
+     proposal.push_body?'Texto da notificação: '+proposal.push_body:'',
+     proposal.media_manifest?.length?proposal.media_manifest.length+' arquivo(s) verificado(s) nesta revisão.':'',
      'Horário de exibição: '+settings.opens_at+'–'+settings.closes_at,
      'Frequência: '+settings.frequency_hours+' h. Limite: '+settings.max_views+' visualizações. Prioridade: '+settings.priority+'.',
      settings.weekdays?.length?'Dias (0 = domingo): '+settings.weekdays.join(', '):'',
