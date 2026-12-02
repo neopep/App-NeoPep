@@ -23,10 +23,21 @@ function allowedOrigins(origins){
  }
  return out;
 }
-export function createProductionChatFileUpload({enabled=false,approvedOrigins,productionOriginals=false,runtime,request=fetch}={}){
+function allowedPaths(paths,origins){
+ if(!paths||typeof paths!=='object'||Array.isArray(paths)||Object.keys(paths).length!==origins.size)return null;
+ const result=new Map();
+ for(const origin of origins){
+  if(!Object.hasOwn(paths,origin)||!Array.isArray(paths[origin])||!paths[origin].length||paths[origin].length>8||
+   paths[origin].some(path=>typeof path!=='string'||!/^\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\/?$/.test(path)))return null;
+  result.set(origin,paths[origin]);
+ }
+ return result;
+}
+export function createProductionChatFileUpload({enabled=false,approvedOrigins,approvedPaths,productionOriginals=false,runtime,request=fetch}={}){
  if(!enabled)return undefined;
  const origins=allowedOrigins(approvedOrigins);
- if(!origins||typeof runtime?.authorizeCurrent!=='function'||typeof runtime?.transfer?.issue!=='function'||typeof runtime?.transfer?.status!=='function'||typeof runtime?.transfer?.upload!=='function')return undefined;
+ const paths=origins&&allowedPaths(approvedPaths,origins);
+ if(!paths||typeof runtime?.authorizeCurrent!=='function'||typeof runtime?.transfer?.issue!=='function'||typeof runtime?.transfer?.status!=='function'||typeof runtime?.transfer?.upload!=='function')return undefined;
  return async(principal,args,guideVersion,receipts)=>{
   if(!valid(principal)||await runtime.authorizeCurrent(principal)!==true)throw Error('FORBIDDEN');
   const required=['campaignId','publicationId','blockId','requestId','revision','mime','name','guideVersion','guideReceipt','file'];
@@ -35,7 +46,11 @@ export function createProductionChatFileUpload({enabled=false,approvedOrigins,pr
   const file=args.file;
   if(!file||typeof file!=='object'||Array.isArray(file)||Object.keys(file).some(k=>!['download_url','file_id','mime_type','file_name'].includes(k))||typeof file.file_id!=='string'||!/^file[_-][a-zA-Z0-9_-]{1,160}$/.test(file.file_id)||typeof file.download_url!=='string'||file.download_url.length>8192)throw Error('INVALID_MEDIA');
   let url;try{url=new URL(file.download_url)}catch{throw Error('INVALID_MEDIA')}
-  if(url.protocol!=='https:'||url.username||url.password||url.hash||!origins.has(url.origin))throw Error('FILE_SOURCE_NOT_APPROVED');
+  const rawPath=file.download_url.split(/[?#]/,1)[0].slice(url.origin.length);
+  if(url.protocol!=='https:'||url.username||url.password||url.hash||!origins.has(url.origin)||
+   rawPath!==url.pathname||!/^\/[a-zA-Z0-9._/-]+$/.test(rawPath)||
+   !paths.get(url.origin).some(path=>path.endsWith('/')?rawPath.startsWith(path)&&rawPath.length>path.length:rawPath===path))
+   throw Error('FILE_SOURCE_NOT_APPROVED');
   const mime=args.mime,limit=Object.hasOwn(limits,mime)?limits[mime]:0;
   if(!limit||(!productionOriginals&&mime!=='image/jpeg')||file.mime_type!==undefined&&file.mime_type!==mime)throw Error('INVALID_MEDIA');
   if(await runtime.authorizeCurrent(principal)!==true)throw Error('FORBIDDEN');

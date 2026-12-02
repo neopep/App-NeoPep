@@ -34,3 +34,28 @@ export function createProductionAppRich({enabled=false,authorizeCurrent,rpc}={})
   }
  };
 }
+
+// Intended for an owner-checked snapshot from the native reader.
+export function reviewProductionRichCopy(channel,publications){
+ if(!['app','whatsapp'].includes(channel)||!Array.isArray(publications)||publications.length<1||publications.length>60)
+  throw Error('INVALID_DRAFT');
+ const compatible=new Set(['text','link','image','file','document','product']);
+ const markers=/^(01432001|01432002)-/;
+ const seen=new Set();
+ const results=publications.map(({publicationId,revision,draft}={})=>{
+  if(!uuid(publicationId)||seen.has(publicationId)||!Number.isSafeInteger(revision)||revision<1||!Array.isArray(draft?.blocks))
+   throw Error('INVALID_DRAFT');
+  seen.add(publicationId);
+  const issues=[];
+  if(draft.groups?.length||draft.planned_local||draft.audience!=='all'||Object.hasOwn(draft,'app_settings'))
+   issues.push({reason:'channel_configuration'});
+  if(!draft.blocks.length||draft.blocks.length>32)issues.push({reason:'block_limit'});
+  for(const [index,block] of draft.blocks.entries()){
+   if(!block||!compatible.has(block.type)||Object.hasOwn(block,'album_id')||markers.test(block.id??''))
+    issues.push({position:index+1,reason:'unsupported_block'});
+  }
+  return {publicationId,revision,issues};
+ });
+ return {channel:channel==='app'?'whatsapp':'app',
+  state:results.every(item=>!item.issues.length)?'requires_native_asset_validation':'incompatible',publications:results};
+}

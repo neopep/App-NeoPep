@@ -131,3 +131,16 @@ test('adapter requires both consent scopes and verifies the target channel',asyn
  p.scopes.push('campaigns:media');
  assert.deepEqual(await adapter.copy(p,request),{campaignId:id(9),channel:'whatsapp',reused:false});
 });
+
+test('copy preview pinpoints incompatible blocks and never exposes private paths',async()=>{
+ const {reviewProductionRichCopy}=await import('../src/production-app-rich.mjs');
+ const draft={audience:'all',groups:[],planned_local:'',blocks:[
+  {id:id(5),type:'image',media_path:'private/path'},
+  {id:id(6),type:'image',album_id:id(7),media_path:'private/album'},
+  {id:'01432001-0000-4000-8000-000000000001',type:'text',text:'Legenda'}
+ ]};
+ const result=reviewProductionRichCopy('whatsapp',[{publicationId:id(2),revision:3,draft}]);
+ assert.equal(result.state,'incompatible');
+ assert.deepEqual(result.publications[0].issues,[{position:2,reason:'unsupported_block'},{position:3,reason:'unsupported_block'}]);
+ assert.doesNotMatch(JSON.stringify(result),/private/);
+});
