@@ -19,7 +19,8 @@ test('programação App em lote reverte a primeira ocorrência se a segunda falh
    begin
     if action<>'app_schedule' or payload->>'revision'<>'1' then raise exception 'revision_changed' using errcode='40001';end if;
     insert into neo_private.fixture_schedule values((payload->>'request_id')::uuid,payload) on conflict do nothing;
-    return jsonb_build_object('batch_id',payload->'request_id');
+    return jsonb_build_object('batch_id',case when payload->>'local_time'='2026-12-10T09:01'
+     then to_jsonb(gen_random_uuid()) else payload->'request_id' end);
    end $$;
   `);
   await db.exec(file('candidate'));
@@ -27,6 +28,8 @@ test('programação App em lote reverte a primeira ocorrência se a segunda falh
   const run=async items=>(await db.query('select neo_private.connect_ai_app_schedule_batch_core($1,$2) as receipt',[id(2),items])).rows[0].receipt;
   const count=async()=> (await db.query('select count(*)::int as n from neo_private.fixture_schedule')).rows[0].n;
   await assert.rejects(run([item(3,1),item(4,2)]),{code:'40001'});
+  assert.equal(await count(),0);
+  await assert.rejects(run([item(3,1),{...item(4,1),local_time:'2026-12-10T09:01'}]),{code:'55000'});
   assert.equal(await count(),0);
   await assert.rejects(run([item(3,1),item(3,1)]),{code:'22023'});
   const receipt=await run([item(4,1),item(3,1)]);

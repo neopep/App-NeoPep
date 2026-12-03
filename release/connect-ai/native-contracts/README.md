@@ -134,3 +134,36 @@ recibo do Windows. O resultado de 33/33 do transporte JPEG v55 é
 referência externa desta rodada. PUT e partes para arquivos grandes
 ainda requerem ensaio integrado de tamanho, retomada e integridade por
 formato. Não foi ampliado nenhum limite nem alterado o Worker.
+
+### Continuação após ecfceb3a, com Worker v56 como referência
+
+O fingerprint da cópia vincula o título da campanha de origem. A
+finalização também confere se a campanha e as publicações ainda existem
+e conservam a identidade revisada. Uma exclusão antes da finalização
+invalida a cópia. Depois da conclusão, o destino e seu recibo continuam
+independentes da origem. O ensaio descartável cobre os dois sentidos,
+a exclusão de metadados da mídia de origem, a retenção do destino e a
+repetição do recibo após exclusão da publicação de origem. No lote App,
+o ensaio adicional confirma rollback quando o segundo lote retorna um
+recibo incompatível.
+
+A comparação HTTP de leitura confirmou que os scripts da Central e do
+editor em Produção correspondem a 5abc023c. O cloud.js gerado difere
+dos dois artefatos Git comparados, com diferenças no bundle minificado.
+Essa observação não comprova o SHA do deployment completo. Os hashes
+observados, dependências, trilhas SQL e rollback estão no manifesto
+`manifest-v56.json`. O delta desta rodada atua no SQL candidato e em
+testes, sem substituir artefatos ou estilos manuais da aplicação.
+
+Antes de atualizar uma instalação com reservas antigas de cópia,
+desativar a criação de novas reservas e resolver as pendentes. Uma
+reserva antiga sem os identificadores de origem não pode ser finalizada
+pela definição nova. Resultados já concluídos continuam consultáveis.
+
+O ensaio privado do RPC cumulativo de lote foi reexecutado fora deste
+checkout público, em PostgreSQL 16 local sem rede, com duas conexões
+independentes. Passou a revisão, a vinculação da sessão no arm, a
+exigência de TOTP (claims sintéticas), a rejeição de revisão alterada,
+o rollback do segundo item e a confirmação concorrente com um único
+recibo persistido. A Central e a autenticação desse ensaio são fixtures.
+O código privado usado no ensaio não faz parte deste commit.

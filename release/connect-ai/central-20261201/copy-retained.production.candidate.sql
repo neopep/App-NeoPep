@@ -39,6 +39,8 @@ declare
  receipt jsonb;
  outcome jsonb;
  path text;
+ source_title text;
+ source_publication uuid;
  sequential_album boolean;
  fold_captions boolean;
  reference_gallery boolean;
@@ -75,13 +77,34 @@ begin
   if reservation.request_id is null or jsonb_typeof(p_data->'receipts') is distinct from 'array' or
    jsonb_array_length(p_data->'receipts')<>jsonb_array_length(reservation.plan#>'{public,media}')
   then raise exception 'copy_receipts_required' using errcode='22023';end if;
+  src:=(reservation.plan->>'sourceCampaign')::uuid;
+  source_channel:=reservation.plan->>'sourceChannel';
+  if source_channel='app' then
+   perform 1 from neo_private.campaign_app_groups where campaign_id=src and owner_id=actor and deleted_at is null for update;
+  elsif source_channel='whatsapp' then
+   perform 1 from neo_private.campaign_central_groups where campaign_id=src and owner_id=actor and deleted_at is null for update;
+  else
+   raise exception 'copy_revision_changed' using errcode='40001';
+  end if;
+  if not found then raise exception 'copy_revision_changed' using errcode='40001';end if;
+  select title into source_title from neo_private.campaigns where id=src for share;
+  if not found or source_title is distinct from reservation.plan->>'sourceTitle' then
+   raise exception 'copy_revision_changed' using errcode='40001';end if;
   target:=reservation.campaign_id;target_channel:=reservation.channel;
   perform 1 from neo_private.campaigns where id=target and status='draft' and not popup_enabled and not push_requested and not whatsapp_enabled for update;
   if not found then raise exception 'copy_native_parent_mismatch' using errcode='55000';end if;
   for item in select value from jsonb_array_elements(reservation.plan->'drafts') loop
+   source_publication:=(item.value->>'sourcePublication')::uuid;
+   if source_channel='app' then
+    perform 1 from neo_private.campaign_app_publications where id=source_publication and campaign_id=src and deleted_at is null for share;
+   else
+    perform 1 from neo_private.campaign_central_publications where id=source_publication and campaign_id=src
+     and editor_id=(item.value->>'sourceEditor')::uuid and deleted_at is null for share;
+   end if;
+   if not found then raise exception 'copy_revision_changed' using errcode='40001';end if;
    perform pg_advisory_xact_lock(hashtextextended('campaign-editor:'||(item.value->>'sourceEditor'),0));
    select * into v from neo_private.campaign_editor_versions where editor_id=(item.value->>'sourceEditor')::uuid
-    and owner_id=actor order by revision desc limit 1;
+    and owner_id=actor and source_id=src and channel=source_channel order by revision desc limit 1;
    if v.revision::text is distinct from item.value->>'sourceRevision' or sha256(convert_to(v.draft::text,'UTF8'))
     is distinct from decode(item.value->>'sourceHash','hex') then raise exception 'copy_revision_changed' using errcode='40001';end if;
    draft:=item.value->'draft';publication:=(item.value->>'publication')::uuid;blocks:='[]';
@@ -130,6 +153,8 @@ begin
   perform 1 from neo_private.campaign_central_groups where campaign_id=src and owner_id=actor and deleted_at is null for update;
  end if;
  if not found then raise exception 'copy_forbidden' using errcode='42501';end if;
+ select title into source_title from neo_private.campaigns where id=src for share;
+ if not found or source_title is null then raise exception 'copy_forbidden' using errcode='42501';end if;
  for item in
   select p.id,p.editor_id,p.created_at from neo_private.campaign_central_publications p where source_channel='whatsapp' and p.campaign_id=src and p.deleted_at is null
   union all select p.id,p.id,p.created_at from neo_private.campaign_app_publications p where source_channel='app' and p.campaign_id=src and p.deleted_at is null
@@ -194,13 +219,13 @@ begin
    end if;
    draft:=jsonb_set(draft,'{blocks}',(draft->'blocks')||jsonb_build_array(block));
   end loop;
-  plan:=plan||jsonb_build_array(jsonb_build_object('publication',publication,'sourceEditor',item.editor_id,
+  plan:=plan||jsonb_build_array(jsonb_build_object('publication',publication,'sourceEditor',item.editor_id,'sourcePublication',item.id,
     'sourceRevision',v.revision,'sourceHash',encode(sha256(convert_to(v.draft::text,'UTF8')),'hex'),'draft',draft));
  end loop;
  if jsonb_array_length(plan)=0 or jsonb_array_length(plan)>60 or jsonb_array_length(media)>120
   or jsonb_array_length(plan)<>(select count(*) from jsonb_object_keys(expected))
  then raise exception 'copy_invalid_size' using errcode='22023';end if;
- fingerprint:=encode(sha256(convert_to(jsonb_build_array(actor,p_connection,request_key,src,source_channel,sequential_album,fold_captions,reference_gallery,reference_cover,revisions)::text,'UTF8')),'hex');
+ fingerprint:=encode(sha256(convert_to(jsonb_build_array(actor,p_connection,request_key,src,source_channel,source_title,sequential_album,fold_captions,reference_gallery,reference_cover,revisions)::text,'UTF8')),'hex');
  if p_phase='preview' then return jsonb_build_object('fingerprint',fingerprint,'publications',jsonb_array_length(plan),
    'media',jsonb_array_length(media),'sequentialAlbum',sequential_album,'foldCaptions',fold_captions,'referenceGallery',reference_gallery,'referenceLibraryCover',reference_cover,'adaptedGalleries',adapted_galleries,'adaptedLibraryCovers',adapted_covers,
    'galleryAdaptation','A referência ao produto mantém o texto e a autorização nativa. Fotos, artes e legendas individuais da galeria ficam na origem.',
@@ -208,7 +233,7 @@ begin
  if fingerprint is distinct from p_data->>'fingerprint' or p_data->'confirmed' is distinct from 'true'::jsonb
  then raise exception 'copy_approval_required' using errcode='42501';end if;
  outcome:=public.neo_campaign_central_v1(case target_channel when 'app' then 'app_create' else 'create' end,
-  jsonb_build_object('title',(select title from neo_private.campaigns where id=src),'request_id',gen_random_uuid()));
+  jsonb_build_object('title',source_title,'request_id',gen_random_uuid()));
  target:=(outcome->>'campaign_id')::uuid;
  if not exists(select 1 from neo_private.campaigns where id=target and status='draft' and not popup_enabled and not push_requested and not whatsapp_enabled)
  then raise exception 'copy_native_parent_mismatch' using errcode='55000';end if;
@@ -216,7 +241,7 @@ begin
   from jsonb_array_elements(media) with ordinality as m(e,ordinal);
  outcome:=jsonb_build_object('ownerId',actor,'connectionId',p_connection,'requestId',request_key,'fingerprint',fingerprint,'media',media);
  insert into neo_private.connect_ai_retained_copies values(actor,request_key,p_connection,fingerprint,target,target_channel,
-  jsonb_build_object('public',outcome,'drafts',plan),null,clock_timestamp()+interval '30 minutes');
+  jsonb_build_object('public',outcome,'drafts',plan,'sourceCampaign',src,'sourceChannel',source_channel,'sourceTitle',source_title),null,clock_timestamp()+interval '30 minutes');
  return outcome;
 end $$;
 revoke all on function public.neo_connect_ai_retained_copy_v1(uuid,text,jsonb) from public,anon,authenticated;

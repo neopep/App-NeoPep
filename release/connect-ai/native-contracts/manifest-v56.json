@@ -1,0 +1,87 @@
+{
+  "base_commit": "ecfceb3a4bb33fd9b179af2007ff69d3271fb8c4",
+  "reference_checkpoint": "f96e18126882f75270258e1f22c94cd830ff7493",
+  "production_assets_sha256": {
+    "admin/campaign-editor.js": "689cef0797523128e1279d54ac38212fe71aa32299bf6ab0972c8fd1175762b0",
+    "admin/campaign-central.js": "b2e79fe5312265119f70a6fb0cb4722d56e32185d5bf9c044931f8e73e3a6f7b",
+    "cloud.js": "bd443b5f4c94961190618be56ee82b3f8b247210c65c3a4811716778748e8e25"
+  },
+  "status": "candidate_only",
+  "gate_policy": "Manter os gates atuais e a execução de mídia fechada durante o ensaio.",
+  "migration_tracks": [
+    {
+      "order": [
+        {
+          "candidate": {
+            "path": "release/connect-ai/central-20261201/app-schedule-batch-core.production.candidate.sql",
+            "sha256": "44e3b1a6776b53a4fbefa7231680effbc6cfa85b09436fe611cd7782a489fdde"
+          },
+          "rollback": {
+            "path": "release/connect-ai/central-20261201/app-schedule-batch-core.production.rollback.sql",
+            "sha256": "de6c8d7bd1f4b36799f665800a823c9aa056031371aaef0746b78954bfb04b31"
+          }
+        }
+      ]
+    },
+    {
+      "order": [
+        {
+          "candidate": {
+            "path": "release/connect-ai/central-20261201/copy-retained.production.candidate.sql",
+            "sha256": "fd6b4d384754f66da0df62e6b8a91cd2ce30ae9d084017c9694a7e1c44e01210"
+          },
+          "rollback": {
+            "path": "release/connect-ai/central-20261201/copy-retained.production.rollback.sql",
+            "sha256": "6a81fa93f3ba9dd543364471fd5a82f5d1f613b61c78232fbec9198d159a15c4"
+          }
+        },
+        {
+          "candidate": {
+            "path": "release/connect-ai/central-20261201/retained-media-protection.production.candidate.sql",
+            "sha256": "6af48ca73898f3f194c0c099695d003b6d5a63918b1b469af06fd876107b5cbd"
+          },
+          "rollback": {
+            "path": "release/connect-ai/central-20261201/retained-media-protection.production.rollback.sql",
+            "sha256": "82c4eed02bec8209b5bb3ba252820bffc5a95333f8a36821d2b90a9c58a4712d"
+          }
+        },
+        {
+          "candidate": {
+            "path": "release/connect-ai/central-20261201/retained-media-immutability.production.candidate.sql",
+            "sha256": "345b7503ecaf23e24fb92c114f9d0fbf70883d7f4ceb33bba2a68fab33bc76cc"
+          },
+          "rollback": {
+            "path": "release/connect-ai/central-20261201/retained-media-immutability.production.rollback.sql",
+            "sha256": "c7b4706641a9354a1254cdf95cfea03a6bade2b0506c0e6fa63e2c9a1cd79ee9"
+          }
+        }
+      ]
+    }
+  ],
+  "prerequisites": {
+    "app_batch": "Contratos nativos App e núcleo instalado antes do RPC cumulativo de revisão e confirmação.",
+    "retained_copy": "Candidatas copy-rich e copy-source, ticket App incremental e validador nativo de blocos. Aplicar somente após conferir assinaturas e objetos instalados."
+  },
+  "rollback_order": {
+    "app_batch": [
+      "Desativar as ações cumulativas afetadas",
+      "Restaurar o RPC anterior",
+      "Remover núcleo atômico"
+    ],
+    "retained_copy": [
+      "Desativar cópia e limpeza",
+      "Reverter o RPC de cópia",
+      "Manter pins e imutabilidade dos objetos já copiados"
+    ]
+  },
+  "local_acceptance": {
+    "app": "npm run build && npm run check && npm test",
+    "mcp": "cd integrations/campaign-mcp && npm test",
+    "photo": "node --test tests/campaign-central-production.test.cjs tests/connect-ai-native-operation-review.test.cjs"
+  },
+  "pending_acceptance": [
+    "Sessões independentes com TOTP e rollback concorrente no RPC cumulativo",
+    "Mídia grande por faixa e MIME, retomada, expiração e comparação SHA-256",
+    "Galeria, álbum e Biblioteca com Storage e recibo Windows"
+  ]
+}

@@ -228,6 +228,10 @@ test('candidate App save and native copy preserve verified media and reject drif
   await setBlocks(blocks.map(({album_id,...block})=>block));
   const {fingerprint}=await retain('preview',input);
   const args={...input,fingerprint,confirmed:true};
+  const {rows:[source]}=await db.query('select title from neo_private.campaigns where id=$1',[parent]);
+  await db.query("update neo_private.campaigns set title='Nome alterado' where id=$1",[parent]);
+  await assert.rejects(retain('reserve',args),{code:'42501'});
+  await db.query('update neo_private.campaigns set title=$2 where id=$1',[parent,source.title]);
   const [reserved,replayed]=await Promise.all([retain('reserve',args),retain('reserve',args)]);
   assert.deepEqual(replayed,reserved);
   const {destination}=reserved.media[0];
@@ -242,6 +246,12 @@ test('candidate App save and native copy preserve verified media and reject drif
   await assert.rejects(retain('finalize',finish),{code:'55000'});
   assert.equal((await db.query('select count(*)::int as n from neo_private.connect_ai_retained_media_pins')).rows[0].n,0);
   await db.query(`insert into storage.objects values($1,'copy-v1','{"size":100,"mimetype":"image/jpeg"}','neo-campaign-images')`,[path]);
+  await db.query("update neo_private.campaign_app_publications set deleted_at=now() where id=$1",[pub]);
+  await assert.rejects(retain('finalize',finish),{code:'40001'});
+  await db.query("update neo_private.campaign_app_publications set deleted_at=null where id=$1",[pub]);
+  await db.query("update neo_private.campaigns set title='Renomeada após reserva' where id=$1",[parent]);
+  await assert.rejects(retain('finalize',finish),{code:'40001'});
+  await db.query('update neo_private.campaigns set title=$2 where id=$1',[parent,source.title]);
   const [final,replayedFinal]=await Promise.all([retain('finalize',finish),retain('finalize',finish)]);
   assert.deepEqual(replayedFinal,final);
   const orphanInput={...input,requestId:id(66)};
@@ -287,6 +297,8 @@ test('candidate App save and native copy preserve verified media and reject drif
   await db.query(`insert into storage.objects values($1,'app-v1','{"size":100,"mimetype":"image/jpeg"}','neo-campaign-images')`,[appPath]);
   const appCopy=await retain('finalize',{...reverseArgs,receipts:[{ticketId:app.requestId,sha256,version:'app-v1'}]});
   assert.equal(appCopy.channel,'app');
+  await db.query('update neo_private.campaign_central_publications set deleted_at=now() where id=$1',[destination.publicationId]);
+  assert.deepEqual(await retain('finalize',{...reverseArgs,receipts:[{ticketId:app.requestId,sha256,version:'app-v1'}]}),appCopy);
   const {rows:[appSaved]}=await db.query('select draft from neo_private.campaign_editor_versions where source_id=$1',[appCopy.campaign_id]);
   assert.deepEqual(appSaved.draft.blocks,saved.draft.blocks.map(block=>block.type==='image'?{...block,media_path:appPath}:block));
   await assert.rejects(db.query('delete from storage.objects where name=$1',[appPath]),error=>['23503','23001'].includes(error.code));
