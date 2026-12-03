@@ -1,0 +1,46 @@
+const assert = require('node:assert/strict');
+const {chromium} = require(process.env.NEO_PLAYWRIGHT || 'playwright');
+
+(async () => {
+ const browser = await chromium.launch({executablePath:process.env.NEO_CHROMIUM || undefined,args:['--no-sandbox']});
+ try {
+  for (const [channel,width] of [['app',360],['whatsapp',1280]]) {
+   const page=await browser.newPage({viewport:{width,height:800}});
+   await page.setContent('<main id="central"></main>');
+   await page.addScriptTag({path:process.argv[2] || 'dist/admin/campaign-central.js'});
+   await page.evaluate(channel=>{
+    const campaign={campaign_id:'c1',title:'Campanha IA',creation_origin:'connect_ai',created_at:'2026-12-03T19:00:00Z',paused_at:null};
+    window.calls=[];
+    const cloud={user:{id:'fixture'},async campaignCentral(action,data){
+     if(action==='list')return [campaign,{...campaign,campaign_id:'c2',title:'Manual',creation_origin:'manual'}];
+     if(action==='schedule_batch_capabilities')return {enabled:true};
+     if(action==='schedule_batch_preview'){
+      window.calls.push(data);
+      return {state:'pending',proposal_id:'p1',items:[{publication_id:'a1',campaign_title:campaign.title,publication_title:'Publicação',local_time:'2026-12-25T14:00',destination_labels:['<Grupo autorizado>']}]};
+     }
+     return [];
+    },async confirmCampaignOperation(id,selected,stillCurrent){
+     if(!stillCurrent()||selected!==channel)throw Error('review changed');
+     window.calls.push(id);
+     return {proposal_id:id,state:'scheduled',receipts:[{publication_id:'a1',receipt_id:'r1'}]};
+    }};
+    window.NeoCampaignCentral.mount({root:document.querySelector('main'),cloud,legacy:()=>[],channel}).load();
+   },channel);
+   const errors=[];
+   page.on('pageerror',error=>errors.push(error.message));
+   await page.getByRole('checkbox',{name:'Selecionar campanha'}).first().check();
+   assert.equal(await page.getByLabel('Criado com IA').count(),1);
+   await page.getByRole('button',{name:'Revisar agendamento das campanhas selecionadas'}).click();
+   await page.getByText('<Grupo autorizado>',{exact:false}).waitFor();
+   await page.getByRole('button',{name:'Confirmar com autenticador'}).click();
+   await page.getByText('Recibo r1',{exact:false}).waitFor();
+   const [request,id]=await page.evaluate(()=>window.calls);
+   assert.equal(request.scope,'global');
+   assert.equal(request.channel,channel);
+   assert.deepEqual(request.campaign_ids,['c1']);
+   assert.equal(id,'p1');
+   assert.deepEqual(errors,[]);
+   await page.close();
+  }
+ } finally { await browser.close(); }
+})().catch(error=>{ console.error(error);process.exitCode=1; });

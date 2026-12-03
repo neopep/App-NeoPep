@@ -1,0 +1,63 @@
+# Agendamento facilitado e origem administrativa
+
+Base pública nativa `5509e6e49a4c4f956109bdfac54e69695056c0ea`.
+Checkpoint Campanhas Primeiro consultado em `eb3f55df565519e8c01f64c260c984082229646a`.
+O editor manual e a ação manual de selecionar publicações permanecem disponíveis.
+A Central apresenta o novo caminho somente quando o servidor responde
+`enabled:true` a `schedule_batch_capabilities` para o canal atual.
+
+## Contrato de integração
+
+O RPC existente da Central recebe `schedule_batch_preview` com `channel`,
+`scope` (publication, campaign ou global), `campaign_ids` e
+`publication_id` apenas no primeiro escopo. Global abrange as campanhas
+selecionadas do canal aberto, inclusive se filtradas posteriormente.
+A seleção da tela expressa intenção. O servidor resolve a elegibilidade.
+
+A prévia retorna `state: pending`, `proposal_id` e `items` contendo
+`campaign_title`, `publication_title`, `publication_id`, `local_time`
+e `destination_labels`. Identificadores de destinos privados ficam
+no snapshot do servidor. Os títulos e horários devolvidos são a revisão
+que o administrador vê antes de autorizar.
+
+A integração nativa precisa ligar esse tipo de proposta a arm, confirm e
+status do contrato browser existente, reutilizando a verificação TOTP.
+Persistir titular, sessão, validade, ação e snapshot das publicações,
+revisões, horários, destinos, autorização e conteúdo. Excluir vencidos,
+incompletos, pausados, previamente agendados e destinos inelegíveis.
+Limitar a 24 publicações; recusar lote maior, sem truncamento silencioso.
+Confirmar sob lock da proposta e das entidades em ordem estável,
+revalidar todo o snapshot e programar usando os contratos nativos em
+uma transação. Reutilizar o core App já existente quando aplicável.
+A resposta `state: scheduled` contém `proposal_id` e `receipts`, cada
+um com `publication_id` e `receipt_id`. Status e confirmação repetida
+devem recuperar o recibo persistido para a mesma proposta e sessão.
+Manter a capability desligada até os contratos de ambos os canais
+passarem no ensaio de sessão, concorrência e rollback.
+
+O SQL candidato de proveniência fornece armazenamento privado e função
+de gravação sem grant a clientes. Integrar a gravação somente ao ponto
+autorizado de criação IA e na mesma transação de criação. Expor
+`creation_origin: connect_ai` apenas nas projeções administrativas
+de listagem e detalhe, pelo ID e tipo exatos. Edições e criações manuais
+não gravam marca. Uma publicação não recebe marca pela campanha pai.
+O helper e a tabela são separados dos payloads. Antes do rollback SQL,
+retirar os pontos de gravação/leitura integrados e manter a exportação
+privada da proveniência se for necessário reaplicar após a reversão.
+
+## Evidências locais
+
+- Chromium em 360 px no canal App e 1280 px no canal WhatsApp. A fixture
+  cobre seleção global, prévia com escape dos destinos, uma confirmação
+  delegada ao mecanismo existente, recibo e diferenciação de origem no card.
+  Executar `node release/campaign-assisted-schedule/browser.cjs`
+  da raiz com Playwright e Chromium. `NEO_CHROMIUM` e `NEO_PLAYWRIGHT`
+  são opcionais.
+- PostgreSQL descartável. Os papéis anon, authenticated e service_role
+  receberam recusa para leitura da tabela e execução do gravador; a
+  criação foi revertida junto com a transação, a repetição manteve uma
+  única marca e o rollback removeu o schema aditivo.
+- O mock de confirmação cobre o consumidor da resposta, sem validar
+  TOTP real ou concorrência de lotes. A suíte completa, a aprovação
+  autenticada e os três escopos contra os contratos instalados seguem
+  pendentes. Nenhum SQL remoto, deploy, merge ou disparo.

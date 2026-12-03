@@ -18,7 +18,11 @@
   return '<strong class="central-date-day">'+d.getUTCDate()+'</strong><small>'+month+' '+d.getUTCFullYear()+'</small><span class="central-date-hour">'+escape(hour)+'</span>';
  };
  const button=(action,label,id='',kind='secondary')=>`<button type="button" class="${kind}" data-central="${action}" data-id="${escape(id)}">${label}</button>`;
+ const aiBadge=row=>row?.creation_origin==='connect_ai'
+  ?'<span aria-label="Criado com IA" title="Criado com IA" style="display:flex;align-items:center;justify-content:center;width:1.6rem;height:1.6rem;border:1px solid currentColor;border-radius:50%;font-size:.65rem;font-weight:700;margin-top:.25rem">IA</span>':'';
  const symbols={rename:'<path d="m4 16 12-12 4 4L8 20H4z"/><path d="m14 6 4 4"/>',archive:'<rect x="3" y="3" width="18" height="5" rx="1"/><path d="M5 8v12h14V8M9 12h6"/>',delete:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>',search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>'};
+ symbols.schedule_one='<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-12 5 2 2 4-4"/>';
+ symbols.schedule_campaign=symbols.schedule_global=symbols.schedule_one;
  symbols.filter='<path d="M3 5h18M6 12h12M10 19h4"/><circle cx="8" cy="5" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/>';
  const icon=name=>`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${symbols[name]}</svg>`;
  const iconAction=(action,label)=>`<button type="button" class="secondary central-icon" data-central="${action}" aria-label="${label}" title="${label}">${icon(action)}</button>`;
@@ -145,6 +149,7 @@
    }
    return dates;
   }
+  let batchReady=false,batchProposal=null;
   let loadEpoch=0,appRepeatReady=false,appScheduleEditReady=false,appSeries=[],reviewReady=false;
   const legacyStates=new Map();
   let statusTimer=null,statusRefreshing=false;
@@ -269,12 +274,13 @@
    const legacyApp=isApp&&filter==='legacy';
    const feed=[...(legacyApp?[]:rows),...legacy().filter(row=>(legacyApp?(row.popup_enabled!==false||row.push_requested):!isApp&&row.whatsapp_enabled)&&!row.structured_review_only&&!seen.has(row.id)&&!legacyStates.get(row.id)?.deleted).map(row=>({...row,campaign_id:row.id,legacy:true,status:legacyStates.get(row.id)?.status||row.status}))];
    const visible=feed.filter(row=>(legacyApp||!filter||campaignState(row)===filter)&&(row.title||'').toLocaleLowerCase('pt-BR').includes(search));
-   redraw(`<div class="between"><h2>Campanhas ${channelLabel}</h2>${button('new','+ Nova campanha','','primary')}</div>${!isApp?'<div class="inline-actions">'+button('notices','Avisos administrativos'+(noticeCount?' ('+noticeCount+')':''))+'</div>':''}
+   redraw(`<div class="between"><h2>Campanhas ${channelLabel}</h2>${button('new','+ Nova campanha','','primary')}${batchReady?iconAction('schedule_global','Revisar agendamento das campanhas selecionadas'):''}</div>${!isApp?'<div class="inline-actions">'+button('notices','Avisos administrativos'+(noticeCount?' ('+noticeCount+')':''))+'</div>':''}
     <div class="central-filters"><label class="central-search">${icon('search')}<input type="search" aria-label="Buscar campanha" placeholder="Buscar campanha" data-central-search value="${escape(search)}"></label><label>Estado<select data-central-filter>
     ${[['','Todas'],['draft','Rascunhos'],['active','Ativas'],['paused','Pausadas'],['scheduled','Agendadas'],['completed','Concluídas'],['archived','Arquivadas'],['legacy','Legadas']].map(([value,label])=>`<option value="${value}" ${filter===value?'selected':''}>${label}</option>`).join('')}</select></label>
     ${!isApp&&getLocal(legacyKey)?button('recover','Continuar rascunho anterior'):''}</div>${legacyApp?'<p class="sub">Histórico anterior da área App. Consulte os registros sem reativá-los ou abrir o editor antigo.</p>':''}<div data-central-feed>
-    ${visible.map(row=>`<article class="monitor-block central-campaign-card"><div class="between"><h3>${escape(row.title)}</h3><div class="central-card-state"><span class="campaign-state">${labels[campaignState(row)]}</span>${switchCampaign(row)}</div></div>
+    ${visible.map(row=>`<article class="monitor-block central-campaign-card"><div class="between"><h3>${escape(row.title)}</h3>${batchReady&&!row.legacy&&!row.archived_at&&!row.paused_at?`<label class="check"><input type="checkbox" name="batch-campaign" value="${escape(row.campaign_id)}"> Selecionar campanha</label>`:''}<div class="central-card-state"><span class="campaign-state">${labels[campaignState(row)]}</span>${switchCampaign(row)}</div></div>
     <p class="sub">${row.legacy?(isApp?'Campanha App existente · fluxo anterior':'Campanha manual · fluxo legado'):`${row.publications} publicação(ões) · ${row.drafts} rascunho(s) · ${row.pending||0} pendente(s) · ${row.problems||0} com problema${row.next_at?' · Próxima: '+date(row.next_at):''}`}</p>
+    ${row.creation_origin==='connect_ai'?'<small>'+escape(date(row.created_at)||'Sem data')+'</small>'+aiBadge(row):''}
     ${row.origin_channel?'<p class="sub">Criada a partir do '+(row.origin_channel==='app'?'App':'WhatsApp')+'</p>':''}${legacyApp?'':button(row.legacy?'legacy':'open',row.legacy?'Abrir campanha existente':'Abrir campanha',row.campaign_id)}
     ${row.legacy&&legacyStates.get(row.id)?.can_delete?button('delete_legacy',isApp?'Excluir':'Excluir campanha manual',row.id):''}</article>`).join('')||'<p>Nenhuma campanha com esse filtro.</p>'}
     </div>${more?button('more','Carregar mais campanhas'):''}`);
@@ -290,8 +296,9 @@
   }
   async function refresh(append=false){
    const epoch=++loadEpoch;
-   const [batch,,notices]=await Promise.all([rpc('list',{offset:append?page:0}),refreshLegacy(),!isApp?rpc('admin_notices').catch(()=>null):null]);
+   const [batch,,notices,capabilities]=await Promise.all([rpc('list',{offset:append?page:0}),refreshLegacy(),!isApp?rpc('admin_notices').catch(()=>null):null,append?null:rpc('schedule_batch_capabilities',{channel}).catch(()=>null)]);
    if(!active()||epoch!==loadEpoch)return;
+   if(!append)batchReady=capabilities?.enabled===true&&typeof cloud.confirmCampaignOperation==='function';
    noticeCount=Number(notices?.unread||0);rows=append?[...rows,...batch]:batch;page=rows.length;more=batch.length===50;
    list();
   }
@@ -380,12 +387,13 @@
     const batch=pub.edit_pending&&view==='agenda'&&!historyCard?null:pub.batches[0],waState=pub.deleted_at?'cancelled':batch?waBatchState(batch):'draft',locked=Boolean(pub.deleted_at)||pub.legacy_dispatch||Boolean(batch&&(batch.cancelled_at==null||batch.states?.some(value=>value!=='cancelled')));
     const cardState=pub.deleted_at?'cancelled':paused&&(isApp?['waiting','scheduled','draft'].includes(state(pub)):waActive(batch))?'paused':isApp?state(pub):waState;
     const tone=['delivered','accepted','completed'].includes(cardState)&&(!isApp?cardState==='delivered':true)?'success':['send_error','refused','uncertain','partial','paused_previous_421','video_conversion_failed'].includes(cardState)?'failure':['accepted','server_ack','unknown'].includes(cardState)?'unconfirmed':['scheduled','waiting','in_progress','paused','active'].includes(cardState)?'pending':'neutral';
-    return `<article class="monitor-block central-publication" data-card-tone="${tone}" data-central-publication="${escape(pub.id)}" data-day="${escape(batch?.due_at?saoPauloDay(new Date(batch.due_at)):(pub.planned_local||'').slice(0,10))}"><div class="central-date-badge">${dateBadge(batch?pub:{...pub,batches:[]})}</div><div class="central-publication-body"><div class="central-publication-title"><strong>${escape(pub.title)}</strong><span class="campaign-state central-status-tone-${tone}">${pub.deleted_at?'Excluída':paused&&['waiting','scheduled','draft'].includes(state(pub))?'Pausada':status(pub)}</span></div>
+    return `<article class="monitor-block central-publication" data-card-tone="${tone}" data-central-publication="${escape(pub.id)}" data-day="${escape(batch?.due_at?saoPauloDay(new Date(batch.due_at)):(pub.planned_local||'').slice(0,10))}"><div class="central-date-badge">${dateBadge(batch?pub:{...pub,batches:[]})}${aiBadge(pub)}</div><div class="central-publication-body"><div class="central-publication-title"><strong>${escape(pub.title)}</strong><span class="campaign-state central-status-tone-${tone}">${pub.deleted_at?'Excluída':paused&&['waiting','scheduled','draft'].includes(state(pub))?'Pausada':status(pub)}</span></div>
      ${!isApp&&batch?'<div class="central-origin"><span class="campaign-state">'+escape(batch.retry_of?'Reenvio individual':originLabels[batch.origin]||'Origem não registrada')+'</span></div><p class="sub central-timestamps">Configurado: '+escape(date(batch.configured_at)||'Não registrado')+'<br>Previsto: '+escape(date(batch.due_at)||'Não registrado')+(batch.sent_at?'<br>Solicitação de envio: '+escape(date(batch.sent_at)):'')+'</p>':''}
      <p class="sub">${pub.kinds?.length||0} ${isApp?'bloco(s)':'mensagem(ns)'}${pub.kinds?.length?' · '+escape(pub.kinds.map(k=>kindLabels[k]||k).join(', ')):''}</p>
      ${!isApp?(groupResults(batch,pub,editable&&!paused&&!pub.deleted_at)||groupLine(pub,batch)+deliveryLine(batch)):''}
      ${localRows.some(r=>r.id===pub.id)?'<p class="sub">Alterações locais não salvas</p><div class="inline-actions">'+button('resume','Recuperar alterações',pub.id)+button('discard','Descartar alterações locais',pub.id)+'</div>':''}
      ${view==='agenda'&&!historyCard&&editable&&!paused&&pub.planned_local&&!locked&&(isApp||!pub.private_format)?`<label class="check"><input type="checkbox" name="selected-publication" value="${escape(pub.id)}" aria-label="Selecionar para agendamento em lote"> Selecionar para agendamento</label><div class="inline-actions">${button('edit','Abrir para agendar ou publicar',pub.id)}</div>`:''}
+     ${batchReady&&view==='agenda'&&!historyCard&&editable&&!paused&&!locked&&pub.planned_local&&!localRows.some(row=>row.id===pub.id)?'<button type="button" class="secondary central-icon" aria-label="Revisar agendamento desta publicação" title="Revisar agendamento desta publicação" data-central="schedule_one" data-id="'+escape(pub.id)+'">'+icon('schedule_one')+'</button>':''}
      <details class="central-action-menu"><summary aria-label="Opções da publicação">⋯</summary><div class="central-action-popover">${(!isApp||appScheduleEditReady)&&editable&&!paused&&canEditScheduled(pub)?button('edit_scheduled',batch?.deadline_reached===true?'Reagendar':'Editar agendamento',pub.id):button('edit',locked||!editable?'Ver publicação':'Editar publicação',pub.id)}
      ${!isApp&&!pub.private_format&&reviewReady&&editable&&!paused&&!locked?button('request_review','Solicitar aprovação de outro admin',pub.id):''}
      ${!isApp&&!pub.private_format&&editable&&canRepublish(pub)?button('republish_edit','Editar e republicar',pub.id):''}
@@ -410,7 +418,7 @@
      <details data-series-calendar="${escape(item.id)}"><summary>Ver calendário de envios</summary><div class="central-series-dates">${p.rows.map(r=>`<div class="central-series-occurrence"><div class="between"><strong>${escape(local(r.local_time))}</strong><span class="campaign-state central-status-${r.state}">${paused&&r.pending?'Pausada':waLabels[r.state]}</span></div>${r.batch?.sent_at?'<p class="sub">Solicitação de envio: '+escape(date(r.batch.sent_at))+'</p>':''}${groupResults(r.batch,r.pub,editable&&!paused&&!r.pub?.deleted_at)||deliveryLine(r.batch)}${r.pub?button('edit','Ver publicação',r.pub.id)+((view==='history'||r.history)?'<div data-central-history="'+escape(r.pub.id)+'">'+button('attempts','Ver tentativas e recibos',r.pub.id)+'</div>':''):''}</div>`).join('')}</div></details>
      <div class="inline-actions">${view==='agenda'&&editable&&item.state!=='cancelled'?(!paused?button('weekly_edit','Editar datas',item.id):'')+(item.state==='scheduled'?button('weekly_pause','Pausar',item.id):'')+button('weekly_cancel','Cancelar repetição',item.id):''}</div></article>`;
    }).join('');
-   redraw(`${button('back','‹ Campanhas')}<section class="central-campaign-heading"><h2>${escape(detail.title)}</h2><div class="central-campaign-icons">${switchCampaign(detail)}${editable?iconAction('rename','Renomear')+iconAction('archive','Arquivar'):''}${iconAction('delete','Excluir campanha')}${editable&&onCross?button('copy_channel',isApp?'Copiar para WhatsApp':'Copiar para App'):''}${cloud.campaignOperationAvailable?.(channel)?button('connect_ai_review','Revisar proposta do Connect AI'):''}</div></section>
+   redraw(`${button('back','‹ Campanhas')}<section class="central-campaign-heading"><h2>${escape(detail.title)}</h2><div class="central-campaign-icons">${switchCampaign(detail)}${batchReady&&editable&&!paused?iconAction('schedule_campaign','Revisar agendamento da campanha'): ''}${editable?iconAction('rename','Renomear')+iconAction('archive','Arquivar'):''}${iconAction('delete','Excluir campanha')}${editable&&onCross?button('copy_channel',isApp?'Copiar para WhatsApp':'Copiar para App'):''}${cloud.campaignOperationAvailable?.(channel)?button('connect_ai_review','Revisar proposta do Connect AI'):''}</div></section>
     ${paused?'<p class="central-pause-notice" role="status">Campanha desligada. As publicações pendentes não serão despachadas. Conteúdo e histórico preservados.</p>':''}<p class="sub">${channelLabel} ·  ${all.filter(pub=>!pub.deleted_at).length} publicação(ões)${editable?'':' · Arquivada'}${detail.origin_channel?' · Criada no '+(detail.origin_channel==='app'?'App':'WhatsApp'):''}</p>
     ${detail.copied_rules?.length?`<details class="space"><summary>Recorrências da campanha de origem · ${detail.copied_rules.length}</summary><p class="sub">Datas copiadas como rascunhos. As regras originais são referência e não estão ativas neste canal.</p>${detail.copied_rules.map(r=>`<p class="sub">${escape((r.dates||[]).map(local).join(' · '))}</p>`).join('')}</details>`:''}
     <div class="inline-actions">${button('agenda','Agenda','',view==='agenda'?'primary':'secondary')}${button('history','Histórico','',view==='history'?'primary':'secondary')}${button('refresh_status','Atualizar estados')}${isApp?button('app_results','Resultados da campanha'):''}</div>
@@ -477,6 +485,52 @@
     <div data-central-dates><label>Data e horário em São Paulo (opcionais)<input type="datetime-local" name="date" data-request="${crypto.randomUUID()}"></label></div>
     ${button('add_date','+ Outro dia')}<p class="sub">Cada data gera uma publicação em rascunho. Nenhum envio é agendado.</p>
     <button class="primary" type="submit">Criar rascunhos nas datas acima</button></form>`);
+  }
+  async function previewBatch(action,id){
+   const campaignId=current;
+   const scope={schedule_one:'publication',schedule_campaign:'campaign',schedule_global:'global'}[action];
+   const campaignIds=scope==='global'?[...root.querySelectorAll('[name=batch-campaign]:checked')].map(item=>item.value):[campaignId];
+   if(!campaignIds.length){show('Selecione ao menos uma campanha.');return;}
+   const preview=await rpc('schedule_batch_preview',{channel,scope,campaign_ids:campaignIds,
+    ...(scope==='publication'?{publication_id:id}:{})});
+   if(!active()||current!==campaignId)return;
+   if(preview?.state!=='pending'||!preview.proposal_id||!Array.isArray(preview.items)||!preview.items.length){
+    show('Nenhuma publicação elegível para agendar.');return;
+   }
+   batchProposal=preview;
+   stopStatusPoll();screen='batch_review';
+   redraw(`<h2>Revisar agendamento</h2><p>Horários de São Paulo</p><ul>${preview.items.map(item=>
+    '<li><strong>'+escape(item.campaign_title)+' · '+escape(item.publication_title)+'</strong><br>'+
+    escape(local(item.local_time))+' · '+escape((item.destination_labels||[]).join(', '))+'</li>').join('')}</ul>
+    ${button('batch_return','Voltar')}${button('batch_confirm','Confirmar com autenticador','','primary')}${button('batch_status','Consultar recibos')}`);
+  }
+  async function reviewBatch(action){
+   if(action==='batch_return'){
+    batchProposal=null;
+    if(current)await load(current);else await refresh();
+    return;
+   }
+   const proposal=batchProposal;
+   const same=()=>active()&&screen==='batch_review'&&batchProposal===proposal;
+   if(!proposal||!same())return;
+   let result;
+   try{
+    result=action==='batch_status'?await cloud.campaignOperationBrowser('status',proposal.proposal_id,channel):
+     await cloud.confirmCampaignOperation(proposal.proposal_id,channel,same);
+   }catch{
+    if(same())show('Confirmação indisponível. Consulte os recibos da mesma proposta antes de tentar novamente.');
+    return;
+   }
+   if(!same()||!result)return;
+   const receipts=result.receipts;
+   const expected=new Set(proposal.items.map(item=>item.publication_id));
+   if(result.proposal_id!==proposal.proposal_id||result.state!=='scheduled'||!Array.isArray(receipts)||
+      receipts.length!==expected.size||!receipts.every(item=>item.receipt_id&&expected.delete(item.publication_id))){
+    show('O servidor ainda não confirmou todos os agendamentos. Consulte os recibos desta proposta.');return;
+   }
+   redraw('<h2>Agendamentos registrados</h2><ul>'+receipts.map(item=>'<li>'+escape(
+    proposal.items.find(row=>row.publication_id===item.publication_id).publication_title)+
+    ' · Recibo '+escape(item.receipt_id)+'</li>').join('')+'</ul>'+button('batch_return','Voltar'));
   }
   async function scheduleSelected(){
    if(detail?.paused_at){show('Reative a campanha antes de agendar.');return;}
@@ -607,6 +661,8 @@
    control.closest('details.central-action-menu')?.removeAttribute('open');
    busy=true;
    try{
+    if(['schedule_one','schedule_campaign','schedule_global'].includes(action)&&batchReady){await previewBatch(action,id);return;}
+    if(['batch_return','batch_confirm','batch_status'].includes(action)){await reviewBatch(action);return;}
     if(action==='connect_ai_review'){
      const campaignId=current;
      await window.NeoCampaignEditor?.reviewConnectOperation(cloud,{channel,campaignId,campaignTitle:detail.title,
