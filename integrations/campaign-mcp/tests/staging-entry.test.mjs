@@ -15,12 +15,14 @@ for(const profile of [testProfile,productionProfile])test('consentimento e leitu
  const {publicKey,privateKey}=await generateKeyPair('ES256',{extractable:true});
  const consumed=new Set();
  let bound,grant;
+ const traffic={broker:0,supabaseAuth:0,supabaseRpc:0};
  const env={
   NEO_CONNECT_AI_ENABLED:'1',NEO_CONNECT_AI_CSRF_KEY:'11'.repeat(32),NEO_CONNECT_AI_KEY_ID:'fixture',
   NEO_CONNECT_AI_SUPABASE_PUBLISHABLE_KEY:'fixture',NEO_CONNECT_AI_CLIENTS:JSON.stringify({client:[redirect]}),
   NEO_CONNECT_AI_SIGNING_JWK:JSON.stringify(await exportJWK(privateKey)),
   NEO_CONNECT_AI_PUBLIC_JWK:JSON.stringify(await exportJWK(publicKey)),
   NEO_CONNECT_AI_BROKER:{async fetch(req){
+   traffic.broker++;
    const p=new URL(req.url).pathname,data=await req.json();
    if(p==='/consent/claim'){
     if(consumed.has(data.proof))return Response.json(false);
@@ -38,7 +40,8 @@ for(const profile of [testProfile,productionProfile])test('consentimento e leitu
  const upstream=async(url,init)=>{
   assert.equal(new URL(url).origin,profile.supabaseOrigin);
   assert.equal(init.headers.Authorization,'Bearer '+token);
-  if(url.endsWith('/auth/v1/user'))return Response.json({id:ownerId});
+  if(url.endsWith('/auth/v1/user')){traffic.supabaseAuth++;return Response.json({id:ownerId});}
+  traffic.supabaseRpc++;
   if(url.endsWith('/neo_connect_ai_connections'))return Response.json({id,owner_id:ownerId});
   assert.equal(JSON.parse(init.body).p_action,'list');
   return Response.json([]);
@@ -79,9 +82,15 @@ for(const profile of [testProfile,productionProfile])test('consentimento e leitu
  })}));
  assert.equal(exchange.status,200);
  const access=(await exchange.json()).access_token;
+ const before={...traffic},started=performance.now();
  const response=await handle(new Request(resource,{method:'POST',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},
   body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'list_campaigns',arguments:{channel:'whatsapp'}}})}));
  assert.deepEqual((await response.json()).result.structuredContent,{items:[],next_offset:null});
+ const calls=Object.fromEntries(Object.entries(traffic).map(([key,value])=>[key,value-before[key]]));
+ assert.deepEqual(calls,{broker:2,supabaseAuth:2,supabaseRpc:2});
+ if(process.env.NEO_POLL_COMPARISON==='1')console.log(JSON.stringify({
+  operation:'list_campaigns',fixture:profile.name,...calls,durationMs:performance.now()-started
+ }));
  assert.equal((await (await environmentHandler(profile,{}))(new Request(issuer+'/.well-known/jwks.json'))).status,404);
 });
 

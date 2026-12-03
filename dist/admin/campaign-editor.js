@@ -17,9 +17,10 @@
     command:commandState,commandKind:command?.command||'reconnect',canRequest:Array.isArray(commands)&&links.length===1&&!['queued','claimed'].includes(commandState)};
   });
  }
- function mountCampaignConnectStatus({root,cloud,active=()=>true}){
+ function mountCampaignConnectStatus({root,cloud,active=()=>true,onPoll}){
   const owner=cloud.user?.id;
   let stopped=false,busy=false,started=0,requesting=false,rows=[],health=null,commands=null,received=0;
+  let nextPoll=0,failures=0;
   const pending=new Map();
   const current=()=>!stopped&&root.isConnected&&cloud.user?.id===owner&&Boolean(owner);
   const text=(tag,value,cls)=>{const node=document.createElement(tag);node.textContent=value;if(cls)node.className=cls;return node;};
@@ -43,17 +44,34 @@
    }
    root.replaceChildren(fragment);
   }
-  async function refresh(){
+  async function refresh(force=true){
    if(!current()||!active()||document.hidden)return;
    render();
    if(busy){if(Date.now()-started>30000){health=null;commands=null;render();}return;}
+   if(!force&&Date.now()<nextPoll)return;
    busy=true;started=Date.now();
+   const begin=performance.now();
+   let calls=0,failed=false;
+   const read=async action=>{calls++;return cloud.connectAdmin(action,{});};
    try{
     if(typeof cloud.connectAdmin!=='function')throw Error('unavailable');
-    const [next,requests]=await Promise.all([cloud.connectAdmin('health',{}),cloud.connectAdmin('wa_reconnect_status',{}).catch(()=>null)]);
-    if(current()&&active()){health=next;commands=requests;received=started;render();}
-   }catch{if(current()){health=null;commands=null;render();}}
-   finally{busy=false;}
+    // Wait for both reads, even if one failed, before allowing another poll.
+    const [next,requests]=await Promise.allSettled([read('health'),read('wa_reconnect_status')]);
+    failed=next.status!=='fulfilled'||requests.status!=='fulfilled';
+    if(current()&&active()){
+     health=next.status==='fulfilled'?next.value:null;
+     commands=health&&requests.status==='fulfilled'?requests.value:null;
+     received=started;render();
+    }
+   }catch{failed=true;if(current()){health=null;commands=null;render();}}
+   finally{
+    failures=failed?Math.min(failures+1,2):0;
+    const awaiting=Array.isArray(commands)&&commands.some(c=>['queued','claimed'].includes(c.state));
+    nextPoll=Date.now()+(failed?15000*2**failures:awaiting?15000:30000);
+    busy=false;
+    try{onPoll?.({operation:'connect_diagnostics',transport:'supabase_rpc',calls,
+     durationMs:performance.now()-begin,failed});}catch{}
+   }
   }
   async function click(event){
    const button=event.target.closest?.('[data-campaign-reconnect]');
@@ -71,8 +89,11 @@
    finally{requesting=false;if(current()){button.disabled=false;void refresh();}}
   }
   root.addEventListener('click',click);
-  const interval=setInterval(()=>{if(!current()){stop();return;}void refresh();},15000);
-  function stop(){stopped=true;clearInterval(interval);root.removeEventListener('click',click);}
+  const visible=()=>{if(!document.hidden)void refresh();};
+  document.addEventListener('visibilitychange',visible);
+  const interval=setInterval(()=>{if(!current()){stop();return;}void refresh(false);},15000);
+  function stop(){stopped=true;clearInterval(interval);root.removeEventListener('click',click);
+   document.removeEventListener('visibilitychange',visible);}
   void refresh();return {refresh,stop};
  }
  function richHistoryGroups(rows){
