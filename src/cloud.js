@@ -177,6 +177,38 @@ const parts=scope.split(' '), order=['campaigns:read','campaigns:drafts','campai
   if(version!==identityVersion)throw Error('A conta mudou.');
   return result;
  },
+ campaignOperationAvailable(channel){
+  return official&&location.origin==='https://app.neopep.com.br'&&
+   (channel==='app'?config.campaignProductionAppOperationConfirmation===true:
+    channel==='whatsapp'&&config.campaignProductionOperationConfirmation===true);
+ },
+ async campaignOperationBrowser(phase,id,channel){
+  if(!api.campaignOperationAvailable(channel)||!['review','arm','confirm','status'].includes(phase)||
+    !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))throw Error('Revisão indisponível.');
+  return accountScopedRPC(channel==='app'?'neo_campaign_app_operation_browser_v1':'neo_campaign_operation_browser_v1',
+   {p_phase:phase,p_data:{id}});
+ },
+ async confirmCampaignOperation(id,channel,stillCurrent){
+  const sdk=need(),version=identityVersion,account=user.id;
+  const check=()=>{
+   if(version!==identityVersion||user?.id!==account||!stillCurrent())throw Error('Sessão ou revisão alterada.');
+  };
+  check();
+  const factors=ok(await sdk.auth.mfa.listFactors());
+  check();
+  const factor=factors.totp?.find(item=>item.status==='verified');
+  if(!factor)throw Error('Autenticador TOTP verificado necessário.');
+  const armed=await api.campaignOperationBrowser('arm',id,channel);
+  check();
+  if(armed?.state!=='armed')throw Error('Proposta indisponível.');
+  const code=window.prompt('Digite o código atual do seu autenticador.')?.trim();
+  if(!code)return null;
+  check();
+  if(!/^\d{6}$/.test(code))throw Error('Código inválido.');
+  ok(await sdk.auth.mfa.challengeAndVerify({factorId:factor.id,code}));
+  check();
+  return api.campaignOperationBrowser('confirm',id,channel);
+ },
  async campaignEditor(action,data){const version=identityVersion;const result=ok(await need().rpc('neo_campaign_editor_v1',{p_action:action,p_data:data}));if(version!==identityVersion)throw Error('A conta mudou.');return result;},
  async campaignDraftArt(path,jpeg){
   const sdk=need(),version=identityVersion,owner=user?.id;

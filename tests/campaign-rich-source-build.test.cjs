@@ -32,7 +32,7 @@ test('upload always stays on the authenticated actor in the TESTE JPEG bucket',(
 
 test('iPhone PWA and admin load the current cache-busted SDK',()=>{
  assert.match(app,/cloud\.js\?v=campanhas-finalizacao-014-3/);
- assert.match(admin,/cloud\.js\?v=connect-ai-dedicated-v36-1/);
+ assert.match(admin,/cloud\.js\?v=connect-ai-review-v1/);
  assert.match(built,/async adminInstallmentRequest\(/);
  assert.match(admin,/campaign-editor\.js\?v=campanhas-finalizacao-014-4/);
 });

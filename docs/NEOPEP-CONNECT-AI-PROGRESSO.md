@@ -171,3 +171,38 @@ dependências e lacunas em `release/connect-ai/native-contracts/`.
 A configuração do Worker, a integração privada, as migrações remotas
 e os disparos não fizeram parte desta rodada. O checkpoint `4821e9d`
 e seus ensaios PostgreSQL permanecem na branch de verificação da v49.
+
+## Revisão nativa de propostas do Connect AI
+
+A Central e a aba de publicação do editor incluem a revisão por UUID.
+A disponibilidade depende de `campaignProductionAppOperationConfirmation`
+(App) ou `campaignProductionOperationConfirmation` (WhatsApp) na
+configuração de Produção e das permissões e gates do banco. Esta entrega
+não ativa essas opções. O editor manual conserva seus botões e RPCs.
+
+O navegador consulta `status` antes de `review` e confirma pela sequência
+`arm` → verificação recente de TOTP pelo Supabase → `confirm`. Os quatro
+RPCs recebem exclusivamente `p_data: {id}`. O servidor continua
+responsável por vincular sessão, titular, fingerprint, revisão e validade,
+além de aplicar a idempotência e a restrição a rascunhos sem histórico
+para as operações App que a exigem. Depois de uma resposta perdida, a
+interface consulta `status` sem reenviar a confirmação.
+
+Para as cinco operações App de gerenciamento, a interface espera
+`action`, `id`, `campaign_id`, `fingerprint` e `expires_at`, além do
+título da campanha, do estado esperado e da contagem de publicações
+afetadas. A exclusão de publicação exige `publication_id` e `revision`.
+O estado esperado pode vir de `expected_state` ou `expected_enabled`.
+A contagem pode vir de `affected_publication_count`,
+`affected_publications_count` ou `affected_publications`. Espera-se
+recibo com `state` igual a `paused`, `resumed`, `archived` ou
+`deleted`, ou `state: registered` acompanhado pela mesma `action`.
+Campos insuficientes impedem a aprovação. Conferir esse contrato contra os
+cinco retornos privados antes de habilitar a interface.
+
+Para WhatsApp, a revisão apresenta lote, recorrência, cancelamento,
+substituição, pausa, retomada e recuperação quando o RPC retornar as
+propostas correspondentes. Operações de agendamento, recorrência ou
+cancelamento adicionais do App exigem seus contratos explícitos no RPC.
+Nenhum SQL novo foi aplicado. Testes de UI usam respostas fictícias, e o
+ensaio PostgreSQL local cobre a candidata pública de aprovação App.

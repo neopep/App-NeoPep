@@ -410,7 +410,7 @@
      <details data-series-calendar="${escape(item.id)}"><summary>Ver calendário de envios</summary><div class="central-series-dates">${p.rows.map(r=>`<div class="central-series-occurrence"><div class="between"><strong>${escape(local(r.local_time))}</strong><span class="campaign-state central-status-${r.state}">${paused&&r.pending?'Pausada':waLabels[r.state]}</span></div>${r.batch?.sent_at?'<p class="sub">Solicitação de envio: '+escape(date(r.batch.sent_at))+'</p>':''}${groupResults(r.batch,r.pub,editable&&!paused&&!r.pub?.deleted_at)||deliveryLine(r.batch)}${r.pub?button('edit','Ver publicação',r.pub.id)+((view==='history'||r.history)?'<div data-central-history="'+escape(r.pub.id)+'">'+button('attempts','Ver tentativas e recibos',r.pub.id)+'</div>':''):''}</div>`).join('')}</div></details>
      <div class="inline-actions">${view==='agenda'&&editable&&item.state!=='cancelled'?(!paused?button('weekly_edit','Editar datas',item.id):'')+(item.state==='scheduled'?button('weekly_pause','Pausar',item.id):'')+button('weekly_cancel','Cancelar repetição',item.id):''}</div></article>`;
    }).join('');
-   redraw(`${button('back','‹ Campanhas')}<section class="central-campaign-heading"><h2>${escape(detail.title)}</h2><div class="central-campaign-icons">${switchCampaign(detail)}${editable?iconAction('rename','Renomear')+iconAction('archive','Arquivar'):''}${iconAction('delete','Excluir campanha')}${editable&&onCross?button('copy_channel',isApp?'Copiar para WhatsApp':'Copiar para App'):''}</div></section>
+   redraw(`${button('back','‹ Campanhas')}<section class="central-campaign-heading"><h2>${escape(detail.title)}</h2><div class="central-campaign-icons">${switchCampaign(detail)}${editable?iconAction('rename','Renomear')+iconAction('archive','Arquivar'):''}${iconAction('delete','Excluir campanha')}${editable&&onCross?button('copy_channel',isApp?'Copiar para WhatsApp':'Copiar para App'):''}${cloud.campaignOperationAvailable?.(channel)?button('connect_ai_review','Revisar proposta do Connect AI'):''}</div></section>
     ${paused?'<p class="central-pause-notice" role="status">Campanha desligada. As publicações pendentes não serão despachadas. Conteúdo e histórico preservados.</p>':''}<p class="sub">${channelLabel} ·  ${all.filter(pub=>!pub.deleted_at).length} publicação(ões)${editable?'':' · Arquivada'}${detail.origin_channel?' · Criada no '+(detail.origin_channel==='app'?'App':'WhatsApp'):''}</p>
     ${detail.copied_rules?.length?`<details class="space"><summary>Recorrências da campanha de origem · ${detail.copied_rules.length}</summary><p class="sub">Datas copiadas como rascunhos. As regras originais são referência e não estão ativas neste canal.</p>${detail.copied_rules.map(r=>`<p class="sub">${escape((r.dates||[]).map(local).join(' · '))}</p>`).join('')}</details>`:''}
     <div class="inline-actions">${button('agenda','Agenda','',view==='agenda'?'primary':'secondary')}${button('history','Histórico','',view==='history'?'primary':'secondary')}${button('refresh_status','Atualizar estados')}${isApp?button('app_results','Resultados da campanha'):''}</div>
@@ -607,6 +607,13 @@
    control.closest('details.central-action-menu')?.removeAttribute('open');
    busy=true;
    try{
+    if(action==='connect_ai_review'){
+     const campaignId=current;
+     await window.NeoCampaignEditor?.reviewConnectOperation(cloud,{channel,campaignId,campaignTitle:detail.title,
+      publications:detail.publications,current:()=>active()&&current===campaignId&&control.isConnected,
+      onSaved:()=>void refresh().catch(()=>show('Atualize a Central para consultar o resultado.'))},control);
+     return;
+    }
     if(action==='app_results_history'&&isApp&&reportQuery){
      const currentCampaign=current;
      const result=await cloud.campaignAppReport('results',{campaign_id:currentCampaign,publication_id:reportQuery.publicationId,history_user_id:id});

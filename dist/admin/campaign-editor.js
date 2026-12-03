@@ -346,6 +346,140 @@
  };
  const icon=name=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
  const iconButton=(name,label,attrs='')=>`<button type="button" class="structured-icon" aria-label="${label}" title="${label}" ${attrs}>${icon(name)}</button>`;
+ const operationLabels={
+  app_pause:['Pausar campanha','Suspende a campanha e preserva os registros existentes.','paused'],
+  app_resume:['Retomar campanha','A retomada pode reativar entregas existentes. Confira o público e os horários antes de confirmar.','resumed'],
+  app_archive:['Arquivar campanha','Disponível inicialmente para rascunhos sem histórico de envio.','archived'],
+  app_delete:['Excluir campanha','Exclui a campanha elegível e seus rascunhos. Disponível inicialmente sem histórico de envio.','deleted'],
+  app_delete_publication:['Excluir publicação','Exclui somente a publicação elegível. Disponível inicialmente sem histórico de envio.','deleted'],
+  app_publish:['Publicar no App','Pode iniciar a exibição ou notificações autorizadas.','registered'],
+  app_activate:['Ativar no App','Pode iniciar a exibição ou notificações autorizadas.','registered'],
+  app_schedule:['Agendar no App','Registra a entrega no horário revisado.','registered'],
+  publish:['Publicar no WhatsApp','Pode iniciar o envio aos destinos revisados.','registered'],
+  schedule:['Agendar no WhatsApp','Registra os envios nos horários revisados.','registered'],
+  schedule_batch:['Agendar publicações','Registra os envios do cronograma revisado.','registered'],
+  recurrence:['Registrar recorrência','Registra as ocorrências apresentadas.','registered'],
+  replace_schedule:['Substituir agendamento','Substitui o horário anterior pelo horário revisado.','registered'],
+  cancel:['Cancelar agendamento','Cancela o envio pendente revisado.','cancelled'],
+  pause:['Pausar campanha','Suspende a execução da campanha.','paused'],
+  resume:['Retomar campanha','A retomada pode reativar entregas existentes.','resumed'],
+  retry:['Recuperar envios elegíveis','Pode enviar novamente somente mensagens cuja falha tenha sido comprovada.','registered']
+ };
+ function proposalSummary(proposal,context,id,now=Date.now()){
+  const {channel,campaignId,publicationId,revision}=context;
+  const action=proposal?.action, spec=operationLabels[action];
+  if(!Object.hasOwn(operationLabels,action)||action.startsWith('app_')!==(channel==='app')||
+    proposal.id!==id||proposal.campaign_id!==campaignId)throw Error('Proposta incompatível.');
+  if(publicationId&&(proposal.publication_id||action==='schedule_batch')){
+   const items=action==='schedule_batch'?proposal.publications:[proposal];
+   if(!Array.isArray(items)||!items.some(item=>item.publication_id===publicationId&&item.revision===revision))
+    throw Error('Revise a publicação e a versão atuais.');
+  }
+  const deadline=Date.parse(proposal.expires_at);
+  if((channel==='app'&&(!Number.isFinite(deadline)||!/^[a-f0-9]{64}$/i.test(proposal.fingerprint||'')))||
+    (proposal.expires_at!=null&&!(deadline>now)))throw Error('Proposta expirada ou incompleta.');
+  const management=['app_pause','app_resume','app_archive','app_delete','app_delete_publication'].includes(action);
+  const knownTitle=proposal.campaign_title||context.campaignTitle||(management?proposal.title:null);
+  const expected=proposal.expected_state??(typeof proposal.expected_enabled==='boolean'?
+   (proposal.expected_enabled?'Ativa':'Pausada'):null);
+  const affected=proposal.affected_publication_count??proposal.affected_publications_count??
+   (Array.isArray(proposal.affected_publications)?proposal.affected_publications.length:proposal.affected_publications);
+  if(management&&(!knownTitle||typeof expected!=='string'||!expected.trim()||!Number.isInteger(affected)||affected<0||
+    (action==='app_delete_publication'&&(!proposal.publication_id||!Number.isInteger(proposal.revision)))))
+   throw Error('A proposta não informa todo o impacto da operação.');
+  const publication=proposal.publication_title||
+   context.publications?.find(item=>item.id===proposal.publication_id)?.title||proposal.title||proposal.publication_id;
+  const when=value=>typeof value==='string'?value.replace('T',' ')+' (São Paulo)':'';
+  const content=item=>[
+   item.title,when(item.planned_local),
+   ...(item.destinations||[]),...(item.messages||[])
+  ].filter(Boolean).join(' · ');
+  return {spec,deadline,destructive:action.includes('delete')||action==='app_archive',
+   details:[
+    knownTitle&&'Campanha: '+knownTitle,
+    proposal.publication_id&&'Publicação: '+publication,
+    Number.isInteger(proposal.revision)&&'Revisão: '+proposal.revision,
+    expected&&'Estado esperado: '+expected,
+    Number.isInteger(affected)&&'Publicações afetadas: '+affected,
+    Number.isFinite(deadline)&&'Expira às '+new Date(deadline).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'})+' (São Paulo)',
+    proposal.new_local&&'Novo horário: '+when(proposal.new_local),
+    ...[proposal,...(proposal.publications||[])].map(content),
+    ...(proposal.weekly_dates||[]).map(when),
+    proposal.settings&&('Público: '+proposal.settings.audience+' · '+(proposal.settings.popup_enabled?'Pop-up ativo':'Sem pop-up')+
+     ' · '+(proposal.settings.push_requested?'Push solicitado':'Sem push')),
+    ...(proposal.settings?.audience==='users'?[]:proposal.settings?.targets||[]),
+    proposal.push_body&&'Notificação: '+proposal.push_body,
+    ...(proposal.blocks||[]).map(block=>[block.text,block.url].filter(Boolean).join(' · '))
+   ].filter(Boolean)};
+ }
+
+ async function reviewConnectOperation(cloud,context,trigger){
+  const {channel,current,onSaved}=context;
+  if(!cloud.campaignOperationAvailable?.(channel)||!current())return;
+  const id=window.prompt('Informe o ID da proposta do Connect AI.')?.trim().toLowerCase();
+  if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id||'')||!current())return;
+  const call=phase=>cloud.campaignOperationBrowser(phase,id,channel);
+  const initial=await call('status');
+  if(!current())return;
+  if(initial?.state!=='pending')throw Error(initial?.state==='expired'?'Proposta expirada.':'Proposta indisponível ou já registrada.');
+  const proposal=await call('review');
+  if(!current())return;
+  const {spec,deadline,destructive,details}=proposalSummary(proposal,context,id);
+  const dialog=document.createElement('dialog');
+  dialog.className='neo-connect-operation-review';
+  dialog.setAttribute('aria-label',spec[0]);
+  const heading=document.createElement('h3');
+  heading.textContent=spec[0];
+  const summary=document.createElement('ul');
+  for(const detail of details){
+   const row=document.createElement('li');
+   row.textContent=detail;
+   summary.append(row);
+  }
+  const effects=document.createElement('p');
+  effects.textContent=spec[1];
+  const status=document.createElement('p');
+  status.setAttribute('role','status');
+  const confirm=document.createElement('button'), close=document.createElement('button');
+  confirm.type=close.type='button';
+  confirm.className=destructive?'danger':'primary';
+  confirm.textContent=spec[0]+' com TOTP';
+  close.className='secondary';
+  close.textContent='Voltar';
+  const actions=document.createElement('div');
+  actions.className='inline-actions';
+  actions.append(confirm,close);
+  dialog.append(heading,summary,effects,status,actions);
+  document.body.append(dialog);
+  close.addEventListener('click',()=>dialog.close());
+  dialog.addEventListener('cancel',event=>{if(close.disabled)event.preventDefault();});
+  dialog.addEventListener('close',()=>{dialog.remove();if(current()&&trigger.isConnected)trigger.focus();},{once:true});
+  const valid=()=>dialog.open&&current()&&(!Number.isFinite(deadline)||deadline>Date.now());
+  const completed=result=>result?.state===spec[2]||result?.state==='registered'&&result.action===proposal.action;
+  confirm.addEventListener('click',async()=>{
+   if(confirm.disabled)return;
+   if(!valid()){status.textContent='Proposta expirada ou sessão alterada.';confirm.disabled=true;return;}
+   confirm.disabled=close.disabled=true;
+   let retry=false;
+   try{
+    let result;
+    try{result=await cloud.confirmCampaignOperation(id,channel,valid);}
+    catch{
+     if(!valid())throw Error('Proposta expirada ou sessão alterada.');
+     result=await call('status');
+     if(!completed(result))throw Error('Confirmação não registrada. Consulte a Central antes de revisar novamente.');
+    }
+    if(!current()||!dialog.open)return;
+    if(result===null){retry=true;return;}
+    if(!completed(result))throw Error('Não foi possível confirmar o recibo.');
+    dialog.close();
+    onSaved?.();
+   }catch(error){if(current()&&dialog.open)status.textContent=error.message;}
+   finally{close.disabled=false;if(retry&&valid())confirm.disabled=false;}
+  });
+  dialog.showModal();
+  close.focus();
+ }
  function open({cloud,row={},channel='whatsapp',remote=null,trigger,onSaved,onConnect,fresh=false,readOnly=false,previewBlocks=[],previewImages=new Map(),onEdit,previewModes,publication=null,onClosed}){
   const account=cloud.user?.id;
   const staging=window.NEO_CONFIG?.campaignTestEnabled===true;
@@ -2604,6 +2738,20 @@
    if(action==='revert'&&removed&&draft.blocks.length<32){const next=draft.blocks.slice();next.splice(removed.index,0,removed.block);if(albumDraftIssue(next)){tell('Não é possível restaurar nessa posição sem separar o álbum.');return;}draft.blocks=next;removed=null;render();changed();}
   });
   if(remote&&!state.savedDraft&&state.revision===remote.revision)state.savedDraft=JSON.stringify(remote.draft);
+  if(!readOnly&&publication&&cloud.campaignOperationAvailable?.(channel)){
+   const button=document.createElement('button');
+   button.type='button';button.className='secondary';button.textContent='Revisar proposta do Connect AI';
+   $('[data-editor-summary]').after(button);
+   button.addEventListener('click',async()=>{
+    if(button.disabled||!current()||saving||dispatching||!draftIsClean())return;
+    button.disabled=true;
+    const revision=state.revision;
+    try{await reviewConnectOperation(cloud,{channel,campaignId:publication.campaignId,campaignTitle:publication.title,
+     publicationId:publication.id,revision,onSaved,current:()=>current()&&draftIsClean()&&state.revision===revision},button);}
+    catch(error){if(current())tell(error.message);}
+    finally{button.disabled=false;}
+   });
+  }
   render();if(!readOnly)renderGroups();document.documentElement.classList.add('neo-campaign-editor-open');dialog.showModal();resize();
   if(!readOnly&&!draft.title.trim())openPane('settings',$('[data-pane-open=settings]'));
   if(!readOnly&&typeof cloud.campaignAppReport==='function')void cloud.campaignAppReport('product_photo_captions').then(ready=>{if(current()&&ready===true){productPhotoCaptionsReady=true;render();}}).catch(()=>{});
@@ -2611,5 +2759,5 @@
   return stop;
  }
 
- window.NeoCampaignEditor={open,mountConnectStatus:mountCampaignConnectStatus,preview:options=>open({...options,readOnly:true}),closeForSession:()=>stopOpen?.()};
+ window.NeoCampaignEditor={open,reviewConnectOperation,mountConnectStatus:mountCampaignConnectStatus,preview:options=>open({...options,readOnly:true}),closeForSession:()=>stopOpen?.()};
 })();

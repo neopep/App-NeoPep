@@ -66,7 +66,9 @@ test('produção preserva byte a byte o cliente publicado, fora do adaptador fin
   assert.equal(source.split(reviewed).length,2);
   return source.replace(reviewed,previous);
  },cloud.replace(accountFence,''));
- const preserved=beforeAccountFence.replace(reviewedConsent,priorConsent).replace(nutritionAdapter,'').replace(deadlineAdapter,'').replace(deadlineStatus,'').replace(campaignAdapter,'').replace(timeout,timeout.split('.abortSignal')[0]).replace(/ \/\/ BEGIN isolated installment demand adapter\n[\s\S]*? \/\/ END isolated installment demand adapter\n/,'');
+ const operationAdapter=beforeAccountFence.match(/^ campaignOperationAvailable\(channel\)\{[\s\S]*?(?=^ async campaignEditor\()/m)?.[0]||'';
+ assert.equal(crypto.createHash('sha256').update(operationAdapter).digest('hex'),'44e10f36ccc549fceb2b02a71e437ec543af544f7574712f83d3acc2404952ee');
+ const preserved=beforeAccountFence.replace(operationAdapter,'').replace(reviewedConsent,priorConsent).replace(nutritionAdapter,'').replace(deadlineAdapter,'').replace(deadlineStatus,'').replace(campaignAdapter,'').replace(timeout,timeout.split('.abortSignal')[0]).replace(/ \/\/ BEGIN isolated installment demand adapter\n[\s\S]*? \/\/ END isolated installment demand adapter\n/,'');
  const blob=crypto.createHash('sha1').update('blob '+Buffer.byteLength(preserved)+'\0').update(preserved).digest('hex');
  assert.equal(blob,'ee5814f0042b77a78d73e0ae2a13676ca27430d2');
  assert.match(shop,/const newFinancialFeatures=false;/);
