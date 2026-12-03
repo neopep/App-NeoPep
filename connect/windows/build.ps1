@@ -62,21 +62,21 @@ internal static class ConnectVersion {
         if (!(Test-Path -LiteralPath $compressor -PathType Leaf)) { throw '7-Zip oficial indisponivel para empacotar o runtime' }
         Push-Location $bundle
         try {
-            & $compressor a -tzip -mm=Deflate -mx=9 -mfb=258 -mpass=15 -mmt=2 $archive '*'
+            & $compressor a -tzip -mm=Deflate -mx=9 -mfb=258 -mpass=5 -mmt=2 $archive '*'
             if ($LASTEXITCODE) { throw 'Falha ao compactar o runtime' }
         } finally { Pop-Location }
         # Validate with the same ZIP implementation used by Installer.cs.
         $verification=$bundle+'.verify'
         try {
             [IO.Compression.ZipFile]::ExtractToDirectory($archive,$verification)
-            $original=@(Get-ChildItem -LiteralPath $bundle -Recurse -File -Force)
-            $restored=@(Get-ChildItem -LiteralPath $verification -Recurse -File -Force)
+            $original=@([IO.Directory]::EnumerateFiles($bundle,'*',[IO.SearchOption]::AllDirectories))
+            $restored=@([IO.Directory]::EnumerateFiles($verification,'*',[IO.SearchOption]::AllDirectories))
             if ($original.Count -ne $restored.Count) { throw 'Inventario do runtime divergente' }
             foreach ($entry in $original) {
-                $relative=$entry.FullName.Substring($bundle.Length+1)
+                $relative=$entry.Substring($bundle.Length+1)
                 $copy=Join-Path $verification $relative
                 if (!(Test-Path -LiteralPath $copy -PathType Leaf) -or
-                    (Get-FileHash -LiteralPath $entry.FullName).Hash -cne (Get-FileHash -LiteralPath $copy).Hash) {
+                    (Get-FileHash -LiteralPath $entry).Hash -cne (Get-FileHash -LiteralPath $copy).Hash) {
                     throw "Arquivo do runtime divergente: $relative"
                 }
             }
