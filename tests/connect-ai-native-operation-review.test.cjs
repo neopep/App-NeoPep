@@ -167,3 +167,21 @@ test('recibos legados preservam compatibilidade e a criação de série fica em 
  assert.match(document.querySelector('dialog').textContent,/Prévia disponível/);
  assert.equal(document.querySelectorAll('dialog button').length,1);
 });
+
+test('prévia App em lote apresenta horários e revisões e rejeita lotes incompletos',()=>{
+ const {proposalSummary}=browser();
+ const publications=Array.from({length:30},(_,index)=>({
+  publication_id:'00000000-0000-4000-8000-'+String(index+10).padStart(12,'0'),
+  title:'Publicação '+index,revision:index+1,planned_local:'2026-12-10T09:00'
+ }));
+ const data=proposal('app_schedule_batch',{publications});
+ const result=proposalSummary(data,context,id);
+ assert.ok(result.details.includes('Publicação 29 · 2026-12-10 09:00 (São Paulo) · Revisão: 30'));
+ assert.equal(result.previewOnly,true);
+ const first=publications[0];
+ assert.throws(()=>proposalSummary(data,{...context,publicationId:first.publication_id,revision:2},id),/versão/);
+ for(const changed of [{planned_local:'2026-02-30T09:00'},{revision:null},{publication_id:publications[1].publication_id}]){
+  assert.throws(()=>proposalSummary({...data,publications:[{...first,...changed},publications[1]]},context,id),/horários e revisões/);
+ }
+ assert.throws(()=>proposalSummary({...data,publications:[...publications,first]},context,id),/horários e revisões/);
+});

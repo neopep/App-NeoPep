@@ -63,3 +63,18 @@ Para reverter, reverter o commit que atualiza `src/cloud.js` e
 `dist/cloud.js`. As dependências SQL no manifesto são referências, com
 rollbacks nos seus pacotes originais. Conferir estado instalado antes
 de integrar e preservar a versão do Worker ativa em Produção.
+
+### Checkpoint de 3 de dezembro de 2026
+
+| Frente | Evidência local | Integração pendente |
+| --- | --- | --- |
+| Foto WhatsApp | `tests/campaign-central-production.test.cjs` executa a Central e a fila nativas renderizadas para Produção em PostgreSQL descartável. A fixture JPEG fornece a assinatura e o tamanho usados no objeto sintético de Storage. O ensaio valida legenda anexada, grupo, horário de São Paulo, visibilidade e edição do rascunho, exigência de confirmação nativa, indisponibilidade e retorno da conexão, repetição do mesmo pedido e recibo simulado do dispositivo. | Anexação pelo ChatGPT, ticket e upload reais, proposta cumulativa com revisão e TOTP do usuário e Windows físico. O ensaio não transporta bytes pelo WhatsApp. |
+| Agenda App | O editor apresenta IDs, revisões e horários de 2 a 30 publicações, rejeita duplicatas e horários inválidos e confere a revisão do item aberto. | A branch pública contém o núcleo anterior de 24 itens. Para vincular a confirmação do navegador ao RPC já integrado com limite de 30, conferir o payload real de review, arm e confirm e o envelope dos recibos. A interface local mantém a proposta em modo de prévia. |
+| Séries e substituições | Os testes existentes de revisão preservam escopo, conta, expiração, TOTP e consulta de recibo perdido. | Conferir os contratos do RPC cumulativo para criação e substituição de séries App, substituição WhatsApp, cancelamento e substituição de agenda App. |
+| Mídias | A suíte cobre as regressões existentes de álbuns, galerias, legendas e Biblioteca. | Transferência de arquivos grandes pelo host e validação com o executor físico. Aproveitar o ensaio anterior do Storage v1.28.0. |
+
+Para repetir as verificações dirigidas, execute
+`node --test tests/campaign-central-production.test.cjs tests/connect-ai-native-operation-review.test.cjs`
+na raiz. Execute as suítes App e MCP antes da integração. Este delta não
+adiciona SQL de instalação. Para reverter a interface, reverta o commit de
+revisão do lote e mantenha os contratos nativos já instalados.

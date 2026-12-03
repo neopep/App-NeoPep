@@ -109,10 +109,14 @@ test('Central oficial preserva propriedade, isolamento, idempotência e cancelam
    assert (select count(*) from neo_private.campaign_wa_rich_messages where state='waiting')=0;
   `));
   await apply('tests/campaign-manual-delete.sql');
+  const jpeg=fs.readFileSync('tests/fixtures/campaign-synthetic/fixture.jpg');
+  assert.equal(jpeg.readUInt16BE(0),0xffd8);
+  await db.query("select set_config('fixture.jpeg_size',$1,false)",[String(jpeg.length)]);
+  await apply('tests/fixtures/campaign-synthetic/photo-native.sql');
   await apply('release/campaign-central/postflight.sql');
   await apply('release/campaign-central/rollback.sql');
   const {rows}=await db.query(`select not has_function_privilege('authenticated','public.neo_campaign_central_v1(text,jsonb)','execute') as revoked,
-   (select count(*)::int from neo_private.campaign_wa_rich_batches)=8 as preserved`);
+   (select count(*)::int from neo_private.campaign_wa_rich_batches)=10 as preserved`);
   assert.deepEqual(rows,[{revoked:true,preserved:true}]);
  }catch(error){delete error.query;throw error;}
  finally{await db.close();}

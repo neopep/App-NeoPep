@@ -378,6 +378,7 @@
   app_series_create:['Preparar série App','Cria ocorrências como rascunhos.'],
   app_series_replace:['Revisar substituição de série App','Confira as ocorrências antigas e novas.'],
   wa_series_replace:['Revisar substituição de série WhatsApp','Confira as ocorrências antigas e novas.'],
+  app_schedule_batch:['Revisar agendamento em lote App','Confira a versão e o horário de cada publicação.'],
   app_schedule_cancel:['Revisar cancelamento do agendamento App','Confira a publicação e o horário que será cancelado.'],
   app_schedule_replace:['Revisar substituição do agendamento App','Confira o horário antigo e o novo.']
  };
@@ -387,8 +388,11 @@
   uncertain:'Resultado incerto'};
  const validCount=value=>Number.isSafeInteger(value)&&value>=0;
  const operationUuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
- const reviewedDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)&&
-  Number.isFinite(Date.parse(value+'-03:00'));
+ function reviewedDate(value){
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)||value.startsWith('0000'))return false;
+  const date=new Date(value+'Z');
+  return Number.isFinite(date.getTime())&&date.toISOString().slice(0,16)===value;
+ }
  function matchesOperationReceipt(result,proposal,spec){
   if(!result||!spec[2]||(result.state!==spec[2]&&!(result.state==='registered'&&result.action===proposal.action)))return false;
   if(seriesActions.has(proposal.action))return result.state===spec[2]&&result.action===proposal.action&&
@@ -407,8 +411,14 @@
    spec=previewOnly?upcomingReview[action]:operationLabels[action];
   if((!previewOnly&&!Object.hasOwn(operationLabels,action))||action.startsWith('app_')!==(channel==='app')||
     proposal.id!==id||proposal.campaign_id!==campaignId)throw Error('Proposta incompatível.');
-  if(publicationId&&(proposal.publication_id||action==='schedule_batch')){
-   const items=action==='schedule_batch'?proposal.publications:[proposal];
+  const appBatch=action==='app_schedule_batch';
+  const batch=appBatch||action==='schedule_batch';
+  if(appBatch&&(!Array.isArray(proposal.publications)||proposal.publications.length<2||proposal.publications.length>30||
+    new Set(proposal.publications.map(item=>item?.publication_id?.toLowerCase?.())).size!==proposal.publications.length||
+    proposal.publications.some(item=>!operationUuid.test(item?.publication_id||'')||!validCount(item?.revision)||!reviewedDate(item?.planned_local))))
+   throw Error('A proposta não informa os horários e revisões do lote.');
+  if(publicationId&&(proposal.publication_id||batch)){
+   const items=batch?proposal.publications:[proposal];
    if(!Array.isArray(items)||!items.some(item=>item.publication_id===publicationId&&item.revision===revision))
     throw Error('Revise a publicação e a versão atuais.');
   }
@@ -436,7 +446,8 @@
    context.publications?.find(item=>item.id===proposal.publication_id)?.title||proposal.title||proposal.publication_id;
   const when=value=>typeof value==='string'?value.replace('T',' ')+' (São Paulo)':'';
   const content=item=>[
-   item.title,when(item.planned_local),
+   item.title||(appBatch?item.publication_id:null),when(item.planned_local),
+   appBatch&&validCount(item.revision)?'Revisão: '+item.revision:null,
    ...(item.destinations||[]),...(item.messages||[])
   ].filter(Boolean).join(' · ');
   return {spec,deadline,previewOnly,destructive:action.includes('delete')||action.endsWith('_archive')||series,
