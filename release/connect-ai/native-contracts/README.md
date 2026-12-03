@@ -167,3 +167,28 @@ exigência de TOTP (claims sintéticas), a rejeição de revisão alterada,
 o rollback do segundo item e a confirmação concorrente com um único
 recibo persistido. A Central e a autenticação desse ensaio são fixtures.
 O código privado usado no ensaio não faz parte deste commit.
+
+### Continuação sobre 5abb095d, com Worker v58 como referência
+
+- Publicação e agendamento WhatsApp exigem publicação, revisão,
+  grupos e mensagens válidos. O agendamento precisa da data local.
+  A interface lista grupos e mensagens separadamente e requer UUID de
+  lote no recibo. O fluxo manual não usa essa validação.
+- Ao adaptar galeria para referência comercial, a prévia de cópia
+  informa quantas fotos e legendas individuais ficam na origem. A
+  aprovação continua vinculada ao snapshot e às opções de adaptação.
+  A contagem não declara equivalência visual.
+- O ensaio privado de lote em PostgreSQL 16 confirmou revisão, arm,
+  sessão, claims TOTP sintéticas, rollback e concorrência. O conjunto
+  privado de gestão também passou com RPC simulado. Os resultados
+  não substituem o aceite de execução nativa de todas as operações.
+- O SQL privado de partes disponível para ensaio rejeita 2 MiB.
+  A 1 MiB, o ensaio com 114 partes aceitou retomada fora de ordem
+  e repetição, montou o SHA-256 esperado e recuperou resposta perdida
+  sem outro upload. PGlite serializou as chamadas, sem prova de
+  concorrência com múltiplas conexões para esse fluxo. O Storage
+  foi simulado. Nenhum limite do Worker foi alterado.
+- O manifesto `manifest-v58.json` reúne a ordem de dependências,
+  os hashes e o rollback. O delta da Central e a definição candidata
+  de cópia podem ser revertidos independentemente. Não remover os
+  pins de objetos já retidos ao desativar cópias.

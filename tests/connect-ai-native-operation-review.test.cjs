@@ -210,7 +210,7 @@ test('revisão de foto mostra legenda, grupo e horário antes de pedir TOTP',asy
    assert.equal(channel,'whatsapp');
    assert.equal(current(),true);
    phases.push('confirm');
-   return {state:'registered',action,campaign_id:campaignId,publication_id:publicationId,revision:2};
+   return {state:'registered',action,campaign_id:campaignId,publication_id:publicationId,revision:2,batch_id:id};
   }};
   await reviewConnectOperation(cloud,{...context,channel:'whatsapp',publicationId,revision:2},document.querySelector('button'));
   const dialog=document.querySelector('dialog');
@@ -325,4 +325,21 @@ test('consulta recibo após expiração ocorrida durante a confirmação e mant�
   await tick();
  }finally{Date.now=now;}
  assert.deepEqual({checks,attempts,saved},{checks:2,attempts:1,saved:1});
+});
+
+test('foto só pode ser aprovada com grupos, conteúdo, horário e recibo válidos',()=>{
+ const {proposalSummary,matchesOperationReceipt}=browser();
+ const wa={...context,channel:'whatsapp',publicationId,revision:4};
+ const p=proposal('schedule',{publication_id:publicationId,revision:4,
+  planned_local:'2026-12-09T14:00',destinations:['Grupo fictício'],
+  messages:['[image/jpeg · SHA-256 '+ 'a'.repeat(64) +'] Legenda fictícia']});
+ const review=proposalSummary(p,wa,id);
+ assert.ok(review.details.includes('Grupo: Grupo fictício'));
+ assert.ok(review.details.some(line=>line.startsWith('Mensagem 1: [image/jpeg')));
+ for(const invalid of [{destinations:[]},{messages:['  ']},{planned_local:'2026-02-30T09:00'},
+  {publication_id:null},{revision:null}]){
+  assert.throws(()=>proposalSummary({...p,...invalid},wa,id),/publicação|grupos|versão/);
+ }
+ assert.equal(matchesOperationReceipt({state:'registered'},p,review.spec),false);
+ assert.equal(matchesOperationReceipt({state:'registered',batch_id:id},p,review.spec),true);
 });

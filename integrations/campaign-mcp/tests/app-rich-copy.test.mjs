@@ -216,6 +216,8 @@ test('candidate App save and native copy preserve verified media and reject drif
   await setBlocks([gallery,captionMarker,cover]);
   const referencePreview=await retain('preview',referenceInput);
   assert.equal(referencePreview.adaptedGalleries,1);
+  assert.equal(referencePreview.omittedGalleryPhotos,1);
+  assert.equal(referencePreview.omittedGalleryCaptions,1);
   assert.equal(referencePreview.adaptedLibraryCovers,1);
   const referenceArgs={...referenceInput,fingerprint:referencePreview.fingerprint,confirmed:true};
   await retain('reserve',referenceArgs);

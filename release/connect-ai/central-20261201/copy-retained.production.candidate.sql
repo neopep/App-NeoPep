@@ -47,6 +47,10 @@ declare
  reference_cover boolean;
  adapted_galleries integer:=0;
  adapted_covers integer:=0;
+ gallery_photos integer:=0;
+ gallery_captions integer:=0;
+ photo_count integer;
+ caption_count integer;
 begin
  if actor is null or auth.jwt()->>'iss' is distinct from 'https://cpslafpzjtbpmoxxysaa.supabase.co/auth/v1'
  or neo_private.campaign_admin_allowed() is distinct from true then raise exception 'copy_forbidden' using errcode='42501';end if;
@@ -166,6 +170,15 @@ begin
   revisions:=revisions||jsonb_build_array(jsonb_build_object('id',item.id,'revision',v.revision,'hash',encode(sha256(convert_to(v.draft::text,'UTF8')),'hex')));
   draft:=jsonb_build_object('title',v.draft->>'title','audience','all','groups','[]'::jsonb,'planned_local','','timezone','America/Sao_Paulo','blocks',v.draft->'blocks');
   blocks:=draft->'blocks';
+  select count(*)::integer,count(*) filter(where nullif(btrim(photo->>'caption'),'') is not null)::integer
+   into photo_count,caption_count
+   from jsonb_array_elements(blocks) b
+   cross join lateral jsonb_array_elements(
+    case when b->>'type'='product_draft' and jsonb_typeof(b->'product_media')='array'
+     then b->'product_media' else '[]'::jsonb end
+   ) photo;
+  gallery_photos:=gallery_photos+photo_count;
+  gallery_captions:=gallery_captions+caption_count;
   if exists(select 1 from jsonb_array_elements(blocks) b where b ? 'album_id') and not sequential_album
    then raise exception 'copy_album_approval_required' using errcode='22023';end if;
   if exists(select 1 from jsonb_array_elements(blocks) b where b->>'id' ~ '^(01432001|01432002)-') then
@@ -228,6 +241,7 @@ begin
  fingerprint:=encode(sha256(convert_to(jsonb_build_array(actor,p_connection,request_key,src,source_channel,source_title,sequential_album,fold_captions,reference_gallery,reference_cover,revisions)::text,'UTF8')),'hex');
  if p_phase='preview' then return jsonb_build_object('fingerprint',fingerprint,'publications',jsonb_array_length(plan),
    'media',jsonb_array_length(media),'sequentialAlbum',sequential_album,'foldCaptions',fold_captions,'referenceGallery',reference_gallery,'referenceLibraryCover',reference_cover,'adaptedGalleries',adapted_galleries,'adaptedLibraryCovers',adapted_covers,
+   'omittedGalleryPhotos',gallery_photos,'omittedGalleryCaptions',gallery_captions,
    'galleryAdaptation','A referência ao produto mantém o texto e a autorização nativa. Fotos, artes e legendas individuais da galeria ficam na origem.',
    'coverAdaptation','A referência à Biblioteca mantém a legenda e o acesso autorizado. A capa anexada fica na origem.');end if;
  if fingerprint is distinct from p_data->>'fingerprint' or p_data->'confirmed' is distinct from 'true'::jsonb

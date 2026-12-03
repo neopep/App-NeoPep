@@ -392,6 +392,9 @@
   const date=new Date(value+'Z');
   return Number.isFinite(date.getTime())&&date.toISOString().slice(0,16)===value;
  }
+ const whatsappDelivery=new Set(['publish','schedule']);
+ const hasReviewText=items=>Array.isArray(items)&&items.length>0&&
+  items.every(value=>typeof value==='string'&&value.trim().length>0);
  const scheduleChanges=new Set(['app_schedule_cancel','app_schedule_replace']);
  const seriesChanges=new Set(['app_series_create','app_series_replace','wa_series_replace']);
  const isUuid=value=>typeof value==='string'&&operationUuid.test(value);
@@ -431,6 +434,7 @@
   if(seriesActions.has(proposal.action))return result.state===spec[2]&&result.action===proposal.action&&
    result.campaign_id===proposal.campaign_id&&result.series_id===proposal.series_id&&validCount(result.affected_count)&&
    (proposal.action==='app_series_cancel'||result.retained_count!==undefined?validCount(result.retained_count):true);
+  if(whatsappDelivery.has(action)&&!isUuid(result.batch_id))return false;
   const stableFields=['action','campaign_id','publication_id','series_id','revision','proposal_id'];
   if(proposal.action==='cancel')stableFields.push('batch_id');
   return stableFields.every(key=>{
@@ -462,6 +466,11 @@
   const series=seriesActions.has(action);
   if(((channel==='app'||series||seriesChange||draftManagement.has(action))&&(!Number.isFinite(deadline)||!/^[a-f0-9]{64}$/i.test(proposal.fingerprint||'')))||
     (proposal.expires_at!=null&&!(deadline>now)))throw Error('Proposta expirada ou incompleta.');
+  const waDelivery=whatsappDelivery.has(action);
+  if(waDelivery&&(!isUuid(proposal.publication_id)||!validRevision(proposal.revision)||
+    !hasReviewText(proposal.destinations)||!hasReviewText(proposal.messages)||
+    (action==='schedule'&&!reviewedDate(proposal.planned_local))))
+   throw Error('Confira a publicação, os grupos, o conteúdo e o horário da proposta.');
   const management=draftManagement.has(action);
   const knownTitle=proposal.campaign_title||context.campaignTitle||(management?proposal.title:null);
   const expected=proposal.expected_state??(typeof proposal.expected_enabled==='boolean'?
@@ -501,7 +510,7 @@
   const content=item=>[
    item.title||(appBatch?item.publication_id:null),when(item.planned_local),
    appBatch&&validCount(item.revision)?'Revisão: '+item.revision:null,
-   ...(item.destinations||[]),...(item.messages||[])
+   ...(waDelivery?[]:[...(item.destinations||[]),...(item.messages||[])])
   ].filter(Boolean).join(' · ');
   return {spec,deadline,destructive:scheduleChange||seriesChange||action.includes('delete')||action.endsWith('_archive')||series,
    details:[
@@ -519,6 +528,8 @@
     proposal.new_local&&'Novo horário: '+when(proposal.new_local),
     proposal.batch_id&&'Lote: '+proposal.batch_id,
     ...[proposal,...(items||[])].map(content),
+    ...(waDelivery?proposal.destinations.map(group=>'Grupo: '+group):[]),
+    ...(waDelivery?proposal.messages.map((message,index)=>'Mensagem '+(index+1)+': '+message):[]),
     ...(appBatch?items.flatMap(item=>[
      'Público de '+item.title+': '+item.settings.audience,
      item.settings.audience==='users'?null:(item.settings.targets||[]).join(', '),
