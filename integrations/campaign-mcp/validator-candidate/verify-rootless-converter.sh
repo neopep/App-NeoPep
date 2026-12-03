@@ -5,7 +5,7 @@ docker=(docker --context rootless)
 dir=integrations/campaign-mcp/validator-candidate
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-"${docker[@]}" build -f "$dir/Dockerfile.jpeg-base" --iidfile "$tmp/base-id" "$dir"
+"${docker[@]}" build --secret id=apt_ca,src=/etc/ssl/certs/ca-certificates.crt -f "$dir/Dockerfile.jpeg-base" --iidfile "$tmp/base-id" "$dir"
 # Resolve the tagged base to its immutable local ID before building the converter.
 base=$(cat "$tmp/base-id")
 "${docker[@]}" tag "$base" "neopep-jpeg-base:${base#sha256:}"

@@ -19,9 +19,9 @@ jobs:
         run: |
           set -euo pipefail
           recipe=integrations/campaign-mcp/validator-candidate
-          if ! docker build --progress=plain -f "$recipe/Dockerfile.jpeg-base" -t neo-jpeg-base-ci "$recipe" > "$RUNNER_TEMP/jpeg-build" 2>&1; then
+          if ! docker build --progress=plain --secret id=apt_ca,src=/etc/ssl/certs/ca-certificates.crt -f "$recipe/Dockerfile.jpeg-base" -t neo-jpeg-base-ci "$recipe" > "$RUNNER_TEMP/jpeg-build" 2>&1; then
             tail -35 "$RUNNER_TEMP/jpeg-build"
-            error=$(grep -E 'Unable to locate|was not found|^#[0-9]+ .*E: ' "$RUNNER_TEMP/jpeg-build" | tail -1)
+            error=$(grep -m 1 -E 'Failed to fetch|Certificate verification failed|was not found|^#[0-9]+ .*E: ' "$RUNNER_TEMP/jpeg-build" || true)
             echo "::error::${error:-Digest-pinned base build failed}"
             exit 1
           fi
