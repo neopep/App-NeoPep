@@ -58,11 +58,26 @@ def validate(mime,data):
         return bounded_run(['docker','--context','rootless',*args[1:]],**kwargs)
     return candidate_receipt(R2,info[0],mime,data,run=rootless)
 
+def candidate_conversion_handler(handler):
+    image = os.environ.get('NEO_PRODUCTION_CONVERSION_IMAGE_ID')
+    if not image:
+        return handler
+    try:
+        from conversion_gateway import make_sandbox_converter, with_conversion
+        return with_conversion(
+            handler, convert=make_sandbox_converter(image), validate=validate,
+            conversion_enabled=lambda: os.environ.get('NEO_PRODUCTION_CONVERSION_HOMOLOGATED') == '1'
+            and os.environ.get('NEO_PRODUCTION_CONVERSION_ENABLED') == '1')
+    except (ImportError, ValueError):
+        # Misconfigured optional conversion never prevents /validate startup.
+        return handler
+
 def serve():
     require(os.geteuid()!=0,'regular user required')
     from production_gateway import credential,ready
     from operational_gateway import BoundedServer,make_operational_handler
     handler=make_operational_handler(credential(),ready=ready,validate=validate,enabled=enabled)
+    handler = candidate_conversion_handler(handler)
     with BoundedServer(('127.0.0.1',8790),handler) as server:
         server.serve_forever()
 

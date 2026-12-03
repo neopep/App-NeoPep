@@ -92,3 +92,58 @@ Rollback: fechar o gate de conversão, remover a extensão da composição
 do handler e voltar ao validador anterior. Preservar tickets e
 recibos já certificados. A retirada da rota não modifica objetos
 armazenados. O caminho JPEG original continua usando /validate.
+
+## Evidências de homologação local
+
+O daemon Docker era rootless. A imagem diagnóstica usou Node 24.22.1
+(Debian 13) e binários locais do ImageMagick 7.1.1-43. A receita
+`Dockerfile.jpeg-base` fixa o digest da imagem oficial e a versão do
+pacote ImageMagick. O proxy respondeu HTTP 403 ao repositório Debian
+durante a construção da receita. A imagem diagnóstica tem valor
+somente para os ensaios locais de runtime.
+
+O processo executou como UID 65532, com apenas loopback, capacidades
+efetivas zeradas, `NoNewPrivs=1` e escrita em `/tmp` recusada com
+`EROFS`. O comando não monta volumes nem passa credenciais.
+O daemon estava com driver de cgroups `none`. O kernel reportou
+34.359.738.368 bytes de memória, swap e processos sem limite e quota
+de quatro CPUs. O sandbox agora exige limites efetivos de 256 MiB,
+swap zero, até 32 processos e quota de até uma CPU. O ensaio estrito
+recusou a execução com saída 1 e zero bytes de stdout.
+
+O arquivo `conversion-jpeg-benchmark.json` contém 18 medições HTTP
+locais em imagens sintéticas codificadas em formatos reais. JPEG
+passou pela rota /validate e PNG/WebP pela rota /convert-jpeg.
+Foi usado o parser JPEG real com recibo de scanner simulado. Foram
+medidos separadamente conversão, parser e tempo HTTP total. O maior
+PNG de entrada tinha 4.767.786 bytes. A segunda conversão concorrente
+recebeu 503. Um corpo parcial recebeu 408 após cerca de três segundos.
+
+## Atualização candidata
+
+1. Construir a base no ambiente autorizado com acesso HTTPS ao Debian
+   e registrar a arquitetura, o digest oficial resolvido e as versões
+   efetivamente instaladas. Construir `Dockerfile.jpeg-converter` com
+   `REVIEWED_IMAGE` apontando para a base revisada pelo ID local ou digest.
+2. Validar a imagem em Docker rootless com delegação de CPU, memória,
+   swap e processos via cgroup v2. Integrar o scanner oficial já
+   aprovado por digest em VPC descartável e medir o prazo integral.
+   São necessários um host autorizado com esses limites e acesso
+   temporário ao scanner/validador oficiais via rede privada, pelo
+   operador. Usar fixtures sintéticas e preservar credenciais no host.
+3. Em uma atualização revisada, instalar `conversion_gateway.py` ao lado
+   do ponto de entrada operacional. O instalador original recusa
+   sobrescrever o arquivo operacional existente. Preservar a cópia
+   anterior e seus overrides e preparar um ponto de entrada separado.
+   Conferir os hashes do manifesto antes de ativar esse ponto de entrada.
+4. Configurar `NEO_PRODUCTION_CONVERSION_IMAGE_ID` só com o ID
+   `sha256:…` aprovado. Deixar `NEO_PRODUCTION_CONVERSION_HOMOLOGATED` e
+   `NEO_PRODUCTION_CONVERSION_ENABLED` ausentes ou zero na instalação.
+   Revalidar /validate antes de qualquer autorização da rota nova.
+5. Para reverter, fechar o gate e restaurar somente o ponto de entrada
+   e os overrides anteriores. Validar /validate e preservar o Storage
+   e os recibos. Nenhuma atualização do serviço foi aplicada neste ensaio.
+
+O contrato HTTP foi exercitado localmente. A chamada pelo cliente
+privado do ChatGPT, a latência do scanner oficial e a passagem pela
+VPC continuam pendentes de homologação.

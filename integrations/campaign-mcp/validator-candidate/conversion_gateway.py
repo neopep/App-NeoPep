@@ -21,7 +21,7 @@ def sandbox_command(image, name, mime):
             '--name', name, '--network=none', '--read-only', '--cap-drop=ALL',
             '--security-opt=no-new-privileges', '--pids-limit=32', '--memory=256m',
             '--memory-swap=256m', '--cpus=1', '--user=65532:65532',
-            '--log-driver=none', '-i', image, mime]
+            '--log-driver=none', '--env', 'NEO_REQUIRE_CGROUP_LIMITS=1', '-i', image, mime]
 
 
 def run_bounded(args, raw, timeout):

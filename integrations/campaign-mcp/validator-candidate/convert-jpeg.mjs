@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import {crc32} from 'node:zlib';
 import {convertCampaignImage} from '../../../connect/whatsapp-lab/image-to-jpeg.mjs';
 
@@ -31,7 +32,18 @@ function checkContainer(data,format){
  throw Error();
 }
 
+function requireResourceLimits(){
+ const read=file=>readFileSync('/sys/fs/cgroup/'+file,'utf8').trim();
+ const positive=value=>/^\d+$/.test(value)&&Number.isSafeInteger(Number(value))&&Number(value)>0;
+ const memory=read('memory.max'),pids=read('pids.max'),swap=read('memory.swap.max');
+ const [cpu,period]=read('cpu.max').split(/\s+/);
+ if(process.getuid?.()!==65532||!positive(memory)||Number(memory)>256*1024*1024||
+  !positive(pids)||Number(pids)>32||swap!=='0'||
+  !positive(cpu)||!positive(period)||Number(cpu)>Number(period))throw Error();
+}
+
 try{
+ if(process.env.NEO_REQUIRE_CGROUP_LIMITS==='1')requireResourceLimits();
  if(!Object.hasOwn(allowed,mime))throw Error();
  const chunks=[];
  let size=0;

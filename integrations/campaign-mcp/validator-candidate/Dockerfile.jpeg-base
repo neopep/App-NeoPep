@@ -1,0 +1,10 @@
+FROM node:24.22.1-trixie-slim@sha256:89c5244bc22a9bc3287d89ebc7e49b9cb5bb84cd40e6175ac3421d5a9f68b95a
+
+RUN --mount=type=secret,id=apt_ca \
+    if [ -r /run/secrets/apt_ca ]; then printf 'Acquire::https::CaInfo "/run/secrets/apt_ca";\n' > /etc/apt/apt.conf.d/99local-ca; fi \
+    && sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update -o APT::Update::Error-Mode=any \
+    && apt-get install -y --no-install-recommends imagemagick-7.q16=8:7.1.1.43+dfsg1-1+deb13u13 \
+    && rm -rf /var/lib/apt/lists/* /etc/apt/apt.conf.d/99local-ca \
+    && test "$(node --version)" = v24.22.1 \
+    && /usr/bin/magick -version

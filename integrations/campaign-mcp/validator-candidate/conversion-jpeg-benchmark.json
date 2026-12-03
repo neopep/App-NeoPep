@@ -1,0 +1,187 @@
+{
+  "scanner": "simulated_receipt_real_jpeg_parser",
+  "measurements": [
+    {
+      "fixture": "small",
+      "mime": "image/jpeg",
+      "input_bytes": 128545,
+      "response_bytes": 200,
+      "http_total_ms": 7.62,
+      "conversion_ms": 0,
+      "jpeg_parser_ms": 4.99,
+      "other_http_ms": 2.63
+    },
+    {
+      "fixture": "small",
+      "mime": "image/jpeg",
+      "input_bytes": 128545,
+      "response_bytes": 200,
+      "http_total_ms": 6.93,
+      "conversion_ms": 0,
+      "jpeg_parser_ms": 4.76,
+      "other_http_ms": 2.17
+    },
+    {
+      "fixture": "small",
+      "mime": "image/jpeg",
+      "input_bytes": 128545,
+      "response_bytes": 200,
+      "http_total_ms": 5.19,
+      "conversion_ms": 0,
+      "jpeg_parser_ms": 4.2,
+      "other_http_ms": 0.99
+    },
+    {
+      "fixture": "small",
+      "mime": "image/png",
+      "input_bytes": 692554,
+      "response_bytes": 179857,
+      "http_total_ms": 126.55,
+      "conversion_ms": 120.52,
+      "jpeg_parser_ms": 3.38,
+      "other_http_ms": 2.65
+    },
+    {
+      "fixture": "small",
+      "mime": "image/png",
+      "input_bytes": 692554,
+      "response_bytes": 179857,
+      "http_total_ms": 80.14,
+      "conversion_ms": 75.19,
+      "jpeg_parser_ms": 2.97,
+      "other_http_ms": 1.98
+    },
+    {
+      "fixture": "small",
+      "mime": "image/png",
+      "input_bytes": 692554,
+      "response_bytes": 179857,
+      "http_total_ms": 116.87,
+      "conversion_ms": 104.23,
+      "jpeg_parser_ms": 6.88,
+      "other_http_ms": 5.76
+    },
+    {
+      "fixture": "small",
+      "mime": "image/webp",
+      "input_bytes": 139088,
+      "response_bytes": 168510,
+      "http_total_ms": 95.3,
+      "conversion_ms": 90.2,
+      "jpeg_parser_ms": 2.65,
+      "other_http_ms": 2.45
+    },
+    {
+      "fixture": "small",
+      "mime": "image/webp",
+      "input_bytes": 139088,
+      "response_bytes": 168510,
+      "http_total_ms": 110.66,
+      "conversion_ms": 106.07,
+      "jpeg_parser_ms": 2.63,
+      "other_http_ms": 1.96
+    },
+    {
+      "fixture": "small",
+      "mime": "image/webp",
+      "input_bytes": 139088,
+      "response_bytes": 168510,
+      "http_total_ms": 87.51,
+      "conversion_ms": 83.4,
+      "jpeg_parser_ms": 2.67,
+      "other_http_ms": 1.44
+    },
+    {
+      "fixture": "large",
+      "mime": "image/jpeg",
+      "input_bytes": 586135,
+      "response_bytes": 200,
+      "http_total_ms": 25.05,
+      "conversion_ms": 0,
+      "jpeg_parser_ms": 22.66,
+      "other_http_ms": 2.39
+    },
+    {
+      "fixture": "large",
+      "mime": "image/jpeg",
+      "input_bytes": 586135,
+      "response_bytes": 200,
+      "http_total_ms": 15.82,
+      "conversion_ms": 0,
+      "jpeg_parser_ms": 13.67,
+      "other_http_ms": 2.15
+    },
+    {
+      "fixture": "large",
+      "mime": "image/jpeg",
+      "input_bytes": 586135,
+      "response_bytes": 200,
+      "http_total_ms": 13.38,
+      "conversion_ms": 0,
+      "jpeg_parser_ms": 11.42,
+      "other_http_ms": 1.96
+    },
+    {
+      "fixture": "large",
+      "mime": "image/png",
+      "input_bytes": 4767786,
+      "response_bytes": 972134,
+      "http_total_ms": 328.75,
+      "conversion_ms": 303.12,
+      "jpeg_parser_ms": 16.72,
+      "other_http_ms": 8.91
+    },
+    {
+      "fixture": "large",
+      "mime": "image/png",
+      "input_bytes": 4767786,
+      "response_bytes": 972134,
+      "http_total_ms": 222.71,
+      "conversion_ms": 199.53,
+      "jpeg_parser_ms": 16.04,
+      "other_http_ms": 7.14
+    },
+    {
+      "fixture": "large",
+      "mime": "image/png",
+      "input_bytes": 4767786,
+      "response_bytes": 972134,
+      "http_total_ms": 195.61,
+      "conversion_ms": 172.14,
+      "jpeg_parser_ms": 15.72,
+      "other_http_ms": 7.75
+    },
+    {
+      "fixture": "large",
+      "mime": "image/webp",
+      "input_bytes": 633352,
+      "response_bytes": 895605,
+      "http_total_ms": 175.19,
+      "conversion_ms": 156.43,
+      "jpeg_parser_ms": 14.32,
+      "other_http_ms": 4.44
+    },
+    {
+      "fixture": "large",
+      "mime": "image/webp",
+      "input_bytes": 633352,
+      "response_bytes": 895605,
+      "http_total_ms": 167.79,
+      "conversion_ms": 149.17,
+      "jpeg_parser_ms": 15.94,
+      "other_http_ms": 2.67
+    },
+    {
+      "fixture": "large",
+      "mime": "image/webp",
+      "input_bytes": 633352,
+      "response_bytes": 895605,
+      "http_total_ms": 155.02,
+      "conversion_ms": 138.37,
+      "jpeg_parser_ms": 13.93,
+      "other_http_ms": 2.72
+    }
+  ],
+  "busy_ms": 1.14,
+  "partial_body_timeout_ms": 3016.51
+}
