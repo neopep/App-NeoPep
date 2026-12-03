@@ -43,3 +43,7 @@ assinada 0.2.37 continua separada. O PR #99 segue com evidências autenticadas
 pendentes. O dossiê de liberação, rollback, ensaio físico e a consulta
 somente leitura para conferir compatibilidade estão em
 `release/connect-0238/`. Não houve disparo, deploy, SQL remoto ou merge.
+
+### Evidências autenticadas
+
+O mapa comum de pendências dos PRs #98 e #99 e a verificação do artefato Windows estão em `release/connect-0238/EVIDENCIAS.md`. Ambos os gates permanecem NO-GO.
