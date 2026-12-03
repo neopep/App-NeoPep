@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           recipe=integrations/campaign-mcp/validator-candidate
-          if ! docker build --progress=plain --secret id=apt_ca,src=/etc/ssl/certs/ca-certificates.crt -f "$recipe/Dockerfile.jpeg-base" -t neo-jpeg-base-ci "$recipe" > "$RUNNER_TEMP/jpeg-build" 2>&1; then
+          if ! docker build --progress=plain --network=host --secret id=apt_ca,src=/etc/ssl/certs/ca-certificates.crt -f "$recipe/Dockerfile.jpeg-base" -t neo-jpeg-base-ci "$recipe" > "$RUNNER_TEMP/jpeg-build" 2>&1; then
             tail -35 "$RUNNER_TEMP/jpeg-build"
             error=$(grep -m 1 -E 'Failed to fetch|Certificate verification failed|was not found|^#[0-9]+ .*E: ' "$RUNNER_TEMP/jpeg-build" || true)
             echo "::error::${error:-Digest-pinned base build failed}"
@@ -62,6 +62,7 @@ jobs:
             grep -E 'ERROR|failed|denied|not permitted|missing' "$RUNNER_TEMP/neo-rootless-setup" | head -8 | while IFS= read -r line; do
               printf '::error::%s\n' "$line"
             done || true
+            echo "::error::Rootless setup exited before cgroup verification"
             exit 1
           fi
           unset DOCKER_HOST DOCKER_CONTEXT

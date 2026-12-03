@@ -151,7 +151,9 @@ VPC continuam pendentes de homologação.
 ## CI rootless e aceite com scanner oficial
 
 O workflow `connect-ai-jpeg-rootless.yml` executa apenas nesta
-branch quando a receita ou os ensaios mudam. Usa runner descartável,
+branch quando a receita ou os ensaios mudam. O build de dependências
+pode usar a rede do runner. Os testes de execução usam rede desativada.
+Usa runner descartável,
 checkout sem credencial persistida e daemon exclusivo no contexto
 `rootless`. O ensaio lê os limites diretamente do kernel e só então
 executa PNG e WebP, verifica dimensões, registra os hashes e testa
