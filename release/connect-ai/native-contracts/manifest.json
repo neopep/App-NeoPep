@@ -632,7 +632,7 @@
       "source": "src/cloud.js e dist/admin/campaign-central.js"
     },
     "central.edit_scheduled": {
-      "channel": "App/WhatsApp",
+      "channel": "WhatsApp legado",
       "rpc": "neo_campaign_central_v1",
       "action": "edit_scheduled",
       "schema": {
@@ -671,7 +671,7 @@
       "scope": "campaigns:manage",
       "totp_integration_required": true,
       "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
-      "required_state": "Revisão atual e estado permitido pela Central; não usar em lote ativo sem revisar o contrato do canal",
+      "required_state": "Pode suspender o lote anterior. Para substituição atômica usar replace_schedule quando suportado; nunca usar esta operação em sequência automática.",
       "idempotency": "Mesmo request_id com a mesma intenção quando presente; ausência de recibo exige consulta",
       "errors": {
         "42501": "acesso negado",
@@ -1614,6 +1614,82 @@
         "55000": "estado incompatível quando definido no RPC"
       },
       "source": "src/cloud.js e dist/admin/admin.js"
+    },
+    "central.replace_schedule": {
+      "channel": "App/WhatsApp formato privado",
+      "rpc": "neo_campaign_central_v1",
+      "action": "replace_schedule",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "publication_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "batch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "confirmed": {
+            "const": true
+          },
+          "editor_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channel": {
+            "enum": [
+              "app",
+              "whatsapp"
+            ]
+          },
+          "draft": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "campaign_id",
+          "publication_id",
+          "batch_id",
+          "editor_id",
+          "source_id",
+          "request_id",
+          "channel",
+          "draft",
+          "revision",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      },
+      "response": "batch_id deve corresponder ao request_id e revision deve ser inteira.",
+      "scope": "campaigns:manage",
+      "totp_integration_required": true,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": "Agendamento pendente, revisão atual e capacidade de substituição nativa habilitada. Revalidar conteúdo, destino e horário.",
+      "idempotency": "Mesmo request_id com a mesma intenção quando presente; ausência de recibo exige consulta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "dist/admin/campaign-editor.js e release/campanhas-finalizacao-014/app-lifecycle.production.candidate.sql"
     }
   },
   "native_media": {

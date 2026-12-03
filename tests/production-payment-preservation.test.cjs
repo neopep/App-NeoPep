@@ -17,7 +17,56 @@ test('produção preserva byte a byte o cliente publicado, fora do adaptador fin
  const priorConsent=" async approveConnectAI(query,proof,expires){\n  if(!api.connectAIAvailable)throw Error('Operação indisponível.');\n  const version=identityVersion,account=user?.id;\n  const {session}=ok(await need().auth.getSession());\n  if(version!==identityVersion||session?.user?.id!==account||!session?.access_token)throw Error('Entre novamente no NeoPep.');\n  const target=new URL('/oauth/authorize',connectAIHost());\n  target.search=query;\n  const response=await fetch(target,{method:'POST',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',\n   headers:{Authorization:'Bearer '+session.access_token,'X-Neo-Consent':'approve','X-Neo-Csrf':proof,'X-Neo-Expires':expires}});\n  if(!response.ok||version!==identityVersion)throw Error('Não foi possível autorizar. Reinicie pelo cliente.');\n  const {redirect}=await response.json();\n  if(version!==identityVersion)throw Error('A conta mudou.');\n  return validateConnectAIReturn(target,redirect);\n },\n";
  const reviewedConsent=" get connectAIDedicatedAvailable(){return official&&connectAIHost()==='https://connect.neopep.com.br'&&config.connectAiDedicatedConsent===true},\n async approveConnectAI(query,proof,expires,permission='approve',dedicatedPassword,captchaToken){\n  if(!api.connectAIAvailable)throw Error('Operação indisponível.');\n  const version=identityVersion,account=user?.id;\n  const {session}=ok(await need().auth.getSession());\n  if(version!==identityVersion||session?.user?.id!==account||!session?.access_token)throw Error('Entre novamente no NeoPep.');\n  const target=new URL('/oauth/authorize',connectAIHost());\n  target.search=query;\nconst scope=target.searchParams.get('scope')||'campaigns:read';\nconst parts=scope.split(' '), order=['campaigns:read','campaigns:drafts','campaigns:media','campaigns:app-drafts','campaigns:manage','campaigns:publish','connect:control'];\n  const canonical=parts.length===new Set(parts).size&&parts[0]===order[0]&&parts.every(x=>order.includes(x))&&order.filter(x=>parts.includes(x)).join(' ')===scope&&(!(parts.includes(order[2])||parts.includes(order[3]))||parts.includes(order[1]));\n  const critical=parts.some(x=>order.slice(4).includes(x));\n  const productionOnly=critical||parts.includes(order[2])||parts.includes(order[3]);\n  const action=critical?'approve_critical':parts.includes(order[3])?(parts.includes(order[2])?'approve_app_media':'approve_app_drafts'):parts.includes(order[2])?'approve_media':parts.includes(order[1])?'approve_drafts':'approve';\n  if(!canonical||target.searchParams.getAll('scope').length>1||permission!==action||!['https://connect.neopep.com.br','https://connect-teste.neopep.com.br'].includes(target.origin)||(productionOnly&&target.origin!=='https://connect.neopep.com.br'))throw Error('Permissão não autorizada.');\n  let dedicated;\n  if(dedicatedPassword!==undefined){\n   if(!api.connectAIDedicatedAvailable||!user?.email||typeof dedicatedPassword!=='string'||!dedicatedPassword)throw Error('Login dedicado indisponível.');\n   if(config.captchaRequired===true&&(typeof captchaToken!=='string'||!captchaToken))throw Error('Conclua a verificação de segurança.');\n   const credentialClient=createClient(config.supabaseUrl,config.supabasePublishableKey,{auth:{\n    persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'neo-connect-ai-dedicated'\n   }});\n   const {data,error}=await credentialClient.auth.signInWithPassword({email:user.email,password:dedicatedPassword,options:{captchaToken}});\n   dedicatedPassword=undefined;captchaToken=undefined;\n   const credential=data?.session;\n   if(error||version!==identityVersion||user?.id!==account||credential?.user?.id!==account||\n      !credential.access_token||!credential.refresh_token)throw Error('Não foi possível confirmar o login dedicado.');\n   dedicated={accessToken:credential.access_token,refreshToken:credential.refresh_token};\n  }\n    const response=await fetch(target,{...(dedicated?{body:JSON.stringify(dedicated)}:{}),method:'POST',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',\n   headers:{...(dedicated?{'X-Neo-Session-Mode':'dedicated','Content-Type':'application/json'}:{}),Authorization:'Bearer '+session.access_token,'X-Neo-Consent':permission,'X-Neo-Csrf':proof,'X-Neo-Expires':expires}});\n  if(!response.ok||version!==identityVersion)throw Error('Não foi possível autorizar. Reinicie pelo cliente.');\n  const {redirect}=await response.json();\n  if(version!==identityVersion)throw Error('A conta mudou.');\n  return validateConnectAIReturn(target,redirect);\n },\n";
  assert.equal(cloud.split(reviewedConsent).length,2,'adaptador de consentimento revisado deve ocorrer exatamente uma vez');
- const preserved=cloud.replace(reviewedConsent,priorConsent).replace(nutritionAdapter,'').replace(deadlineAdapter,'').replace(deadlineStatus,'').replace(campaignAdapter,'').replace(timeout,timeout.split('.abortSignal')[0]).replace(/ \/\/ BEGIN isolated installment demand adapter\n[\s\S]*? \/\/ END isolated installment demand adapter\n/,'');
+ // Normaliza somente os trechos exatos de isolamento de sessão revisados.
+ const accountFence="async function accountScopedRPC(name, args){\n const sdk=need(),version=identityVersion;\n const result=await sdk.rpc(name,args);\n if(version!==identityVersion)throw Error('A conta mudou.');\n return ok(result);\n}\n\n";
+ const scopedMethods=[
+  [
+    " async connectWaConnections(){if(!connectEnabled)throw Error('Canal Windows indisponível.');return accountScopedRPC('neo_connect_wa_list_connections');},",
+    " async connectWaConnections(){if(!connectEnabled)throw Error('Canal Windows indisponível.');return ok(await need().rpc('neo_connect_wa_list_connections'));},"
+  ],
+  [
+    " async connectWaGroups(connection,after=null){if(!connectEnabled)throw Error('Canal Windows indisponível.');return accountScopedRPC('neo_connect_wa_list_groups',{p_connection:connection,p_after:after,p_limit:50});},",
+    " async connectWaGroups(connection,after=null){if(!connectEnabled)throw Error('Canal Windows indisponível.');return ok(await need().rpc('neo_connect_wa_list_groups',{p_connection:connection,p_after:after,p_limit:50}));},"
+  ],
+  [
+    " async connectAdmin(action,data={}){if(!connectEnabled)throw Error('Canal Windows indisponível.');return accountScopedRPC('neo_connect_admin',{p_action:action,p_data:data});},",
+    " async connectAdmin(action,data={}){if(!connectEnabled)throw Error('Canal Windows indisponível.');return ok(await need().rpc('neo_connect_admin',{p_action:action,p_data:data}));},"
+  ],
+  [
+    " async adminOperations(section,days=30,review=null){return accountScopedRPC('neo_admin_operations',{p_section:section,p_days:days,p_review:review})},",
+    " async adminOperations(section,days=30,review=null){need();return ok(await client.rpc('neo_admin_operations',{p_section:section,p_days:days,p_review:review}))},"
+  ],
+  [
+    " async adminSystem(action='snapshot',payload={}){return accountScopedRPC('neo_admin_system',{p_action:action,p_payload:payload})},",
+    " async adminSystem(action='snapshot',payload={}){need();return ok(await client.rpc('neo_admin_system',{p_action:action,p_payload:payload}))},"
+  ],
+  [
+    " async adminSummary(){return accountScopedRPC('neo_admin_summary')},",
+    " async adminSummary(){need();return ok(await client.rpc('neo_admin_summary'))},"
+  ],
+  [
+    " async adminEngagement(filters){return accountScopedRPC('neo_admin_engagement',filters)},",
+    " async adminEngagement(filters){need();return ok(await client.rpc('neo_admin_engagement',filters))},"
+  ],
+  [
+    " async adminAudience(filters={}){return accountScopedRPC('neo_admin_audience',filters)},",
+    " async adminAudience(filters={}){need();return ok(await client.rpc('neo_admin_audience',filters))},"
+  ],
+  [
+    " async adminSignupExport(filters={}){return accountScopedRPC('neo_admin_signup_export',filters)},",
+    " async adminSignupExport(filters={}){need();return ok(await client.rpc('neo_admin_signup_export',filters))},"
+  ],
+  [
+    " async adminSignups(action,filters={}){return accountScopedRPC('neo_admin_signups',{...filters,p_action:action})},",
+    " async adminSignups(action,filters={}){need();return ok(await client.rpc('neo_admin_signups',{...filters,p_action:action}))},"
+  ]
+];
+ assert.equal(cloud.split(accountFence).length,2);
+ const beforeAccountFence=scopedMethods.reduce((source,[reviewed,previous])=>{
+  assert.equal(source.split(reviewed).length,2);
+  return source.replace(reviewed,previous);
+ },cloud.replace(accountFence,''));
+ const preserved=beforeAccountFence.replace(reviewedConsent,priorConsent).replace(nutritionAdapter,'').replace(deadlineAdapter,'').replace(deadlineStatus,'').replace(campaignAdapter,'').replace(timeout,timeout.split('.abortSignal')[0]).replace(/ \/\/ BEGIN isolated installment demand adapter\n[\s\S]*? \/\/ END isolated installment demand adapter\n/,'');
  const blob=crypto.createHash('sha1').update('blob '+Buffer.byteLength(preserved)+'\0').update(preserved).digest('hex');
  assert.equal(blob,'ee5814f0042b77a78d73e0ae2a13676ca27430d2');
  assert.match(shop,/const newFinancialFeatures=false;/);

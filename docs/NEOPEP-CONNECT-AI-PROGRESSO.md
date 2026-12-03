@@ -161,3 +161,13 @@ Ponto de corte: `docs/PONTO-DE-CORTE-20261126.md`. A publicação anterior de Te
 - O patch `release/connect-ai/frontend-teste-fe8ecb2.patch` resolve os três conflitos de frontend preservando o código da base publicada de Teste. `git apply --check --binary`, build e check passaram. O teste PWA da revisão `fe8ecb2` espera sufixo de cache `pwa-v67-agenda` e recebe `pwa-v67-agenda-loja-ofertas-2`; a falha ocorre também no checkout original. Os testes focados de PWA e SDK na branch de desenvolvimento passaram.
 - Rascunhos: revisão local em lote de até 20 edições textuais. A preparação reaproveita o contrato individual, detecta duplicação de publicação e chave de requisição e identifica rejeições por item. O MCP continua em leitura. Mídia, execução de operações em massa, destinatários, agendamento, publicação e métricas reais continuam em desenvolvimento.
 - Próxima ação: confirmar gates de plano/custo, recuperação, privilégios efetivos e cliente OAuth registrado. Solicitar autorização específica para Produção, comprovar a leitura no Windows com conta elegível e confirmar saúde oficial antes de promover Teste. Web, iPhone, Sites, Claude, Gemini e Codex mantêm ensaios separados.
+
+## Dependências nativas sobre a base publicada 5abc023c
+
+A branch `desenvolvimento/connect-ai-dependencias-nativas-20261203`
+adiciona isolamento de respostas após troca de conta no cliente dos RPCs
+administrativos e do Connect. Veja os contratos revisados, limites,
+dependências e lacunas em `release/connect-ai/native-contracts/`.
+A configuração do Worker, a integração privada, as migrações remotas
+e os disparos não fizeram parte desta rodada. O checkpoint `4821e9d`
+e seus ensaios PostgreSQL permanecem na branch de verificação da v49.
