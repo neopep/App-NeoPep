@@ -304,3 +304,40 @@ test('validação dos originais aceita 50 MiB para MP4 e MOV e mantém o limite 
  assert.equal(validCampaignFile(bytes,'video/mp4','fixture.mp4'),false);
  assert.equal(validCampaignFile(bytes.subarray(0,-1),'application/pdf','fixture.pdf'),false);
 });
+
+test('sessão registrada que trava antes de abrir volta a tentar sem outro QR',async()=>{
+ const {EventEmitter}=await import('node:events');
+ const {createBaileysProvider}=await import('../whatsapp-provider.mjs');
+ const sockets=[],timers=[],states=[];
+ const provider=await createBaileysProvider({onQr:()=>assert.fail('QR inesperado'),onState:s=>states.push(s),
+  serialized:JSON.stringify({creds:{registered:true}})},{
+  load:async()=>[{BufferJSON:{},DisconnectReason:{loggedOut:401,connectionReplaced:440},
+   default:()=>{const socket={ev:new EventEmitter(),end(){this.ended=true;}};sockets.push(socket);return socket;}},
+  {default:()=>({})}],
+  schedule:(fn,delay)=>{const token={fn,delay};timers.push(token);return token;},
+  cancel:token=>{if(token)token.cancelled=true;},random:()=>0.5
+ });
+ provider.start();
+ const opening=timers.at(-1);
+ assert.equal(opening.delay,45000);
+ opening.fn();
+ assert.equal(sockets[0].ended,true);
+ assert.equal(states.at(-1),'reconectando');
+ const retry=timers.at(-1);
+ assert.equal(retry.delay,5000);
+ provider.start();
+ assert.equal(sockets.length,1);
+ retry.fn();
+ assert.equal(sockets.length,2);
+ const secondDeadline=timers.at(-1);
+ sockets[1].ev.emit('connection.update',{connection:'open'});
+ assert.equal(secondDeadline.cancelled,true);
+ secondDeadline.fn();
+ assert.equal(states.at(-1),'conectado');
+ sockets[1].ev.emit('connection.update',{connection:'close'});
+ assert.equal(states.at(-1),'reconectando');
+ const pending=timers.at(-1);
+ provider.close();
+ pending.fn();
+ assert.equal(sockets.length,2);
+});

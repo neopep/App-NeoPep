@@ -61,4 +61,19 @@ jobs:
           $installer = Join-Path $env:RUNNER_TEMP 'connect-0215/NeoPepConnectSetup.exe'
           if (-not (Test-Path $installer)) { throw 'Installer not compiled' }
           if ((Get-FileHash -Algorithm SHA256 $installer).Hash.ToLowerInvariant() -ne $manifest.sha256) { throw 'Candidate checksum mismatch' }
-          $manifest | ConvertTo-Json | Write-Host
+          if ($manifest.files.Count -ne 5) { throw 'Incomplete candidate file list' }
+          foreach ($file in $manifest.files) {
+            $full = Join-Path (Split-Path $path) $file.name
+            if ((Get-Item -LiteralPath $full).Length -ne $file.bytes -or
+                (Get-FileHash -Algorithm SHA256 -LiteralPath $full).Hash.ToLowerInvariant() -ne $file.sha256) {
+              throw "Candidate file checksum mismatch: $($file.name)"
+            }
+          }
+          $manifest | ConvertTo-Json -Depth 4 | Write-Host
+      - name: Retain checksum manifest only
+        if: env.CONNECT_CANDIDATE_VERSION == '0.2.37'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: neopep-connect-0237-manifest
+          path: ${{ runner.temp }}/connect-0215/manifest.json
+          if-no-files-found: error

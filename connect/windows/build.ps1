@@ -78,12 +78,21 @@ internal static class ConnectVersion {
     & $csc /nologo /target:winexe /platform:x64 /codepage:65001 "/win32icon:$icon" "/out:$setup" /r:System.Windows.Forms.dll /r:System.IO.Compression.FileSystem.dll "/resource:$client,NeoPepConnect.exe" @runtimeResources $versionSource "$PSScriptRoot\ConnectProfile.cs" "$PSScriptRoot\Installer.cs"
     if ($LASTEXITCODE) { throw 'Falha ao compilar o instalador' }
     $hash = (Get-FileHash -Algorithm SHA256 $setup).Hash.ToLowerInvariant()
+    $files = @(foreach($path in @($setup,$client) + @(@($wvCore,$wvForms,$wvLoader) | ForEach-Object {
+        Join-Path $Output (Split-Path $_ -Leaf)
+    })){
+        [ordered]@{
+            name=(Split-Path $path -Leaf)
+            bytes=(Get-Item -LiteralPath $path).Length
+            sha256=(Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
+        }
+    })
     [ordered]@{
         version=$Version; profile='staging'; supported_profiles=@('staging','production'); connect_enabled=$true; commit=$commit
         updater_trust_configured=($trustResource.Count -gt 0)
         run_id=$env:GITHUB_RUN_ID; run_attempt=$env:GITHUB_RUN_ATTEMPT; file='NeoPepConnectSetup.exe'
         bytes=(Get-Item $setup).Length; sha256=$hash; platform='win-x64'; built_at=(Get-Date).ToUniversalTime().ToString('o')
-        node='24.22.1'; authenticode=(Get-AuthenticodeSignature $setup).Status.ToString()
+        files=$files; node='24.22.1'; authenticode=(Get-AuthenticodeSignature $setup).Status.ToString()
     } | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $Output 'manifest.json')
 } finally {
     Remove-Item $versionSource -Force -ErrorAction SilentlyContinue

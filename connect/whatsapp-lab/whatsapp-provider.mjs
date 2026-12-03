@@ -24,7 +24,7 @@ export async function createBaileysProvider(
  {onQr,onState,onCredentials=()=>{},onReceipt=()=>{},serialized=null},
  {load=loadModules,schedule=setTimeout,cancel=clearTimeout,random=Math.random,monitor=setInterval,stopMonitor=clearInterval}={}
 ){
- let socket=null,connected=false,closed=false,retries=0,reconnectTimer,reconnectPending=false,suspended=false,healthTimer;
+ let socket=null,connected=false,closed=false,retries=0,reconnectTimer,reconnectPending=false,suspended=false,healthTimer,openingTimer;
  const [baileys,{default:pino}]=await load();
  const {BufferJSON,DisconnectReason,proto}=baileys;
  const stored=serialized?JSON.parse(serialized,BufferJSON.reviver):null;
@@ -73,7 +73,11 @@ export async function createBaileysProvider(
   },15000);
   healthTimer?.unref?.();
  }
+ function clearOpeningDeadline(){
+  if(openingTimer!==undefined){cancel(openingTimer);openingTimer=undefined;}
+ }
  function detach(current){
+  clearOpeningDeadline();
   if(healthTimer!==undefined){stopMonitor(healthTimer);healthTimer=undefined;}
   if(!current)return;
   current.ev.removeAllListeners('connection.update');
@@ -117,6 +121,13 @@ export async function createBaileysProvider(
    shouldSyncHistoryMessage:()=>false,defaultQueryTimeoutMs:15000
   });
   socket=current;
+  if(creds.registered){
+   openingTimer=schedule(()=>{
+    if(closed||suspended||connected||socket!==current)return;
+    socket=null;detach(current);retry();
+   },45000);
+   openingTimer?.unref?.();
+  }
   current.ev.on('creds.update',save);
   // A generated message key is not delivery evidence.
   const validKey=key=>key?.fromMe===true&&/^[0-9-]{1,64}@g\.us$/.test(key.remoteJid||'')&&typeof key.id==='string'&&key.id.length>0&&key.id.length<=160;
@@ -145,14 +156,14 @@ export async function createBaileysProvider(
    if(closed||current!==socket)return;
    if(update.qr&&creds.registered){suspended=true;connected=false;socket=null;detach(current);onState('sessao_expirada');return;}
    if(update.qr)void Promise.resolve(onQr(update.qr)).catch(()=>{onState('erro');});
-   if(update.connection==='open'){connected=true;retries=0;monitorConnection(current);onState('conectado');}
+   if(update.connection==='open'){clearOpeningDeadline();connected=true;retries=0;monitorConnection(current);onState('conectado');}
    if(update.connection!=='close')return;
    connected=false;socket=null;detach(current);
    const code=update.lastDisconnect?.error?.output?.statusCode;
-   if(code===DisconnectReason.loggedOut||code===DisconnectReason.badSession){
+   if(code!=null&&(code===DisconnectReason.loggedOut||code===DisconnectReason.badSession)){
     closed=true;keys.clear();onCredentials(null);onState('revogado');return;
    }
-   if(code===DisconnectReason.connectionReplaced){suspended=true;onState('sessao_substituida');return;}
+   if(code!=null&&code===DisconnectReason.connectionReplaced){suspended=true;onState('sessao_substituida');return;}
    retry();
   });
  }
