@@ -7,7 +7,7 @@ const profile=readFileSync('connect/windows/ConnectProfile.cs','utf8');
 
 test('diagnóstico diferencia leitura DPAPI, credencial e processamento de eventos sem apagar cofre',()=>{
  assert.match(source,/string phase="LEITURA";[\s\S]*?string existing=OpenVault\(\);[\s\S]*?phase="INICIALIZACAO"/);
- assert.match(source,/string phase="ENVELOPE";[\s\S]*?phase="CREDENCIAL";/);
+ assert.match(source,/string phase="IPC-CONTEUDO";[\s\S]*?phase="CREDENCIAL";/);
  assert.match(source,/phase="ESTADO";/);
  assert.match(source,/phase="GRUPOS";/);
  assert.match(source,/RecordSafeDiagnostic\(phase,error\)/);
@@ -35,3 +35,21 @@ test('cofres isolados; envio manual oficial bloqueado, mas heartbeat seguro perm
  assert.match(source,/get \{ return !closing&&!forgetting&&ready/);
 });
 
+
+
+test('envelope inválido é isolado e não reinicia o processo nem altera o cofre',()=>{
+ const ipc=source.split('void NoteInvalidEnvelope()')[1].split('string phase="IPC-CONTEUDO"')[0];
+ assert.match(ipc,/ipcDiagnosticRecorded/);
+ assert.match(ipc,/WA-|IPC-ENVELOPE/);
+ assert.match(ipc,/TryGetValue\("type"/);
+ assert.doesNotMatch(ipc,/StopBridge\(|RecoverBridge\(|WriteVault\(|ShowSafeFailure\(/);
+});
+
+test('recuperação persistente tem backoff e preserva os bloqueios da sessão',()=>{
+ assert.match(source,/delays=\{5,15,30,60,120,240,300\}/);
+ assert.match(source,/restartPending&&!forgetting&&DateTime\.UtcNow>=nextBridgeStart&&!HasActiveSend/);
+ assert.match(source,/recoveryBlocked\|\|accountRevoked\|\|!File\.Exists\(vault\)/);
+ assert.match(source,/localVault\["neo_reconnect_blocked"\]=recoveryBlocked/);
+ assert.match(source,/case "sessao_substituida": BlockRecovery\(\);StopBridge\(\)/);
+ assert.match(source,/automatedSend\.TrySetResult\(Tuple\.Create\("uncertain"/);
+});

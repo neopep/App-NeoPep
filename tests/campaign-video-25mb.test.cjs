@@ -23,10 +23,10 @@ test('download somente quando autorizado e com URL assinada renovada',()=>{
  assert.match(community,/libraryMediaURL\(f,true\)/);
  assert.match(community,/f.allow_download!==true\|\|t.disabled/);
 });
-test('transporte valida 25 MiB MP4 e mantém PDF em 5 MiB',async()=>{
+test('transporte Windows valida 50 MiB MP4 e mantém PDF em 5 MiB',async()=>{
  const {validCampaignFile,CAMPAIGN_FILE_MAX}=await import('../connect/whatsapp-lab/whatsapp-provider.mjs');
- const mp4=Buffer.alloc(26214400);mp4.writeUInt32BE(16,0);mp4.write('ftyp',4);
- assert.equal(CAMPAIGN_FILE_MAX,26214400);
+ const mp4=Buffer.alloc(52428800);mp4.writeUInt32BE(16,0);mp4.write('ftyp',4);
+ assert.equal(CAMPAIGN_FILE_MAX,52428800);
  assert.equal(validCampaignFile(mp4,'video/mp4','original.mp4'),true);
  assert.equal(validCampaignFile(Buffer.concat([mp4,Buffer.alloc(1)]),'video/mp4','original.mp4'),false);
  assert.equal(validCampaignFile(mp4,'application/pdf','original.pdf'),false);
@@ -52,4 +52,4 @@ test('fototeca: MP4 com MIME ausente ou QuickTime é normalizado sem mudar bytes
  assert.match(editor,/details,a,video/);
 });
 
-test('MOV original de 25 MiB, sem reclassificar MP4',async()=>{const {validCampaignFile}=await import('../connect/whatsapp-lab/whatsapp-provider.mjs');const mov=Buffer.alloc(26214400);mov.writeUInt32BE(24,0);mov.write('ftypqt  ',4);assert.equal(validCampaignFile(mov,'video/quicktime','original.mov'),true);assert.equal(validCampaignFile(mov,'video/quicktime','original.mp4'),false);assert.equal(validCampaignFile(Buffer.concat([mov,Buffer.alloc(1)]),'video/quicktime','original.mov'),false);});
+test('MOV original de 50 MiB, sem reclassificar MP4',async()=>{const {validCampaignFile}=await import('../connect/whatsapp-lab/whatsapp-provider.mjs');const mov=Buffer.alloc(52428800);mov.writeUInt32BE(24,0);mov.write('ftypqt  ',4);assert.equal(validCampaignFile(mov,'video/quicktime','original.mov'),true);assert.equal(validCampaignFile(mov,'video/quicktime','original.mp4'),false);assert.equal(validCampaignFile(Buffer.concat([mov,Buffer.alloc(1)]),'video/quicktime','original.mov'),false);});

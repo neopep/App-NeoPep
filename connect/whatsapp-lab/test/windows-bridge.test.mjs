@@ -75,13 +75,13 @@ test('provedor limita retentativas, reconecta após falha e apaga sessão revoga
  };
  const provider=await createBaileysProvider(
   {onQr:()=>{},onState:state=>states.push(state),onCredentials:value=>vault.push(value)},
-  {load:async()=>[baileys,{default:()=>({})}],schedule:(fn,delay)=>{scheduled.push({fn,delay});},cancel:()=>{}}
+  {load:async()=>[baileys,{default:()=>({})}],schedule:(fn,delay)=>{scheduled.push({fn,delay});},cancel:()=>{},random:()=>0.5}
  );
  provider.start();
  function close(code){sockets.at(-1).ev.emit('connection.update',{connection:'close',lastDisconnect:{error:{output:{statusCode:code}}}});}
  close(408);
  assert.equal(states.at(-1),'reconectando');
- assert.equal(scheduled.at(-1).delay,1000);
+ assert.equal(scheduled.at(-1).delay,5000);
  scheduled.at(-1).fn();
  sockets.at(-1).ev.emit('connection.update',{connection:'open'});
  assert.equal(states.at(-1),'conectado');
@@ -93,12 +93,30 @@ test('provedor limita retentativas, reconecta após falha e apaga sessão revoga
  assert.equal(states.at(-1),'revogado');
  assert.equal(vault.at(-1),null);
  const next=await createBaileysProvider({onQr:()=>{},onState:state=>states.push(state)},
-  {load:async()=>[baileys,{default:()=>({})}],schedule:(fn,delay)=>{scheduled.push({fn,delay});},cancel:()=>{}});
+  {load:async()=>[baileys,{default:()=>({})}],schedule:(fn,delay)=>{scheduled.push({fn,delay});},cancel:()=>{},random:()=>0.5});
  next.start();
- for(let attempt=0;attempt<5;attempt++){close(503);scheduled.at(-1).fn();}
+ for(const delay of [5000,15000,30000,60000,120000,240000,300000,300000]){
+  close(503);
+  assert.equal(states.at(-1),'reconectando');
+  const timer=scheduled.at(-1),count=sockets.length;
+  assert.equal(timer.delay,delay);
+  next.start();
+  assert.equal(sockets.length,count);
+  timer.fn();
+ }
  close(503);
- assert.equal(states.at(-1),'rede_indisponivel');
+ const pending=scheduled.at(-1),count=sockets.length;
  next.close();
+ pending.fn();
+ assert.equal(sockets.length,count);
+ const expired=await createBaileysProvider({onQr:()=>assert.fail('QR automático'),onState:state=>states.push(state),
+  onCredentials:()=>assert.fail('credencial alterada')},{load:async()=>[baileys,{default:()=>({})}]});
+ expired.start();
+ sockets.at(-1).ev.emit('connection.update',{qr:'fixture'});
+ assert.equal(states.at(-1),'sessao_expirada');
+ expired.start();
+ assert.equal(sockets.length,count+1);
+ expired.close();
 });
 
 test('IPC exige JPEG limitado e envia uma imagem apenas ao grupo solicitado',async()=>{
@@ -186,4 +204,103 @@ test('diagnostico PN/LID não exporta participantes e não confunde domínios',a
  const own=['5511999999999:3@s.whatsapp.net','12345@lid'];
  assert.deepEqual(groupDiagnostics({addressingMode:'pn',announce:true,restrict:false,participants:[{id:'999@lid',admin:'admin'},{id:'12345@lid',phoneNumber:'5511999999999@s.whatsapp.net',admin:'superadmin'}]},own),{addressing_mode:'pn',role:'superadmin',posting:'admins',settings:'all'});
  assert.deepEqual(groupDiagnostics({addressingMode:'lid',announce:false,participants:[{id:'12345@s.whatsapp.net',admin:'admin'}]},own),{addressing_mode:'lid',role:'unknown',posting:'all',settings:'unknown'});
+});
+
+test('watchdog recovers a silent socket and stops after intentional close',async()=>{
+ const {EventEmitter}=await import('node:events');
+ const {createBaileysProvider}=await import('../whatsapp-provider.mjs');
+ const timers=[],states=[],sockets=[];
+ let tick,stopped=0,queries=0;
+ const provider=await createBaileysProvider({onQr:()=>{},onState:state=>states.push(state)},{
+  load:async()=>[{BufferJSON:{},DisconnectReason:{},initAuthCreds:()=>({registered:true}),
+   default:()=>{const socket={ev:new EventEmitter(),query:()=>{queries++;return new Promise(()=>{});},end(){}};sockets.push(socket);return socket;}},{default:()=>({})}],
+  schedule:(fn,delay)=>{const timer={fn,delay};timers.push(timer);return timer;},
+  cancel:()=>{},random:()=>0.5,
+  monitor:(fn,delay)=>{assert.equal(delay,15000);tick=fn;return {};},stopMonitor:()=>{stopped++;}
+ });
+ provider.start();
+ sockets[0].ev.emit('connection.update',{connection:'open'});
+ for(let i=0;i<2;i++){
+  const attempt=tick();
+  await tick();
+  assert.equal(queries,i+1);
+  assert.equal(timers.at(-1).delay,8000);
+  timers.at(-1).fn();
+  await attempt;
+ }
+ assert.equal(stopped,1);
+ assert.equal(states.at(-1),'reconectando');
+ const retry=timers.at(-1);
+ assert.equal(retry.delay,5000);
+ provider.close();
+ retry.fn();
+ assert.equal(sockets.length,1);
+});
+
+test('bridge health reply is independent of a pending provider operation',async()=>{
+ const messages=[];
+ let finish;
+ const wait=new Promise(resolve=>{finish=resolve;});
+ const bridge=createBridge({emit:message=>messages.push(message),providerFactory:async()=>({start:()=>wait,close(){}})});
+ const connect=bridge.receive({action:'connect'});
+ await new Promise(setImmediate);
+ await bridge.receive({action:'ping'});
+ assert.deepEqual(messages.at(-1),{type:'pong',value:null});
+ finish();
+ await connect;
+ await bridge.close();
+ const count=messages.length;
+ await bridge.receive({action:'ping'});
+ assert.equal(messages.length,count);
+});
+
+test('atualização remota usa resposta correlacionada e mantém seleção fora da bridge',async()=>{
+ const events=[];
+ const id='00000000-0000-4000-8000-000000000001';
+ let read,release;
+ const bridge=createBridge({emit:event=>events.push(event),providerFactory:async hooks=>({
+  start(){hooks.onState('conectado');},close(){},
+  async listGroups(){return new Promise(resolve=>{read=true;release=resolve;});}
+ })});
+ await bridge.receive({action:'connect'});
+ const pending=bridge.receive({action:'refresh_groups',request_id:id});
+ assert.equal(read,true);
+ await bridge.receive({action:'refresh_groups',request_id:'00000000-0000-4000-8000-000000000002'});
+ assert.equal(events.at(-1).value.rows,null);
+ release([{id:'7@g.us',name:'Grupo fictício',members:4,participants:['privado']}]);
+ await pending;
+ assert.equal(events.at(-1).type,'groups_refresh_result');
+ assert.equal(events.at(-1).value.request_id,id);
+ assert.equal(events.at(-1).value.rows[0].id,'7@g.us');
+ assert.equal(Object.hasOwn(events.at(-1).value.rows[0],'participants'),false);
+ await bridge.close();
+});
+
+test('imagens individuais preservam ordem, legendas e recibos',async()=>{
+ const events=[],captions=[];
+ const bridge=createBridge({emit:event=>events.push(event),providerFactory:async hooks=>({
+  start(){hooks.onState('conectado');},close(){},
+  async sendImage(group,caption){captions.push(caption);return {messageId:'image-'+captions.length};}
+ })});
+ await bridge.receive({action:'connect'});
+ for(let index=1;index<=3;index++){
+  await bridge.receive({action:'send_image',group_jid:'7@g.us',text:'Legenda '+index,
+   image:'/9j/2Q==',request_id:'00000000-0000-4000-8000-00000000000'+index});
+ }
+ assert.deepEqual(captions,['Legenda 1','Legenda 2','Legenda 3']);
+ assert.deepEqual(events.filter(e=>e.type==='send_result').map(e=>[e.value.status,e.value.message_id]),
+  [['accepted','image-1'],['accepted','image-2'],['accepted','image-3']]);
+ await bridge.close();
+});
+
+test('validação dos originais aceita 50 MiB para MP4 e MOV e mantém o limite PDF',async()=>{
+ const {validCampaignFile,CAMPAIGN_FILE_MAX}=await import('../whatsapp-provider.mjs');
+ assert.equal(CAMPAIGN_FILE_MAX,50*1024*1024);
+ const bytes=Buffer.alloc(CAMPAIGN_FILE_MAX+1);
+ bytes.writeUInt32BE(16);
+ bytes.write('ftypqt  ',4);
+ assert.equal(validCampaignFile(bytes.subarray(0,-1),'video/mp4','fixture.mp4'),true);
+ assert.equal(validCampaignFile(bytes.subarray(0,-1),'video/quicktime','fixture.mov'),true);
+ assert.equal(validCampaignFile(bytes,'video/mp4','fixture.mp4'),false);
+ assert.equal(validCampaignFile(bytes.subarray(0,-1),'application/pdf','fixture.pdf'),false);
 });

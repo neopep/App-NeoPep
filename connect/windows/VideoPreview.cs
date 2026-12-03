@@ -8,6 +8,8 @@ using System.Threading;
 using System.Threading.Tasks;
 
 sealed partial class Connect {
+    // Both profiles use the same verified converter. Reserve it before claiming work.
+    static readonly SemaphoreSlim videoConverterGate=new SemaphoreSlim(1,1);
     bool videoPreviewBusy;
     System.Windows.Forms.Button videoToolsInstall;
     System.Windows.Forms.Label videoToolsStatus;
@@ -83,7 +85,8 @@ sealed partial class Connect {
         }
     }
     async Task PrepareVideoTools(){
-        if(provisioningVideoTools||installingUpdate||exiting||videoPreviewBusy||(sibling!=null&&sibling.videoPreviewBusy))return;
+        if(provisioningVideoTools||installingUpdate||updateRequested||exiting||videoPreviewBusy||(sibling!=null&&sibling.videoPreviewBusy))return;
+        if(!videoConverterGate.Wait(0))return;
         var runtime=Path.Combine(ConnectProfile.InstallFolder,ConnectVersion.Runtime);
         var button=videoToolsInstall;var label=videoToolsStatus;
         provisioningVideoTools=true;button.Enabled=false;
@@ -106,7 +109,7 @@ sealed partial class Connect {
         }catch{label.Text="Não foi possível preparar o conversor. Verifique a conexão e tente novamente.";}
         finally{
             if(stage!=null)try{Directory.Delete(stage,true);}catch{}
-            provisioningVideoTools=false;button.Enabled=true;
+            provisioningVideoTools=false;videoConverterGate.Release();button.Enabled=true;
         }
     }
 
@@ -166,9 +169,9 @@ sealed partial class Connect {
             }
         }
     }
-    static void ConvertPreview(string runtime,string work){
+    static void ConvertPreview(string runtime,string work,bool campaign=false){
         // Fixed local names and executable; the process receives no session credentials.
-        var start=new ProcessStartInfo(Path.Combine(runtime,"node.exe"),"video-preview-cli.mjs"){
+        var start=new ProcessStartInfo(Path.Combine(runtime,"node.exe"),campaign?"video-preview-cli.mjs campaign-native":"video-preview-cli.mjs"){
             WorkingDirectory=Path.Combine(runtime,"bridge"),UseShellExecute=false,CreateNoWindow=true,
             RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true
         };
@@ -177,7 +180,7 @@ sealed partial class Connect {
             var stdout=process.StandardOutput.ReadToEndAsync();
             var stderr=process.StandardError.ReadToEndAsync();
             process.StandardInput.WriteLine(work);process.StandardInput.Close();
-            if(!process.WaitForExit(420000)){
+            if(!process.WaitForExit(campaign?70000:420000)){
                 try{process.Kill();}catch{}
                 throw new IOException("preview_timeout");
             }
@@ -185,8 +188,27 @@ sealed partial class Connect {
             if(!Task.WaitAll(new Task[]{stdout,stderr},5000))throw new IOException("preview_pipe");
         }
     }
+    async Task<byte[]> PrepareNativeCampaignVideo(byte[] source){
+        if(source==null||source.Length<8||source.Length>50*1024*1024||provisioningVideoTools||videoPreviewBusy||(sibling!=null&&sibling.videoPreviewBusy))throw new IOException("video_conversion_unavailable");
+        var runtime=Path.Combine(ConnectProfile.InstallFolder,ConnectVersion.Runtime);
+        videoPreviewBusy=true;
+        string work=null;
+        try{
+            if(!await Task.Run(()=>PreviewToolReady(runtime)))throw new IOException("video_tools_unavailable");
+            work=Path.Combine(Folder,"campaign-video-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(work);
+            var target=Path.Combine(work,"native.mp4");
+            await Task.Run(()=>{File.WriteAllBytes(Path.Combine(work,"source.media"),source);ConvertPreview(runtime,work,true);});
+            if(!File.Exists(target)||new FileInfo(target).Length<16||new FileInfo(target).Length>16*1024*1024)throw new IOException("video_output_invalid");
+            return File.ReadAllBytes(target);
+        }finally{
+            if(work!=null)try{Directory.Delete(work,true);}catch{}
+            videoPreviewBusy=false;
+        }
+    }
     async Task TickVideoPreview(){
-        if(videoPreviewBusy||provisioningVideoTools||exiting||installingUpdate||!deviceApproved||!SessionReady())return;
+        if(videoPreviewBusy||provisioningVideoTools||exiting||installingUpdate||updateRequested||!deviceApproved||!SessionReady())return;
+        // A preview may not claim work while a campaign has reserved the converter.
+        if(!videoConverterGate.Wait(0))return;
         videoPreviewBusy=true;
         string work=null,id=null,fence=null;bool finishing=false;
         var owner=sessionOwner;var device=Value(local,"device");
@@ -229,6 +251,7 @@ sealed partial class Connect {
         }finally{
             if(work!=null)try{Directory.Delete(work,true);}catch{}
             videoPreviewBusy=false;
+            videoConverterGate.Release();
         }
     }
 }
