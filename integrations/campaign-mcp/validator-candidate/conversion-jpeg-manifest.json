@@ -9,11 +9,11 @@
     "benchmark_requests_successful": 18
   },
   "sha256": {
-    ".github/workflows/connect-ai-jpeg-rootless.yml": "9d1d9c3ceec763859d36a93d3f099da3402ca9613442765fceabfa437e0d373a",
+    ".github/workflows/connect-ai-jpeg-rootless.yml": "ccbc5fdcb45064b866774aa4f91642d64fa63c0021ced6c3197d751d17f6f12c",
     "connect/whatsapp-lab/image-to-jpeg.mjs": "ebaa42c404292ccbc8e571323c9e60045af0727fb86cb690644417d17d459d6a",
     "connect/whatsapp-lab/test/image-to-jpeg.test.mjs": "e3561a8b388febf69b2e068840bc83355014dd937f167325147ef2f2322a39c6",
     "integrations/campaign-mcp/validator-candidate/CONVERSION-JPEG.md": "2ee5a524105967eeef979f119893c4cd8a5c189a97e83b97cc0128beb90c7b71",
-    "integrations/campaign-mcp/validator-candidate/Dockerfile.jpeg-base": "4df7e14cd7768af3eea30682d13dcdcf31706f0461be86cbc84dc519e37f5b0a",
+    "integrations/campaign-mcp/validator-candidate/Dockerfile.jpeg-base": "163255d1804ac836b0bca22795ba33a93d74895c79f9cd75f5e81ebbe28455d5",
     "integrations/campaign-mcp/validator-candidate/Dockerfile.jpeg-converter": "db4eac9a1388d905e13122b63305b7979493c36eab1fb47cae9e09427adff9a0",
     "integrations/campaign-mcp/validator-candidate/benchmark_conversion.py": "e490a42f81d3bbc58fb6535f9fbffd08c454a2eeaa288b64ecd1d468e215b40d",
     "integrations/campaign-mcp/validator-candidate/conversion-jpeg-benchmark.json": "c00770c51834a0478e79c8bc4affaff841758c48fa2e25aded07ec28b7fe1fd9",

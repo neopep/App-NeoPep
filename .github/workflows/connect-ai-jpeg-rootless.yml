@@ -19,13 +19,13 @@ jobs:
         run: |
           set -euo pipefail
           recipe=integrations/campaign-mcp/validator-candidate
-          if ! docker build -f "$recipe/Dockerfile.jpeg-base" -t neo-jpeg-base-ci "$recipe" > "$RUNNER_TEMP/jpeg-build" 2>&1; then
+          if ! docker build --progress=plain -f "$recipe/Dockerfile.jpeg-base" -t neo-jpeg-base-ci "$recipe" > "$RUNNER_TEMP/jpeg-build" 2>&1; then
             tail -35 "$RUNNER_TEMP/jpeg-build"
-            error=$(grep -E 'Unable to locate|was not found|^ERROR:|^.*E: ' "$RUNNER_TEMP/jpeg-build" | tail -1)
+            error=$(grep -E 'Unable to locate|was not found|^#[0-9]+ .*E: ' "$RUNNER_TEMP/jpeg-build" | tail -1)
             echo "::error::${error:-Digest-pinned base build failed}"
             exit 1
           fi
-          docker image inspect neo-jpeg-base-ci --format '{{.Id}}'
+          echo "::notice::Image ID $(docker image inspect neo-jpeg-base-ci --format '{{.Id}}')"
           docker run --rm --network=none --entrypoint /bin/sh neo-jpeg-base-ci -c 'node -v; magick -version; dpkg-query -W imagemagick-7.q16'
   container:
     runs-on: ubuntu-24.04
@@ -57,7 +57,13 @@ jobs:
           sudo systemctl start "user@$(id -u).service"
           export XDG_RUNTIME_DIR="/run/user/$(id -u)"
           export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
-          dockerd-rootless-setuptool.sh install --force
+          if ! dockerd-rootless-setuptool.sh install --force > "$RUNNER_TEMP/neo-rootless-setup" 2>&1; then
+            cat "$RUNNER_TEMP/neo-rootless-setup"
+            grep -E 'ERROR|failed|denied|not permitted|missing' "$RUNNER_TEMP/neo-rootless-setup" | head -8 | while IFS= read -r line; do
+              printf '::error::%s\n' "$line"
+            done || true
+            exit 1
+          fi
           unset DOCKER_HOST DOCKER_CONTEXT
           docker --context rootless info --format '{{json .SecurityOptions}} {{.CgroupDriver}} {{.CgroupVersion}}'
           test "$(docker --context rootless info --format '{{.CgroupDriver}} {{.CgroupVersion}}')" = 'systemd 2'
