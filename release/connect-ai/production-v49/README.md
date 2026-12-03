@@ -54,3 +54,24 @@ Antes de qualquer publicação, registrar a versão ativa novamente e
 confirmar pré-requisitos SQL e rollback com os fingerprints atuais.
 Se uma futura publicação exigir reversão do Worker, retornar à versão v49
 anotada acima, desde que continue sendo a base anterior confirmada.
+
+## Resultados desta rodada
+
+- A Vercel retornou READY para o domínio oficial no deployment
+  `dpl_5o9Tp51QG1FQch4rH96BmCvAsDUN`, commit
+  `5abc023caf8ef22b034c34554f11ebbc5c368e93`.
+- O registro remoto de migrações inclui
+  `connect_ai_whatsapp_planned_local`, `connect_ai_media_parts_and_expiry`,
+  `connect_ai_mcp_default_destination`, `connect_ai_wa_draft_destinations`
+  e `connect_ai_wa_campaign_destinations_batch`. A listagem confirma
+  instalação registrada. Os fingerprints SQL não foram recalculados.
+- Na candidata pública, build e check passaram. App: 760/762.
+  Falhas da base verificada: ausência de `api/location-observe.js`
+  e expectativa de link canônico do produto.
+- MCP: 196/197, sem falhas e com um ensaio concorrente omitido por padrão.
+  Ao solicitar o ensaio concorrente e o de retenção com PostgreSQL Docker,
+  ambos foram bloqueados antes da execução pela ausência da imagem fixada.
+  O download do digest fixado falhou por falta de espaço no armazenamento
+  Docker. As versões locais com fixtures SQL seguem cobertas na suíte.
+- Os ZIPs locais foram reproduzidos e conferidos pelo verificador do
+  repositório. Seu resultado não valida o ZIP 1.0.13 informado.
