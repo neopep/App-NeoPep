@@ -1,3 +1,4 @@
+import {openLocalFixture} from './local-postgres-fixture.mjs';
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -152,19 +153,24 @@ test('two independent PostgreSQL connections consume one App approval', {
  skip:process.env.NEO_LOCAL_POSTGRES_RACE !== '1',
  timeout:45_000
 }, async t => {
- const exec = promisify(execFile);
- const env = {...process.env};
- for (const key of ['DOCKER_HOST','DOCKER_CONTEXT','DOCKER_TLS','DOCKER_TLS_VERIFY','DOCKER_CERT_PATH']) delete env[key];
- const docker = async (...args) => (await exec('docker', ['--host=unix:///var/run/docker.sock', ...args],
-  {env, timeout:20_000})).stdout.trim();
- const image = 'postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d';
- const container = await docker('run','-d','--pull=never','--rm','--network','none',
-  '-e','POSTGRES_HOST_AUTH_METHOD=trust',image);
- t.after(async () => docker('stop','-t','1',container));
- await docker('exec',container,'sh','-c',
-  'for i in $(seq 1 30); do pg_isready -h 127.0.0.1 -U postgres && exit 0; sleep 0.25; done; exit 1');
- const command = (...statements) => docker('exec',container,'psql','-XqtA','-U','postgres','-v','ON_ERROR_STOP=1',
-  ...statements.flatMap(statement => ['-c',statement]));
+ async function dockerCommand(){
+  const exec = promisify(execFile);
+  const env = {...process.env};
+  for (const key of ['DOCKER_HOST','DOCKER_CONTEXT','DOCKER_TLS','DOCKER_TLS_VERIFY','DOCKER_CERT_PATH']) delete env[key];
+  const docker = async (...args) => (await exec('docker', ['--host=unix:///var/run/docker.sock', ...args],
+   {env, timeout:20_000})).stdout.trim();
+  const image = 'postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d';
+  const container = await docker('run','-d','--pull=never','--rm','--network','none',
+   '-e','POSTGRES_HOST_AUTH_METHOD=trust',image);
+  t.after(async () => docker('stop','-t','1',container));
+  await docker('exec',container,'sh','-c',
+   'for i in $(seq 1 30); do pg_isready -h 127.0.0.1 -U postgres && exit 0; sleep 0.25; done; exit 1');
+  return (...statements) => docker('exec',container,'psql','-XqtA','-U','postgres','-v','ON_ERROR_STOP=1',
+   ...statements.flatMap(statement => ['-c',statement]));
+ }
+ const local=process.env.NEO_LOCAL_POSTGRES_FIXTURE_URL?await openLocalFixture('approval'):null;
+ if(local)t.after(()=>local.close());
+ const command=local?.command??await dockerCommand();
  const claimSpec = {sub:owner, iss:issuer, session_id:session, aal:'aal1'};
  const claim = spec => `set fixture.claims to '${JSON.stringify(spec)}';`;
  const rpc = (phase, data) => `select public.neo_campaign_app_operation_browser_v1('${phase}','${JSON.stringify(data)}');`;

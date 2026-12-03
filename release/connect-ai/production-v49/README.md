@@ -75,3 +75,46 @@ anotada acima, desde que continue sendo a base anterior confirmada.
   Docker. As versões locais com fixtures SQL seguem cobertas na suíte.
 - Os ZIPs locais foram reproduzidos e conferidos pelo verificador do
   repositório. Seu resultado não valida o ZIP 1.0.13 informado.
+
+## Nova execução dos ensaios PostgreSQL
+
+Os ensaios de retenção e de aprovação concorrente aceitam um PostgreSQL
+descartável já provisionado em localhost. O comportamento padrão dos testes
+continua usando o contêiner fixado para esses ensaios. Para executar sem
+Docker, use duas instâncias PostgreSQL locais isoladas com autenticação de
+teste e bancos vazios chamados `neo_fixture_approval` e
+`neo_fixture_retention`, respectivamente. Use instâncias distintas porque
+os conjuntos de dados de teste criam roles no nível do cluster.
+
+```sh
+NEO_LOCAL_POSTGRES_RACE=1 \
+NEO_LOCAL_POSTGRES_FIXTURE_URL=postgres://postgres@127.0.0.1:55483/neo_fixture \
+node --test integrations/campaign-mcp/tests/production-app-operation.test.mjs
+NEO_RETAINED_POSTGRES_RACE=1 \
+NEO_LOCAL_POSTGRES_FIXTURE_URL=postgres://postgres@127.0.0.1:55484/neo_fixture \
+node --test integrations/campaign-mcp/tests/app-rich-copy.test.mjs
+```
+
+O ensaio de aprovação passou em duas conexões PostgreSQL distintas, com
+o mesmo recibo e apenas uma execução nativa. O ensaio de retenção confirmou
+que a cópia continua válida após a remoção da origem sintética. Resultado
+dos arquivos executados: 5/5 e 3/3. As bases eram descartáveis, sem acesso
+ao banco ou ao Storage de Produção.
+
+Foram removidos cache npm e artefatos locais regeneráveis. O Docker, com
+driver VFS, excedeu o espaço disponível ao copiar a imagem PostgreSQL
+pré-existente para um contêiner. O PostgreSQL local evitou essa cópia.
+Imagens e volumes do Docker foram preservados.
+
+A verificação direcionada no commit publicado `5abc023c` passou 4/4.
+A ausência de `api/location-observe.js` e o link canônico apontando para
+Teste são diferenças da candidata pública. As duas falhas não são
+regressões verificadas no commit publicado.
+
+O repositório privado ainda retorna 404 para o conector GitHub e para a
+conta atual do Git. O ZIP 1.0.13 não foi localizado nas áreas de anexos e
+downloads desta sessão. A consolidação, a atualização do ZIP, o diagnóstico
+autenticado da consulta do ticket e a comparação das sete ferramentas
+continuam pendentes. A próxima entrada necessária é o acesso de leitura ao
+repositório privado e ao artefato, ou o fornecimento de uma exportação
+autorizada com os commits, o ZIP e seu hash.

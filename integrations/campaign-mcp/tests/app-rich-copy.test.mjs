@@ -1,3 +1,4 @@
+import {openLocalFixture} from './local-postgres-fixture.mjs';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {test} from 'node:test';
@@ -11,6 +12,7 @@ const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 
 async function openFixtureDatabase(){
  if(process.env.NEO_RETAINED_POSTGRES_RACE!=='1')return new PGlite();
+ if(process.env.NEO_LOCAL_POSTGRES_FIXTURE_URL)return openLocalFixture('retention');
  const execute=promisify(execFile);
  const env={...process.env};
  for(const key of ['DOCKER_HOST','DOCKER_CONTEXT','DOCKER_TLS','DOCKER_TLS_VERIFY','DOCKER_CERT_PATH'])delete env[key];
