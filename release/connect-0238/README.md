@@ -52,3 +52,32 @@ as seguintes evidências do alvo autorizado:
 - Registro da validação real da integração (`cloudValidated`).
 
 Não houve alteração nos gates nem declarações novas de evidências.
+
+## Coleta reproduzível
+
+Executar `node release/connect-0238/run-evidence.mjs SHA production https://app.neopep.com.br relatorio.json`.
+O relatório usa os 12 IDs do gate e registra o HTTPS observado sem atribuir
+o deployment ao SHA informado. Em ambiente isolado e autorizado, anexar
+uma captura por item com argumentos `ITEM=arquivo`. Só o hash é registrado.
+O coletor não aprova evidência nem executa as operações autenticadas.
+Os passos e as capturas esperadas para cada item estão em EVIDENCIAS.md.
+Nesta rodada o HTTPS respondeu 200. Os contratos Windows passaram 28/28.
+
+O preflight inclui `neo_connect_ai_windows_v1(uuid,text,jsonb)`,
+identificado na candidata pública windows-control. A presença instalada
+e a identidade do nono item da allowlist ainda precisam de confirmação.
+Exportar as linhas como `functions` e incluir `gates` com os booleanos
+`mediaOriginals` e `album` obtidos da configuração autorizada. Executar
+`node release/connect-0238/verify-compatibility.mjs baseline-revisada.json observado.json`.
+A baseline precisa vir da revisão autorizada, separada da observação.
+
+Em Windows isolado, executar `collect-reconnect.ps1 -ProfileFolder CAMINHO_DO_PERFIL -Scenario rede -Output rede.json`.
+Repetir com suspensão e bridge usando os valores `suspensao` e `bridge`.
+O coletor registra apenas códigos WA e número de processos. O titular
+registra separadamente recuperação, ausência de QR e grupos preservados.
+
+A consulta autenticada ao repositório NeoPep-Connect-Build-Privado
+retornou 404 nesta sessão. O workflow público espelhado é de Teste.
+Para a candidata 0.2.38, o titular precisa informar o workflow privado
+oficial de Produção e aprovar o SHA e o manifesto pós-assinatura.
+O instalador CI não deve ser usado como artefato assinado.

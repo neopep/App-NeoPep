@@ -47,3 +47,7 @@ somente leitura para conferir compatibilidade estão em
 ### Evidências autenticadas
 
 O mapa comum de pendências dos PRs #98 e #99 e a verificação do artefato Windows estão em `release/connect-0238/EVIDENCIAS.md`. Ambos os gates permanecem NO-GO.
+
+### Ferramentas de homologação
+
+Os coletores e o verificador offline estão em `release/connect-0238/`. HTTPS 200 observado; gates seguem pendentes de evidências autenticadas.

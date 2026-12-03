@@ -9,7 +9,8 @@ with expected(signature) as (values
  ('neo_private.connect_wa_reconnect_device(text,uuid,text,jsonb)'),
  ('public.neo_campaign_dispatch_device_v1(text,uuid,text,jsonb)'),
  ('public.neo_campaign_rich_admin_v1(text,jsonb)'),
- ('public.neo_campaign_rich_device_v1(text,uuid,text,jsonb)')
+ ('public.neo_campaign_rich_device_v1(text,uuid,text,jsonb)'),
+ ('public.neo_connect_ai_windows_v1(uuid,text,jsonb)')
 ), known as (
  select signature,to_regprocedure(signature)::oid as oid from expected
 ), inventory as (
