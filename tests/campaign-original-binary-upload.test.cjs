@@ -26,3 +26,40 @@ test('editor preserva erro de armazenamento em vez de sobrescrever com erro de c
  assert.match(js,/no content provided/i);
  assert.match(js,/Seu rascunho foi preservado/);
 });
+
+test('formatos sintéticos completos chegam ao Storage com bytes e MIME originais',async()=>{
+ const {api,calls}=harness();
+ for(const [ext,type] of [['pdf','application/pdf'],['mp4','video/mp4'],['mov','video/quicktime']]){
+  const bytes=fs.readFileSync('tests/fixtures/campaign-synthetic/fixture.'+ext);
+  const file=new Blob([bytes],{type});
+  const destination=path.replace(/\.pdf$/,'.'+ext);
+  assert.equal(await api.campaignOriginalUpload(destination,file),destination);
+  const stored=calls.at(-1);
+  assert.deepEqual(Buffer.from(stored.data),bytes);
+  assert.equal(stored.options.contentType,type);
+  assert.equal(stored.options.upsert,false);
+ }
+ let read=false;
+ await assert.rejects(api.campaignOriginalUpload(path,{type:'application/pdf',size:52428801,
+  arrayBuffer(){read=true;}}),/até 50 MB/);
+ assert.equal(read,false);
+});
+
+test('JPEG sintético usa o bucket privado e mantém os bytes da imagem',async()=>{
+ const start=source.indexOf(' async campaignMediaUpload(');
+ const method=source.slice(start,source.indexOf('\n },',start)+3);
+ const bytes=fs.readFileSync('tests/fixtures/campaign-synthetic/fixture.jpg');
+ const jpeg=new Blob([bytes],{type:'image/jpeg'});
+ const sdk={storage:{from(bucket){
+  assert.equal(bucket,'neo-campaign-images');
+  return {async upload(p,value,options){
+   assert.deepEqual(Buffer.from(await value.arrayBuffer()),bytes);
+   assert.equal(options.contentType,'image/jpeg');
+   assert.equal(options.upsert,false);
+   return {data:{path:p}};
+  }};
+ }}};
+ const api=vm.runInNewContext('({'+method+'})',{need:()=>sdk,user:{id:owner},identityVersion:0,ok:r=>r.data});
+ const destination=path.replace(/\.pdf$/,'.jpg');
+ assert.equal(await api.campaignMediaUpload(destination,jpeg),destination);
+});

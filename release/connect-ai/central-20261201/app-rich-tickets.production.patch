@@ -1,0 +1,85 @@
+--- a/release/connect-ai/central-20261201/media-tickets-jpeg.production.candidate.sql
++++ b/release/connect-ai/central-20261201/media-tickets-jpeg.production.candidate.sql
+@@ -18,7 +18,7 @@
+  add column media_originals_enabled boolean not null default false;
+ create table neo_private.connect_ai_media_tickets(
+  id uuid primary key,connection_id uuid not null references neo_private.connect_ai_connections(id) on delete cascade,
+- owner_id uuid not null,channel text not null check(channel='whatsapp'),campaign_id uuid not null,
++ owner_id uuid not null,channel text not null check(channel in ('app','whatsapp')),campaign_id uuid not null,
+  publication_id uuid not null,block_id uuid not null,revision integer not null check(revision>=0),
+  mime text not null check(mime in ('image/jpeg','application/pdf','video/mp4')),size_bytes integer not null,
+  filename text not null check(length(filename) between 1 and 160),
+@@ -35,6 +35,7 @@
+ returns jsonb language plpgsql security definer set search_path=pg_catalog as $$
+ declare t neo_private.connect_ai_media_tickets; ch text; cid uuid; pid uuid; bid uuid; rev integer; mt text; sz integer; fn text; bucket text; path text; digest text; object_version text;
+  parent neo_private.campaign_central_groups; pub neo_private.campaign_central_publications; latest integer; originals_allowed boolean;
++ app_parent neo_private.campaign_app_groups; app_pub neo_private.campaign_app_publications;
+ begin
+  -- Independent media gate; no dependency on unpublished job RPCs.
+  select media_originals_enabled into originals_allowed from neo_private.connect_ai_environment where project_ref='cpslafpzjtbpmoxxysaa' and drafts_enabled and media_enabled for share;
+@@ -49,7 +50,7 @@
+  perform pg_advisory_xact_lock(hashtextextended('connect-ai-media:'||p_ticket::text,0));
+  if p_action='issue' then
+   ch:=p_data->>'channel';cid:=(p_data->>'campaignId')::uuid;pid:=(p_data->>'publicationId')::uuid;bid:=(p_data->>'blockId')::uuid;rev:=(p_data->>'revision')::integer;mt:=p_data->>'mime';sz:=(p_data->>'size')::integer;fn:=p_data->>'name';
+-  if ch is distinct from 'whatsapp' or cid is null or pid is null or bid is null or rev is null or rev<0 or (mt is distinct from 'image/jpeg' and (not originals_allowed or mt is null or mt not in ('application/pdf','video/mp4')
++  if coalesce(ch,'') not in ('app','whatsapp') or cid is null or pid is null or bid is null or rev is null or rev<0 or (mt is distinct from 'image/jpeg' and (not originals_allowed or mt is null or mt not in ('application/pdf','video/mp4')
+    or sz not between 8 and 5242880 or length(btrim(fn))>120 or fn ~ '[:*?"<>|]'
+    or lower(fn) not like case when mt='application/pdf' then '%.pdf' else '%.mp4' end))
+    or sz is null or (mt='image/jpeg' and sz not between 1 and 1048576) or fn is null or length(btrim(fn)) not between 1 and 160 or fn ~ '[/\\]' or fn ~ '[[:cntrl:]]' then raise exception 'invalid_ticket' using errcode='22023';end if;
+@@ -67,20 +68,43 @@
+   if not found then raise exception 'forbidden' using errcode='42501';end if;
+  end if;
+  -- Revalidate the native target and revision for every ticket action, including finish and reuse.
+- select * into parent from neo_private.campaign_central_groups where campaign_id=t.campaign_id and owner_id=p_owner for share;
+- if not found or parent.deleted_at is not null or parent.archived_at is not null or parent.paused_at is not null then raise exception 'draft_locked' using errcode='55000';end if;
+- select * into pub from neo_private.campaign_central_publications where id=t.publication_id for share;
+- if found then
+-  if pub.campaign_id is distinct from parent.campaign_id or pub.deleted_at is not null or t.revision<1
+-   or exists(select 1 from neo_private.campaign_dispatch_batch where editor_id=pub.editor_id)
+-   or exists(select 1 from neo_private.campaign_wa_rich_batches where editor_id=pub.editor_id)
+-   or exists(select 1 from neo_private.campaign_weekly_series where source_publication=pub.id)
+-   or exists(select 1 from neo_private.campaign_product_revisions where editor_id=pub.editor_id)
++ if t.channel='app' then
++  if not exists(select 1 from neo_private.connect_ai_environment where app_drafts_enabled and app_rich_drafts_enabled)
++   or not exists(select 1 from neo_private.connect_ai_connections where id=p_connection
++    and scopes @> array['campaigns:media','campaigns:app-drafts']::text[])
++  then raise exception 'app_media_disabled' using errcode='42501';end if;
++  select * into app_parent from neo_private.campaign_app_groups where campaign_id=t.campaign_id and owner_id=p_owner for share;
++  if not found or app_parent.deleted_at is not null or app_parent.archived_at is not null or app_parent.paused_at is not null
+   then raise exception 'draft_locked' using errcode='55000';end if;
+-  perform pg_advisory_xact_lock(hashtextextended('campaign-editor:'||pub.editor_id,0));
+-  select max(v.revision) into latest from neo_private.campaign_editor_versions v where v.editor_id=pub.editor_id and v.owner_id=p_owner and v.channel='whatsapp';
+-  if latest is distinct from t.revision then raise exception 'revision_conflict' using errcode='40001';end if;
+- elsif t.revision<>0 then raise exception 'revision_conflict' using errcode='40001';
++  select * into app_pub from neo_private.campaign_app_publications where id=t.publication_id for share;
++  if found then
++   if app_pub.campaign_id is distinct from app_parent.campaign_id or app_pub.deleted_at is not null or t.revision<1
++    or exists(select 1 from neo_private.campaign_app_official_batches where editor_id=app_pub.id)
++    or exists(select 1 from neo_private.campaign_dispatch_batch where editor_id=app_pub.id)
++    or exists(select 1 from neo_private.campaign_product_revisions where editor_id=app_pub.id)
++   then raise exception 'draft_locked' using errcode='55000';end if;
++   perform pg_advisory_xact_lock(hashtextextended('campaign-editor:'||app_pub.id,0));
++   select max(v.revision) into latest from neo_private.campaign_editor_versions v
++    where v.editor_id=app_pub.id and v.owner_id=p_owner and v.channel='app' and v.source_id=app_parent.campaign_id;
++   if latest is distinct from t.revision then raise exception 'revision_conflict' using errcode='40001';end if;
++  elsif t.revision<>0 then raise exception 'revision_conflict' using errcode='40001';
++  end if;
++ else
++  select * into parent from neo_private.campaign_central_groups where campaign_id=t.campaign_id and owner_id=p_owner for share;
++  if not found or parent.deleted_at is not null or parent.archived_at is not null or parent.paused_at is not null then raise exception 'draft_locked' using errcode='55000';end if;
++  select * into pub from neo_private.campaign_central_publications where id=t.publication_id for share;
++  if found then
++   if pub.campaign_id is distinct from parent.campaign_id or pub.deleted_at is not null or t.revision<1
++    or exists(select 1 from neo_private.campaign_dispatch_batch where editor_id=pub.editor_id)
++    or exists(select 1 from neo_private.campaign_wa_rich_batches where editor_id=pub.editor_id)
++    or exists(select 1 from neo_private.campaign_weekly_series where source_publication=pub.id)
++    or exists(select 1 from neo_private.campaign_product_revisions where editor_id=pub.editor_id)
++   then raise exception 'draft_locked' using errcode='55000';end if;
++   perform pg_advisory_xact_lock(hashtextextended('campaign-editor:'||pub.editor_id,0));
++   select max(v.revision) into latest from neo_private.campaign_editor_versions v where v.editor_id=pub.editor_id and v.owner_id=p_owner and v.channel='whatsapp';
++   if latest is distinct from t.revision then raise exception 'revision_conflict' using errcode='40001';end if;
++  elsif t.revision<>0 then raise exception 'revision_conflict' using errcode='40001';
++  end if;
+  end if;
+  if t.state='uploading' and t.lease_until<=clock_timestamp() then
+   update neo_private.connect_ai_media_tickets set state='uncertain',lease_id=null,lease_until=null where id=p_ticket returning * into t;

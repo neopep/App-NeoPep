@@ -236,3 +236,16 @@ propostos `app_series_create`, `app_series_replace`,
 O contrato de execução dessas cinco prévias precisa ser combinado com
 o backend antes de disponibilizar a confirmação. O fluxo manual e os
 gates de cada ambiente seguem com a configuração existente.
+
+### Dependências nativas de mídia e retenção
+
+A Central recebeu os candidatos públicos de cópia rica recuperados de
+`b76bc9ec` e uma proteção referencial para os objetos de destino das
+cópias finalizadas. O ensaio PostgreSQL descartável verifica rollback
+quando o objeto some antes da finalização, recusa de exclusão do destino
+protegido e disponibilidade da cópia após remover a origem sintética.
+O teste do adaptador manual envia JPEG, MP4, MOV e PDF sintéticos reais
+para Storage simulado e confere bytes, MIME e limite. Contratos, ordem
+dos candidatos, rollback e diferenças de capacidade estão em
+`release/connect-ai/native-contracts/MIDIAS.md`. Nenhum ambiente remoto
+foi alterado.
