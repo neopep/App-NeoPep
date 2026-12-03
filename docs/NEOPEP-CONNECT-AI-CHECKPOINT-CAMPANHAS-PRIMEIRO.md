@@ -35,3 +35,11 @@ reversão e contratos preservados estão em
 exercitar a abertura do novo socket e a ausência de tentativas paralelas.
 O conversor isolado foi exercitado com PNG e WebP reais. Worker v60,
 plugin V2 e certificação/fileParams não foram alterados.
+
+### Gates e liberação da 0.2.38
+
+O PR #98 recebeu apenas o lockfile ws 8.23.1 em `0d47a904`; a versão
+assinada 0.2.37 continua separada. O PR #99 segue com evidências autenticadas
+pendentes. O dossiê de liberação, rollback, ensaio físico e a consulta
+somente leitura para conferir compatibilidade estão em
+`release/connect-0238/`. Não houve disparo, deploy, SQL remoto ou merge.
