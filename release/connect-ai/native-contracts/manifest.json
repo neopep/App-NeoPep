@@ -1,0 +1,1682 @@
+{
+  "version": 1,
+  "app_base": "5abc023caf8ef22b034c34554f11ebbc5c368e93",
+  "status": "contratos de aplicação inspecionados localmente; não comprova gates nem liberação no Worker",
+  "schema_semantics": "Schema é envelope de integração conservador. O servidor nativo continua validando subdocumentos, relógio, estado e titularidade; campos opcionais adicionais exigem contrato verificado.",
+  "examples": {
+    "valid_rename": {
+      "campaign_id": "00000000-0000-4000-8000-000000000001",
+      "title": "Campanha fictícia"
+    },
+    "invalid_rename": {
+      "campaign_id": "invalid",
+      "title": ""
+    }
+  },
+  "operations": {
+    "central.list": {
+      "channel": "App/WhatsApp",
+      "rpc": "neo_campaign_central_v1",
+      "action": "list",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": "JSON nativo; projetar apenas campos autorizados",
+      "scope": "campaigns:read",
+      "totp_integration_required": false,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": "Revisão atual e estado permitido pela Central; não usar em lote ativo sem revisar o contrato do canal",
+      "idempotency": "Mesmo request_id com a mesma intenção quando presente; ausência de recibo exige consulta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/campaign-central.js"
+    },
+    "central.get": {
+      "channel": "App/WhatsApp",
+      "rpc": "neo_campaign_central_v1",
+      "action": "get",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "campaign_id"
+        ],
+        "additionalProperties": false
+      },
+      "response": "JSON nativo; projetar apenas campos autorizados",
+      "scope": "campaigns:read",
+      "totp_integration_required": false,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": "Revisão atual e estado permitido pela Central; não usar em lote ativo sem revisar o contrato do canal",
+      "idempotency": "Mesmo request_id com a mesma intenção quando presente; ausência de recibo exige consulta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/campaign-central.js"
+    },
+    "central.load": {
+      "channel": "App/WhatsApp",
+      "rpc": "neo_campaign_central_v1",
+      "action": "load",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "publication_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "campaign_id",
+          "publication_id"
+        ],
+        "additionalProperties": false
+      },
+      "response": "JSON nativo; projetar apenas campos autorizados",
+      "scope": "campaigns:read",
+      "totp_integration_required": false,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": "Revisão atual e estado permitido pela Central; não usar em lote ativo sem revisar o contrato do canal",
+      "idempotency": "Mesmo request_id com a mesma intenção quando presente; ausência de recibo exige consulta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/campaign-central.js"
+    },
+    "central.create": {
+      "channel": "App/WhatsApp",
+      "rpc": "neo_campaign_central_v1",
+      "action": "create",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "destination": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "title",
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "response": "JSON nativo; projetar apenas campos autorizados",
+      "scope": "campaigns:drafts",
+      "totp_integration_required": false,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": "Revisão atual e estado permitido pela Central; não usar em lote ativo sem revisar o contrato do canal",
+      "idempotency": "Mesmo request_id com a mesma intenção quando presente; ausência de recibo exige consulta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/campaign-central.js"
+    },
+    "central.rename": {
+      "channel": "App/WhatsApp",
+      "rpc": "neo_campaign_central_v1",
+      "action": "rename",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "campaign_id",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "response": "JSON nativo; projetar apenas campos autorizados",
+      "scope": "campaigns:drafts",
+      "totp_integration_required": false,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": "Revisão atual e estado permitido pela Central; não usar em lote ativo sem revisar o contrato do canal",
+      "idempotency": "Mesmo request_id com a mesma intenção quando presente; ausência de recibo exige consulta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/campaign-central.js"
+    },
+    "central.save": {
+      "channel": "App/WhatsApp",
+      "rpc": "neo_campaign_central_v1",
+      "action": "save",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "publication_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "draft": {
+            "type": "object",
+            "properties": {
+              "app_settings": {
+                "type": "object",
+                "properties": {
+                  "audience": {
+                    "enum": [
+                      "all",
+                      "plan",
+                      "segment",
+                      "users"
+                    ]
+                  },
+                  "targets": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "popup_enabled": {
+                    "type": "boolean"
+                  },
+                  "push_requested": {
+                    "type": "boolean"
+                  },
+                  "frequency_hours": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 8760
+                  },
+                  "max_views": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "priority": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 6
+                    }
+                  },
+                  "opens_at": {
+                    "type": "string"
+                  },
+                  "closes_at": {
+                    "type": "string"
+                  },
+                  "ends_local": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "audience",
+                  "targets",
+                  "popup_enabled",
+                  "push_requested",
+                  "frequency_hours",
+                  "max_views",
+                  "priority",
+                  "weekdays",
+                  "opens_at",
+                  "closes_at",
+                  "ends_local"
+                ],
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "properties": {
+                      "push_requested": {
+                        "const": true
+                      }
+                    }
+                  },
+                  {
+                    "properties": {
+                      "popup_enabled": {
+                        "const": true
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "required": [
+          "campaign_id",
+          "publication_id",
+          "revision",
+          "request_id",
+          "draft"
+        ],
+        "additionalProperties": false
+      },
+      "response": "JSON nativo; projetar apenas campos autorizados",
+      "scope": "campaigns:read + campaigns:drafts; campaigns:app-drafts para App e campaigns:media quando o contrato integrar mídia",
+      "totp_integration_required": false,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": "Revisão atual e estado permitido pela Central; não usar em lote ativo sem revisar o contrato do canal",
+      "idempotency": "Mesmo request_id com a mesma intenção quando presente; ausência de recibo exige consulta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/campaign-central.js"
+    },
+    "central.duplicate": {
+      "channel": "App/WhatsApp",
+      "rpc": "neo_campaign_central_v1",
+      "action": "duplicate",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "publication_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "planned_local": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$"
+              },
+              {
+                "const": ""
+              }
+            ]
+          }
+        },
+        "required": [
+          "campaign_id",
+          "publication_id",
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "response": "JSON nativo; projetar apenas campos autorizados",
+      "scope": "campaigns:drafts",
+      "totp_integration_required": false,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": "Revisão atual e estado permitido pela Central; não usar em lote ativo sem revisar o contrato do canal",
+      "idempotency": "Mesmo request_id com a mesma intenção quando presente; ausência de recibo exige consulta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/campaign-central.js"
+    },
+    "central.delete_publication": {
+      "channel": "App/WhatsApp",
+      "rpc": "neo_campaign_central_v1",
+      "action": "delete_publication",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "publication_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "confirmed": {
+            "const": true
+          }
+        },
+        "required": [
+          "campaign_id",
+          "publication_id",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      },
+      "response": "JSON nativo; projetar apenas campos autorizados",
+      "scope": "campaigns:manage",
+      "totp_integration_required": true,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": "Revisão atual e estado permitido pela Central; não usar em lote ativo sem revisar o contrato do canal",
+      "idempotency": "Mesmo request_id com a mesma intenção quando presente; ausência de recibo exige consulta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/campaign-central.js"
+    },
+    "central.delete": {
+      "channel": "App/WhatsApp",
+      "rpc": "neo_campaign_central_v1",
+      "action": "delete",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "confirmed": {
+            "const": true
+          }
+        },
+        "required": [
+          "campaign_id",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      },
+      "response": "JSON nativo; projetar apenas campos autorizados",
+      "scope": "campaigns:manage",
+      "totp_integration_required": true,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": "Revisão atual e estado permitido pela Central; não usar em lote ativo sem revisar o contrato do canal",
+      "idempotency": "Mesmo request_id com a mesma intenção quando presente; ausência de recibo exige consulta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/campaign-central.js"
+    },
+    "central.archive": {
+      "channel": "App/WhatsApp",
+      "rpc": "neo_campaign_central_v1",
+      "action": "archive",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "campaign_id"
+        ],
+        "additionalProperties": false
+      },
+      "response": "JSON nativo; projetar apenas campos autorizados",
+      "scope": "campaigns:manage",
+      "totp_integration_required": true,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": "Revisão atual e estado permitido pela Central; não usar em lote ativo sem revisar o contrato do canal",
+      "idempotency": "Mesmo request_id com a mesma intenção quando presente; ausência de recibo exige consulta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/campaign-central.js"
+    },
+    "central.schedule": {
+      "channel": "App/WhatsApp",
+      "rpc": "neo_campaign_central_v1",
+      "action": "schedule",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "publication_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "local_time": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$"
+          },
+          "confirmed": {
+            "const": true
+          }
+        },
+        "required": [
+          "campaign_id",
+          "publication_id",
+          "revision",
+          "request_id",
+          "local_time",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      },
+      "response": "JSON nativo; projetar apenas campos autorizados",
+      "scope": "campaigns:manage",
+      "totp_integration_required": true,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": "Revisão atual e estado permitido pela Central; não usar em lote ativo sem revisar o contrato do canal",
+      "idempotency": "Mesmo request_id com a mesma intenção quando presente; ausência de recibo exige consulta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/campaign-central.js"
+    },
+    "central.publish": {
+      "channel": "App/WhatsApp",
+      "rpc": "neo_campaign_central_v1",
+      "action": "publish",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "publication_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "confirmed": {
+            "const": true
+          }
+        },
+        "required": [
+          "campaign_id",
+          "publication_id",
+          "revision",
+          "request_id",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      },
+      "response": "JSON nativo; projetar apenas campos autorizados",
+      "scope": "campaigns:read + campaigns:publish; conferir gate do canal",
+      "totp_integration_required": true,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": "Revisão atual e estado permitido pela Central; não usar em lote ativo sem revisar o contrato do canal",
+      "idempotency": "Mesmo request_id com a mesma intenção quando presente; ausência de recibo exige consulta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/campaign-central.js"
+    },
+    "central.set_enabled": {
+      "channel": "App/WhatsApp",
+      "rpc": "neo_campaign_central_v1",
+      "action": "set_enabled",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expected_enabled": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "confirmed": {
+            "const": true
+          }
+        },
+        "required": [
+          "campaign_id",
+          "expected_enabled",
+          "enabled",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      },
+      "response": "JSON nativo; projetar apenas campos autorizados",
+      "scope": "campaigns:manage",
+      "totp_integration_required": true,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": "Revisão atual e estado permitido pela Central; não usar em lote ativo sem revisar o contrato do canal",
+      "idempotency": "Mesmo request_id com a mesma intenção quando presente; ausência de recibo exige consulta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/campaign-central.js"
+    },
+    "central.edit_scheduled": {
+      "channel": "App/WhatsApp",
+      "rpc": "neo_campaign_central_v1",
+      "action": "edit_scheduled",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "publication_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "batch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "confirmed": {
+            "const": true
+          }
+        },
+        "required": [
+          "campaign_id",
+          "publication_id",
+          "revision",
+          "batch_id",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      },
+      "response": "JSON nativo; projetar apenas campos autorizados",
+      "scope": "campaigns:manage",
+      "totp_integration_required": true,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": "Revisão atual e estado permitido pela Central; não usar em lote ativo sem revisar o contrato do canal",
+      "idempotency": "Mesmo request_id com a mesma intenção quando presente; ausência de recibo exige consulta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/campaign-central.js"
+    },
+    "central.cancel": {
+      "channel": "App/WhatsApp",
+      "rpc": "neo_campaign_central_v1",
+      "action": "cancel",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "publication_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "batch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "confirmed": {
+            "const": true
+          }
+        },
+        "required": [
+          "campaign_id",
+          "publication_id",
+          "batch_id"
+        ],
+        "additionalProperties": false
+      },
+      "response": "JSON nativo; projetar apenas campos autorizados",
+      "scope": "campaigns:manage",
+      "totp_integration_required": true,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": "Revisão atual e estado permitido pela Central; não usar em lote ativo sem revisar o contrato do canal",
+      "idempotency": "Mesmo request_id com a mesma intenção quando presente; ausência de recibo exige consulta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/campaign-central.js"
+    },
+    "whatsapp.retry_preview": {
+      "channel": "WhatsApp",
+      "rpc": "neo_campaign_central_v1",
+      "action": "retry_preview",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "publication_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "batch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "destination": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "campaign_id",
+          "publication_id",
+          "batch_id",
+          "destination"
+        ],
+        "additionalProperties": false
+      },
+      "response": "Prévia de mensagens aptas, motivo e fingerprint",
+      "scope": "campaigns:read",
+      "totp_integration_required": false,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": null,
+      "idempotency": "Leitura sem efeitos",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/campaign-central.js"
+    },
+    "whatsapp.retry_commit": {
+      "channel": "WhatsApp",
+      "rpc": "neo_campaign_central_v1",
+      "action": "retry_commit",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "publication_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "batch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "destination": {
+            "type": "string",
+            "minLength": 1
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fingerprint": {
+            "type": "string",
+            "minLength": 1
+          },
+          "confirmed": {
+            "const": true
+          }
+        },
+        "required": [
+          "campaign_id",
+          "publication_id",
+          "batch_id",
+          "destination",
+          "request_id",
+          "fingerprint",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      },
+      "response": "JSON nativo; projetar apenas campos autorizados",
+      "scope": "campaigns:manage",
+      "totp_integration_required": true,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": "Somente falha comprovadamente anterior à transmissão",
+      "idempotency": "Vincular fingerprint, destino e request_id",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/campaign-central.js"
+    },
+    "whatsapp.weekly.list": {
+      "channel": "WhatsApp",
+      "rpc": "neo_campaign_weekly_v1",
+      "action": "list",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "campaign_id"
+        ],
+        "additionalProperties": false
+      },
+      "response": "JSON nativo; projetar apenas campos autorizados",
+      "scope": "campaigns:read",
+      "totp_integration_required": false,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": "America/Sao_Paulo; calcular datas exatas e revalidar catálogo e revisão",
+      "idempotency": "Leitura sem efeitos",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/campaign-central.js"
+    },
+    "whatsapp.weekly.schedule": {
+      "channel": "WhatsApp",
+      "rpc": "neo_campaign_weekly_v1",
+      "action": "schedule",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "publication_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "dates": {
+            "type": "array"
+          },
+          "confirmed": {
+            "const": true
+          },
+          "start": {
+            "type": "string",
+            "minLength": 1
+          },
+          "end": {
+            "type": "string",
+            "minLength": 1
+          },
+          "frequency": {
+            "enum": [
+              "daily",
+              "weekly"
+            ]
+          },
+          "times": {
+            "type": "array"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "days": {
+            "type": "array"
+          },
+          "day_times": {
+            "type": "object"
+          },
+          "replace_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "campaign_id",
+          "publication_id",
+          "request_id",
+          "source_revision",
+          "dates",
+          "confirmed",
+          "start",
+          "end",
+          "frequency",
+          "times",
+          "count",
+          "days"
+        ],
+        "additionalProperties": false
+      },
+      "response": "JSON nativo; projetar apenas campos autorizados",
+      "scope": "campaigns:manage",
+      "totp_integration_required": true,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": "America/Sao_Paulo; calcular datas exatas e revalidar catálogo e revisão",
+      "idempotency": "Não repetir automaticamente após resposta incerta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/campaign-central.js"
+    },
+    "whatsapp.weekly.pause": {
+      "channel": "WhatsApp",
+      "rpc": "neo_campaign_weekly_v1",
+      "action": "pause",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "confirmed": {
+            "const": true
+          }
+        },
+        "required": [
+          "campaign_id",
+          "request_id",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      },
+      "response": "JSON nativo; projetar apenas campos autorizados",
+      "scope": "campaigns:manage",
+      "totp_integration_required": true,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": "America/Sao_Paulo; calcular datas exatas e revalidar catálogo e revisão",
+      "idempotency": "Não repetir automaticamente após resposta incerta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/campaign-central.js"
+    },
+    "whatsapp.weekly.cancel": {
+      "channel": "WhatsApp",
+      "rpc": "neo_campaign_weekly_v1",
+      "action": "cancel",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "confirmed": {
+            "const": true
+          }
+        },
+        "required": [
+          "campaign_id",
+          "request_id",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      },
+      "response": "JSON nativo; projetar apenas campos autorizados",
+      "scope": "campaigns:manage",
+      "totp_integration_required": true,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": "America/Sao_Paulo; calcular datas exatas e revalidar catálogo e revisão",
+      "idempotency": "Não repetir automaticamente após resposta incerta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/campaign-central.js"
+    },
+    "app.repeat_list": {
+      "channel": "App",
+      "rpc": "neo_campaign_central_v1",
+      "action": "repeat_list",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "campaign_id"
+        ],
+        "additionalProperties": false
+      },
+      "response": "Série/ocorrências; novas ocorrências são rascunhos",
+      "scope": "campaigns:read",
+      "totp_integration_required": false,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": null,
+      "idempotency": "Leitura sem efeitos",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "release/pacote-final-20261125/campaign_app_repeat_manage_candidate.sql"
+    },
+    "app.repeat_drafts": {
+      "channel": "App",
+      "rpc": "neo_campaign_central_v1",
+      "action": "repeat_drafts",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "publication_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "dates": {
+            "type": "array"
+          },
+          "confirmed": {
+            "const": true
+          },
+          "rule": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "campaign_id",
+          "publication_id",
+          "request_id",
+          "source_revision",
+          "dates",
+          "confirmed",
+          "rule"
+        ],
+        "additionalProperties": false
+      },
+      "response": "Série/ocorrências; novas ocorrências são rascunhos",
+      "scope": "campaigns:manage",
+      "totp_integration_required": true,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": null,
+      "idempotency": "Não repetir automaticamente após resposta incerta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "release/pacote-final-20261125/campaign_app_repeat_manage_candidate.sql"
+    },
+    "app.repeat_replace": {
+      "channel": "App",
+      "rpc": "neo_campaign_central_v1",
+      "action": "repeat_replace",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "publication_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "dates": {
+            "type": "array"
+          },
+          "confirmed": {
+            "const": true
+          },
+          "rule": {
+            "type": "object"
+          },
+          "series_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "campaign_id",
+          "publication_id",
+          "request_id",
+          "source_revision",
+          "dates",
+          "confirmed",
+          "rule",
+          "series_id"
+        ],
+        "additionalProperties": false
+      },
+      "response": "Série/ocorrências; novas ocorrências são rascunhos",
+      "scope": "campaigns:manage",
+      "totp_integration_required": true,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": null,
+      "idempotency": "Não repetir automaticamente após resposta incerta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "release/pacote-final-20261125/campaign_app_repeat_manage_candidate.sql"
+    },
+    "app.repeat_cancel": {
+      "channel": "App",
+      "rpc": "neo_campaign_central_v1",
+      "action": "repeat_cancel",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "series_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "confirmed": {
+            "const": true
+          }
+        },
+        "required": [
+          "campaign_id",
+          "series_id",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      },
+      "response": "Série/ocorrências; novas ocorrências são rascunhos",
+      "scope": "campaigns:manage",
+      "totp_integration_required": true,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": null,
+      "idempotency": "Não repetir automaticamente após resposta incerta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "release/pacote-final-20261125/campaign_app_repeat_manage_candidate.sql"
+    },
+    "copy.channel": {
+      "channel": "App/WhatsApp",
+      "rpc": "neo_campaign_central_v1",
+      "action": "copy_channel",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channel": {
+            "enum": [
+              "app",
+              "whatsapp"
+            ]
+          },
+          "confirmed": {
+            "const": true
+          }
+        },
+        "required": [
+          "campaign_id",
+          "request_id",
+          "channel",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      },
+      "response": "JSON nativo; projetar apenas campos autorizados",
+      "scope": "campaigns:read + campaigns:drafts; conferir campaigns:app-drafts e campaigns:media conforme o conteúdo",
+      "totp_integration_required": false,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": "Prévia obrigatória se houver conteúdo sem equivalência; usar rascunho inativo",
+      "idempotency": "Não repetir automaticamente após resposta incerta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "release/pacote-final-20261125/campaign_official_cross_channel_candidate.sql"
+    },
+    "whatsapp.catalog": {
+      "channel": "WhatsApp",
+      "rpc": "neo_campaign_wa_sync",
+      "action": "catalog",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": "Projetar seletores opacos e nomes autorizados; ocultar JIDs",
+      "scope": "campaigns:read",
+      "totp_integration_required": false,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": null,
+      "idempotency": "Leitura sem efeitos",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/campaign-central.js"
+    },
+    "connect.health": {
+      "channel": "Windows",
+      "rpc": "neo_connect_admin",
+      "action": "health",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": "Consultar estado até conclusão. Recebimento não comprova reconexão.",
+      "scope": "connect:control",
+      "totp_integration_required": false,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": null,
+      "idempotency": "Não repetir automaticamente após resposta incerta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "dist/admin/admin-connect.js e src/cloud.js"
+    },
+    "connect.wa_reconnect_status": {
+      "channel": "Windows",
+      "rpc": "neo_connect_admin",
+      "action": "wa_reconnect_status",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": "Consultar estado até conclusão. Recebimento não comprova reconexão.",
+      "scope": "connect:control",
+      "totp_integration_required": false,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": null,
+      "idempotency": "Não repetir automaticamente após resposta incerta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "dist/admin/admin-connect.js e src/cloud.js"
+    },
+    "connect.wa_reconnect_request": {
+      "channel": "Windows",
+      "rpc": "neo_connect_admin",
+      "action": "wa_reconnect_request",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "command": {
+            "const": "sync_groups"
+          }
+        },
+        "required": [
+          "id",
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "response": "Consultar estado até conclusão. Recebimento não comprova reconexão.",
+      "scope": "connect:control",
+      "totp_integration_required": true,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": null,
+      "idempotency": "Não repetir automaticamente após resposta incerta",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "dist/admin/admin-connect.js e src/cloud.js"
+    },
+    "app.report": {
+      "channel": "App",
+      "rpc": "neo_campaign_app_report_014",
+      "action": "results",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "publication_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "campaign_id"
+        ],
+        "additionalProperties": false
+      },
+      "response": "Somente totais autorizados",
+      "scope": "campaigns:read; conferir gate de leitura App",
+      "totp_integration_required": false,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": null,
+      "idempotency": "Leitura sem efeitos",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "dist/admin/campaign-central.js; sem history_user_id na integração"
+    },
+    "library.limits": {
+      "channel": "Biblioteca",
+      "rpc": "neo_library_upload_limits_v1",
+      "action": null,
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": "Limites por modalidade em bytes, com teto de 209715200 no cliente",
+      "scope": "campaigns:read",
+      "totp_integration_required": false,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": null,
+      "idempotency": "Leitura sem efeitos",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js"
+    },
+    "library.share": {
+      "channel": "Biblioteca",
+      "rpc": "neo_library_campaign_share",
+      "action": "authorize",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "material_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mode": {
+            "enum": [
+              "original",
+              "preview"
+            ]
+          }
+        },
+        "required": [
+          "material_id",
+          "path",
+          "mode"
+        ],
+        "additionalProperties": false
+      },
+      "response": "Permissão por material e arquivo; URL assinada separada somente após autorização",
+      "scope": "campaigns:read",
+      "totp_integration_required": false,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": null,
+      "idempotency": "Leitura sem efeitos",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js"
+    },
+    "catalog.product_draft": {
+      "channel": "WhatsApp",
+      "rpc": "neo_campaign_product_draft_v1",
+      "action": null,
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": "Validar ação, revisão e schema com o contrato product_draft antes de expor",
+      "scope": "campaigns:read",
+      "totp_integration_required": false,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": null,
+      "idempotency": "Leitura sem efeitos",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/campaign-editor.js"
+    },
+    "admin.summary": {
+      "channel": "Admin",
+      "rpc": "neo_admin_summary",
+      "action": null,
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": "Projetar somente totais permitidos; excluir auditoria individual e identificadores",
+      "scope": "definir no host privado; sem concessão implícita",
+      "totp_integration_required": false,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": null,
+      "idempotency": "Leitura sem efeitos",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/admin.js"
+    },
+    "admin.operations": {
+      "channel": "Admin",
+      "rpc": "neo_admin_operations",
+      "action": null,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "p_section": {
+            "enum": [
+              "audit",
+              "routines",
+              "quality",
+              "insights",
+              "journeys"
+            ]
+          },
+          "p_days": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "p_section"
+        ],
+        "additionalProperties": false
+      },
+      "response": "Projetar somente totais permitidos; excluir auditoria individual e identificadores",
+      "scope": "definir no host privado; sem concessão implícita",
+      "totp_integration_required": false,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": null,
+      "idempotency": "Leitura sem efeitos",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/admin.js"
+    },
+    "admin.system": {
+      "channel": "Admin",
+      "rpc": "neo_admin_system",
+      "action": null,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "p_action": {
+            "enum": [
+              "snapshot",
+              "ai",
+              "scheduled_status"
+            ]
+          },
+          "p_payload": {
+            "type": "object"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": "Projetar somente totais permitidos; excluir auditoria individual e identificadores",
+      "scope": "definir no host privado; sem concessão implícita",
+      "totp_integration_required": false,
+      "identity": "Sessão do titular e permissão nativa. Negar se ausente ou alterada. Nunca substituir identidade por service_role.",
+      "required_state": null,
+      "idempotency": "Leitura sem efeitos",
+      "errors": {
+        "42501": "acesso negado",
+        "22023": "entrada inválida",
+        "40001": "conflito de revisão quando definido no RPC",
+        "55000": "estado incompatível quando definido no RPC"
+      },
+      "source": "src/cloud.js e dist/admin/admin.js"
+    }
+  },
+  "native_media": {
+    "campaign_jpeg": {
+      "bucket": "neo-campaign-images",
+      "max_bytes_client": 1048576,
+      "stored_mime": "image/jpeg",
+      "path": "<titular>/<uuid>.jpg",
+      "upsert": false,
+      "source": "src/cloud.js#campaignMediaUpload",
+      "notes": "PNG e WebP são entradas do editor quando este consegue decodificá-las e gerar JPEG. Não anunciar upload binário direto desses formatos pelo MCP."
+    },
+    "campaign_original": {
+      "bucket": "neo-campaign-originals",
+      "max_bytes_client": 52428800,
+      "mime": [
+        "application/pdf",
+        "video/mp4",
+        "video/quicktime"
+      ],
+      "upsert": false,
+      "source": "src/cloud.js#campaignOriginalUpload",
+      "notes": "Validar limite efetivo por formato, bucket e executor. O teto no cliente não habilita formatos ou tamanhos pelo MCP."
+    },
+    "library": {
+      "bucket": "neo-library",
+      "limit_rpc": "neo_library_upload_limits_v1",
+      "share_rpc": "neo_library_campaign_share",
+      "source": "src/cloud.js#libraryCampaignOriginalURL",
+      "notes": "Compartilhar e baixar são permissões independentes. Não retornar URL assinada pelo MCP."
+    },
+    "retention": {
+      "state": "candidata separada b76bc9ec com ensaio PostgreSQL aprovado sobre fixtures",
+      "files": [
+        "release/connect-ai/central-20261201/copy-retained.production.candidate.sql",
+        "release/connect-ai/central-20261201/copy-retained.production.rollback.sql"
+      ],
+      "notes": "Verificar transação, titularidade e colisões com os contratos instalados antes de integração. Não ampliar a limpeza de órfãos."
+    }
+  },
+  "dependencies": {
+    "central": [
+      "release/campaign-central/20261125143000_campaign_central.sql",
+      "release/pacote-final-20261125/20261125210000_campaign_delete.sql",
+      "release/pacote-final-20261125/campaign_official_cross_channel_candidate.sql"
+    ],
+    "weekly": [
+      "release/pacote-final-20261125/20261125211000_campaign_weekly.sql",
+      "release/pacote-final-20261125/20261125223000_campaign_recurrence_times.sql",
+      "release/pacote-final-20261125/campaign_official_weekday_times_candidate.sql"
+    ],
+    "app": [
+      "release/pacote-final-20261125/campaign_official_app_central_candidate.sql",
+      "release/pacote-final-20261125/campaign_official_app_popup_candidate.sql",
+      "release/pacote-final-20261125/campaign_app_repeat_manage_candidate.sql"
+    ],
+    "library": [
+      "release/pacote-campanhas-20261126-02/library_campaign_share_candidate.sql"
+    ]
+  },
+  "tests": {
+    "central": "tests/campaign-central-production.test.cjs quando presente na candidata de integração",
+    "identity": "tests/connect-native-account-boundary.test.cjs",
+    "sql": "checkpoint 4821e9d: aprovação 5/5 e retenção 3/3 em PostgreSQL descartável"
+  }
+}
