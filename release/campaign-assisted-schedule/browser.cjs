@@ -20,6 +20,10 @@ const {chromium} = require(process.env.NEO_PLAYWRIGHT || 'playwright');
       return {id:'p1',action:'schedule_global',publications:[{publication_id:'a1',campaign_title:campaign.title,publication_title:'Publicação',local_time:'2026-12-25T14:00',destination_labels:['<Grupo autorizado>']}]};
      }
      return [];
+    },async campaignOperationBrowser(phase,id,selected){
+     if(phase!=='review'||selected!==channel)throw Error('review changed');
+     window.calls.push(phase);
+     return {id};
     },async confirmCampaignOperation(id,selected,stillCurrent){
      if(!stillCurrent()||selected!==channel)throw Error('review changed');
      window.calls.push(id);
@@ -35,10 +39,11 @@ const {chromium} = require(process.env.NEO_PLAYWRIGHT || 'playwright');
    await page.getByText('<Grupo autorizado>',{exact:false}).waitFor();
    await page.getByRole('button',{name:'Confirmar com autenticador'}).click();
    await page.getByText('Recibo r1',{exact:false}).waitFor();
-   const [request,id]=await page.evaluate(()=>window.calls);
+   const [request,phase,id]=await page.evaluate(()=>window.calls);
    assert.equal(request.scope,'global');
    assert.equal(request.channel,channel);
    assert.deepEqual(request.campaign_ids,['c1']);
+   assert.equal(phase,'review');
    assert.equal(id,'p1');
    assert.deepEqual(errors,[]);
    await page.close();

@@ -114,3 +114,29 @@ dos RPCs `neo_connect_ai_text_draft_v1`, `neo_connect_ai_jpeg_draft_v1`,
 `neo_connect_ai_app_text_draft_v1` e `neo_connect_ai_app_rich_draft_v1`.
 Gravar na mesma transação da criação autenticada e projetar somente
 em list/get administrativos. Duplicação ou edição manual não recebe marca.
+
+## Endurecimento da confirmação
+
+A instalação cria `neo_private.assisted_schedule_config` com
+`enabled=false`. Somente a rotina administrativa de ativação autorizada
+pode habilitar a candidata após homologação. O núcleo exige a configuração
+ativa e os três adaptadores. A revisão explícita grava `reviewed_at`,
+e o arm exige essa marca. O timestamp TOTP verificado deve ser
+estritamente maior que `armed_at`; não arredondar ambos para segundos.
+Se a origem fornece precisão de segundos, uma confirmação no mesmo
+segundo é recusada. O cliente pode consultar o status antes de tentar
+uma nova autenticação.
+
+O terceiro adaptador
+`neo_private.campaign_consume_totp_event(uuid,uuid,timestamptz,uuid)`
+recebe titular, sessão, timestamp confiável e ID da proposta para auditoria.
+Ele deve resolver a identidade canônica do evento verificado e tentar
+consumi-la atomicamente no registro nativo compartilhado com operações
+individuais e ambos os canais. Nunca use canal, ação ou proposta como
+parte da identidade que impede reuso. Conceder execução apenas ao
+wrapper confiável. O núcleo recusa ausência do adaptador e só prossegue
+se ele retornar true. Seu consumo participa da transação de agendamento,
+então uma falha também desfaz a reserva do evento. Repetição da mesma
+proposta concluída recupera os recibos existentes sem novo consumo.
+O ensaio usa um registro compartilhado sintético. A ligação ao registro
+nativo e a resolução do evento real são parte da integração privada.

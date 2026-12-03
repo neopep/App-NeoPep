@@ -298,7 +298,7 @@
    const epoch=++loadEpoch;
    const [batch,,notices,capabilities]=await Promise.all([rpc('list',{offset:append?page:0}),refreshLegacy(),!isApp?rpc('admin_notices').catch(()=>null):null,append?null:rpc('schedule_batch_capabilities',{channel}).catch(()=>null)]);
    if(!active()||epoch!==loadEpoch)return;
-   if(!append)batchReady=capabilities?.enabled===true&&typeof cloud.confirmCampaignOperation==='function';
+   if(!append)batchReady=capabilities?.enabled===true&&typeof cloud.confirmCampaignOperation==='function'&&typeof cloud.campaignOperationBrowser==='function';
    noticeCount=Number(notices?.unread||0);rows=append?[...rows,...batch]:batch;page=rows.length;more=batch.length===50;
    list();
   }
@@ -501,6 +501,11 @@
        !Array.isArray(item.destination_labels)||!item.destination_labels.length)||
       new Set(preview.items.map(item=>item.publication_id)).size!==preview.items.length){
     show('Nenhuma publicação elegível para agendar.');return;
+   }
+   const reviewed=await cloud.campaignOperationBrowser('review',preview.proposal_id,channel);
+   if(!active()||current!==campaignId)return;
+   if((reviewed?.id??reviewed?.proposal_id)!==preview.proposal_id){
+    show('Não foi possível revisar a proposta.');return;
    }
    batchProposal=preview;
    stopStatusPoll();screen='batch_review';

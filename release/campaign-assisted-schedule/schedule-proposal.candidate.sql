@@ -1,4 +1,12 @@
 begin;
+create table neo_private.assisted_schedule_config (
+ singleton boolean primary key default true check (singleton),
+ enabled boolean not null default false
+);
+insert into neo_private.assisted_schedule_config default values;
+alter table neo_private.assisted_schedule_config enable row level security;
+revoke all on neo_private.assisted_schedule_config from public,anon,authenticated,service_role;
+
 create table neo_private.assisted_schedule_proposal (
  id uuid primary key default gen_random_uuid(),
  actor uuid not null,
@@ -7,6 +15,7 @@ create table neo_private.assisted_schedule_proposal (
  selection jsonb not null,
  snapshot jsonb not null,
  expires_at timestamptz not null default (clock_timestamp()+interval '10 minutes'),
+ reviewed_at timestamptz,
  armed_at timestamptz,
  result jsonb
 );
@@ -27,17 +36,25 @@ declare
  receipt jsonb;
  receipts jsonb := '[]';
  request_id uuid;
+ consumed boolean;
+ enabled boolean;
  ready boolean :=
   to_regprocedure('neo_private.assisted_schedule_resolve(text,jsonb,boolean)') is not null and
-  to_regprocedure('neo_private.assisted_schedule_execute(text,jsonb,uuid)') is not null;
+  to_regprocedure('neo_private.assisted_schedule_execute(text,jsonb,uuid)') is not null and
+  to_regprocedure('neo_private.campaign_consume_totp_event(uuid,uuid,timestamp with time zone,uuid)') is not null;
 begin
  if actor_id is null or live_session is null or
     live_session::text is distinct from auth.jwt()->>'session_id' or
     neo_private.campaign_admin_allowed() is distinct from true then
   raise exception 'schedule_forbidden' using errcode='42501';
  end if;
- if phase='capabilities' then return jsonb_build_object('enabled',ready); end if;
- if not ready then raise exception 'schedule_unavailable'; end if;
+ if phase='capabilities' then
+  return jsonb_build_object('enabled',ready and exists (
+   select 1 from neo_private.assisted_schedule_config c where c.enabled
+  ));
+ end if;
+ select c.enabled into enabled from neo_private.assisted_schedule_config c for share;
+ if not ready or enabled is distinct from true then raise exception 'schedule_unavailable'; end if;
 
  if phase='preview' then
   -- Native browser owns single-publication and same-campaign WhatsApp batches.
@@ -63,6 +80,9 @@ begin
 
  if phase in ('confirm','status') and proposal.result is not null then return proposal.result; end if;
  if proposal.expires_at<=clock_timestamp() then raise exception 'schedule_expired'; end if;
+ if phase='review' and proposal.reviewed_at is null then
+  update neo_private.assisted_schedule_proposal set reviewed_at=clock_timestamp() where id=proposal.id;
+ end if;
  if phase in ('preview','review') then
   select jsonb_agg(jsonb_build_object('publication_id',x->'publication_id',
    'publication_title',x->'publication_title','campaign_title',x->'campaign_title',
@@ -71,19 +91,25 @@ begin
   return jsonb_build_object('state','pending','proposal_id',proposal.id,'items',items);
  elsif phase='arm' then
   if proposal.result is not null then raise exception 'schedule_already_confirmed'; end if;
+  if proposal.reviewed_at is null then raise exception 'schedule_review_required' using errcode='42501'; end if;
   update neo_private.assisted_schedule_proposal set armed_at=clock_timestamp() where id=proposal.id;
   return jsonb_build_object('state','armed','proposal_id',proposal.id);
  elsif phase='status' then
   return jsonb_build_object('state','pending','proposal_id',proposal.id);
  elsif phase='confirm' then
   if proposal.armed_at is null or verified_totp_at is null or
-     verified_totp_at < date_trunc('second',proposal.armed_at) or
+     verified_totp_at <= proposal.armed_at or
      verified_totp_at < clock_timestamp()-interval '2 minutes' or verified_totp_at>clock_timestamp() then
    raise exception 'schedule_totp_required' using errcode='42501';
   end if;
   execute 'select neo_private.assisted_schedule_resolve($1,$2,true)'
    into items using channel_name,proposal.selection;
   if items is distinct from proposal.snapshot then raise exception 'schedule_revision_changed' using errcode='40001'; end if;
+  -- The adapter must consume in the same native ledger as individual operations
+  -- and both channels, using the canonical event identifier, not the proposal ID.
+  execute 'select neo_private.campaign_consume_totp_event($1,$2,$3,$4)'
+   into consumed using actor_id,live_session,verified_totp_at,proposal.id;
+  if consumed is distinct from true then raise exception 'schedule_totp_reused' using errcode='42501'; end if;
   for item in select value from jsonb_array_elements(items) order by value->>'publication_id' loop
    request_id := gen_random_uuid();
    execute 'select neo_private.assisted_schedule_execute($1,$2,$3)'
