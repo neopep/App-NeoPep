@@ -2,7 +2,7 @@ name: NeoPep Connect Official Candidate (no release)
 
 on:
   push:
-    branches: [release/ciclo-aprovado-20261125]
+    branches: [release/ciclo-aprovado-20261125, fix/connect-0238-reconexao]
     paths:
       - 'connect/windows/**'
       - 'connect/whatsapp-lab/**'
@@ -20,7 +20,7 @@ permissions:
 jobs:
   dual-profile-official:
     env:
-      CONNECT_CANDIDATE_VERSION: ${{ github.head_ref == 'release/connect-windows-0237-production-20261203' && '0.2.37' || '0.2.13' }}
+      CONNECT_CANDIDATE_VERSION: ${{ (github.head_ref || github.ref_name) == 'fix/connect-0238-reconexao' && '0.2.38' || github.head_ref == 'release/connect-windows-0237-production-20261203' && '0.2.37' || '0.2.13' }}
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
@@ -62,3 +62,12 @@ jobs:
           if (-not (Test-Path $installer)) { throw 'Installer not compiled' }
           if ((Get-FileHash -Algorithm SHA256 $installer).Hash.ToLowerInvariant() -ne $manifest.sha256) { throw 'Installer checksum mismatch' }
           if ($manifest.commit -ne (git rev-parse HEAD).Trim() -or 'production' -notin $manifest.supported_profiles) { throw 'Candidate provenance mismatch' }
+      - name: Store unsigned 0.2.38 candidate
+        if: github.event_name == 'push' && github.ref_name == 'fix/connect-0238-reconexao'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: neopep-connect-0.2.38-unsigned
+          path: |
+            ${{ runner.temp }}/connect-0213/NeoPepConnectSetup.exe
+            ${{ runner.temp }}/connect-0213/manifest.json
+          if-no-files-found: error

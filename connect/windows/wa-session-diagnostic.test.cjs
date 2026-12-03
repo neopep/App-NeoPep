@@ -53,3 +53,19 @@ test('recuperação persistente tem backoff e preserva os bloqueios da sessão',
  assert.match(source,/case "sessao_substituida": BlockRecovery\(\);StopBridge\(\)/);
  assert.match(source,/automatedSend\.TrySetResult\(Tuple\.Create\("uncertain"/);
 });
+
+test('falha de rede agenda recuperação sem depender da existência do processo',()=>{
+ assert.match(source,/case "rede_indisponivel": RecoverBridge\("REDE-INDISPONIVEL"\)/);
+ assert.match(source,/if\(restartPending&&!forgetting&&DateTime.UtcNow>=nextBridgeStart&&!HasActiveSend\)/);
+ assert.match(source,/RECUPERACAO-"\+cause/);
+ assert.match(source,/recoveryJitter\.NextDouble\(\)/);
+ assert.match(source,/ClearQr\(\);ClearGroups\(true\);/);
+});
+
+test('pong não confirma conta nem renova o prazo de conexão',()=>{
+ assert.match(source,/if\(type=="pong"\)\{lastBridgeResponse=DateTime.UtcNow;return;\}/);
+ assert.match(source,/!accountConfirmed&&DateTime.UtcNow>=connectionDeadline/);
+ assert.match(source,/case "aguardando_qr": connectionDeadline=DateTime.MaxValue/);
+ assert.match(source,/case "sessao_substituida": BlockRecovery\(\);StopBridge\(\)/);
+ assert.match(source,/case "sessao_expirada": BlockRecovery\(\);StopBridge\(\)/);
+});

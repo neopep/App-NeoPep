@@ -74,7 +74,8 @@ sealed partial class WhatsApp : Form {
     Process process;
     StreamWriter pipe;
     bool closing,forgetting,ready,shutdownRequested,restartPending;
-    DateTime lastBridgeResponse;
+    DateTime lastBridgeResponse, connectionDeadline;
+    readonly Random recoveryJitter=new Random();
     string boundAccountNumber="";
     bool accountConfirmed,accountRevoked;
     int generation,bridgeFailures;
@@ -93,7 +94,10 @@ sealed partial class WhatsApp : Form {
                 restartPending=false;ConnectSession();
             }
             if(process!=null&&!forgetting){
-                if(DateTime.UtcNow-lastBridgeResponse>=TimeSpan.FromSeconds(60)&&!HasActiveSend){RecoverBridge();return;}
+                if(!HasActiveSend){
+                    if(DateTime.UtcNow-lastBridgeResponse>=TimeSpan.FromSeconds(60)){RecoverBridge("IPC-TIMEOUT");return;}
+                    if(!accountConfirmed&&DateTime.UtcNow>=connectionDeadline){RecoverBridge("CONEXAO-TIMEOUT");return;}
+                }
                 Send("ping",null);
             }
             if(!ready||!accountConfirmed||waHeartbeatBusy)return;
@@ -194,12 +198,13 @@ sealed partial class WhatsApp : Form {
     }
     internal void ShutdownSession(){shutdownRequested=true;Close();}
     bool HasActiveSend { get { return sendingText||pendingSend!=Guid.Empty||automatedSend!=null; } }
-    void RecoverBridge(){
+    void RecoverBridge(string cause="PROCESSO"){
         if(closing||shutdownRequested||forgetting||restartPending)return;
+        RecordSafeDiagnostic("RECUPERACAO-"+cause,new InvalidOperationException());
         StopBridge();
         if(recoveryBlocked||accountRevoked||!File.Exists(vault))return;
         int[] delays={5,15,30,60,120,240,300};
-        nextBridgeStart=DateTime.UtcNow.AddSeconds(delays[Math.Min(bridgeFailures,delays.Length-1)]);
+        nextBridgeStart=DateTime.UtcNow.AddSeconds(Math.Min(300,delays[Math.Min(bridgeFailures,delays.Length-1)]*(0.9+0.2*recoveryJitter.NextDouble())));
         bridgeFailures=Math.Min(bridgeFailures+1,delays.Length-1);
         restartPending=true;
         Notify("Bridge interrompida. Nova tentativa programada com a sessão salva.");
@@ -509,9 +514,9 @@ sealed partial class WhatsApp : Form {
         }catch{return Tuple.Create("uncertain",(string)null);}
         finally{automatedSend=null;automatedRequest=Guid.Empty;sendingText=false;UpdateComposer();}
     }
-    void ClearGroups(){
+    void ClearGroups(bool preserveSelection=false){
         sync.Enabled=false;
-        groupRows.Clear();selected.Clear();groupReadAt=null;RenderGroups();
+        groupRows.Clear();if(!preserveSelection)selected.Clear();groupReadAt=null;RenderGroups();
         groupStatus.Text="Conecte o WhatsApp para consultar grupos.";
         accountStatus.Text="";groupAccount.Text="";accountLabel="WhatsApp";groupLastErrors.Clear();
         RefreshComposerGroups();
@@ -612,6 +617,7 @@ sealed partial class WhatsApp : Form {
                 if(revision==generation)RecoverBridge();
             });};
             lastBridgeResponse=DateTime.UtcNow;
+            connectionDeadline=lastBridgeResponse.AddSeconds(90);
             ipcDiagnosticRecorded=false;
             process=child;
             if(!child.Start())throw new InvalidOperationException();
@@ -621,7 +627,7 @@ sealed partial class WhatsApp : Form {
             Send("connect",existing);
         }catch(Exception error){
             string code=RecordSafeDiagnostic(phase,error);
-            try{if(phase=="INICIALIZACAO")RecoverBridge();else StopBridge();}catch{}
+            try{if(phase=="INICIALIZACAO")RecoverBridge("INICIALIZACAO");else StopBridge();}catch{}
             ShowSafeFailure(code);
         }
     }
@@ -631,7 +637,7 @@ sealed partial class WhatsApp : Form {
     }
     void Send(string action,string credential){
         try{pipe.WriteLine(json.Serialize(new {action=action,vault=credential}));}
-        catch{if(forgetting)StopBridge();else RecoverBridge();}
+        catch{if(forgetting)StopBridge();else RecoverBridge("IPC-ESCRITA");}
     }
     async void Disconnect(){
         if(forgetting)return;
@@ -697,21 +703,21 @@ sealed partial class WhatsApp : Form {
                 if(!ready){
                     accountConfirmed=false;
                     if(value=="conectando"||value=="reconectando"){sync.Enabled=false;groupReadAt=null;groups.Items.Clear();}
-                    else ClearGroups();
+                    else ClearGroups(true);
                 }
                 switch(value){
-                    case "conectando": Notify("Conectando…");break;
-                    case "aguardando_qr": Notify("Escaneie o QR Code no telefone de teste.");break;
-                    case "conectado": Notify("WhatsApp conectado. Consulte os grupos na aba Grupos.");break;
-                    case "reconectando": Notify("Rede interrompida. Reconectando…");break;
+                    case "conectando": connectionDeadline=DateTime.UtcNow.AddSeconds(90);Notify("Conectando…");break;
+                    case "aguardando_qr": connectionDeadline=DateTime.MaxValue;Notify("Escaneie o QR Code no telefone de teste.");break;
+                    case "conectado": connectionDeadline=DateTime.UtcNow.AddSeconds(30);Notify("WhatsApp conectado. Consulte os grupos na aba Grupos.");break;
+                    case "reconectando": connectionDeadline=DateTime.UtcNow.AddSeconds(390);Notify("Rede interrompida. Reconectando…");break;
                     case "desconectando": break;
                     case "desconectado": StopBridge();Notify("Sessão desconectada e removida.");break;
                     case "limpeza_local": StopBridge();Notify("Sessão local removida. Revogue também em Dispositivos conectados no telefone.");break;
-                    case "revogado": StopBridge();Notify("Vínculo revogado pelo WhatsApp. Conecte novamente para gerar outro QR.");break;
+                    case "revogado": if(File.Exists(vault))BlockRecovery();StopBridge();Notify("Vínculo revogado pelo WhatsApp. Conecte novamente para gerar outro QR.");break;
                     case "sessao_expirada": BlockRecovery();StopBridge();Notify("O WhatsApp solicitou nova autenticação. O vínculo local foi preservado.");break;
                     case "sessao_substituida": BlockRecovery();StopBridge();Notify("Sessão substituída em outro dispositivo. Confira o telefone antes de reconectar.");break;
-                    case "erro": RecoverBridge();break;
-                    case "rede_indisponivel": StopBridge();Notify("Conexão indisponível. Confira a rede e tente novamente.");break;
+                    case "erro": RecoverBridge("BRIDGE-ERRO");break;
+                    case "rede_indisponivel": RecoverBridge("REDE-INDISPONIVEL");break;
                     default: NoteInvalidEnvelope();break;
                 }
             }else if(type=="qr"&&!forgetting&&!ready&&value.Length<500000){
@@ -729,6 +735,7 @@ sealed partial class WhatsApp : Form {
                     if(accountRevoked||(boundAccountNumber.Length>0&&number!=boundAccountNumber)){
                         accountConfirmed=false;ClearGroups();
                         if(number.Length>0){BlockRecovery();StopBridge();}
+                        else RecoverBridge("CONTA-NAO-CONFIRMADA");
                         if(!accountRevoked)ObserveStatus(ReportStatus(number.Length>0?"revoked":"disconnected"));
                         Notify("A conta da sessão mudou ou não pôde ser confirmada. Confira o vínculo no telefone.");
                         return;
@@ -816,7 +823,7 @@ sealed partial class WhatsApp : Form {
             }
         }catch(Exception error){
             string code=RecordSafeDiagnostic(phase,error);
-            if(phase=="CREDENCIAL"||phase=="ESTADO"){try{StopBridge();}catch{}}
+            if(phase=="CREDENCIAL"||phase=="ESTADO"){try{BlockRecovery();StopBridge();}catch{StopBridge();}}
             ShowSafeFailure(code);
         }
     }
@@ -837,6 +844,6 @@ sealed partial class WhatsApp : Form {
             try{if(!child.WaitForExit(200))child.Kill();}catch(InvalidOperationException){}
             child.Dispose();
         }
-        ClearQr();ClearGroups();
+        ClearQr();ClearGroups(true);
     }
 }
