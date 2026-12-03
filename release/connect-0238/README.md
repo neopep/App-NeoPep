@@ -107,3 +107,77 @@ a confiança do publicador, assinar pelo procedimento oficial e conferir o
 Authenticode, o hash e o tamanho final do EXE após a assinatura. O teto continua
 em 52.428.800 bytes. Preservar a 0.2.37 assinada como referência de rollback
 e homologar a candidata assinada em máquina isolada antes de liberar o canal.
+
+## Compatibilidade de Produção em duas ondas
+
+A observação fornecida pelo titular registra nove contratos instalados,
+listas até 0.2.36, 0.2.37 conectada com `can_sync_groups=false`, mídia
+original habilitada e álbum habilitado para a versão exata 0.2.36.
+A evidência privada do commit `9a48d20260bf6adaae5c4dd644200ea0af91fc5d`
+e a esteira privada de Produção retornaram 404 nesta sessão. Os
+fingerprints instalados ainda precisam ser fornecidos ao gerador,
+junto com as definições canônicas e as cláusulas revisadas.
+
+Em um diretório privado vazio, executar
+`node release/connect-0238/generate-version-sql.mjs inventario-privado.json pasta-de-saida`.
+O inventário é um array com exatamente as nove assinaturas do preflight.
+Cada objeto tem `signature`, `definition` de `pg_get_functiondef` com
+`search_path=pg_catalog,public`, `fingerprint` MD5 observado da definição
+canônica e `edits`, um array de trechos exatos revisados. Use `edits: []`
+para contratos que delegam a checagem de versão e precisam apenas
+permanecer fixados por hash. Identifique os trechos pelo contexto de
+autorização, incluindo comparações exatas de versão no álbum. O gerador
+recusa formatos fora de listas de versões e comparações simples de
+igualdade. Qualquer outro formato exige um patch específico revisado.
+
+Revisar as quatro saídas. Aplicar primeiro `0237.candidate.sql` no
+ambiente homologado e verificar grupos/sincronização, reconexão, fila,
+originais, vídeo, álbum e recibos com os contratos instalados.
+`0238.candidate.sql` parte dos fingerprints da fase 0.2.37 e depende de
+aprovação do release assinado. Para reverter, aplicar
+`0238.rollback.sql` e depois `0237.rollback.sql`, conforme as fases
+efetivamente instaladas. Manter a janela de migrações exclusiva. O SQL
+é transacional, altera só as cláusulas selecionadas e mantém os gates
+e os demais critérios de autorização. Se um fingerprint divergir, a
+transação aborta inteira. Revisar o banco descartável com as definições
+reais antes de considerar o pacote apto para Produção.
+
+O ensaio reproduzível usa `node release/connect-0238/test-version-sql.cjs
+CAMINHO_SOCKET DIRETORIO_TEMPORARIO PORTA` com o pacote Node `pg`
+(`NEO_TEST_PG_DRIVER` aceita seu caminho absoluto) e PostgreSQL novo,
+local e descartável. O ensaio PostgreSQL 19.0 com nove funções sintéticas
+confirmou rejeição da ordem errada, drift com rollback atômico,
+idempotência, preservação de proprietário, ACL, SECURITY DEFINER e
+search_path e rollback sequencial com retorno aos hashes iniciais.
+
+### Recorte revisável para main
+
+O recorte abaixo passou em `git apply --cached --check` contra main
+`db313cf5be06a89f98dcef54d9e3ac09f929e43c` num índice descartável.
+Gerar os patches abaixo em uma branch de revisão separada, validar
+novamente contra a main atual e revisar dependências com os donos
+dos módulos de mídia antes de preparar um novo build oficial.
+
+```sh
+git diff --binary db313cf5..ec899702 -- connect/windows .github/workflows/connect-production-candidate.yml
+git diff --binary db313cf5..4c770261 -- connect/whatsapp-lab
+```
+
+O primeiro recorte contém o Windows cumulativo. O segundo contém as
+dependências da 0.2.37 já revisadas separadamente no PR #98 e depende
+de sua liberação. O recorte exclui as alterações posteriores de
+conversão em `connect/whatsapp-lab`. Para a esteira privada, conferir
+ancestralidade do SHA aprovado com `git merge-base --is-ancestor SHA origin/main`.
+Injetar apenas a chave pública oficial existente no parâmetro
+`-PublisherPublicKey`. A assinatura Authenticode e a assinatura do
+manifesto do atualizador devem passar pela esteira oficial autorizada,
+sem alterar as chaves. Conferir confiança embarcada, perfil, assinatura,
+tamanho e hash pós-assinatura e homologar instalação e reconexão física.
+
+### Gates
+
+Nos HEADs observados, #98 e #99 passaram na verificação de candidata
+sem deploy. #98 também passou na CI Windows. Os dois gates de
+evidências continuam NO-GO. A evidência SQL privada, quando acessível,
+serve à revisão de compatibilidade, e não comprova homologação física
+ou execução autenticada dos demais itens já registrados em EVIDENCIAS.md.
