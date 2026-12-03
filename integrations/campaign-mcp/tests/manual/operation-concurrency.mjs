@@ -109,5 +109,8 @@ try{
  started();
  await Promise.all([claim,denied]);
  assert.equal((await counts()).approvals,before.approvals+1);
+ await apply('tests/campaign-operation-rich-media.sql');
+ assert.equal((await counts()).batches,before.batches+2,'A homologação de mídia deve reverter seus lotes');
+ console.log('OK: foto, legenda, grupo e data na fila nativa, recibo recuperado e rollback.');
  console.log('OK: dois backends, rollback, consumo único e substituição após claim pendente.');
 }finally{await Promise.allSettled([a.end({timeout:2}),b.end({timeout:2})]);}
