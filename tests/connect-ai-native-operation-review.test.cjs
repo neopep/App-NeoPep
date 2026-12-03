@@ -227,8 +227,7 @@ test('revisão de foto mostra legenda, grupo e horário antes de pedir TOTP',asy
  }
 });
 
-test('recibos cumulativos vinculam ação, publicação, lote, revisão, série e horário',()=>{
- const {proposalSummary,matchesOperationReceipt}=browser();
+test('operações cumulativas só confirmam após revisão e exigem recibo do alvo exato',async()=>{
  const newDate='2026-12-11T10:00',oldDate='2026-12-10T09:00';
  const common={publication_id:publicationId,revision:3};
  const series={...common,series_id:campaignId,dates:[newDate],previous_dates:[oldDate]};
@@ -245,12 +244,35 @@ test('recibos cumulativos vinculam ação, publicação, lote, revisão, série 
     publications:[{publication_id:publicationId,batch_id:id,state:'registered'}]}]
  ];
  for(const [action,extra,receipt] of cases){
+  const {proposalSummary,matchesOperationReceipt,reviewConnectOperation,document,Event}=browser();
   const p=proposal(action,extra);
-  const {spec}=proposalSummary(p,{...context,channel:action.startsWith('wa_')?'whatsapp':'app'},id);
+  const channel=action.startsWith('wa_')?'whatsapp':'app';
+  const {spec}=proposalSummary(p,{...context,channel},id);
   const result={action,state:spec[2],campaign_id:campaignId,publication_id:publicationId,...receipt};
   assert.equal(matchesOperationReceipt(result,p,spec),true,action);
   assert.equal(matchesOperationReceipt({...result,publication_id:id},p,spec),false,action);
   for(const field of Object.keys(receipt))assert.equal(matchesOperationReceipt({...result,[field]:null},p,spec),false,action+' '+field);
+  const phases=[];
+  let saved=0;
+  const cloud={campaignOperationAvailable:()=>true,campaignOperationBrowser:async phase=>{
+   phases.push(phase);
+   return phase==='status'?{state:'pending'}:p;
+  },confirmCampaignOperation:async(key,selected,valid)=>{
+   assert.equal(key,p.id);
+   assert.equal(selected,channel);
+   assert.equal(valid(),true);
+   phases.push('confirm');
+   return result;
+  }};
+  await reviewConnectOperation(cloud,{...context,channel,onSaved:()=>saved++},document.querySelector('button'));
+  assert.deepEqual(phases,['status','review']);
+  const confirm=document.querySelector('dialog button');
+  confirm.dispatchEvent(new Event('click'));
+  confirm.dispatchEvent(new Event('click'));
+  await tick();
+  assert.deepEqual(phases,['status','review','confirm'],action);
+  assert.equal(saved,1,action);
+  assert.equal(document.querySelector('dialog'),null,action);
  }
 });
 

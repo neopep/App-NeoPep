@@ -65,3 +65,84 @@ substituída deve continuar bloqueada até decisão explícita do titular.
   das demais operações, arquivos grandes pelo MCP, equivalência
   de galerias e retenção com Storage/Windows físicos ainda precisam
   de homologação. Esta etapa preserva o Worker e os plugins ativos.
+
+## Fechamento sobre 6aa55143
+
+O monitor de socket ativo já existia. A abertura de um socket de sessão
+registrada agora tem prazo de 45 segundos, mesmo com o processo bridge
+responsivo. Se o prazo vencer, o socket é descartado e o backoff
+existente continua. O prazo é cancelado na abertura, substituição ou
+fechamento. Fechamentos sem código também seguem a política transitória.
+O teste de provider reproduz a abertura travada, verifica que o clique
+concorrente não abre outro socket, confirma o cancelamento após abertura
+e fecha a sessão antes de uma tentativa pendente.
+
+### Assinatura
+
+- [ ] Gerar em Windows x64 a partir do SHA de código indicado no manifesto,
+  com Node 24.22.1 e a chave pública do assinador autorizado.
+- [ ] Verificar que o manifesto lista os dois perfis e o cliente contém
+  a chave pública oficial. Manter as chaves privadas na máquina autorizada.
+- [ ] Assinar no fluxo oficial, gerar os manifestos de atualização por
+  perfil e recalcular os hashes dos arquivos finais.
+- [ ] Validar assinatura, versão, tamanho e SHA-256 do pacote final antes
+  de disponibilizá-lo pelo canal privado.
+
+### Instalação controlada
+
+- [ ] Encerrar o cliente e aguardar a fila local chegar a um estado
+  conhecido. Registrar resultados incertos para conferência.
+- [ ] Fazer backup do perfil da 0.2.36 sob o mesmo usuário Windows.
+- [ ] Instalar a candidata assinada sobre a 0.2.36. Verificar versão,
+  identidade de ambiente, dispositivo, conta e seleção de grupos.
+- [ ] Verificar que a sessão válida volta a conectar sem novo QR.
+
+### Homologação física
+
+- [ ] Com a janela minimizada, cortar e restaurar a rede. Repetir após
+  suspensão, reinicialização e interrupção controlada do processo bridge.
+- [ ] Verificar uma única tentativa ativa com clique manual e comando
+  programado simultâneos. Conferir grupos após reconexão.
+- [ ] Confirmar que sessão substituída, revogada ou desconectada
+  voluntariamente não volta a conectar sozinha.
+- [ ] Simular perda do recibo durante o envio e verificar resultado
+  incerto sem novo disparo. Conferir recuperação anterior ao agendamento
+  com transporte simulado.
+
+### Rollback
+
+- [ ] Suspender a instalação e confirmar que não há envio em andamento.
+- [ ] Reinstalar a versão 0.2.36 assinada e aprovada mantendo o perfil
+  original. Restaurar backup somente em caso de dano, sob o mesmo usuário
+  Windows. Não restaurar uma sessão revogada ou substituída.
+- [ ] Conferir a versão, conta e grupos. Tratar resultados incertos por
+  consulta ao histórico antes de qualquer reenvio autorizado.
+
+### Quadro de liberação
+
+| Fluxo | Pronto na candidata | Depende de homologação física | Depende do broker/upload real | Depende da distribuição Windows |
+| --- | --- | --- | --- | --- |
+| Foto, legenda, grupo, data, agenda e publicação | Central, aprovação e fila ensaiadas com JPEG sintético e recibo simulado | Conferir Windows e recibo físico após consentimento | Completar armazenamento e anexação do JPEG recebido pelo host | Usar versão assinada se a homologação incluir a 0.2.37 |
+| Windows automático | Watchdog do bridge, prazo de abertura e backoff cobertos localmente | Rede, suspensão, reinício, sessão substituída e cofre real na atualização | — | Assinatura e instalação controlada |
+| Duplicação rica | Ensaios locais de cópia bidirecional, retenção e exclusão da origem após finalizar | Comparação visual de galerias, álbuns, legendas e Biblioteca na Central | Homologar bytes, retenção independente e arquivos maiores no Storage | Aceite do transporte final quando houver entrega via Windows |
+
+As cinco operações de cancelamento, substituição de agenda e criação
+ou substituição de séries foram exercitadas no diálogo da Central com
+respostas simuladas. A confirmação autenticada dessas operações e a
+homologação de retomada e SHA-256 de arquivos maiores pelo MCP permanecem
+pendentes nas respectivas integrações. Nenhum gate foi alterado.
+
+### Manifesto final do build candidato
+
+- Versão: 0.2.37. Plataforma: win-x64. Perfis: Produção e Teste.
+- Fonte compilada: `64b2a6cf660b25922ee7e6d01f51254993596960`.
+- [Build Windows e verificações](https://github.com/neopep/App-NeoPep/actions/runs/47117134598).
+- Arquivos verificados: `NeoPepConnectSetup.exe`, `NeoPepConnect.exe`,
+  `Microsoft.Web.WebView2.Core.dll`, `Microsoft.Web.WebView2.WinForms.dll`
+  e `WebView2Loader.dll`. O `manifest.json` registra tamanho e SHA-256
+  dos cinco arquivos. O instalador e os binários não foram anexados ao CI.
+- [Artefato com o manifesto](https://github.com/neopep/App-NeoPep/actions/runs/47117134598/artifacts/15726453270).
+  SHA-256 do ZIP do manifesto, conforme API do GitHub:
+  `1f2dda481c5e5b10c07b2c49e602f560f7e8338a43ed158ee30ca8d7fb87519b`.
+  Esse valor identifica o ZIP. A execução validou os hashes dos binários,
+  mas o download do manifesto a partir deste ambiente recebeu HTTP 403.
