@@ -62,3 +62,17 @@ test('product preview shows only eligible public link after the individual and g
  const caption=render.indexOf('data-block-text'),general=render.indexOf('structured-attached-caption'),link=render.indexOf('neo-wa-link');
  assert.ok(caption>=0&&general>caption&&link>general);
 });
+
+
+test('promoção da galeria exige estoque conhecido e oferta vigente do catálogo',()=>{
+ const start=source.indexOf(' function productOffer('),end=source.indexOf(' function hasNativeAlbum(',start);
+ const offer=new Function(source.slice(start,end)+';return productOffer;')();
+ const now=Date.parse('2026-12-03T15:00:00Z');
+ const row={visibility:'public',hidden:false,active:true,stock:2,price_cents:90000,
+  offer:{price_cents:64500,original_price_cents:90000,valid_until:'2026-12-03T16:00:00Z'}};
+ assert.deepEqual(offer(row,now),{sale:64500,percentage:28.33,validUntil:row.offer.valid_until});
+ for(const stock of [undefined,null,0,-1,1.5,'unknown',Infinity])assert.equal(offer({...row,stock},now),null);
+ assert.equal(offer(row,Date.parse(row.offer.valid_until)),null);
+ assert.equal(offer({...row,price_cents:95000},now),null);
+ assert.equal(offer({...row,visibility:'private'},now),null);
+});

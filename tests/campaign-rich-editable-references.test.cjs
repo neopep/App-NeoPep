@@ -52,7 +52,8 @@ test('admin loads new iPhone caption editor, while no send is added to the migra
 
 test('media caption conversion preserves text and WhatsApp marks without hidden dispatch flags',()=>{
  const fn=editor.slice(editor.indexOf(' function mediaCaptionMode('),editor.indexOf(' // Locally generated canvas covers'));
- const apply=new Function(fn+';return mediaCaptionMode;')();
+ const captions=editor.slice(editor.indexOf(' const generalCaptionPrefixes='),editor.indexOf(' const originalExt='));
+ const apply=new Function(captions+fn+';return mediaCaptionMode;')();
  for(const type of ['image','file']){
   const blocks=[{id:'media',type,text:'*Negrito* e _itálico_',layout:'caption'}];
   assert.equal(apply(blocks,0,'separate',()=> 'text'),null);
@@ -64,4 +65,26 @@ test('media caption conversion preserves text and WhatsApp marks without hidden 
  assert.equal(apply(tooLong,0,'join',()=>''),'CAPTION_LIMIT');assert.equal(tooLong.length,2);
  const full=Array.from({length:32},()=>({type:'image',text:'caption'}));
  assert.equal(apply(full,0,'separate',()=>''),'BLOCK_LIMIT');assert.equal(full[0].text,'caption');
+});
+
+
+test('separar legenda preserva o álbum e as legendas gerais anexadas',()=>{
+ const captions=editor.slice(editor.indexOf(' const generalCaptionPrefixes='),editor.indexOf(' const originalExt='));
+ const album=editor.slice(editor.indexOf(' function albumDraftIssue('),editor.indexOf(' const productMediaLimit='));
+ const media=editor.slice(editor.indexOf(' function mediaCaptionMode('),editor.indexOf(' // Locally generated canvas covers'));
+ const {generalCaptionPlan,albumDraftIssue,mediaCaptionMode}=new Function(captions+album+media+';return {generalCaptionPlan,albumDraftIssue,mediaCaptionMode};')();
+ const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ for(const nativeAlbum of [false,true]){
+  const photo=(n,text)=>({id:id(n),type:'image',text,...(nativeAlbum?{album_id:id(4)}:{})});
+  const general={id:'01432001-0000-4000-8000-000000000001',type:'text',text:'Legenda geral'};
+  const blocks=[photo(1,'Legenda individual'),photo(2,'Outra foto'),general,{id:id(6),type:'text',text:'Próxima mensagem'}];
+  assert.equal(mediaCaptionMode(blocks,1,'join',()=>id(5)),'NO_TEXT');
+  assert.equal(mediaCaptionMode(blocks,0,'separate',()=>id(5)),null);
+  assert.equal(albumDraftIssue(blocks),null);
+  const plan=generalCaptionPlan(blocks);
+  assert.equal(plan.error,'');
+  assert.deepEqual(plan.blocks.map(({id,text})=>[id,text]),[
+   [id(1),'Legenda geral'],[id(2),'Outra foto'],[id(5),'Legenda individual'],[id(6),'Próxima mensagem']
+  ]);
+ }
 });

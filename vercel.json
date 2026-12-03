@@ -59,6 +59,7 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "homologacao/connect-ai-campanhas-avancadas-20261203": false,
       "desenvolvimento/connect-ai-dependencias-nativas-20261203": false,
       "integracao/minha-alimentacao-004-producao": false,
       "fix/campanhas-finalizacao-014-v2": false,

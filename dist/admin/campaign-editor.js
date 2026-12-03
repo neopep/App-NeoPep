@@ -166,9 +166,9 @@
  const productFlags=row=>[row.hidden?'Oculto':row.visibility&&row.visibility!=='public'?'Restrito':'Público',
   row.active===false?'Inativo':'',row.stock===0?'Sem estoque':''].filter(Boolean).join(' · ');
  function productOffer(row,now=Date.now()){
-  const offer=row?.offer,base=Number(row?.price_cents),sale=Number(offer?.price_cents);
+  const offer=row?.offer,base=Number(row?.price_cents),sale=Number(offer?.price_cents),stock=Number(row?.stock);
   const expiry=offer?.valid_until?Date.parse(offer.valid_until):null;
-  if(!offer||row.visibility!=='public'||row.hidden||row.active!==true||row.stock<=0||
+  if(!offer||row.visibility!=='public'||row.hidden||row.active!==true||!Number.isSafeInteger(stock)||stock<=0||
      !Number.isSafeInteger(base)||!Number.isSafeInteger(sale)||sale<1||sale>=base||
      Number(offer.original_price_cents)!==base||expiry!==null&&(!Number.isFinite(expiry)||expiry<=now))return null;
   return {sale,percentage:Math.floor((base-sale)*10000/base)/100,validUntil:offer.valid_until||null};
@@ -219,12 +219,21 @@
   const text=String(block.text||'');
   if(mode==='separate'){
    if(text.trim()&&blocks.length>=32)return 'BLOCK_LIMIT';
-   if(text.trim())blocks.splice(index+1,0,{id:newId(),type:'text',text});
+   if(text.trim()){
+    let end=index+1;
+    if(block.type==='image'){
+     while(blocks[end]?.type==='image'&&(blocks[end].album_id||null)===(block.album_id||null))end++;
+     if(block.album_id||isGeneralCaption(blocks[end])){
+      while(isGeneralCaption(blocks[end]))end++;
+     }else end=index+1;
+    }
+    blocks.splice(end,0,{id:newId(),type:'text',text});
+   }
    block.text='';block.layout='separate';return null;
   }
   if(mode==='join'){
    const next=blocks[index+1];
-   if(!next||next.type!=='text'||!String(next.text||'').trim())return 'NO_TEXT';
+   if(!next||next.type!=='text'||isGeneralCaption(next)||!String(next.text||'').trim())return 'NO_TEXT';
    const joined=[text,String(next.text)].filter(x=>x.trim()).join('\n\n');
    if(joined.length>1000)return 'CAPTION_LIMIT';
    block.text=joined;block.layout='caption';blocks.splice(index+1,1);return null;
