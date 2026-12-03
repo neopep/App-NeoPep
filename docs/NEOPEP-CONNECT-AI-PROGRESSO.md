@@ -249,3 +249,18 @@ para Storage simulado e confere bytes, MIME e limite. Contratos, ordem
 dos candidatos, rollback e diferenças de capacidade estão em
 `release/connect-ai/native-contracts/MIDIAS.md`. Nenhum ambiente remoto
 foi alterado.
+
+### Imutabilidade de mídia e núcleo do lote App
+
+A candidata incremental protege destino retido contra mudança de
+caminho, bucket, versão e metadados. O PostgreSQL descartável também
+cobriu álbum sequencial, legenda geral, referência comercial e
+transformação de capa em referência da Biblioteca. O adaptador manual
+preservou o hash de 50 MiB no Storage simulado. A prova HTTP com
+Storage real continua pendente por espaço no Docker VFS. O ensaio
+local está documentado em `release/connect-ai/native-contracts/MIDIAS.md`.
+
+O núcleo da agenda App em lote chama a Central atomicamente e fica
+sem grants públicos. A integração de aprovação em lote com TOTP e
+recibo persistido permanece pendente. Ver
+`release/connect-ai/native-contracts/AGENDA-APP-LOTE.md`.

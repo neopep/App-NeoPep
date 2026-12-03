@@ -46,7 +46,7 @@ test('candidate App save and native copy preserve verified media and reject drif
  try{
   await db.exec(`
    create table public.fixture_flags(key text primary key,value text);
-   create schema auth; create schema neo_private; create schema storage; create role anon; create role authenticated; create role neo_connect_ai_broker;
+   create schema auth; create schema neo_private; create schema storage; create role anon; create role authenticated; create role neo_connect_ai_broker; create role service_role;
    create function auth.uid() returns uuid language sql as $$select '${owner}'::uuid$$;
    create function auth.jwt() returns jsonb language sql as $$select '{"iss":"https://cpslafpzjtbpmoxxysaa.supabase.co/auth/v1"}'::jsonb$$;
    create function neo_private.campaign_admin_allowed() returns boolean language sql as $$select true$$;
@@ -122,6 +122,7 @@ test('candidate App save and native copy preserve verified media and reject drif
   await db.exec(candidate('copy-source'));
   await db.exec(candidate('copy-retained'));
   await db.exec(candidate('retained-media-protection'));
+  await db.exec(candidate('retained-media-immutability'));
   const write=async input=>(await db.query("select public.neo_connect_ai_app_rich_draft_v1($1,'save',$2) v",[conn,input])).rows[0].v;
   const duplicate=async input=>(await db.query('select public.neo_connect_ai_copy_rich_v1($1,$2) v',[conn,input])).rows[0].v;
   const payload={campaign_id:parent,publication_id:pub,request_id:id(10),revision:0,draft:{
@@ -177,6 +178,44 @@ test('candidate App save and native copy preserve verified media and reject drif
   const input={requestId:id(60),campaignId:parent,channel:'app',revisions:{[pub]:2}};
   await assert.rejects(retain('preview',input),{code:'42501'});
   await db.exec('update neo_private.connect_ai_environment set retained_copy_enabled=true');
+  // Use the native caption helper in the disposable fixture, without patching dispatchers.
+  const nativeCaption=sqlFile('campanhas-finalizacao-014/general-caption-attach-01432.prod.candidate.sql').split('do $patch$')[0];
+  await db.exec(nativeCaption);
+  await db.exec(`update neo_private.campaign_editor_versions set draft=jsonb_set(
+   draft,'{blocks,0,album_id}',to_jsonb('${id(61)}'::text)) where editor_id='${pub}' and revision=2`);
+  await assert.rejects(retain('preview',input),/copy_album_approval_required/);
+  const captionMarker={id:'01432001-0000-4000-8000-000000000062',type:'text',text:'Legenda geral'};
+  const {rows:[revision]}=await db.query('select draft from neo_private.campaign_editor_versions where editor_id=$1 and revision=2',[pub]);
+  const blocks=revision.draft.blocks;
+  await db.query("update neo_private.campaign_editor_versions set draft=jsonb_set(draft,'{blocks}',$2) where editor_id=$1 and revision=2",
+   [pub,[blocks[0],captionMarker,...blocks.slice(1)]]);
+  await assert.rejects(retain('preview',{...input,sequentialAlbum:true}),/copy_caption_unavailable/);
+  const adapted=await retain('preview',{...input,sequentialAlbum:true,foldCaptions:true});
+  assert.equal(adapted.media,1);
+  await db.query("update neo_private.campaign_editor_versions set draft=jsonb_set(draft,'{blocks}',$2) where editor_id=$1 and revision=2",
+   [pub,blocks.map(({album_id,...block})=>block)]);
+  await db.exec(`create function public.neo_campaign_product_draft_v1(text,jsonb) returns jsonb
+   language sql as $$select case when $1='get' then $2 end$$;`);
+  const gallery={id:id(63),type:'product_draft',ref:id(64),text:'Produto sintético',
+   product_media:[{caption:'Legenda individual'}]};
+  const cover={...blocks[2],media_path:'synthetic/cover.jpg'};
+  const setBlocks=async value=>db.query("update neo_private.campaign_editor_versions set draft=jsonb_set(draft,'{blocks}',$2) where editor_id=$1 and revision=2",[pub,value]);
+  await setBlocks([gallery,captionMarker,cover]);
+  const galleryInput={...input,requestId:id(65),foldCaptions:true,referenceGallery:true};
+  await assert.rejects(retain('preview',galleryInput),/copy_library_cover_approval_required/);
+  const referenceInput={...galleryInput,referenceLibraryCover:true};
+  const referencePreview=await retain('preview',referenceInput);
+  assert.equal(referencePreview.adaptedGalleries,1);
+  assert.equal(referencePreview.adaptedLibraryCovers,1);
+  const referenceArgs={...referenceInput,fingerprint:referencePreview.fingerprint,confirmed:true};
+  await retain('reserve',referenceArgs);
+  const referenceCopy=await retain('finalize',{...referenceArgs,receipts:[]});
+  const {rows:[referenceSaved]}=await db.query('select draft from neo_private.campaign_editor_versions where source_id=$1',[referenceCopy.campaign_id]);
+  assert.deepEqual(referenceSaved.draft.blocks,[
+   {id:gallery.id,type:'product',ref:gallery.ref,text:'Produto sintético\n\nLegenda geral'},
+   {id:cover.id,type:'document',ref:cover.ref,text:cover.text}
+  ]);
+  await setBlocks(blocks.map(({album_id,...block})=>block));
   const {fingerprint}=await retain('preview',input);
   const args={...input,fingerprint,confirmed:true};
   const [reserved,replayed]=await Promise.all([retain('reserve',args),retain('reserve',args)]);
@@ -211,6 +250,13 @@ test('candidate App save and native copy preserve verified media and reject drif
   assert.deepEqual(await findOrphans(input.requestId),[]);
   await assert.rejects(db.query('delete from storage.objects where name=$1',[path]),error=>['23503','23001'].includes(error.code));
   assert.equal((await db.query('select count(*)::int as n from neo_private.connect_ai_retained_media_pins')).rows[0].n,1);
+  for(const change of ["name='moved.jpg'","bucket_id='neo-campaign-originals'","version='replaced'",
+   "metadata=jsonb_set(metadata,'{size}','101')"]){
+   await assert.rejects(db.query('update storage.objects set '+change+' where name=$1',[path]),
+    /copy_retained_object_immutable/);
+  }
+  const {rows:[object]}=await db.query('select version,metadata from storage.objects where name=$1',[path]);
+  assert.deepEqual(object,{version:'copy-v1',metadata:{size:100,mimetype:'image/jpeg'}});
   await db.query('delete from storage.objects where name=$1',[owner+'/'+ticket+'.jpg']);
   const {rows:[saved]}=await db.query("select revision,draft from neo_private.campaign_editor_versions where source_id=$1",[final.campaign_id]);
   assert.equal(saved.revision,1);
@@ -234,6 +280,7 @@ test('candidate App save and native copy preserve verified media and reject drif
   const {rows:[appSaved]}=await db.query('select draft from neo_private.campaign_editor_versions where source_id=$1',[appCopy.campaign_id]);
   assert.deepEqual(appSaved.draft.blocks,saved.draft.blocks.map(block=>block.type==='image'?{...block,media_path:appPath}:block));
   await assert.rejects(db.query('delete from storage.objects where name=$1',[appPath]),error=>['23503','23001'].includes(error.code));
+  await db.exec(sqlFile('connect-ai/central-20261201/retained-media-immutability.production.rollback.sql'));
   await db.exec(sqlFile('connect-ai/central-20261201/retained-media-protection.production.rollback.sql'));
   await db.query('delete from storage.objects where name=$1',[path]);
  }finally{await db.close();}

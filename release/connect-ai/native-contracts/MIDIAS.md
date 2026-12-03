@@ -76,3 +76,34 @@ A reversão conserva rascunhos, tickets e blobs. Desativar a cópia e a
 limpeza antes de reverter. Manter a proteção ao desativar a operação;
 usar o rollback específico da proteção apenas se outra barreira equivalente
 for instalada ou se as cópias protegidas tiverem sido tratadas.
+
+## Proteção contra alterações
+
+Aplicar `retained-media-immutability.production.candidate.sql` após
+`retained-media-protection`, com o gate fechado. O gatilho bloqueia
+mudanças no identificador, caminho, bucket, versão e metadados de
+destinos protegidos. A proteção referencial anterior cobre exclusão.
+Horários de acesso sem mudança de conteúdo continuam permitidos.
+Reverter a imutabilidade antes da proteção referencial, com o gate
+e os processos de limpeza suspensos.
+
+O teste PostgreSQL confirma proteção contra atualização e exclusão de
+metadados, com rollback. Para validar os bytes pela API do Storage, o
+ensaio `integrations/campaign-mcp/tests/manual/retained-storage-api.mjs`
+aceita somente HTTP em 127.0.0.1. Provisionar um Storage descartável
+com um projeto e token locais, os dois JPEGs de mesmo conteúdo nos
+caminhos sintéticos declarados no script, e proteção somente no destino.
+Definir `NEO_STORAGE_FIXTURE_ORIGIN` e `NEO_STORAGE_FIXTURE_KEY`
+e executar o script. O JPEG de substituição tem hash diferente. O ensaio
+remove a origem, exige recusa de exclusão, substituição e movimentação
+do destino e repete o download e SHA-256 após cada tentativa.
+A imagem Storage v1.29.0 não está instalada e a extração anterior
+falhou por falta de espaço no Docker VFS. O ensaio HTTP permanece pendente.
+
+No upload manual, o teste exercitou exatamente 50 MiB e conferiu
+o SHA-256 dos bytes entregues ao Storage simulado. Isso verifica o
+limite do adaptador manual. Validação de conteúdo e transporte de
+50 MiB pelo MCP continuam dependentes do backend. A adaptação de
+galeria em referência agora conserva a legenda geral; legendas
+individuais continuam ligadas às fotos originais. A prévia ainda
+exige aprovação da adaptação para álbum e capa de Biblioteca.

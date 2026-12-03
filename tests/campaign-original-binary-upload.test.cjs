@@ -63,3 +63,17 @@ test('JPEG sintético usa o bucket privado e mantém os bytes da imagem',async()
  const destination=path.replace(/\.pdf$/,'.jpg');
  assert.equal(await api.campaignMediaUpload(destination,jpeg),destination);
 });
+
+test('upload manual preserva todos os bytes no limite de 50 MiB do adaptador',async()=>{
+ const {createHash}=require('node:crypto');
+ const {api,calls}=harness();
+ const bytes=new ArrayBuffer(50*1024*1024);
+ const data=new Uint8Array(bytes);
+ data[0]=1;
+ data[data.length-1]=2;
+ const sha=value=>createHash('sha256').update(Buffer.from(value)).digest('hex');
+ const expected=sha(bytes);
+ await api.campaignOriginalUpload(path,{type:'application/pdf',size:bytes.byteLength,arrayBuffer:async()=>bytes});
+ assert.equal(calls[0].data.byteLength,bytes.byteLength);
+ assert.equal(sha(calls[0].data),expected);
+});

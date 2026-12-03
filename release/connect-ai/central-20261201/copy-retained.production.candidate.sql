@@ -25,6 +25,9 @@ declare
  v neo_private.campaign_editor_versions;
  t neo_private.connect_ai_media_tickets;
  block jsonb;
+ adapted_blocks jsonb;
+ last_position integer;
+ previous_block jsonb;
  draft jsonb;
  blocks jsonb;
  revisions jsonb:='[]';
@@ -143,7 +146,21 @@ begin
   if exists(select 1 from jsonb_array_elements(blocks) b where b->>'id' ~ '^(01432001|01432002)-') then
    if not fold_captions or to_regprocedure('neo_private.campaign_caption_attach_01432(jsonb)') is null
    then raise exception 'copy_caption_unavailable' using errcode='22023';end if;
-   blocks:=neo_private.campaign_caption_attach_01432(blocks);
+   -- A general caption attached to a gallery would otherwise disappear
+   -- when the gallery is reduced to an authorized product reference.
+   adapted_blocks:='[]';
+   for block in select value from jsonb_array_elements(blocks) loop
+    last_position:=jsonb_array_length(adapted_blocks)-1;
+    previous_block:=adapted_blocks->last_position;
+    if reference_gallery and last_position>=0 and previous_block->>'type'='product_draft'
+     and block->>'type'='text' and block->>'id' ~ '^(01432001|01432002)-' then
+     adapted_blocks:=jsonb_set(adapted_blocks,array[last_position::text,'text'],
+      to_jsonb(concat_ws(E'\n\n',nullif(btrim(previous_block->>'text'),''),nullif(btrim(block->>'text'),''))),true);
+    else
+     adapted_blocks:=adapted_blocks||jsonb_build_array(block);
+    end if;
+   end loop;
+   blocks:=neo_private.campaign_caption_attach_01432(adapted_blocks);
   end if;
   if exists(select 1 from jsonb_array_elements(blocks) b where b->>'type'='product_draft') and not reference_gallery
   then raise exception 'copy_gallery_approval_required' using errcode='22023';end if;
