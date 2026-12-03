@@ -206,3 +206,33 @@ propostas correspondentes. Operações de agendamento, recorrência ou
 cancelamento adicionais do App exigem seus contratos explícitos no RPC.
 Nenhum SQL novo foi aplicado. Testes de UI usam respostas fictícias, e o
 ensaio PostgreSQL local cobre a candidata pública de aprovação App.
+
+### Revisão de exclusões WhatsApp e gerenciamento de séries
+
+A revisão por ID abrange agora `wa_archive`, `wa_delete`,
+`wa_delete_publication`, `app_series_cancel`, `wa_series_pause` e
+`wa_series_cancel`. Arquivamento e exclusão mantêm a elegibilidade
+inicial de rascunhos sem histórico de envio. A pausa de série WhatsApp
+cancela mensagens aguardando ou reservadas e permite que envios já
+iniciados terminem. A interface explicita que mensagens canceladas
+não são restauradas automaticamente.
+
+A revisão de séries usa `series_id`, `title`, `expected_state`,
+`dates` (datas locais de São Paulo em `YYYY-MM-DDTHH:mm`),
+`fingerprint` e `expires_at`. No App, a revisão mostra
+`occurrence_counts.closed`, `occurrence_counts.retained` e
+`draft_only`. No WhatsApp, mostra a distribuição em `message_counts`.
+O recibo deve corresponder a `action`, `campaign_id`, `series_id`
+e ao estado `series_paused` ou `series_cancelled` da ação revisada.
+Contagens são inteiros não negativos. Para recibos legados, campos de
+identidade que existam nos dois lados devem coincidir. IDs de novos
+lotes ou séries podem ser retornados após o registro.
+
+As prévias de criação e substituição de séries App, de substituição de
+séries WhatsApp e de cancelamento ou substituição de agendamentos App
+têm componentes de apresentação. Foram usados os identificadores
+propostos `app_series_create`, `app_series_replace`,
+`wa_series_replace`, `app_schedule_cancel` e `app_schedule_replace`.
+O contrato de execução dessas cinco prévias precisa ser combinado com
+o backend antes de disponibilizar a confirmação. O fluxo manual e os
+gates de cada ambiente seguem com a configuração existente.

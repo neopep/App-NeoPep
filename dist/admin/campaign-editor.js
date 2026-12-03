@@ -352,6 +352,12 @@
   app_archive:['Arquivar campanha','Disponível inicialmente para rascunhos sem histórico de envio.','archived'],
   app_delete:['Excluir campanha','Exclui a campanha elegível e seus rascunhos. Disponível inicialmente sem histórico de envio.','deleted'],
   app_delete_publication:['Excluir publicação','Exclui somente a publicação elegível. Disponível inicialmente sem histórico de envio.','deleted'],
+  wa_archive:['Arquivar campanha WhatsApp','Disponível inicialmente para rascunhos sem histórico de envio.','archived'],
+  wa_delete:['Excluir campanha WhatsApp','Exclui a campanha elegível e seus rascunhos. Disponível inicialmente sem histórico de envio.','deleted'],
+  wa_delete_publication:['Excluir publicação WhatsApp','Exclui somente a publicação elegível sem histórico de envio.','deleted'],
+  app_series_cancel:['Cancelar série App','Encerra as ocorrências elegíveis e conserva as ocorrências indicadas na revisão.','series_cancelled'],
+  wa_series_pause:['Pausar série WhatsApp','Cancela mensagens aguardando ou reservadas. Envios iniciados podem terminar. A pausa não restaura automaticamente mensagens canceladas.','series_paused'],
+  wa_series_cancel:['Cancelar série WhatsApp','Cancela as pendências elegíveis. Envios iniciados podem terminar.','series_cancelled'],
   app_publish:['Publicar no App','Pode iniciar a exibição ou notificações autorizadas.','registered'],
   app_activate:['Ativar no App','Pode iniciar a exibição ou notificações autorizadas.','registered'],
   app_schedule:['Agendar no App','Registra a entrega no horário revisado.','registered'],
@@ -365,10 +371,41 @@
   resume:['Retomar campanha','A retomada pode reativar entregas existentes.','resumed'],
   retry:['Recuperar envios elegíveis','Pode enviar novamente somente mensagens cuja falha tenha sido comprovada.','registered']
  };
+ const seriesActions=new Set(['app_series_cancel','wa_series_pause','wa_series_cancel']);
+ const draftManagement=new Set(['app_pause','app_resume','app_archive','app_delete','app_delete_publication',
+  'wa_archive','wa_delete','wa_delete_publication']);
+ const upcomingReview={
+  app_series_create:['Preparar série App','Cria ocorrências como rascunhos.'],
+  app_series_replace:['Revisar substituição de série App','Confira as ocorrências antigas e novas.'],
+  wa_series_replace:['Revisar substituição de série WhatsApp','Confira as ocorrências antigas e novas.'],
+  app_schedule_cancel:['Revisar cancelamento do agendamento App','Confira a publicação e o horário que será cancelado.'],
+  app_schedule_replace:['Revisar substituição do agendamento App','Confira o horário antigo e o novo.']
+ };
+ const countLabels={closed:'Encerradas',retained:'Preservadas',waiting:'Aguardando',pending:'Pendentes',
+  reserved:'Reservadas',processing:'Em processamento',sending:'Em envio',started:'Iniciadas',
+  sent:'Enviadas',accepted:'Aceitas',delivered:'Entregues',failed:'Falhas',cancelled:'Canceladas',
+  uncertain:'Resultado incerto'};
+ const validCount=value=>Number.isSafeInteger(value)&&value>=0;
+ const operationUuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+ const reviewedDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)&&
+  Number.isFinite(Date.parse(value+'-03:00'));
+ function matchesOperationReceipt(result,proposal,spec){
+  if(!result||!spec[2]||(result.state!==spec[2]&&!(result.state==='registered'&&result.action===proposal.action)))return false;
+  if(seriesActions.has(proposal.action))return result.state===spec[2]&&result.action===proposal.action&&
+   result.campaign_id===proposal.campaign_id&&result.series_id===proposal.series_id&&validCount(result.affected_count)&&
+   (proposal.action==='app_series_cancel'||result.retained_count!==undefined?validCount(result.retained_count):true);
+  const stableFields=['action','campaign_id','publication_id','series_id','revision','proposal_id'];
+  if(proposal.action==='cancel')stableFields.push('batch_id');
+  return stableFields.every(key=>{
+   const expected=key==='proposal_id'?proposal.id:proposal[key];
+   return expected==null||!Object.hasOwn(result,key)||result[key]===expected;
+  });
+ }
  function proposalSummary(proposal,context,id,now=Date.now()){
   const {channel,campaignId,publicationId,revision}=context;
-  const action=proposal?.action, spec=operationLabels[action];
-  if(!Object.hasOwn(operationLabels,action)||action.startsWith('app_')!==(channel==='app')||
+  const action=proposal?.action, previewOnly=Object.hasOwn(upcomingReview,action),
+   spec=previewOnly?upcomingReview[action]:operationLabels[action];
+  if((!previewOnly&&!Object.hasOwn(operationLabels,action))||action.startsWith('app_')!==(channel==='app')||
     proposal.id!==id||proposal.campaign_id!==campaignId)throw Error('Proposta incompatível.');
   if(publicationId&&(proposal.publication_id||action==='schedule_batch')){
    const items=action==='schedule_batch'?proposal.publications:[proposal];
@@ -376,17 +413,25 @@
     throw Error('Revise a publicação e a versão atuais.');
   }
   const deadline=Date.parse(proposal.expires_at);
-  if((channel==='app'&&(!Number.isFinite(deadline)||!/^[a-f0-9]{64}$/i.test(proposal.fingerprint||'')))||
+  const series=seriesActions.has(action);
+  if(((channel==='app'||series||previewOnly||draftManagement.has(action))&&(!Number.isFinite(deadline)||!/^[a-f0-9]{64}$/i.test(proposal.fingerprint||'')))||
     (proposal.expires_at!=null&&!(deadline>now)))throw Error('Proposta expirada ou incompleta.');
-  const management=['app_pause','app_resume','app_archive','app_delete','app_delete_publication'].includes(action);
+  const management=draftManagement.has(action);
   const knownTitle=proposal.campaign_title||context.campaignTitle||(management?proposal.title:null);
   const expected=proposal.expected_state??(typeof proposal.expected_enabled==='boolean'?
    (proposal.expected_enabled?'Ativa':'Pausada'):null);
   const affected=proposal.affected_publication_count??proposal.affected_publications_count??
    (Array.isArray(proposal.affected_publications)?proposal.affected_publications.length:proposal.affected_publications);
   if(management&&(!knownTitle||typeof expected!=='string'||!expected.trim()||!Number.isInteger(affected)||affected<0||
-    (action==='app_delete_publication'&&(!proposal.publication_id||!Number.isInteger(proposal.revision)))))
+    (action.endsWith('_delete_publication')&&(!operationUuid.test(proposal.publication_id||'')||!validCount(proposal.revision)))))
    throw Error('A proposta não informa todo o impacto da operação.');
+  const counts=channel==='app'?proposal.occurrence_counts:proposal.message_counts;
+  if(series&&(!operationUuid.test(proposal.series_id||'')||typeof proposal.title!=='string'||!proposal.title.trim()||
+    typeof expected!=='string'||!expected.trim()||!Array.isArray(proposal.dates)||!proposal.dates.every(reviewedDate)||
+    !counts||typeof counts!=='object'||Array.isArray(counts)||!Object.entries(counts).length||
+    !Object.values(counts).every(validCount)||(channel==='app'&&
+     (!validCount(counts.closed)||!validCount(counts.retained)||typeof proposal.draft_only!=='boolean'))))
+   throw Error('A proposta não informa todo o impacto da série.');
   const publication=proposal.publication_title||
    context.publications?.find(item=>item.id===proposal.publication_id)?.title||proposal.title||proposal.publication_id;
   const when=value=>typeof value==='string'?value.replace('T',' ')+' (São Paulo)':'';
@@ -394,7 +439,7 @@
    item.title,when(item.planned_local),
    ...(item.destinations||[]),...(item.messages||[])
   ].filter(Boolean).join(' · ');
-  return {spec,deadline,destructive:action.includes('delete')||action==='app_archive',
+  return {spec,deadline,previewOnly,destructive:action.includes('delete')||action.endsWith('_archive')||series,
    details:[
     knownTitle&&'Campanha: '+knownTitle,
     proposal.publication_id&&'Publicação: '+publication,
@@ -402,6 +447,11 @@
     expected&&'Estado esperado: '+expected,
     Number.isInteger(affected)&&'Publicações afetadas: '+affected,
     Number.isFinite(deadline)&&'Expira às '+new Date(deadline).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'})+' (São Paulo)',
+    proposal.series_id&&'Série: '+(proposal.title||proposal.series_id),
+    proposal.draft_only===true&&'Somente rascunhos são afetados.',
+    ...(series?Object.entries(counts).map(([state,count])=>(Object.hasOwn(countLabels,state)?countLabels[state]:state)+': '+count):[]),
+    ...((series||previewOnly)&&Array.isArray(proposal.dates)?proposal.dates.map(when):[]),
+    ...((previewOnly&&Array.isArray(proposal.previous_dates))?proposal.previous_dates.map(value=>'Data anterior: '+when(value)):[]),
     proposal.new_local&&'Novo horário: '+when(proposal.new_local),
     ...[proposal,...(proposal.publications||[])].map(content),
     ...(proposal.weekly_dates||[]).map(when),
@@ -424,7 +474,7 @@
   if(initial?.state!=='pending')throw Error(initial?.state==='expired'?'Proposta expirada.':'Proposta indisponível ou já registrada.');
   const proposal=await call('review');
   if(!current())return;
-  const {spec,deadline,destructive,details}=proposalSummary(proposal,context,id);
+  const {spec,deadline,previewOnly,destructive,details}=proposalSummary(proposal,context,id);
   const dialog=document.createElement('dialog');
   dialog.className='neo-connect-operation-review';
   dialog.setAttribute('aria-label',spec[0]);
@@ -448,14 +498,16 @@
   close.textContent='Voltar';
   const actions=document.createElement('div');
   actions.className='inline-actions';
-  actions.append(confirm,close);
+  if(!previewOnly)actions.append(confirm);
+  else status.textContent='Prévia disponível. A confirmação depende do contrato de execução desta operação.';
+  actions.append(close);
   dialog.append(heading,summary,effects,status,actions);
   document.body.append(dialog);
   close.addEventListener('click',()=>dialog.close());
   dialog.addEventListener('cancel',event=>{if(close.disabled)event.preventDefault();});
   dialog.addEventListener('close',()=>{dialog.remove();if(current()&&trigger.isConnected)trigger.focus();},{once:true});
   const valid=()=>dialog.open&&current()&&(!Number.isFinite(deadline)||deadline>Date.now());
-  const completed=result=>result?.state===spec[2]||result?.state==='registered'&&result.action===proposal.action;
+  const completed=result=>matchesOperationReceipt(result,proposal,spec);
   confirm.addEventListener('click',async()=>{
    if(confirm.disabled)return;
    if(!valid()){status.textContent='Proposta expirada ou sessão alterada.';confirm.disabled=true;return;}
@@ -1770,7 +1822,8 @@
     try{await uploadRichImages();}catch(error){if(current()){saveLocal();tell(/^(Load failed|Failed to fetch|NetworkError)$/i.test(error.message||'')?'Falha ao preparar ou enviar a capa. Seu rascunho foi mantido. Tente novamente.':error.message||'Não foi possível preparar a imagem. Seu rascunho foi mantido.');}saving=false;return;}
     saving=false;
    }
-   if((channel==='app'&&(testApp?testGate.rich_popup===true:gates.app_rich_popup===true)||testWA&&Object.prototype.hasOwnProperty.call(gates.whatsapp_rich||{},'originals_enabled'))&&draft.blocks.some(b=>b.type==='file'&&!b.media_path)){
+   const series=seriesActions.has(action);
+  if(((channel==='app'||series||previewOnly||draftManagement.has(action))&&(testApp?testGate.rich_popup===true:gates.app_rich_popup===true)||testWA&&Object.prototype.hasOwnProperty.call(gates.whatsapp_rich||{},'originals_enabled'))&&draft.blocks.some(b=>b.type==='file'&&!b.media_path)){
     saving=true;try{await uploadOriginalFiles();}catch(error){lastSaveError='Não foi possível enviar o documento ao armazenamento privado. '+(/no content provided/i.test(String(error?.message))?'O servidor recebeu o arquivo vazio. ': /Não foi possível ler o arquivo completo|Anexe novamente|Atualize o aplicativo/.test(String(error?.message))?error.message+' ':'')+'Seu rascunho foi preservado. Tente novamente.';if(current()){saveLocal();tell(lastSaveError);}return;}finally{saving=false;if(current())showGate();}
    }
    if(!current())return;

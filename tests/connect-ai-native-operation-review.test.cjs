@@ -19,7 +19,7 @@ function browser(){
   if(tag==='dialog')Object.assign(node,{showModal,close});
   return node;
  };
- const hooks=vm.runInNewContext(declaration+'\n({proposalSummary,reviewConnectOperation})',{document,window:{prompt:()=>id}});
+ const hooks=vm.runInNewContext(declaration+'\n({proposalSummary,reviewConnectOperation,matchesOperationReceipt})',{document,window:{prompt:()=>id}});
  return {...hooks,document,Event};
 }
 const proposal=(action,extra={})=>({id,action,campaign_id:campaignId,campaign_title:'Campanha <fictícia>',
@@ -109,4 +109,61 @@ test('WhatsApp apresenta datas exatas e limita a revisão ao canal e à publica�
  assert.ok(recurrence.details.includes('2026-12-11 10:00 (São Paulo)'));
  assert.throws(()=>proposalSummary({...data,action:'cancel',revision:2},wa,id),/versão/);
  assert.throws(()=>proposalSummary(proposal('app_resume'),wa,id),/incompatível/);
+});
+
+test('arquivamento e exclusões WhatsApp usam o contrato de rascunhos e validam o alvo',()=>{
+ const {proposalSummary,matchesOperationReceipt}=browser();
+ const wa={...context,channel:'whatsapp'};
+ for(const action of ['wa_archive','wa_delete','wa_delete_publication']){
+  const p=proposal(action,action.endsWith('_publication')?{publication_id:publicationId,revision:4}:{});
+  const {spec,destructive}=proposalSummary(p,wa,id);
+  const receipt={state:spec[2],action,campaign_id:campaignId,...(p.publication_id?{publication_id:publicationId,revision:4}:{})};
+  assert.equal(destructive,true);
+  assert.match(spec[1],/sem histórico de envio/);
+  assert.equal(matchesOperationReceipt(receipt,p,spec),true);
+  assert.equal(matchesOperationReceipt({...receipt,action:'app_delete'},p,spec),false);
+  assert.equal(matchesOperationReceipt({...receipt,campaign_id:id},p,spec),false);
+  if(p.publication_id)assert.equal(matchesOperationReceipt({...receipt,publication_id:id},p,spec),false);
+  assert.throws(()=>proposalSummary(p,context,id),/incompatível/);
+ }
+});
+
+test('séries apresentam efeitos, contagens e datas e exigem recibo da mesma série',()=>{
+ const {proposalSummary,matchesOperationReceipt}=browser();
+ for(const action of ['app_series_cancel','wa_series_pause','wa_series_cancel']){
+  const app=action.startsWith('app_');
+  const p=proposal(action,{title:'Série fictícia',series_id:publicationId,dates:['2026-12-10T09:00'],
+   ...(app?{occurrence_counts:{closed:2,retained:1},draft_only:true}:{message_counts:{waiting:2,reserved:1,started:1}})});
+  const ctx={...context,channel:app?'app':'whatsapp'};
+  const {spec,details}=proposalSummary(p,ctx,id);
+  assert.ok(details.includes('2026-12-10 09:00 (São Paulo)'));
+  assert.ok(details.includes(app?'Preservadas: 1':'Reservadas: 1'));
+  if(action==='wa_series_pause')assert.match(spec[1],/Envios iniciados podem terminar.*não restaura automaticamente/);
+  if(app)assert.ok(details.includes('Somente rascunhos são afetados.'));
+  const receipt={state:spec[2],action,campaign_id:campaignId,series_id:publicationId,affected_count:2,retained_count:1};
+  assert.equal(matchesOperationReceipt(receipt,p,spec),true);
+  assert.equal(matchesOperationReceipt({state:spec[2]},p,spec),false);
+  assert.equal(matchesOperationReceipt({...receipt,series_id:id},p,spec),false);
+  assert.equal(matchesOperationReceipt({...receipt,affected_count:-1},p,spec),false);
+  assert.throws(()=>proposalSummary({...p,fingerprint:null},ctx,id),/incompleta/);
+  assert.throws(()=>proposalSummary({...p,dates:['amanhã']},ctx,id),/impacto/);
+ }
+});
+
+test('recibos legados preservam compatibilidade e a criação de série fica em prévia',async()=>{
+ const {proposalSummary,matchesOperationReceipt,reviewConnectOperation,document}=browser();
+ const data={id,campaign_id:campaignId,publication_id:publicationId,revision:3,action:'cancel'};
+ const {spec}=proposalSummary(data,{...context,channel:'whatsapp'},id);
+ assert.equal(matchesOperationReceipt({state:'cancelled',batch_id:id},data,spec),true);
+ assert.equal(matchesOperationReceipt({state:'cancelled',publication_id:id},data,spec),false);
+ assert.equal(matchesOperationReceipt({state:'cancelled',revision:2},data,spec),false);
+ const phases=[];
+ const cloud={campaignOperationAvailable:()=>true,campaignOperationBrowser:async phase=>{
+  phases.push(phase);
+  return phase==='status'?{state:'pending'}:proposal('app_series_create',{dates:['2026-12-10T09:00']});
+ }};
+ await reviewConnectOperation(cloud,context,document.querySelector('button'));
+ assert.deepEqual(phases,['status','review']);
+ assert.match(document.querySelector('dialog').textContent,/Prévia disponível/);
+ assert.equal(document.querySelectorAll('dialog button').length,1);
 });
