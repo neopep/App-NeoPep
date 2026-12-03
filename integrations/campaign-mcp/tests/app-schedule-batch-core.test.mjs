@@ -33,6 +33,13 @@ test('programação App em lote reverte a primeira ocorrência se a segunda falh
   assert.deepEqual(receipt.publications.map(p=>p.publication_id),[id(3),id(4)]);
   assert.deepEqual(await run([item(4,1),item(3,1)]),receipt);
   assert.equal(await count(),2);
+  const maximum=Array.from({length:30},(_,index)=>item(index+100,1));
+  await assert.rejects(run([...maximum,item(130,1)]),{code:'22023'});
+  await assert.rejects(run([item(100,0),item(101,1)]),{code:'22023'});
+  await assert.rejects(run([item(100,2147483648),item(101,1)]),{code:'22023'});
+  assert.equal(await count(),2);
+  assert.equal((await run(maximum)).publications.length,30);
+  assert.equal(await count(),32);
   const {rows:[grants]}=await db.query(`select has_function_privilege('authenticated',
    'neo_private.connect_ai_app_schedule_batch_core(uuid,jsonb)','execute') as allowed`);
   assert.equal(grants.allowed,false);

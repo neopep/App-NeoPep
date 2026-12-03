@@ -5,7 +5,7 @@ contém a rotina interna atômica. Ela não é executável pelos papéis
 `anon`, `authenticated` ou `service_role`. A rotina reaproveita
 `neo_campaign_central_v1('app_schedule', ...)`, inclusive a verificação
 de revisão, e exige que cada recibo corresponda ao request ID.
-Recebe UUID da campanha e um array de 2 a 24 itens, com UUIDs únicos
+Recebe UUID da campanha e um array de 2 a 30 itens, com UUIDs únicos
 de publicação e solicitação, revisão e horário local. O processamento
 usa ordem estável por UUID da publicação. Se qualquer item falhar,
 todas as chamadas são revertidas.

@@ -150,7 +150,7 @@ test('séries apresentam efeitos, contagens e datas e exigem recibo da mesma sé
  }
 });
 
-test('recibos legados preservam compatibilidade e a criação de série fica em prévia',async()=>{
+test('recibos legados preservam compatibilidade e a criação de série exige revisão',async()=>{
  const {proposalSummary,matchesOperationReceipt,reviewConnectOperation,document}=browser();
  const data={id,campaign_id:campaignId,publication_id:publicationId,revision:3,action:'cancel'};
  const {spec}=proposalSummary(data,{...context,channel:'whatsapp'},id);
@@ -160,30 +160,39 @@ test('recibos legados preservam compatibilidade e a criação de série fica em 
  const phases=[];
  const cloud={campaignOperationAvailable:()=>true,campaignOperationBrowser:async phase=>{
   phases.push(phase);
-  return phase==='status'?{state:'pending'}:proposal('app_series_create',{dates:['2026-12-10T09:00']});
+  return phase==='status'?{state:'pending'}:proposal('app_series_create',{publication_id:publicationId,revision:1,draft_only:true,new_count:1,dates:['2026-12-10T09:00']});
  }};
  await reviewConnectOperation(cloud,context,document.querySelector('button'));
  assert.deepEqual(phases,['status','review']);
- assert.match(document.querySelector('dialog').textContent,/Prévia disponível/);
- assert.equal(document.querySelectorAll('dialog button').length,1);
+ assert.match(document.querySelector('dialog').textContent,/Criar série App com TOTP/);
+ assert.equal(document.querySelectorAll('dialog button').length,2);
 });
 
 test('prévia App em lote apresenta horários e revisões e rejeita lotes incompletos',()=>{
  const {proposalSummary}=browser();
  const publications=Array.from({length:30},(_,index)=>({
   publication_id:'00000000-0000-4000-8000-'+String(index+10).padStart(12,'0'),
-  title:'Publicação '+index,revision:index+1,planned_local:'2026-12-10T09:00'
+  title:'Publicação '+index,revision:index+1,planned_local:'2026-12-10T09:00',
+  settings:{audience:'all'},blocks:[{type:'text',text:'Conteúdo sintético'}]
  }));
- const data=proposal('app_schedule_batch',{publications});
+ const data=proposal('app_schedule_batch',{items:publications,publication_count:30,affected_publication_count:30});
  const result=proposalSummary(data,context,id);
  assert.ok(result.details.includes('Publicação 29 · 2026-12-10 09:00 (São Paulo) · Revisão: 30'));
- assert.equal(result.previewOnly,true);
  const first=publications[0];
+ const {matchesOperationReceipt}=browser();
+ const receipts=publications.map((item,index)=>({...item,state:'registered',
+  batch_id:'00000000-0000-4000-8000-'+String(index+100).padStart(12,'0')}));
+ const receipt={state:'registered',action:data.action,campaign_id:campaignId,publication_count:30,publications:receipts};
+ assert.equal(matchesOperationReceipt(receipt,data,result.spec),true);
+ for(const altered of [{revision:99},{batch_id:receipts[1].batch_id},{planned_local:'2026-12-11T10:00'}]){
+  assert.equal(matchesOperationReceipt({...receipt,publications:[{...receipts[0],...altered},...receipts.slice(1)]},data,result.spec),false);
+ }
+ assert.equal(matchesOperationReceipt({...receipt,publications:receipts.slice(1)},data,result.spec),false);
  assert.throws(()=>proposalSummary(data,{...context,publicationId:first.publication_id,revision:2},id),/versão/);
  for(const changed of [{planned_local:'2026-02-30T09:00'},{revision:null},{publication_id:publications[1].publication_id}]){
-  assert.throws(()=>proposalSummary({...data,publications:[{...first,...changed},publications[1]]},context,id),/horários e revisões/);
+  assert.throws(()=>proposalSummary({...data,items:[{...first,...changed},...publications.slice(1)]},context,id),/horários e revisões/);
  }
- assert.throws(()=>proposalSummary({...data,publications:[...publications,first]},context,id),/horários e revisões/);
+ assert.throws(()=>proposalSummary({...data,items:[...publications,first]},context,id),/horários e revisões/);
 });
 
 test('revisão de foto mostra legenda, grupo e horário antes de pedir TOTP',async()=>{
@@ -215,5 +224,57 @@ test('revisão de foto mostra legenda, grupo e horário antes de pedir TOTP',asy
   await tick();
   assert.deepEqual(phases,['status','review','confirm']);
   assert.equal(document.querySelector('dialog'),null);
+ }
+});
+
+test('recibos cumulativos vinculam ação, publicação, lote, revisão, série e horário',()=>{
+ const {proposalSummary,matchesOperationReceipt}=browser();
+ const newDate='2026-12-11T10:00',oldDate='2026-12-10T09:00';
+ const common={publication_id:publicationId,revision:3};
+ const series={...common,series_id:campaignId,dates:[newDate],previous_dates:[oldDate]};
+ const cases=[
+  ['app_schedule_cancel',{...common,batch_id:id,planned_local:oldDate},{batch_id:id,revision:3}],
+  ['app_schedule_replace',{...common,batch_id:publicationId,planned_local:oldDate,new_local:newDate},
+   {batch_id:id,previous_batch_id:publicationId,previous_revision:3,revision:4,planned_local:newDate}],
+  ['app_series_create',{...common,dates:[newDate],draft_only:true,new_count:1},
+   {series_id:id,new_series_id:id,created_count:1,affected_count:0,retained_count:0}],
+  ['app_series_replace',{...series,draft_only:true,new_count:1,occurrence_counts:{closed:2,retained:1}},
+   {series_id:campaignId,new_series_id:id,created_count:1,affected_count:2,retained_count:1}],
+  ['wa_series_replace',{...series,message_counts:{waiting:1,started:1},messages:['Texto'],destinations:['Grupo fictício']},
+   {series_id:campaignId,new_series_id:id,created_count:1,affected_count:1,
+    publications:[{publication_id:publicationId,batch_id:id,state:'registered'}]}]
+ ];
+ for(const [action,extra,receipt] of cases){
+  const p=proposal(action,extra);
+  const {spec}=proposalSummary(p,{...context,channel:action.startsWith('wa_')?'whatsapp':'app'},id);
+  const result={action,state:spec[2],campaign_id:campaignId,publication_id:publicationId,...receipt};
+  assert.equal(matchesOperationReceipt(result,p,spec),true,action);
+  assert.equal(matchesOperationReceipt({...result,publication_id:id},p,spec),false,action);
+  for(const field of Object.keys(receipt))assert.equal(matchesOperationReceipt({...result,[field]:null},p,spec),false,action+' '+field);
+ }
+});
+
+test('confirmação de cancelamento App falha fechada com revisão alterada ou sessão revogada',async()=>{
+ for(const fault of ['review','revoked','expired']){
+  const {reviewConnectOperation,document,Event}=browser();
+  const data=proposal('app_schedule_cancel',{publication_id:publicationId,revision:fault==='review'?4:3,
+   batch_id:id,planned_local:'2026-12-10T09:00'});
+  let current=true,attempts=0;
+  const cloud={campaignOperationAvailable:()=>true,campaignOperationBrowser:async phase=>
+   phase==='status'?{state:'pending'}:data,
+  confirmCampaignOperation:async()=>{attempts++;throw Error('Unexpected confirmation');}};
+  const run=()=>reviewConnectOperation(cloud,{...context,current:()=>current,publicationId,revision:3},
+   document.querySelector('button'));
+  if(fault==='expired')data.expires_at='2000-01-01T00:00:00Z';
+  if(fault==='revoked'){
+   await run();
+   current=false;
+   document.querySelector('dialog button').dispatchEvent(new Event('click'));
+   await tick();
+  }else{
+   await assert.rejects(run(),fault==='expired'?/expirada/:/versão/);
+   assert.equal(document.querySelector('dialog'),null);
+  }
+  assert.equal(attempts,0);
  }
 });

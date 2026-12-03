@@ -16,14 +16,15 @@ begin
  if p_campaign is null or jsonb_typeof(p_items) is distinct from 'array' then
   raise exception 'app_batch_invalid' using errcode='22023';
  end if;
- if jsonb_array_length(p_items) not between 2 and 24 or exists(
+ if jsonb_array_length(p_items) not between 2 and 30 or exists(
   select 1 from jsonb_array_elements(p_items) x
   where jsonb_typeof(x) is distinct from 'object'
    or (x-array['publication_id','request_id','revision','local_time'])<>'{}'::jsonb
    or coalesce(x->>'publication_id','') !~ '^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
    or coalesce(x->>'request_id','') !~ '^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
    or jsonb_typeof(x->'revision') is distinct from 'number'
-   or coalesce(x->>'revision','') !~ '^[0-9]{1,9}$'
+   or coalesce(x->>'revision','') !~ '^[1-9][0-9]{0,9}$'
+   or case when coalesce(x->>'revision','') ~ '^[1-9][0-9]{0,9}$' then (x->>'revision')::bigint > 2147483647 else false end
    or coalesce(x->>'local_time','') !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$'
  ) or (select count(distinct x->>'publication_id') from jsonb_array_elements(p_items) x)<>jsonb_array_length(p_items)
  or (select count(distinct x->>'request_id') from jsonb_array_elements(p_items) x)<>jsonb_array_length(p_items) then

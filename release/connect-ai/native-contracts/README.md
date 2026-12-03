@@ -78,3 +78,32 @@ Para repetir as verificações dirigidas, execute
 na raiz. Execute as suítes App e MCP antes da integração. Este delta não
 adiciona SQL de instalação. Para reverter a interface, reverta o commit de
 revisão do lote e mantenha os contratos nativos já instalados.
+
+### Continuação sobre cac100a9
+
+A Central candidata encaminha as seis operações de série e agenda para
+o fluxo existente de revisão, arm, TOTP e confirmação. Ao recuperar
+uma resposta perdida, confere o recibo pelo mesmo ID. O lote App
+apresenta todos os itens revisados e exige recibos completos, com IDs
+de lote únicos. Substituições comparam tanto o alvo antigo quanto o
+novo. O núcleo local aceita de 2 a 30 itens e reverte integralmente
+se uma chamada nativa falhar. A implementação do RPC cumulativo segue
+no repositório privado. Nenhum arquivo privado foi incluído neste delta.
+
+A correção no salvamento de originais restaura a condição de mídia
+manual anterior, removendo acesso a variáveis exclusivas da revisão.
+
+A validação local reúne testes de DOM, RPC simulado e PostgreSQL
+descartável com Central sintética. A confirmação concorrente completa
+com TOTP real e o RPC cumulativo ainda depende de homologação
+coordenada. Para reverter este delta, restaurar a versão anterior do
+editor e do candidato SQL. Se a instalação futura usar o núcleo
+atômico, reverter primeiro o RPC que depende dele.
+
+Arquivos grandes devem ser ensaiados primeiro pelo PUT autenticado
+com ticket, tamanho, MIME e SHA-256, com despacho bloqueado. Cobrir
+interrupção, expiração, retomada, recibo perdido e um arquivo acima
+do teto por MIME. Os limites do cliente manual e do Windows devem
+ser verificados separadamente. Nenhum teto MCP foi ampliado. A
+equivalência de álbuns, galerias, Biblioteca e cópias ricas ainda
+requer homologação com o backend e executor.
