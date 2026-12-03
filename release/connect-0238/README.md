@@ -81,3 +81,29 @@ retornou 404 nesta sessão. O workflow público espelhado é de Teste.
 Para a candidata 0.2.38, o titular precisa informar o workflow privado
 oficial de Produção e aprovar o SHA e o manifesto pós-assinatura.
 O instalador CI não deve ser usado como artefato assinado.
+
+## Candidata com empacotamento otimizado
+
+O build Windows 47181878992 compilou o commit
+`a67f892a627a0a60d8c255a861db019b58c3b76a` com Node 24.22.1.
+O ZIP interno usa Deflate via 7-Zip e os 2.225 arquivos do runtime
+foram comparados por caminho e SHA-256 após extração com .NET.
+Nenhum arquivo foi removido para atingir o limite.
+
+- Instalador `NeoPepConnectSetup.exe` com 49.209.344 bytes (46,93 MiB).
+- SHA-256 `f363fb5305033a30a9a877f3ab1e1738f12d23073daa0da668c3fe563c29efb4`.
+- ZIP interno com 47.742.783 bytes.
+- Artefato externo [15764305548](https://github.com/neopep/App-NeoPep/actions/runs/47181878992/artifacts/15764305548), com instalador e manifesto.
+- `NotSigned` e `updater_trust_configured=false`.
+
+Para revisão, a alteração do empacotamento está em `connect/windows/build.ps1`
+e a evidência de CI em `.github/workflows/connect-production-candidate.yml`.
+O script recebe somente a chave pública via `-PublisherPublicKey` para
+configurar a confiança do atualizador. A candidata foi gerada sem esse argumento.
+
+Para a futura liberação, revisar as alterações Windows e confirmar que o SHA
+selecionado é ancestral de `main`. Na esteira privada autorizada, configurar
+a confiança do publicador, assinar pelo procedimento oficial e conferir o
+Authenticode, o hash e o tamanho final do EXE após a assinatura. O teto continua
+em 52.428.800 bytes. Preservar a 0.2.37 assinada como referência de rollback
+e homologar a candidata assinada em máquina isolada antes de liberar o canal.
