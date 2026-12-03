@@ -107,3 +107,30 @@ do teto por MIME. Os limites do cliente manual e do Windows devem
 ser verificados separadamente. Nenhum teto MCP foi ampliado. A
 equivalência de álbuns, galerias, Biblioteca e cópias ricas ainda
 requer homologação com o backend e executor.
+
+### Continuação após cad1198c, com Worker v55 como referência
+
+O checkpoint cad1198c foi sincronizado por fast-forward na branch de
+dependências nativas. O candidato desta rodada mantém o fluxo de
+aprovação existente. Se o pedido de confirmação perder a resposta e
+a proposta expirar nesse intervalo, a Central ainda pode consultar
+o recibo do mesmo ID, desde que o editor e a sessão permaneçam atuais.
+A consulta é somente leitura e a confirmação continua indisponível
+depois da expiração. A revisão do lote mostra também as configurações
+de exibição e encerramento apresentadas por cada item.
+
+A cópia com adaptação de galeria aplica a validação nativa de legendas
+antes de reduzir a galeria a uma referência. A regressão PostgreSQL
+exercita legenda vazia, link, marcador duplicado e limite combinado.
+Os dados comerciais, o preço e o selo continuam resolvidos pelos
+contratos comerciais nativos. Uma adaptação para referência continua
+sem equivalência integral de galeria, conforme MIDIAS.md.
+
+Para integração, validar o delta SQL de cópia por ensaio descartável
+antes de qualquer instalação. Reverter o editor e a definição candidata
+de cópia para voltar ao checkpoint anterior. A validação local não
+substitui a confirmação autenticada cumulativa, o Storage real e o
+recibo do Windows. O resultado de 33/33 do transporte JPEG v55 é
+referência externa desta rodada. PUT e partes para arquivos grandes
+ainda requerem ensaio integrado de tamanho, retomada e integridade por
+formato. Não foi ampliado nenhum limite nem alterado o Worker.

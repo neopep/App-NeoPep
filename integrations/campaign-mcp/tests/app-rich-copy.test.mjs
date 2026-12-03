@@ -204,6 +204,16 @@ test('candidate App save and native copy preserve verified media and reject drif
   const galleryInput={...input,requestId:id(65),foldCaptions:true,referenceGallery:true};
   await assert.rejects(retain('preview',galleryInput),/copy_library_cover_approval_required/);
   const referenceInput={...galleryInput,referenceLibraryCover:true};
+  for(const [markers,error] of [
+   [[{...captionMarker,text:'   '}],/campaign_general_caption_invalid/],
+   [[{...captionMarker,text:'https://example.invalid/produto'}],/campaign_general_caption_limit_or_link/],
+   [[captionMarker,{...captionMarker,id:'01432002-0000-4000-8000-000000000066'}],/campaign_general_caption_invalid/],
+   [[{...captionMarker,text:'x'.repeat(1000)}],/campaign_general_caption_limit_or_link/]
+  ]){
+   await setBlocks([gallery,...markers,cover]);
+   await assert.rejects(retain('preview',referenceInput),error);
+  }
+  await setBlocks([gallery,captionMarker,cover]);
   const referencePreview=await retain('preview',referenceInput);
   assert.equal(referencePreview.adaptedGalleries,1);
   assert.equal(referencePreview.adaptedLibraryCovers,1);

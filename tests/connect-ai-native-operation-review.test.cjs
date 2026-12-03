@@ -278,3 +278,29 @@ test('confirmação de cancelamento App falha fechada com revisão alterada ou s
   assert.equal(attempts,0);
  }
 });
+
+test('consulta recibo após expiração ocorrida durante a confirmação e mantém consumo único',async()=>{
+ const {reviewConnectOperation,document,Event}=browser();
+ const deadline=new Date(Date.now()+120000).toISOString();
+ const p=proposal('app_schedule_cancel',{publication_id:publicationId,revision:3,batch_id:id,
+  expires_at:deadline,planned_local:'2026-12-10T09:00'});
+ let checks=0,attempts=0,saved=0;
+ const cloud={campaignOperationAvailable:()=>true,campaignOperationBrowser:async phase=>{
+  if(phase==='review')return p;
+  return ++checks===1?{state:'pending'}:{state:'cancelled',action:p.action,campaign_id:campaignId,
+   publication_id:publicationId,batch_id:id,revision:3};
+ },confirmCampaignOperation:async()=>{
+  attempts++;
+  throw Error('Resposta perdida');
+ }};
+ await reviewConnectOperation(cloud,{...context,publicationId,revision:3,onSaved:()=>saved++},document.querySelector('button'));
+ const confirm=document.querySelector('dialog button');
+ confirm.dispatchEvent(new Event('click'));
+ const now=Date.now;
+ try{
+  Date.now=()=>Date.parse(deadline)+1;
+  confirm.dispatchEvent(new Event('click'));
+  await tick();
+ }finally{Date.now=now;}
+ assert.deepEqual({checks,attempts,saved},{checks:2,attempts:1,saved:1});
+});

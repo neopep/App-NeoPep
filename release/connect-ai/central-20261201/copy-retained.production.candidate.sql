@@ -148,6 +148,9 @@ begin
    then raise exception 'copy_caption_unavailable' using errcode='22023';end if;
    -- A general caption attached to a gallery would otherwise disappear
    -- when the gallery is reduced to an authorized product reference.
+   if reference_gallery then
+    perform neo_private.campaign_caption_attach_01432(blocks);
+   end if;
    adapted_blocks:='[]';
    for block in select value from jsonb_array_elements(blocks) loop
     last_position:=jsonb_array_length(adapted_blocks)-1;

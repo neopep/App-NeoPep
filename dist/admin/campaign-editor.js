@@ -521,6 +521,10 @@
     ...[proposal,...(items||[])].map(content),
     ...(appBatch?items.flatMap(item=>[
      'Público de '+item.title+': '+item.settings.audience,
+     item.settings.audience==='users'?null:(item.settings.targets||[]).join(', '),
+     item.settings.popup_enabled?'Pop-up ativo':'Sem pop-up',
+     item.settings.push_requested?'Push solicitado':'Sem push',
+     item.settings.ends_local&&'Encerramento: '+when(item.settings.ends_local),
      ...item.blocks.map(block=>[block.text,block.url].filter(Boolean).join(' · '))
     ]):[]),
     ...(proposal.weekly_dates||[]).map(when),
@@ -574,7 +578,8 @@
   close.addEventListener('click',()=>dialog.close());
   dialog.addEventListener('cancel',event=>{if(close.disabled)event.preventDefault();});
   dialog.addEventListener('close',()=>{dialog.remove();if(current()&&trigger.isConnected)trigger.focus();},{once:true});
-  const valid=()=>dialog.open&&current()&&(!Number.isFinite(deadline)||deadline>Date.now());
+  const reviewOpen=()=>dialog.open&&current();
+  const valid=()=>reviewOpen()&&(!Number.isFinite(deadline)||deadline>Date.now());
   const completed=result=>matchesOperationReceipt(result,proposal,spec);
   confirm.addEventListener('click',async()=>{
    if(confirm.disabled)return;
@@ -585,7 +590,7 @@
     let result;
     try{result=await cloud.confirmCampaignOperation(id,channel,valid);}
     catch{
-     if(!valid())throw Error('Proposta expirada ou sessão alterada.');
+     if(!reviewOpen())throw Error('Sessão ou revisão alterada.');
      result=await call('status');
      if(!completed(result))throw Error('Confirmação não registrada. Consulte a Central antes de revisar novamente.');
     }
