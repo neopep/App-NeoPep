@@ -1,0 +1,190 @@
+{
+  "id": "73a2ad20-93e8-4b9a-a487-b6772b09cbe3",
+  "modules": [
+    {
+      "name": "production-media-runtime.mjs",
+      "bytes": 8075,
+      "sha256": "30f122f850be9eb3569d38051c2218ecd047a76eaa9918e9b238a3e97da536e2"
+    },
+    {
+      "name": "production-connect-control.mjs",
+      "bytes": 1993,
+      "sha256": "c4e6755c3cf3738222f39c641560cba7041a843633c343b88235d4f4abdb9a46"
+    },
+    {
+      "name": "draft-plan.mjs",
+      "bytes": 11310,
+      "sha256": "faaede5fce8437d25075eef0b47f3929336627ac7bd962186c06dd18a67600c3"
+    },
+    {
+      "name": "media-broker.mjs",
+      "bytes": 963,
+      "sha256": "6775ccc5234d2d99b4f1c3d2b8813ad42b8c93ea5a44b0608b7e6d9fc3dfba32"
+    },
+    {
+      "name": "media-transfer.mjs",
+      "bytes": 12136,
+      "sha256": "321d2b929cd83772449dfe5e8ee7be00643c40b8154febd4cf13d99709c87d61"
+    },
+    {
+      "name": "production-chat-file.mjs",
+      "bytes": 8009,
+      "sha256": "b30ca9817727a41f2b60da3f348d025fc58fc3a1d0747a2e6e37e03474dab1a5"
+    },
+    {
+      "name": "production-destinations.mjs",
+      "bytes": 8311,
+      "sha256": "f56951a047785921105e3c4593bd5be527290cbafa0904de9311462a0962611f"
+    },
+    {
+      "name": "production-media-editor-tools.mjs",
+      "bytes": 4208,
+      "sha256": "3a9ea753c4448bfe12a77d711da5047c0c35585b7f517f477b8d03554b42a7fa"
+    },
+    {
+      "name": "production-media-parts.mjs",
+      "bytes": 3825,
+      "sha256": "89985447deb0fe0dffb3ce95d16a6d1d2e49b6ba682e148adf12c4261116081f"
+    },
+    {
+      "name": "scopes.mjs",
+      "bytes": 1976,
+      "sha256": "593f87fbb1820f309f47866c9e21bf7691ae4eab8e56f294059ecd96bf27efdf"
+    },
+    {
+      "name": "production-commercial-runtime.mjs",
+      "bytes": 6142,
+      "sha256": "1c52e2ce32c805f3af59c7172412dd8a9aed1687e0119b064513348805ca9369"
+    },
+    {
+      "name": "production-copy-retention.mjs",
+      "bytes": 5231,
+      "sha256": "08098d261378f6ec56f7b877d89181dfcffc97c2417d998b69f0ecc95bd8c00e"
+    },
+    {
+      "name": "production-media-editor.mjs",
+      "bytes": 9002,
+      "sha256": "7febfde5883983319a75062adbf5b9f1eaafb84d997cdd448333c0f61fe58eee"
+    },
+    {
+      "name": "staged-draft-media.mjs",
+      "bytes": 2842,
+      "sha256": "387e3c717f092bb59ebd06409c24694872e65e74f4bcf4854b3ba9452eccdf85"
+    },
+    {
+      "name": "media-ticket-diagnostics.mjs",
+      "bytes": 964,
+      "sha256": "3d3aa95fbd59f8bbd88cda3f0eea08321731658a8f5de88524683f5bc1b6b937"
+    },
+    {
+      "name": "production-app-drafts.mjs",
+      "bytes": 7066,
+      "sha256": "36389be0f364d66e5edaa1241e6f2189236b8ab5776f83fa7aba080e8633c734"
+    },
+    {
+      "name": "production-app-rich-tools.mjs",
+      "bytes": 9586,
+      "sha256": "a358b94fcfc1b11f20c221ea8c14ed7b7387c520499ede9297ed4740c8ff2881"
+    },
+    {
+      "name": "production-entry.js",
+      "bytes": 337697,
+      "sha256": "ae8734ab01ee5e7e61138784a919ff23dd02b7df2d671cedbcee57ba8efe8d8f"
+    },
+    {
+      "name": "renewable-consent.mjs",
+      "bytes": 1059,
+      "sha256": "18f4dcb179a45dcaad222b07898e1a4bc69907f2964d112de8e6823f4c33548e"
+    },
+    {
+      "name": "draft-reference-blocks.mjs",
+      "bytes": 3084,
+      "sha256": "559a5229ccf9560e76bd5e65f7d6dd6ef08277f11b37e408597784c9560f897e"
+    },
+    {
+      "name": "media-receipt.mjs",
+      "bytes": 1265,
+      "sha256": "fb3e7d0224e506e2907f183eba01c5db228ade67690e6b5648fc45bdd41e251c"
+    },
+    {
+      "name": "production-batch.mjs",
+      "bytes": 16531,
+      "sha256": "f0f694aa43a50a562a464151f464b244077b8653f884eb7fcb751a71f27ae389"
+    },
+    {
+      "name": "production-operation-runtime.mjs",
+      "bytes": 7821,
+      "sha256": "6b690b6cad9d1352e12a0e296f6f39cfcf43355d034b09cad2034a3580738852"
+    },
+    {
+      "name": "production-rich-draft.mjs",
+      "bytes": 6402,
+      "sha256": "e6e3a9d8231192e8a922b806533050eb1fc1163fc0952573329e65398d9b3d65"
+    },
+    {
+      "name": "renewable-session-broker.mjs",
+      "bytes": 5414,
+      "sha256": "1e818d7f5ac901f8bfe80ad9a0002618dcb0533cb0876411b7f2d6e0fc65d062"
+    },
+    {
+      "name": "critical-tool-challenge.mjs",
+      "bytes": 903,
+      "sha256": "de280aac80602422b39268c2308e0476f8f456ac2498294a10fa702efdb6e38f"
+    },
+    {
+      "name": "production-media-http.mjs",
+      "bytes": 4082,
+      "sha256": "eaa1b83becd6d29217597309caca85ce6d911cecd06c0aec93c9aad2b9fb69e0"
+    },
+    {
+      "name": "production-operation-handoff.mjs",
+      "bytes": 6547,
+      "sha256": "7a4905c0df9834eb029b4cfab18c861861335f2bb485ff8023c16e1386b9ede5"
+    },
+    {
+      "name": "media-validator.mjs",
+      "bytes": 3942,
+      "sha256": "4dea3055ffe96eb27ff200fb09182fe46cea579d85dbff8687c43173452cb57e"
+    },
+    {
+      "name": "production-app-rich.mjs",
+      "bytes": 4278,
+      "sha256": "d35746ef04d1c80930384326e50ebfe7f084448f7f9c24c62137aac2f38c6edf"
+    },
+    {
+      "name": "production-retained-copy-tools.mjs",
+      "bytes": 5647,
+      "sha256": "d97f491b3d5c2812eed69d436fd7d669fe9016567a5e6989f2cf53417e4d3e71"
+    },
+    {
+      "name": "renewable-session.mjs",
+      "bytes": 4041,
+      "sha256": "7b794e8e144d5d882cb0753af83982bd7ba599ff54a3bba86a7e5d16b42b39ac"
+    },
+    {
+      "name": "v36-guide.mjs",
+      "bytes": 3502,
+      "sha256": "0d3032b0de050cbdca5df3758ec30ccc4dcca1555b2271a4f981aa1b222b189b"
+    },
+    {
+      "name": "environments.mjs",
+      "bytes": 473,
+      "sha256": "04474a375231ca3b8763b98bebc3e02434a2333555eb912b85d2837393ee2641"
+    },
+    {
+      "name": "media-plan.mjs",
+      "bytes": 4092,
+      "sha256": "6a3adb836522d7471c5b9d36281d993c5810c62cc57f95c8fd0bbba144321782"
+    },
+    {
+      "name": "production-connect-control-tools.mjs",
+      "bytes": 3348,
+      "sha256": "c377eaa2df02bdc10eee51116a2263417ff2129305fc287de7bf3376105cfc50"
+    },
+    {
+      "name": "production-inline-media.mjs",
+      "bytes": 2606,
+      "sha256": "ff3c913e2db8123cc52afe702be7af00e0d09759147317f75a018e751250c588"
+    }
+  ]
+}

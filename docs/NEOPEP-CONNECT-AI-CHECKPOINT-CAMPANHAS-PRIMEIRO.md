@@ -142,3 +142,13 @@ Plano de execução autônoma registrado em docs/NEOPEP-CONNECT-AI-ENTREGA-AUTON
 
 ## Missão de reserva opcional — 02/12/2026
 Por solicitação do titular, acrescentado plano docs/NEOPEP-CONNECT-AI-MISSAO-RESERVA-CODEX-20261202.md (commit 0ae5d569fa35d6d436fb669368ca9df388dfcda3). Não altera missão principal de Campanhas. Somente depois de esgotar tarefas executáveis, salvar testes/commits e checkpoint CODEX-RETORNO, se houver recursos restantes, Codex pode iniciar protótipos administrativos em branch separada desenvolvimento/connect-ai-administracao-reserva-20261202. Leitura agregada, sistema, indicadores comerciais, inventário Biblioteca/comunidade, autorizações e testes; sem dados reais de clientes, mutações administrativas reais, gates, integração ao app ativo ou merge na branch de Campanhas. Administração ativa continua adiada até aprovação das Campanhas pelo titular. Relatório separado CODEX-ADMIN-RETORNO. Se houver trabalho executável de Campanhas, retomar prioridade principal. Nenhuma modificação operacional nesta rodada.
+
+## Verificação da v49 e próxima base de integração — 02/12/2026
+
+O Cloudflare confirmou 100% do tráfego na v49. A comparação por SHA-256
+entre seus 37 módulos e a candidata pública b76bc9ec confirmou divergências
+na entrada, no editor e em partes do runtime. O manifesto, o smoke OAuth
+público, o procedimento de comparação e o ponto de retomada estão em
+`release/connect-ai/production-v49/`. A referência cumulativa continua
+sendo a v49. O acesso às fontes privadas e aos commits de agenda e
+administração precisa ser restabelecido antes da consolidação.

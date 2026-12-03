@@ -1,0 +1,56 @@
+# Verificação da base ativa do Connect AI em Produção
+
+Consulta de 2 de dezembro de 2026, horário de Brasília. O Cloudflare
+confirmou o deployment `d7a71a4c-dd7e-488f-a30c-f53b296a794a` com 100% do
+tráfego na versão `73a2ad20-93e8-4b9a-a487-b6772b09cbe3` e 36 bindings.
+A versão anterior registrada é `f6fbc756-10dd-4bad-8fac-ec1ae5bcf38c`.
+
+`modules.sha256.json` registra os 37 módulos do conteúdo ativo, com tamanho
+e SHA-256 dos bytes de cada parte, excluídos cabeçalhos e separadores MIME.
+Não contém código, valores de bindings nem credenciais. Para comparar uma
+exportação dos módulos ativos, execute a partir da raiz:
+
+```sh
+node release/connect-ai/production-v49/compare-modules.mjs CAMINHO_DA_EXPORTACAO
+node integrations/campaign-mcp/tests/manual/production-oauth-smoke.mjs
+```
+
+A comparação retorna erro se algum módulo presente na v49 faltar ou divergir.
+Use o manifesto antes de aplicar mudanças para verificar a base da exportação.
+Após alterações intencionais, confira separadamente a lista de divergências
+esperadas e o inventário dos bindings. O smoke público confirma metadados
+OAuth e resposta 401 sem sessão. Ele não confirma consentimento, renovação
+efetiva ou catálogo após login.
+
+## Estado da integração
+
+- O Worker ativo contém `plannedLocal` na entrada e nos módulos de editor.
+  A inspeção não encontrou `notifications/tools/list_changed` nesses módulos.
+  O campo ainda requer validação no catálogo autenticado e no cliente.
+- A candidata pública de Campanhas em `b76bc9ecf55e88170bb83625b74d5a48630f3821`
+  tem 16 módulos de mesmo hash, 7 de hash diferente e 14 sem arquivo no
+  mesmo caminho da árvore `integrations/campaign-mcp/src`. O ZIP local de
+  Produção é 1.0.5. Essa candidata serve para validar os contratos locais.
+- O GitHub retornou 404 para o repositório privado com as conexões
+  disponíveis. A branch de agenda e os SHAs de agenda, consolidação e
+  administração informados não foram localizados no repositório principal.
+  O checkpoint V47 solicitado também não está na candidata pública.
+- Permanecem pendentes a validação autenticada de agenda e mídia, a
+  integração da administração privada e a revisão da versão instalada do
+  Windows e das migrações. Nesta rodada não houve deploy, alteração de banco,
+  mudança de gates, comando Windows, push de notificação ou envio.
+
+## Retomada e reversão
+
+Obter acesso de leitura ao repositório privado ou uma exportação autorizada
+das fontes, configuração sem valores secretos e lockfiles da v49. Localizar
+a agenda e a administração pelos SHAs informados. Conferir o manifesto e
+integrar seletivamente sobre a base exata da v49. Usar o mesmo host OAuth
+para o smoke autenticado e a atualização do catálogo sem revogar a sessão
+por padrão. Exercitar a nova data de rascunho, remoção da data e revisão
+antiga nas campanhas técnicas, sem confirmar operações que criem envios.
+
+Antes de qualquer publicação, registrar a versão ativa novamente e
+confirmar pré-requisitos SQL e rollback com os fingerprints atuais.
+Se uma futura publicação exigir reversão do Worker, retornar à versão v49
+anotada acima, desde que continue sendo a base anterior confirmada.
