@@ -185,3 +185,35 @@ test('prévia App em lote apresenta horários e revisões e rejeita lotes incomp
  }
  assert.throws(()=>proposalSummary({...data,publications:[...publications,first]},context,id),/horários e revisões/);
 });
+
+test('revisão de foto mostra legenda, grupo e horário antes de pedir TOTP',async()=>{
+ for(const action of ['schedule','publish']){
+  const {reviewConnectOperation,document,Event}=browser();
+  const phases=[];
+  const data={...proposal(action,{publication_id:publicationId,revision:2,title:'Foto sintética',
+   messages:['image · Legenda anexada à foto sintética'],destinations:['Grupo fictício']}),
+   ...(action==='schedule'?{planned_local:'2026-12-10T09:00'}:{})};
+  const cloud={campaignOperationAvailable:()=>true,campaignOperationBrowser:async phase=>{
+   phases.push(phase);
+   return phase==='status'?{state:'pending'}:data;
+  },confirmCampaignOperation:async (key,channel,current)=>{
+   assert.equal(key,id);
+   assert.equal(channel,'whatsapp');
+   assert.equal(current(),true);
+   phases.push('confirm');
+   return {state:'registered',action,campaign_id:campaignId,publication_id:publicationId,revision:2};
+  }};
+  await reviewConnectOperation(cloud,{...context,channel:'whatsapp',publicationId,revision:2},document.querySelector('button'));
+  const dialog=document.querySelector('dialog');
+  assert.match(dialog.textContent,/image · Legenda anexada à foto sintética/);
+  assert.match(dialog.textContent,/Grupo fictício/);
+  if(action==='schedule')assert.match(dialog.textContent,/2026-12-10 09:00 \(São Paulo\)/);
+  assert.deepEqual(phases,['status','review']);
+  const confirm=dialog.querySelector('button');
+  assert.match(confirm.textContent,/TOTP/);
+  confirm.dispatchEvent(new Event('click'));
+  await tick();
+  assert.deepEqual(phases,['status','review','confirm']);
+  assert.equal(document.querySelector('dialog'),null);
+ }
+});
