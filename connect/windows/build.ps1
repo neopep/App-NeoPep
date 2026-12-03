@@ -13,7 +13,7 @@ if ($LASTEXITCODE -or $commit -notmatch '^[0-9a-f]{40}$') { throw 'Commit nao id
 New-Item -ItemType Directory -Force $Output | Out-Null
 $client = Join-Path $Output 'NeoPepConnect.exe'
 $setup = Join-Path $Output 'NeoPepConnectSetup.exe'
-$archive = Join-Path $Output 'whatsapp-runtime.zip'
+$archive = Join-Path (Resolve-Path -LiteralPath $Output).Path 'whatsapp-runtime.zip'
 $bundle = Join-Path $env:TEMP ('neopep-runtime-' + [Guid]::NewGuid().ToString('N'))
 $runtimeResources = @()
 $trustResource = @()
@@ -56,7 +56,35 @@ internal static class ConnectVersion {
     }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     Remove-Item $archive -ErrorAction SilentlyContinue
-    [IO.Compression.ZipFile]::CreateFromDirectory($bundle,$archive)
+    $runtimeCompression='deflate'
+    if ([version]$Version -ge [version]'0.2.38') {
+        $compressor=Join-Path $env:ProgramFiles '7-Zip\7z.exe'
+        if (!(Test-Path -LiteralPath $compressor -PathType Leaf)) { throw '7-Zip oficial indisponivel para empacotar o runtime' }
+        Push-Location $bundle
+        try {
+            & $compressor a -tzip -mm=Deflate -mx=9 -mfb=258 -mpass=15 -mmt=2 $archive '*'
+            if ($LASTEXITCODE) { throw 'Falha ao compactar o runtime' }
+        } finally { Pop-Location }
+        # Validate with the same ZIP implementation used by Installer.cs.
+        $verification=$bundle+'.verify'
+        try {
+            [IO.Compression.ZipFile]::ExtractToDirectory($archive,$verification)
+            $original=@(Get-ChildItem -LiteralPath $bundle -Recurse -File -Force)
+            $restored=@(Get-ChildItem -LiteralPath $verification -Recurse -File -Force)
+            if ($original.Count -ne $restored.Count) { throw 'Inventario do runtime divergente' }
+            foreach ($entry in $original) {
+                $relative=$entry.FullName.Substring($bundle.Length+1)
+                $copy=Join-Path $verification $relative
+                if (!(Test-Path -LiteralPath $copy -PathType Leaf) -or
+                    (Get-FileHash -LiteralPath $entry.FullName).Hash -cne (Get-FileHash -LiteralPath $copy).Hash) {
+                    throw "Arquivo do runtime divergente: $relative"
+                }
+            }
+        } finally { Remove-Item -LiteralPath $verification -Recurse -Force -ErrorAction SilentlyContinue }
+        $runtimeCompression='deflate-7zip'
+    } else {
+        [IO.Compression.ZipFile]::CreateFromDirectory($bundle,$archive)
+    }
     $helper = Join-Path $Output 'NeoPepUpdate.exe'
     & $csc /nologo /target:winexe /platform:x64 /codepage:65001 "/out:$helper" /r:System.Web.Extensions.dll /r:System.Security.dll @trustResource "$PSScriptRoot\ConnectProfile.cs" "$PSScriptRoot\UpdateTrust.cs" "$PSScriptRoot\UpdateHelper.cs"
     if ($LASTEXITCODE) { throw 'Falha ao compilar auxiliar de atualizacao' }
@@ -77,6 +105,10 @@ internal static class ConnectVersion {
     if ($LASTEXITCODE) { throw 'Falha ao compilar o cliente' }
     & $csc /nologo /target:winexe /platform:x64 /codepage:65001 "/win32icon:$icon" "/out:$setup" /r:System.Windows.Forms.dll /r:System.IO.Compression.FileSystem.dll "/resource:$client,NeoPepConnect.exe" @runtimeResources $versionSource "$PSScriptRoot\ConnectProfile.cs" "$PSScriptRoot\Installer.cs"
     if ($LASTEXITCODE) { throw 'Falha ao compilar o instalador' }
+    $setupBytes=(Get-Item -LiteralPath $setup).Length
+    if ([version]$Version -ge [version]'0.2.38' -and $setupBytes -gt 52428800) {
+        throw "Instalador excede o teto oficial de 50 MiB: $setupBytes bytes"
+    }
     $hash = (Get-FileHash -Algorithm SHA256 $setup).Hash.ToLowerInvariant()
     $files = @(foreach($path in @($setup,$client) + @(@($wvCore,$wvForms,$wvLoader) | ForEach-Object {
         Join-Path $Output (Split-Path $_ -Leaf)
@@ -92,6 +124,7 @@ internal static class ConnectVersion {
         updater_trust_configured=($trustResource.Count -gt 0)
         run_id=$env:GITHUB_RUN_ID; run_attempt=$env:GITHUB_RUN_ATTEMPT; file='NeoPepConnectSetup.exe'
         bytes=(Get-Item $setup).Length; sha256=$hash; platform='win-x64'; built_at=(Get-Date).ToUniversalTime().ToString('o')
+        runtime_zip_bytes=(Get-Item -LiteralPath $archive).Length; runtime_compression=$runtimeCompression
         files=$files; node='24.22.1'; authenticode=(Get-AuthenticodeSignature $setup).Status.ToString()
     } | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $Output 'manifest.json')
 } finally {
