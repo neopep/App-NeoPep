@@ -21,6 +21,13 @@ const configured=/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(config.supabaseUrl|
 const ok=r=>{if(r.error){const source=r.error,emailLimit=source.code==='over_email_send_rate_limit'||/email rate limit exceeded/i.test(source.message||'');const error=new Error(emailLimit?'O limite de envio de e-mails foi atingido. Aguarde antes de tentar novamente. Se o problema continuar, entre em contato com o responsável pelo aplicativo.':source.message||'Não foi possível acessar a nuvem.');error.code=source.code||null;error.status=source.status||null;throw error}return r.data};
 const needsHealth=()=>{need();if(!api.hasConsent('health')||!api.hasConsent('terms'))throw Error('Conclua o cadastro inicial e os consentimentos antes de gravar na conta.');};
 const need=()=>{if(!client||!user)throw Error('Entre na sua conta para continuar.');return client};
+async function accountScopedRPC(name, args){
+ const sdk=need(),version=identityVersion;
+ const result=await sdk.rpc(name,args);
+ if(version!==identityVersion)throw Error('A conta mudou.');
+ return ok(result);
+}
+
 async function getRows(query){let all=[],from=0;for(;;){const rows=ok(await query().range(from,from+999));all.push(...rows);if(rows.length<1000)return all;from+=1000;if(from>100000)throw Error('Muitos registros. Exporte os dados e contate o suporte.')}}
 // SDK session tokens only: passwords and health records never enter this adapter.
 const AUTH_KEY='neo-auth',REMEMBER_KEY='neo-auth-remember',AUTH_KEYS=[AUTH_KEY,AUTH_KEY+'-code-verifier',AUTH_KEY+'-user'];
@@ -132,9 +139,9 @@ const parts=scope.split(' '), order=['campaigns:read','campaigns:drafts','campai
   },
  } : {}),
  async connectUpdateAdmin(action,data={}){if(!connectEnabled)throw Error('Canal Windows indisponível.');return ok(await need().rpc('neo_connect_update_admin',{p_action:action,p_data:data}));},
- async connectWaConnections(){if(!connectEnabled)throw Error('Canal Windows indisponível.');return ok(await need().rpc('neo_connect_wa_list_connections'));},
- async connectWaGroups(connection,after=null){if(!connectEnabled)throw Error('Canal Windows indisponível.');return ok(await need().rpc('neo_connect_wa_list_groups',{p_connection:connection,p_after:after,p_limit:50}));},
- async connectAdmin(action,data={}){if(!connectEnabled)throw Error('Canal Windows indisponível.');return ok(await need().rpc('neo_connect_admin',{p_action:action,p_data:data}));},
+ async connectWaConnections(){if(!connectEnabled)throw Error('Canal Windows indisponível.');return accountScopedRPC('neo_connect_wa_list_connections');},
+ async connectWaGroups(connection,after=null){if(!connectEnabled)throw Error('Canal Windows indisponível.');return accountScopedRPC('neo_connect_wa_list_groups',{p_connection:connection,p_after:after,p_limit:50});},
+ async connectAdmin(action,data={}){if(!connectEnabled)throw Error('Canal Windows indisponível.');return accountScopedRPC('neo_connect_admin',{p_action:action,p_data:data});},
  async connectReleaseURL(path){if(!connectEnabled)throw Error('Canal Windows indisponível.');return ok(await need().storage.from('neo-connect-releases').createSignedUrl(path,120,{download:'NeoPepConnectSetup.exe'})).signedUrl;},
  async campaignWeekly(action,data={}){
   const version=identityVersion;
@@ -695,9 +702,9 @@ const parts=scope.split(' '), order=['campaigns:read','campaigns:drafts','campai
   if(!city||!region||city.length>120||region.length>100||!/^[A-Z]{2}$/.test(country))return null;
   return ok(await client.rpc('neo_geo_device_city',{p_country:country,p_region:region,p_city:city}));
  },
- async adminOperations(section,days=30,review=null){need();return ok(await client.rpc('neo_admin_operations',{p_section:section,p_days:days,p_review:review}))},
+ async adminOperations(section,days=30,review=null){return accountScopedRPC('neo_admin_operations',{p_section:section,p_days:days,p_review:review})},
  async qualityObserve(metric,duration=null,revision=''){need();return ok(await client.rpc('neo_quality_observe',{p_metric:metric,p_duration:duration,p_revision:revision}))},
- async adminSystem(action='snapshot',payload={}){need();return ok(await client.rpc('neo_admin_system',{p_action:action,p_payload:payload}))},
+ async adminSystem(action='snapshot',payload={}){return accountScopedRPC('neo_admin_system',{p_action:action,p_payload:payload})},
  async adminMonitor(provider){
   if(official||!config.monitorEndpoint)throw Error('Fonte externa indisponível neste ambiente.');
   need();
@@ -710,13 +717,13 @@ const parts=scope.split(' '), order=['campaigns:read','campaigns:drafts','campai
   if(version!==identityVersion||!response.ok)throw Error('Fonte indisponível.');
   return response.json();
  },
- async adminSummary(){need();return ok(await client.rpc('neo_admin_summary'))},
+ async adminSummary(){return accountScopedRPC('neo_admin_summary')},
  async audience(action,device=null,campaign=null){need();return ok(await client.rpc('neo_audience_self',{p_action:action,p_device:device,p_campaign:campaign}))},
  async engagement(action,events=[]){need();return ok(await client.rpc('neo_engagement',{p_action:action,p_events:events}))},
- async adminEngagement(filters){need();return ok(await client.rpc('neo_admin_engagement',filters))},
- async adminAudience(filters={}){need();return ok(await client.rpc('neo_admin_audience',filters))},
- async adminSignupExport(filters={}){need();return ok(await client.rpc('neo_admin_signup_export',filters))},
- async adminSignups(action,filters={}){need();return ok(await client.rpc('neo_admin_signups',{...filters,p_action:action}))},
+ async adminEngagement(filters){return accountScopedRPC('neo_admin_engagement',filters)},
+ async adminAudience(filters={}){return accountScopedRPC('neo_admin_audience',filters)},
+ async adminSignupExport(filters={}){return accountScopedRPC('neo_admin_signup_export',filters)},
+ async adminSignups(action,filters={}){return accountScopedRPC('neo_admin_signups',{...filters,p_action:action})},
  async exportMetadata(){need();const account=user.id,version=identityVersion,data=ok(await client.rpc('neo_export_account_metadata'));const support=await client.rpc('neo_support_export');if(support.error&&!['PGRST202','42883'].includes(support.error.code))ok(support);const purchases=await client.rpc('neo_shop_export');if(purchases.error&&!['PGRST202','42883'].includes(purchases.error.code))ok(purchases);if(version!==identityVersion||account!==user?.id)throw Error('A conta mudou durante a exportação.');return {user:{id:user.id,email:user.email,created_at:user.created_at},...data,...(!support.error?{private_conversations:support.data}:{} ),...(!purchases.error?{purchases:purchases.data}:{})}},
  async vialDiary(action,data={}){
   need();if(!['read','add','put_dose','import_local'].includes(action))throw Error('Operação de frasco inválida.');
