@@ -24,4 +24,17 @@ $$;
 revoke all on function neo_private.record_campaign_ai_creation(text,text,uuid)
   from public, anon, authenticated, service_role;
 
+-- Call only from the authorized administrative projections.
+create function neo_private.campaign_admin_creation_origin(
+  p_channel text,p_entity_kind text,p_entity_id uuid
+) returns text language sql stable security invoker set search_path=pg_catalog as $$
+  select 'connect_ai'::text
+  where neo_private.campaign_admin_allowed() is true and exists(
+    select 1 from neo_private.campaign_creation_origin
+    where channel=p_channel and entity_kind=p_entity_kind and entity_id=p_entity_id
+  );
+$$;
+revoke all on function neo_private.campaign_admin_creation_origin(text,text,uuid)
+  from public,anon,authenticated,service_role;
+
 commit;

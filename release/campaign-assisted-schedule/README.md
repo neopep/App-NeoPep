@@ -61,3 +61,32 @@ privada da proveniência se for necessário reaplicar após a reversão.
   TOTP real ou concorrência de lotes. A suíte completa, a aprovação
   autenticada e os três escopos contra os contratos instalados seguem
   pendentes. Nenhum SQL remoto, deploy, merge ou disparo.
+
+## Núcleo de proposta
+
+Aplicar apenas no ambiente descartável `schedule-proposal.candidate.sql`
+e remover com `schedule-proposal.rollback.sql`. A rotina interna
+`neo_private.assisted_schedule` implementa capability, preview, review,
+arm, confirm e status. Mantém snapshot, sessão, lock, revalidação e
+recibos transacionais. Não recebe horário TOTP do navegador. O wrapper
+nativo deve fornecer timestamp autenticado, validar sessão viva e
+consumir a confirmação TOTP da proposta conforme o contrato existente.
+
+A capability depende dos adaptadores internos
+`assisted_schedule_resolve(text,jsonb,boolean)` e
+`assisted_schedule_execute(text,jsonb,uuid)`. O resolver valida a seleção
+e devolve o snapshot canônico ordenado. Em confirmação, bloqueia as
+entidades e configurações nativas na mesma ordem, inclusive destinos.
+O executor usa o agendador nativo e devolve o batch ID correspondente.
+O App-NeoPep não contém as definições candidatas dos wrappers browser
+dos dois canais ou dos gravadores IA em uso. A ligação à Central,
+aos wrappers, aos adaptadores e às operações autorizadas IA permanece
+pendente. Manter o recurso desativado até integrar esses pontos.
+A função de leitura do selo é privada e destinada às projeções admin.
+
+O teste `schedule-proposal.test.cjs` usa duas conexões PostgreSQL locais
+com adaptadores sintéticos. Verificou isolamento por conta, ausência de
+TOTP, alteração de revisão, falha no segundo item sem gravação parcial,
+confirmação concorrente da mesma proposta e consulta de recibos.
+Chromium executou o cenário de revisão global com CSS do App nos temas
+claro e escuro, em App mobile e WhatsApp desktop.

@@ -4,9 +4,10 @@ const {chromium} = require(process.env.NEO_PLAYWRIGHT || 'playwright');
 (async () => {
  const browser = await chromium.launch({executablePath:process.env.NEO_CHROMIUM || undefined,args:['--no-sandbox']});
  try {
-  for (const [channel,width] of [['app',360],['whatsapp',1280]]) {
-   const page=await browser.newPage({viewport:{width,height:800}});
-   await page.setContent('<main id="central"></main>');
+  for (const theme of ['light','dark']) for (const [channel,width] of [['app',360],['whatsapp',1280]]) {
+   const page=await browser.newPage({viewport:{width,height:800},colorScheme:theme});
+   await page.setContent('<html data-theme="'+theme+'"><meta name="viewport" content="width=device-width"><main id="central"></main></html>');
+   await page.addStyleTag({path:process.argv[3] || 'dist/style.css'});
    await page.addScriptTag({path:process.argv[2] || 'dist/admin/campaign-central.js'});
    await page.evaluate(channel=>{
     const campaign={campaign_id:'c1',title:'Campanha IA',creation_origin:'connect_ai',created_at:'2026-12-03T19:00:00Z',paused_at:null};
