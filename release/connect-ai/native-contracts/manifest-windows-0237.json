@@ -1,0 +1,17 @@
+{
+  "version": "0.2.37",
+  "status": "candidate_only",
+  "production_source_base": "db313cf5be06a89f98dcef54d9e3ac09f929e43c",
+  "signed_staging_source": "64b2a6cf660b25922ee7e6d01f51254993596960",
+  "selective_source_paths": ["connect/", "dist/assets/icon-192.png"],
+  "selective_patch_sha256": "ac4671116859650ae11d97d2fc242f009a864a44c0f27a0e1c7649df2b94084f",
+  "private_sql_commit": "7bb50f55111e53047ed5e2a7b2fa2aadfb83240a",
+  "candidate_sql_sha256": "30b4ec0758058291d46afce62e3aca8086a5f229476552e1859153ce9ab4b7e8",
+  "rollback_sql_sha256": "19ffcad1fd5ef6b0e77a0480bfbf4ec326bd487d95d6d08866a98e51e4b7ba32",
+  "native_contracts": 9,
+  "version_predicates": 29,
+  "album_gate": "Aprovação separada para a versão exata. Ainda pendente para 0.2.37.",
+  "preflight": "scripts/check-connect-release-compat.cjs",
+  "production_release_request": "Aguardar origem isolada ancestral de main, revisão e assinatura pela esteira privada.",
+  "rollback": "Restaurar somente as nove definições anteriores pelo rollback privado e conferir grants e filas. A aprovação de álbum é independente."
+}

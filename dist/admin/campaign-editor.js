@@ -346,6 +346,26 @@
  };
  const icon=name=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
  const iconButton=(name,label,attrs='')=>`<button type="button" class="structured-icon" aria-label="${label}" title="${label}" ${attrs}>${icon(name)}</button>`;
+ function whatsappReadiness(gates,groups){
+  const rich=gates.whatsapp_rich;
+  if(rich?.ready===true)return '';
+  if(rich?.diagnosticError==='authorization'||rich?.enabled===false)
+   return 'Publicação WhatsApp sem autorização neste ambiente.';
+  if(rich?.diagnosticError==='server'||!rich)
+   return 'Diagnóstico do servidor indisponível. Atualize antes de publicar.';
+  const eligible=groups.some(group=>group?.state==='eligible');
+  if(!eligible&&groups.some(group=>group?.state==='disconnected'))
+   return 'WhatsApp desconectado. Confira o estado no NeoPep Connect.';
+  if(!eligible&&(groups.length===0||groups.some(group=>group?.state==='stale')))
+   return 'Sem grupos atualizados. Confira a sincronização no NeoPep Connect.';
+  const recent=Array.isArray(gates.devices)?gates.devices.filter(device=>device?.ready===true):[];
+  if(eligible&&rich.enabled===true&&recent.length===1&&/^\d+\.\d+\.\d+$/.test(recent[0].version||''))
+   return 'Connect '+recent[0].version+' com sessão recente e grupos elegíveis. Confira a compatibilidade e a liberação no servidor.';
+  return 'Publicação não liberada pelo servidor. Confira a autorização do destino e do dispositivo.';
+ }
+ function whatsappDiagnosticError(error){
+  return error?.code==='42501'||[401,403].includes(Number(error?.status))?'authorization':'server';
+ }
  const operationLabels={
   app_pause:['Pausar campanha','Suspende a campanha e preserva os registros existentes.','paused'],
   app_resume:['Retomar campanha','A retomada pode reativar entregas existentes. Confira o público e os horários antes de confirmar.','resumed'],
@@ -1395,11 +1415,11 @@
    if(channel==='whatsapp'&&generalCaptionPlan(draft.blocks).error)add('general_caption','Confira a legenda geral e o limite de caracteres','compose','blocked');
    if((state.productRemote||hasProductDraft(draft.blocks))&&!testApp&&!officialProductReady()&&!productWAContext())add('product_draft',officialProductGallery()?'Para este formato, ative o pop-up e desative o push.':productHold,'menu','blocked');
    if(testApp&&(state.productRemote||hasProductDraft(draft.blocks))&&(!state.productRemote||!sameDraft(state.productSavedDraft,draft)))add('product_save','Salve a revisão privada antes de publicar','menu');
-   if(usesNativeAlbum(draft.blocks)&&!albumAllowed())add('album','Álbum: confira a conexão e a versão 0.2.33 do Connect.','photo','blocked');
+   if(usesNativeAlbum(draft.blocks)&&!albumAllowed())add('album','Álbum: confira a conexão e a compatibilidade do Connect com álbuns.','photo','blocked');
    if(channel==='whatsapp'&&!productWAContext()&&draft.blocks.length>6)add('limit','Limite de 6 blocos por grupo','menu');
    if(productWAContext()&&draft.blocks.some(b=>!['text','link','image','file','product_draft'].includes(b.type)))add('gallery_media','Confira os tipos de bloco aceitos pela galeria neste ambiente.','menu','blocked');
    if(draft.blocks.some(b=>b.type==='file')&&!libraryOriginalReady())add('file','Envio de arquivos bloqueado neste canal','file_help','blocked');
-   if(channel==='whatsapp'&&(!gates.whatsapp_rich?.ready&&richMode()))add('connect','Confira conexão e autorização','groups','blocked');
+   if(channel==='whatsapp'&&(!gates.whatsapp_rich?.ready&&richMode()))add('connect',whatsappReadiness(gates,groups),'groups','blocked');
    if(testApp&&draft.app_settings?.popup_enabled===false)add('popup','Ative a exibição no App','audience');
    if(channel==='app'){
     if(!testApp&&gates.app_official_push!==true&&(draft.app_settings?.push_requested===true||field('push')?.checked===true||draft.app_settings?.popup_enabled===false))add('app_popup_only','Neste canal oficial, ative o pop-up e desative o push da publicação. Os avisos operacionais do Connect são independentes.','audience','blocked');
@@ -1480,14 +1500,14 @@
     gates=result||{};
     if(channel==='whatsapp'&&typeof cloud.campaignRich==='function'){
      try{gates.whatsapp_rich=await cloud.campaignRich('diagnostics');}
-     catch{gates.whatsapp_rich={ready:false};}
+     catch(error){if(!current())return;gates.whatsapp_rich={ready:false,diagnosticError:whatsappDiagnosticError(error)};}
      if(!current())return;
     }
     if(channel==='whatsapp'&&gates.devices?.length){
      connection.textContent=gates.devices.map(d=>`${d.label} · ${d.ready?'Sessão recente':'Offline ou não verificada'}
       ${d.bridge_version?' · '+d.bridge_version:''}`).join(' / ');
     }
-   }catch{if(current())gates={};}
+   }catch(error){if(current())gates=channel==='whatsapp'?{whatsapp_rich:{diagnosticError:whatsappDiagnosticError(error)}}:{};}
    if(current()){if(testWA)renderGroups();showGate();}
   }
   const outcomes={video_conversion_failed:'Vídeo não enviado: falha na conversão',paused_previous_421:'Envio pausado por rejeição anterior',rejected:'Rejeitado pelo WhatsApp',delivered:'Entrega confirmada',server_ack:'Recebido pelo WhatsApp',awaiting_confirmation:'Aguardando confirmação',refused:'Envio recusado',waiting:'Aguardando',leased:'Em preparação',started:'Em processamento',accepted:'Solicitação aceita · sem confirmação de entrega',

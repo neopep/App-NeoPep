@@ -146,3 +146,54 @@ pendentes nas respectivas integrações. Nenhum gate foi alterado.
   `1f2dda481c5e5b10c07b2c49e602f560f7e8338a43ed158ee30ca8d7fb87519b`.
   Esse valor identifica o ZIP. A execução validou os hashes dos binários,
   mas o download do manifesto a partir deste ambiente recebeu HTTP 403.
+
+## Compatibilidade nativa de Produção
+
+A migração privada e o rollback de `7bb50f5` foram revisados por hash
+e ensaiados em PGlite. O SQL original recusou a base descartável sem
+uma aprovação real de Produção. Em seguida, somente no ensaio de
+definições, as nove funções foram instaladas e restauradas sem executar
+a guarda de release. As 29 expressões de versão foram executadas no
+PostgreSQL e comparadas para 0.2.36, 0.2.37 e três versões desconhecidas.
+Os grants permaneceram iguais. Esse ensaio não executou os corpos das
+nove funções com o esquema de Produção. O ensaio nativo separado da
+Central continua cobrindo propriedade, filas e recibo sintético.
+
+O gate de álbuns é independente. Exige validação e aprovação explícita
+da 0.2.37 antes de liberar a modalidade. O editor agora diferencia
+falhas de autorização, conexão, sincronização e servidor. Quando há
+um dispositivo recente e destinos elegíveis, mas o servidor continua
+bloqueando o despacho, a Central identifica a versão conhecida e
+orienta a conferir compatibilidade. A mensagem não muda o gate.
+
+### Preparação da esteira oficial
+
+1. Aplicar, em candidata baseada na main registrada, apenas o recorte
+   `connect/` e o ícone consumido pelo build. O patch foi aplicado em
+   checkout temporário e os arquivos resultantes coincidiram com a fonte
+   do build aprovado em Teste. Preservar a revisão de origem em histórico.
+2. Depois da revisão apropriada do recorte, conferir a ancestralidade de
+   main, requisito da esteira privada. Preparar uma solicitação separada
+   com versão, SHA integrado e perfil `production`. Nunca converter a
+   solicitação staging em Production.
+3. A esteira privada assina e verifica o pacote do perfil. A instalação
+   de compatibilidade continua condicionada a evidência do release
+   Production e à ausência de fila rica ativa. Nenhuma solicitação
+   Production foi enviada nesta execução. O recorte não publica o App.
+4. Verificar separadamente a indicação de compatibilidade de álbuns.
+   Após as aprovações e alterações autorizadas, repetir o preflight e
+   a leitura autenticada de estado antes de homologar campanhas.
+
+O preflight local recebe a versão e um JSON auditado com
+`definitions`, cujas chaves são as assinaturas exportadas pelo script,
+e `album: {version, allowed}` obtido da verificação do gate nativo no
+mesmo snapshot. Executar
+`node scripts/check-connect-release-compat.cjs 0.2.37 snapshot.json`.
+A checagem retorna falha se qualquer lista, contagem ou evidência de
+álbum divergir. É um bloqueio para integrar à revisão da esteira privada,
+não um mecanismo de autoaprovação. O script não consulta nem altera
+bancos. A integração com a esteira privada permanece pendente.
+
+O manifesto `manifest-windows-0237.json` contém os hashes do recorte,
+migração e rollback. Nenhuma definição SQL do repositório privado foi
+transferida para esta branch.
