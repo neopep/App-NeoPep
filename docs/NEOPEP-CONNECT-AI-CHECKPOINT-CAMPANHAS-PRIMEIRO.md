@@ -25,3 +25,13 @@ Auditoria de dependências de Candidata sem deploy. PR #99 com Candidata
 sem deploy aprovada e Gate de evidências em NO-GO, incluindo integração
 real, Auth, Storage e restauração. Nenhuma exigência de evidência foi
 alterada. Sem deploy, SQL remoto, disparo, assinatura ou merge.
+
+### Encerramento técnico 0.2.38
+
+O instalador candidato sem assinatura e seu manifesto estão na execução
+Windows 47161094101. O roteiro de evidências físicas, hash do artefato,
+reversão e contratos preservados estão em
+`connect/windows/HOMOLOGACAO-0238.md`. O teste de socket mudo passou a
+exercitar a abertura do novo socket e a ausência de tentativas paralelas.
+O conversor isolado foi exercitado com PNG e WebP reais. Worker v60,
+plugin V2 e certificação/fileParams não foram alterados.

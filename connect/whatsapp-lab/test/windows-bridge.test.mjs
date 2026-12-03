@@ -232,9 +232,17 @@ test('watchdog recovers a silent socket and stops after intentional close',async
  assert.equal(states.at(-1),'reconectando');
  const retry=timers.at(-1);
  assert.equal(retry.delay,5000);
- provider.close();
  retry.fn();
- assert.equal(sockets.length,1);
+ assert.equal(sockets.length,2);
+ sockets[1].ev.emit('connection.update',{connection:'open'});
+ assert.equal(states.at(-1),'conectado');
+ // A late close from the retired socket must not start a third connection.
+ sockets[0].ev.emit('connection.update',{connection:'close'});
+ provider.start();
+ assert.equal(sockets.length,2);
+ provider.close();
+ await tick();
+ assert.equal(sockets.length,2);
 });
 
 test('bridge health reply is independent of a pending provider operation',async()=>{
