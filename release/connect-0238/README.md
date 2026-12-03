@@ -123,7 +123,7 @@ Em um diretório privado vazio, executar
 O inventário é um array com exatamente as nove assinaturas do preflight.
 Cada objeto tem `signature`, `definition` de `pg_get_functiondef` com
 `search_path=pg_catalog,public`, `fingerprint` MD5 observado da definição
-canônica e `edits`, um array de trechos exatos revisados. Use `edits: []`
+canônica e `edits`, um array de objetos com `old` (trecho exato) e `count` (número revisado de ocorrências naquela função). Uma string legada equivale a uma ocorrência. Use `edits: []`
 para contratos que delegam a checagem de versão e precisam apenas
 permanecer fixados por hash. Identifique os trechos pelo contexto de
 autorização, incluindo comparações exatas de versão no álbum. O gerador
@@ -181,3 +181,26 @@ sem deploy. #98 também passou na CI Windows. Os dois gates de
 evidências continuam NO-GO. A evidência SQL privada, quando acessível,
 serve à revisão de compatibilidade, e não comprova homologação física
 ou execução autenticada dos demais itens já registrados em EVIDENCIAS.md.
+
+
+### Revisão das ocorrências repetidas
+
+O pacote privado `ef13009cb1c261698c0c126df24f84180d10b826` retornou
+HTTP 404 na consulta ao diretório `release/windows-compat-reviewed-candidate`.
+A revisão dos quatro SQLs e do manifesto exige acesso de leitura autorizado
+ao pacote privado. Não publicar as definições nem os inventários privados.
+
+O gerador confere a contagem de cada cláusula na definição original e em
+cada transição, inclusive as duas reversões. O SQL gerado repete a
+checagem no banco antes da alteração. O ensaio local em PostgreSQL 19.0
+usou nove funções sintéticas com 29 ocorrências. Cobriu contagem menor
+que a observada, inclusão exata por versão e retorno às definições e
+metadados iniciais. Os resultados não certificam o pacote privado.
+
+Para álbum, revisar a troca do teste de igualdade por uma lista explícita
+no mesmo predicado, mantendo 0.2.36 e adicionando 0.2.37 na primeira onda.
+Adicionar 0.2.38 somente na segunda onda, após a aprovação do release
+assinado. Manter o gate independente, a capacidade anunciada e todas as
+checagens de autorização existentes. No ensaio com as definições reais,
+comprovar álbum negado com gate desligado, sem capacidade ou sem
+autorização, e recusado para versões fora da lista mesmo com gate ligado.

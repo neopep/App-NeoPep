@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const {readFileSync, writeFileSync} = require('node:fs');
 const {createHash} = require('node:crypto');
-const {execFileSync} = require('node:child_process');
+const {execFileSync, spawnSync} = require('node:child_process');
 const {Client} = require(process.env.NEO_TEST_PG_DRIVER || 'pg');
 
 (async () => {
@@ -19,11 +19,18 @@ const {Client} = require(process.env.NEO_TEST_PG_DRIVER || 'pg');
     const exact = "v = '0.2.36'";
     for (const [index,sig] of signatures.entries()) {
       const clause = index === 0 ? exact : list;
-      await db.query(`CREATE FUNCTION ${sig} RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path TO pg_catalog AS $$ SELECT ${index===0?exact:'v IN '+list} FROM (VALUES ('0.2.36'::text)) x(v) $$;
+      const count = index < 2 ? 4 : 3;
+      const predicate = Array(count).fill(index === 0 ? exact : 'v IN ' + list).join(' AND ');
+      await db.query(`CREATE FUNCTION ${sig} RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path TO pg_catalog AS $$ SELECT ${predicate} FROM (VALUES ('0.2.36'::text)) x(v) $$;
         REVOKE EXECUTE ON FUNCTION ${sig} FROM PUBLIC; GRANT EXECUTE ON FUNCTION ${sig} TO fixture_dispatch`);
       const {rows:[row]} = await db.query('SELECT pg_get_functiondef($1::regprocedure) definition', [sig]);
-      inventory.push({signature:sig, definition:row.definition, fingerprint:createHash('md5').update(row.definition).digest('hex'), edits:[clause]});
+      inventory.push({signature:sig, definition:row.definition, fingerprint:createHash('md5').update(row.definition).digest('hex'), edits:[{old:clause,count}]});
     }
+    assert.equal(inventory.reduce((total, row) => total + row.edits[0].count, 0), 29);
+    const badCount = structuredClone(inventory);
+    badCount[0].edits[0].count--;
+    writeFileSync(dir+'/inventory.json', JSON.stringify(badCount));
+    assert.match(spawnSync('node', [prefix+'generate-version-sql.mjs',dir+'/inventory.json',dir], {encoding:'utf8'}).stderr, /contagem de cláusula divergente/);
     writeFileSync(dir+'/inventory.json', JSON.stringify(inventory));
     execFileSync('node', [prefix+'generate-version-sql.mjs',dir+'/inventory.json', dir]);
     const apply = name => db.query(readFileSync(dir+'/'+name+'.sql','utf8'));
@@ -37,9 +44,10 @@ const {Client} = require(process.env.NEO_TEST_PG_DRIVER || 'pg');
         assert.notEqual(hash,oldHash);
       });
       const defs = (await db.query('SELECT pg_get_functiondef(x::regprocedure) definition FROM unnest($1::text[]) x',[signatures])).rows;
-      defs.forEach(({definition}) => {
+      defs.forEach(({definition}, index) => {
         assert.match(definition, /0\.2\.36.*0\.2\.37/);
-        assert.equal(definition.includes('0.2.38'),phase===38);
+        assert.equal(definition.split("'0.2.37'").length - 1, inventory[index].edits[0].count);
+        assert.equal(definition.split("'0.2.38'").length - 1, phase === 38 ? inventory[index].edits[0].count : 0);
       });
     };
     await assert.rejects(apply('0238.candidate'), /Unexpected fingerprint/);
