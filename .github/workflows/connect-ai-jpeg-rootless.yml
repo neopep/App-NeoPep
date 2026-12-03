@@ -21,6 +21,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y uidmap dbus-user-session docker-ce-rootless-extras
           test "$(stat -fc %T /sys/fs/cgroup)" = cgroup2fs
+          sudo mkdir -p /etc/systemd/system/user@.service.d
+          printf '[Service]\nDelegate=cpu cpuset io memory pids\n' | sudo tee \
+            /etc/systemd/system/user@.service.d/neo-delegate.conf >/dev/null
+          sudo systemctl daemon-reload
           sudo loginctl enable-linger "$USER"
           sudo systemctl start "user@$(id -u).service"
           export XDG_RUNTIME_DIR="/run/user/$(id -u)"

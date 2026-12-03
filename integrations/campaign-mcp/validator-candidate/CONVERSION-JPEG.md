@@ -147,3 +147,29 @@ recebeu 503. Um corpo parcial recebeu 408 após cerca de três segundos.
 O contrato HTTP foi exercitado localmente. A chamada pelo cliente
 privado do ChatGPT, a latência do scanner oficial e a passagem pela
 VPC continuam pendentes de homologação.
+
+## CI rootless e aceite com scanner oficial
+
+O workflow `connect-ai-jpeg-rootless.yml` executa apenas nesta
+branch quando a receita ou os ensaios mudam. Usa runner descartável,
+checkout sem credencial persistida e daemon exclusivo no contexto
+`rootless`. O ensaio lê os limites diretamente do kernel e só então
+executa PNG e WebP, verifica dimensões, registra os hashes e testa
+arquivos truncados. A etapa não chama o gateway publicado.
+
+O contrato em `fb81dce0`, arquivo `candidate_service.py`, fixa
+ClamAV 1.4.7 com ID local
+`sha256:9b8373675bb760b3ee4407ef3877062c46208d96c8d872a6b5055ea3a0132f0a`.
+Esse ID deve ser conferido no artefato aprovado pelo operador antes
+do ensaio. A tag pública do ClamAV não comprova identidade com esse
+artefato. Na VPC descartável, carregar o artefato aprovado, a imagem
+do parser R2 aprovada e a base de assinaturas atual. Manter o socket
+do ClamD local ao container. O validador já exige PING, INSTREAM,
+versão de assinaturas estável antes e após o scan e assinaturas com
+até 48 h. Usar o cliente candidato real com uma credencial efêmera
+emitida para a VPC descartável, sem incluir segredos nos logs ou na CI
+pública. Registrar separadamente tempo de leitura, conversão, parser,
+scanner e tempo total observado pelo cliente, além de MIME, tamanho
+e SHA-256 conferidos sobre a resposta binária. O teto de ponta a ponta
+do gateway operacional é 25 s. Fechar a rota descartável e descartar a
+credencial ao fim do ensaio.

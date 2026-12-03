@@ -9,9 +9,10 @@
     "benchmark_requests_successful": 18
   },
   "sha256": {
+    ".github/workflows/connect-ai-jpeg-rootless.yml": "2805b0bf8081460ced0a418a1ca5a4a493041dab27b242dc4a0b82bf2482bca2",
     "connect/whatsapp-lab/image-to-jpeg.mjs": "ebaa42c404292ccbc8e571323c9e60045af0727fb86cb690644417d17d459d6a",
     "connect/whatsapp-lab/test/image-to-jpeg.test.mjs": "e3561a8b388febf69b2e068840bc83355014dd937f167325147ef2f2322a39c6",
-    "integrations/campaign-mcp/validator-candidate/CONVERSION-JPEG.md": "35c3cab3d65d9f6f627b83fe291b66687338190d8e5bc6424dc9021a5b09ce9c",
+    "integrations/campaign-mcp/validator-candidate/CONVERSION-JPEG.md": "2ee5a524105967eeef979f119893c4cd8a5c189a97e83b97cc0128beb90c7b71",
     "integrations/campaign-mcp/validator-candidate/Dockerfile.jpeg-base": "4df7e14cd7768af3eea30682d13dcdcf31706f0461be86cbc84dc519e37f5b0a",
     "integrations/campaign-mcp/validator-candidate/Dockerfile.jpeg-converter": "db4eac9a1388d905e13122b63305b7979493c36eab1fb47cae9e09427adff9a0",
     "integrations/campaign-mcp/validator-candidate/benchmark_conversion.py": "e490a42f81d3bbc58fb6535f9fbffd08c454a2eeaa288b64ecd1d468e215b40d",
@@ -20,6 +21,7 @@
     "integrations/campaign-mcp/validator-candidate/conversion_gateway.py": "ad701cb8ff64a399425f86ca468cc715f2f753e43c8376112e2ada80762da343",
     "integrations/campaign-mcp/validator-candidate/convert-jpeg.mjs": "d2444ba7a73f1860f2bdf818be2d9436ecf67bc5617a19d3438c51a2f9d39a38",
     "integrations/campaign-mcp/validator-candidate/install-production-operational.py": "571fe1ee58c256ee4abbc42303bf67fcfa4358c053df5860a10d8624f41535c4",
-    "integrations/campaign-mcp/validator-candidate/test_conversion_gateway.py": "6b7621796f4a82c3971726059680ede3f5dc1a3ab02a52a60ffa3021f0269026"
+    "integrations/campaign-mcp/validator-candidate/test_conversion_gateway.py": "6b7621796f4a82c3971726059680ede3f5dc1a3ab02a52a60ffa3021f0269026",
+    "integrations/campaign-mcp/validator-candidate/verify-rootless-converter.sh": "5fbec44a7d9e1aa50f2f79fb7c0d94e4fa8acff7f3b78dbd5ee084ac66dd8f50"
   }
 }
