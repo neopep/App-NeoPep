@@ -62,6 +62,8 @@ jobs:
           if (-not (Test-Path $installer)) { throw 'Installer not compiled' }
           if ((Get-FileHash -Algorithm SHA256 $installer).Hash.ToLowerInvariant() -ne $manifest.sha256) { throw 'Installer checksum mismatch' }
           if ($manifest.commit -ne (git rev-parse HEAD).Trim() -or 'production' -notin $manifest.supported_profiles) { throw 'Candidate provenance mismatch' }
+          if ((Get-Item -LiteralPath $installer).Length -ne $manifest.bytes) { throw "Installer size mismatch" }
+          $manifest | ConvertTo-Json -Depth 5 -Compress | Write-Output
       - name: Store unsigned 0.2.38 candidate
         if: github.event_name == 'push' && github.ref_name == 'fix/connect-0238-reconexao'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
