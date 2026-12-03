@@ -1,0 +1,12 @@
+# Build from the repository root with a reviewed digest-pinned Linux image
+# containing Node and ImageMagick 7 with PNG, WebP and JPEG.
+ARG REVIEWED_IMAGE
+FROM ${REVIEWED_IMAGE}
+WORKDIR /opt/neopep
+COPY connect/whatsapp-lab/image-to-jpeg.mjs connect/whatsapp-lab/image-to-jpeg.mjs
+COPY integrations/campaign-mcp/validator-candidate/convert-jpeg.mjs integrations/campaign-mcp/validator-candidate/convert-jpeg.mjs
+COPY integrations/campaign-mcp/validator-candidate/conversion-policy/ /opt/neopep/magick/
+ENV MAGICK_CONFIGURE_PATH=/opt/neopep/magick NEO_MAGICK_EXECUTABLE=/usr/bin/magick
+USER 65532:65532
+RUN node --version && /usr/bin/magick -version
+ENTRYPOINT ["node","/opt/neopep/integrations/campaign-mcp/validator-candidate/convert-jpeg.mjs"]

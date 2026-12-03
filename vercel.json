@@ -76,6 +76,7 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "desenvolvimento/connect-ai-conversor-midia-final-20261203": false,
       "fix/connect-canal-windows-teste-20261130": false,
       "experimento/tema-escuro-azul": false,
       "fix/loja-jornada-parcelas": false,

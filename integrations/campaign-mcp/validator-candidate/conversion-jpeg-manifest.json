@@ -1,0 +1,20 @@
+{
+  "base": "b5c9ebca11e8718de25df19954cb7bb3a7a71c28",
+  "converter_source": "0fa7467692357f5dd6eb543419ee300ef3d97a6a",
+  "status": "candidate_only",
+  "worker_reference": "v60",
+  "tested": {
+    "http_with_real_images_and_jpeg_parser": 5,
+    "reused_converter": 2
+  },
+  "sha256": {
+    "connect/whatsapp-lab/image-to-jpeg.mjs": "ebaa42c404292ccbc8e571323c9e60045af0727fb86cb690644417d17d459d6a",
+    "connect/whatsapp-lab/test/image-to-jpeg.test.mjs": "e3561a8b388febf69b2e068840bc83355014dd937f167325147ef2f2322a39c6",
+    "integrations/campaign-mcp/validator-candidate/convert-jpeg.mjs": "cf18d0090d3230d06ce51cd9591615c6efb6276871ad59f6a61511b73e365dd5",
+    "integrations/campaign-mcp/validator-candidate/conversion_gateway.py": "f700ebae6889053aabc4353ddc103132661c91ad33b7290754fc8d8cc09ca43c",
+    "integrations/campaign-mcp/validator-candidate/Dockerfile.jpeg-converter": "7ac9b9c562bd607024d377700e01085d76390a49e1c3a5adeeabe5ebc7f5f53b",
+    "integrations/campaign-mcp/validator-candidate/conversion-policy/policy.xml": "c46deb87d59af6dd861c85c308fb3316d1233d8245b3fae5b0ab186bdd0f4455",
+    "integrations/campaign-mcp/validator-candidate/test_conversion_gateway.py": "6b7621796f4a82c3971726059680ede3f5dc1a3ab02a52a60ffa3021f0269026",
+    "integrations/campaign-mcp/validator-candidate/CONVERSION-JPEG.md": "9e65bead0163e5cf8505aae2bed32d67445abc86392c2bc77bec3f8986efb0a0"
+  }
+}
