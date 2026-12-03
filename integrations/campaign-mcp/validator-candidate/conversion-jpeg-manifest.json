@@ -9,7 +9,7 @@
     "benchmark_requests_successful": 18
   },
   "sha256": {
-    ".github/workflows/connect-ai-jpeg-rootless.yml": "0ced16eea5b8e0eca0297dd808f2e0801d24888af629639903cff7c473fef196",
+    ".github/workflows/connect-ai-jpeg-rootless.yml": "d03d55b117bf021604a111be935061bbfb5d252c176cd21479bb36d6241359f9",
     "connect/whatsapp-lab/image-to-jpeg.mjs": "ebaa42c404292ccbc8e571323c9e60045af0727fb86cb690644417d17d459d6a",
     "connect/whatsapp-lab/test/image-to-jpeg.test.mjs": "e3561a8b388febf69b2e068840bc83355014dd937f167325147ef2f2322a39c6",
     "integrations/campaign-mcp/validator-candidate/CONVERSION-JPEG.md": "2ee5a524105967eeef979f119893c4cd8a5c189a97e83b97cc0128beb90c7b71",

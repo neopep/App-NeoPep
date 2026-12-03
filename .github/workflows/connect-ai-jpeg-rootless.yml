@@ -28,7 +28,7 @@ jobs:
           echo "::notice::Image ID $(docker image inspect neo-jpeg-base-ci --format '{{.Id}}')"
           docker run --rm --network=none --entrypoint /bin/sh neo-jpeg-base-ci -c 'node -v; magick -version; dpkg-query -W imagemagick-7.q16'
   container:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
