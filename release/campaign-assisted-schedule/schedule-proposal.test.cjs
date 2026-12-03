@@ -53,7 +53,7 @@ const connect=async()=>{const db=new Client({host,port:Number(port),database:'po
       return jsonb_build_object('batch_id',$3);
     end;$$;
   `);
-  const {proposal_id:id}=await call(a,'preview');
+  const {proposal_id:id}=await call(a,'preview',{scope:'global'});
   await b.query('select set_config($1,$2,false)',['fixture.actor','00000000-0000-4000-8000-000000000003']);
   await assert.rejects(call(b,'status',{id}),/forbidden/);
   await b.query('select set_config($1,$2,false)',['fixture.actor',actor]);

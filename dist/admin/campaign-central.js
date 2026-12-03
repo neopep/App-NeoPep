@@ -491,10 +491,15 @@
    const scope={schedule_one:'publication',schedule_campaign:'campaign',schedule_global:'global'}[action];
    const campaignIds=scope==='global'?[...root.querySelectorAll('[name=batch-campaign]:checked')].map(item=>item.value):[campaignId];
    if(!campaignIds.length){show('Selecione ao menos uma campanha.');return;}
-   const preview=await rpc('schedule_batch_preview',{channel,scope,campaign_ids:campaignIds,
+   const nativePreview=await rpc('schedule_batch_preview',{channel,scope,campaign_ids:campaignIds,
     ...(scope==='publication'?{publication_id:id}:{})});
    if(!active()||current!==campaignId)return;
-   if(preview?.state!=='pending'||!preview.proposal_id||!Array.isArray(preview.items)||!preview.items.length){
+   const preview=nativePreview?.id?{...nativePreview,proposal_id:nativePreview.id,
+    state:nativePreview.state??'pending',items:nativePreview.items??nativePreview.publications}:nativePreview;
+   if(preview?.state!=='pending'||!preview.proposal_id||!Array.isArray(preview.items)||!preview.items.length||
+      preview.items.some(item=>!item?.publication_id||typeof item.local_time!=='string'||
+       !Array.isArray(item.destination_labels)||!item.destination_labels.length)||
+      new Set(preview.items.map(item=>item.publication_id)).size!==preview.items.length){
     show('Nenhuma publicação elegível para agendar.');return;
    }
    batchProposal=preview;
@@ -522,9 +527,17 @@
     return;
    }
    if(!same()||!result)return;
-   const receipts=result.receipts;
+   const registered=result.state==='registered';
+   const receipts=registered
+    ?(Array.isArray(result.publications)?result.publications:result.publication_id?[result]:[])
+      .map(item=>({publication_id:item.publication_id,receipt_id:item.batch_id}))
+    :result.receipts;
    const expected=new Set(proposal.items.map(item=>item.publication_id));
-   if(result.proposal_id!==proposal.proposal_id||result.state!=='scheduled'||!Array.isArray(receipts)||
+   const resultId=result.proposal_id??result.id;
+   if((resultId!==proposal.proposal_id&&!(registered&&resultId==null&&result.action===proposal.action&&
+       ((result.campaign_id===proposal.campaign_id&&proposal.campaign_id)||
+        (proposal.action==='app_schedule'&&expected.size===1&&expected.has(result.publication_id)))))||
+      (registered?result.action!==proposal.action:result.state!=='scheduled')||!Array.isArray(receipts)||
       receipts.length!==expected.size||!receipts.every(item=>item.receipt_id&&expected.delete(item.publication_id))){
     show('O servidor ainda não confirmou todos os agendamentos. Consulte os recibos desta proposta.');return;
    }

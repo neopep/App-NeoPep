@@ -40,6 +40,11 @@ begin
  if not ready then raise exception 'schedule_unavailable'; end if;
 
  if phase='preview' then
+  -- Native browser owns single-publication and same-campaign WhatsApp batches.
+  if data->>'scope' is null or data->>'scope' not in ('campaign','global') or
+     (channel_name='whatsapp' and data->>'scope'='campaign') then
+   raise exception 'schedule_use_native_browser' using errcode='22023';
+  end if;
   execute 'select neo_private.assisted_schedule_resolve($1,$2,false)' into items using channel_name,data;
   if jsonb_typeof(items) is distinct from 'array' then raise exception 'schedule_invalid_snapshot'; end if;
   if jsonb_array_length(items)=0 then return jsonb_build_object('state','empty'); end if;

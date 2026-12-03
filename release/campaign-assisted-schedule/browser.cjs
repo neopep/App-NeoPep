@@ -17,13 +17,13 @@ const {chromium} = require(process.env.NEO_PLAYWRIGHT || 'playwright');
      if(action==='schedule_batch_capabilities')return {enabled:true};
      if(action==='schedule_batch_preview'){
       window.calls.push(data);
-      return {state:'pending',proposal_id:'p1',items:[{publication_id:'a1',campaign_title:campaign.title,publication_title:'Publicação',local_time:'2026-12-25T14:00',destination_labels:['<Grupo autorizado>']}]};
+      return {id:'p1',action:'schedule_global',publications:[{publication_id:'a1',campaign_title:campaign.title,publication_title:'Publicação',local_time:'2026-12-25T14:00',destination_labels:['<Grupo autorizado>']}]};
      }
      return [];
     },async confirmCampaignOperation(id,selected,stillCurrent){
      if(!stillCurrent()||selected!==channel)throw Error('review changed');
      window.calls.push(id);
-     return {proposal_id:id,state:'scheduled',receipts:[{publication_id:'a1',receipt_id:'r1'}]};
+     return {id,action:'schedule_global',state:'registered',publications:[{publication_id:'a1',batch_id:'r1'}]};
     }};
     window.NeoCampaignCentral.mount({root:document.querySelector('main'),cloud,legacy:()=>[],channel}).load();
    },channel);

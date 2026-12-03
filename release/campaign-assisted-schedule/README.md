@@ -90,3 +90,27 @@ TOTP, alteração de revisão, falha no segundo item sem gravação parcial,
 confirmação concorrente da mesma proposta e consulta de recibos.
 Chromium executou o cenário de revisão global com CSS do App nos temas
 claro e escuro, em App mobile e WhatsApp desktop.
+
+## Integração conforme inventário nativo 592439cb
+
+A adaptação da Central deve rotear a prévia individual para o browser
+nativo do canal. WhatsApp usa `schedule`; App usa `app_schedule` e
+`request_id` estável. Para campanha WhatsApp com 2–30 IDs elegíveis,
+delegar a `schedule_batch` nativo. Com um ID, usar `schedule`.
+A Central resolve a seleção no servidor antes da delegação e projeta
+rótulos autorizados e horário local para cada item. A UI entende
+`registered` e `batch_id` como registro de agendamento.
+
+O núcleo candidato reserva a composição para campanha App e escopo
+global (até 24 itens). O adaptador global deve reusar os mecanismos
+nativos de snapshot e execução na mesma transação do pai. Nenhuma
+confirmação de proposta filha ou reutilização de evento TOTP. O
+executor interno acessa as verificações nativas de mídia, produto e
+álbum, sem chamar diretamente o dispatcher. Manter capability
+desativada até integrar o adaptador e homologar os canais.
+
+O ponto de integração da proveniência são os ramos de nova criação
+dos RPCs `neo_connect_ai_text_draft_v1`, `neo_connect_ai_jpeg_draft_v1`,
+`neo_connect_ai_app_text_draft_v1` e `neo_connect_ai_app_rich_draft_v1`.
+Gravar na mesma transação da criação autenticada e projetar somente
+em list/get administrativos. Duplicação ou edição manual não recebe marca.
