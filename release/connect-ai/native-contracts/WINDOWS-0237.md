@@ -43,3 +43,25 @@ recibo simulado. O rollback operacional é a reinstalação aprovada da
 0.2.36 com backup do perfil protegido feito no mesmo computador e
 usuário Windows. Não apagar nem migrar o cofre no rollback. Uma sessão
 substituída deve continuar bloqueada até decisão explícita do titular.
+
+## Checkpoint de validação
+
+- Fonte compilada: `38817d1a091ca104c8164bdba40c2efb0c243d5b`.
+- Windows x64: execução 47115781822, job 144286269188, compilação
+  e validação de manifesto aprovadas. Alvo de build staging com os
+  dois perfis. O passo conferiu o SHA-256 contra o EXE gerado.
+  O endpoint de download dos logs recusou acesso, portanto o valor
+  do SHA-256 do instalador não foi recuperado nesta sessão.
+- Suítes: App 772/772, MCP 23/23, contratos Windows 26/26,
+  bridge 23/23 e álbuns/protocolo 5/5. Build e check do App aprovados.
+- A seleção dos grupos continua sujeita à confirmação explícita.
+  Após recuperar a conexão, o cliente atualiza a lista da conta
+  confirmada e anuncia o estado conectado ao servidor.
+- A origem observada da divergência do cloud.js foi o artefato
+  compilado. O rebuild isolado de `src/cloud.js` de `5abc023c`
+  reproduziu byte a byte o asset público, SHA-256
+  `bd443b5f4c94961190618be56ee82b3f8b247210c65c3a4811716778748e8e25`.
+- Campanhas cumulativas seguem no manifesto v56. TOTP autenticado
+  das demais operações, arquivos grandes pelo MCP, equivalência
+  de galerias e retenção com Storage/Windows físicos ainda precisam
+  de homologação. Esta etapa preserva o Worker e os plugins ativos.
