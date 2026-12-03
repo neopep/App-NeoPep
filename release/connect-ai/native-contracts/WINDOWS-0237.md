@@ -235,3 +235,24 @@ e verificações de fila sem disparo. No rollback, interromper novos
 agendamentos autorizados para a janela de reversão, usar a definição
 exata anterior, conferir grants e recibos e manter as decisões de
 assinatura e álbum separadas. Não reprocessar entregas incertas.
+
+### Checks remotos e bloqueio remanescente da main
+
+- PR #98, HEAD `d40da7d291376c1af1671a26d2f009c00e2ffdf0`.
+  O [CI 47149059355](https://github.com/neopep/App-NeoPep/actions/runs/47149059355)
+  compilou a versão 0.2.37 e verificou a versão, origem do checkout,
+  perfis e SHA-256 do instalador. A fonte de execução permanece a de
+  staging. A diferença em `connect/` após o recorte é um teste.
+- O [CI geral 47149058892](https://github.com/neopep/App-NeoPep/actions/runs/47149058892)
+  passou build, check e regressões antes de bloquear exclusivamente na
+  auditoria de dependências. O gate de evidências ficou pendente por
+  depender desse job. Nenhum gate de merge ou deploy foi flexibilizado.
+- A correção de dependência está separada em
+  `fix/ci-runtime-ws-20261203`: atualiza `ws` de 8.22.2 para 8.23.1
+  no lockfile e desabilita preview da própria branch. A auditoria local
+  passou com zero vulnerabilidades, e o bundle web reconstruído
+  coincidiu byte a byte com o rebuild anterior.
+- O SHA de solicitação production deve ser selecionado após a revisão
+  e integração apropriada na main e a conclusão dos gates vigentes.
+  O SHA do PR fica como referência candidata. Nenhuma solicitação à
+  esteira privada foi enviada.
