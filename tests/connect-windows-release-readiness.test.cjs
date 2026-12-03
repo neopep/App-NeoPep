@@ -30,3 +30,13 @@ test('preflight exige versão explícita em todos os contratos e confirmação s
  assert.equal(checkCompatibility('0.2.37',{...ready,definitions:{...definitions,[signature]:"d.version in ('0.2.36')"}}).length,1);
  assert.match(checkCompatibility('0.2.37',{...ready,definitions:{...definitions,[signature]:null}})[0].reason,/inventário/);
 });
+
+test('gerador de snapshot usa transação somente leitura e consulta o gate real de álbuns',()=>{
+ const {snapshotQuery,contracts}=require('../scripts/check-connect-release-compat.cjs');
+ const sql=snapshotQuery('0.2.37');
+ assert.match(sql,/^begin read only;/);
+ for(const signature of Object.keys(contracts))assert.ok(sql.includes("'"+signature+"'"));
+ assert.match(sql,/neo_private\.campaign_album_device_ok_v1\('0\.2\.37'::text\)/);
+ assert.match(sql,/rollback;$/);
+ assert.throws(()=>snapshotQuery("0.2.37';drop table x;--"),/Versão inválida/);
+});

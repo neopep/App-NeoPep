@@ -30,14 +30,33 @@ function checkCompatibility(version,snapshot){
  return errors;
 }
 
-module.exports={contracts,checkCompatibility};
+function snapshotQuery(version){
+ if(typeof version!=='string'||!/^(0|[1-9]\d{0,4})(\.(0|[1-9]\d{0,4})){2}$/.test(version))
+  throw Error('Versão inválida.');
+ const signatures=Object.keys(contracts).map(signature=>"'"+signature+"'").join(',\n  ');
+ return `begin read only;
+select jsonb_build_object(
+ 'definitions',(select jsonb_object_agg(signature,pg_get_functiondef(to_regprocedure(signature)))
+  from unnest(array[
+  ${signatures}
+  ]) as target(signature)),
+ 'album',jsonb_build_object('version','${version}',
+  'allowed',neo_private.campaign_album_device_ok_v1('${version}'::text)));
+rollback;`;
+}
+
+module.exports={contracts,checkCompatibility,snapshotQuery};
 
 if(require.main===module){
  try{
   const [version,path]=process.argv.slice(2);
-  const errors=checkCompatibility(version,JSON.parse(fs.readFileSync(path,'utf8')));
-  console.log(JSON.stringify({version,compatible:errors.length===0,errors},null,2));
-  if(errors.length)process.exitCode=1;
+  if(path==='--snapshot-sql'){
+   console.log(snapshotQuery(version));
+  }else{
+   const errors=checkCompatibility(version,JSON.parse(fs.readFileSync(path,'utf8')));
+   console.log(JSON.stringify({version,compatible:errors.length===0,errors},null,2));
+   if(errors.length)process.exitCode=1;
+  }
  }catch(error){
   console.error(error.message);
   process.exitCode=1;

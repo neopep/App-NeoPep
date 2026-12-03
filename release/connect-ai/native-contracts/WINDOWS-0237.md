@@ -197,3 +197,41 @@ bancos. A integração com a esteira privada permanece pendente.
 O manifesto `manifest-windows-0237.json` contém os hashes do recorte,
 migração e rollback. Nenhuma definição SQL do repositório privado foi
 transferida para esta branch.
+
+### Aceite do PR #98 e pré-validação da próxima atualização
+
+- A branch isolada do PR mantém a fonte de execução Windows do build
+  staging. O delta de CI muda a versão para 0.2.37 somente nesse PR,
+  reforça o manifesto e bloqueia preview automático no Vercel. Os
+  testes ajustados verificam o editor existente na main e preservam
+  os gates do servidor. O gate geral de evidências permanece intacto.
+- No ensaio descartável, os corpos dos diagnósticos
+  `neo_campaign_rich_admin_v1` e `neo_connect_ai_windows_v1`
+  foram executados com as definições privadas exatas e tabelas fixture.
+  Foram aceitas 0.2.36 e 0.2.37. 0.2.38 ficou bloqueada. Foram
+  rejeitados outro titular, emissor errado ou sessão expirada conforme
+  o RPC. A perda de conexão retirou a prontidão. Com a fixture de
+  álbuns limitada à 0.2.36, 0.2.37 seguiu pronta para campanhas sem
+  álbuns. Restaurar as definições retirou novamente a prontidão
+  da 0.2.37. Esse ensaio não executou os sete outros corpos com
+  autorização, fila, reconexão e recibos cumulativos.
+- Para a esteira privada, gerar o SQL com
+  `node scripts/check-connect-release-compat.cjs 0.2.37 --snapshot-sql`.
+  Depois de autorização, a etapa de verificação deve executá-lo em
+  transação somente leitura no ambiente alvo, guardar o JSON em área
+  privada e exigir sucesso de
+  `node scripts/check-connect-release-compat.cjs 0.2.37 snapshot.json`.
+  Fazer duas verificações: na candidata antes de aprovar a distribuição
+  e no ambiente oficial antes de declarar compatibilidade pronta.
+  Manter a assinatura e aprovação da versão como requisitos separados.
+  A ligação dessa etapa à esteira privada ainda exige revisão própria.
+
+Sequência de implantação, após aceite: confirmar SHA integrado e
+ancestral de main, solicitar assinatura privada no perfil production,
+validar evidências e aprovação oficial, inventariar o gate de álbuns
+e conferir a fila. Com as condições satisfeitas, aplicar a candidata
+privada com conferência de hash e repetir diagnósticos autenticados
+e verificações de fila sem disparo. No rollback, interromper novos
+agendamentos autorizados para a janela de reversão, usar a definição
+exata anterior, conferir grants e recibos e manter as decisões de
+assinatura e álbum separadas. Não reprocessar entregas incertas.
