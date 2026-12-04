@@ -83,3 +83,38 @@ O patch isolado de integridade do Windows passou em `git apply --check`
 sobre a candidata 0.2.38 `41fd839ddd825bb388b3ff86f46978ac0031f6e1`.
 Antes de ampliar a capacidade, homologar o digest dos bytes finais MP4 e
 a negociação de claim/start. O patch ficou separado do executável.
+
+## 04/12/2026 — C13, diagnóstico e retomada
+
+Os checkpoints c881cf09 e 850277b7 situam a interrupção entre a emissão
+persistida do ticket e a aquisição do lease. A causa exata permanece
+indeterminada. Para o caminho inicial privado, registrar marcadores
+fixos antes/depois de issue, leitura, validação, nova autorização da
+origem, claim/upload e resolução. O caminho de retomada candidato usa
+`resumeRetainedCopy` e sinaliza a fase que falhou sem registrar dados
+da mídia ou da sessão.
+
+Antes de retomar, consultar o cursor e os recibos usando o mesmo
+request ID e fingerprint. O callback `inspect` deve conferir
+titular, revisão, validade e identidade do ticket/reserva, além da
+ausência de objeto no destino. Só prossiga com ticket issued, sem lease
+e sem objeto. Se stored, resolva o recibo com validação nativa. Em estado
+incerto, preserve para reconciliação. Não renovar reservas vencidas
+automaticamente. `validateSource` valida a versão, MIME, tamanho e
+SHA-256 em relação à origem autorizada. `uploadIssued` deve revalidar
+a origem e adquirir o lease atomicamente antes da escrita pelo
+mecanismo existente. Reutilize o buffer validado. Uma resposta perdida
+exige nova consulta do mesmo ticket antes de qualquer nova tentativa.
+As callbacks dependem dos módulos exatos da v76 e foram simuladas
+no ensaio local. Para reversão, desconectar o adaptador e manter
+reservas, tickets, objetos, originais e recibos.
+
+Os snapshots e a esteira Windows privada retornaram HTTP 404 nesta
+sessão. O ensaio do pacote 93e06803 com definições reais e a distribuição
+assinada 0.2.39 ficam pendentes. Em ambiente autorizado, confira
+os fingerprints e as sete âncoras, execute o ensaio descartável com
+os snapshots privados e valide os dois perfis Windows. Na esteira
+oficial, confira o SHA aprovado, confiança do atualizador existente,
+Authenticode, tamanho e hash pós-assinatura. Mantenha o instalador
+assinado anterior como referência de reversão. Nenhuma assinatura,
+distribuição, nova reserva, exclusão, deploy ou disparo nesta rodada.
