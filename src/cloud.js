@@ -55,6 +55,17 @@ function validateConnectAIReturn(target, redirect) {
 }
 const api={configured,connectTestEnabled:connectEnabled,
  get connectAIAvailable(){return Boolean(connectAIHost())},
+ get assistedScheduleAvailable(){return official&&config.assistedNativeScheduling===true&&Boolean(connectAIHost())&&isAdmin===true;},
+ async assistedScheduleBrowser(){
+  if(!api.assistedScheduleAvailable)throw Error('Agendamento assistido indisponível.');
+  const sdk=need(),accountId=user?.id,version=identityVersion;
+  const {assistedBrowserCallbacks}=await import('../dist/admin/assisted-schedule-admin.mjs');
+  const current=()=>version===identityVersion&&user?.id===accountId&&api.assistedScheduleAvailable;
+  if(!current())throw Error('A conta mudou.');
+  return assistedBrowserCallbacks({client:sdk,accountId,current,
+   listCampaigns:async(channel,offset)=>{if(!current())throw Error('A conta mudou.');return api.campaignCentral('list',{channel,offset});},
+   askCode:()=>window.prompt('Confirme esta operação com o código atual do autenticador.')?.trim()});
+ },
  async connectAIConnections(action,id=null){
   if(!api.connectAIAvailable||!['list','revoke'].includes(action))throw Error('Operação indisponível.');
   const version=identityVersion;
