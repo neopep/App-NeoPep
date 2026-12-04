@@ -9,6 +9,8 @@ window.NEO_CONFIG = Object.freeze({
   privacyContact: 'neopeptideos@proton.me',
   cloudValidated: false, // A publicação não equivale à homologação externa de Auth e pagamentos.
   connectAiDedicatedConsent: true,
+  assistedNativeScheduling: true,
+  assistedNativeSchedulingEnabled: false,
   connectEnabled: true, // Produção: canal próprio, banco e credenciais independentes do Teste.
   productionGeoEnabled: true, // Registro aproximado somente após permissão no aparelho e consentimento salvo em account_geo.
   campaignOfficialCentralEnabled: true,
