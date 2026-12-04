@@ -63,3 +63,30 @@ A suíte SQL usa um verificador sintético. A validação local do selo
 cobre isolamento por canal e entidade, e a UI administrativa. As provas
 de TOTP real, da autorização nativa e da ausência do selo nas projeções
 públicas instaladas são parte do aceite dos wrappers privados.
+
+## Validação da ponte TOTP — checkpoint 8de60d0a
+
+Os hashes dos wrappers e o índice anotados no checkpoint correspondem
+aos guardas da candidata. O ensaio `native-totp-bridge.test.cjs` executou
+a ponte em PostgreSQL descartável com duas conexões. Os wrappers e claims
+são fixtures. Primeiro o SQL original rejeitou os fingerprints divergentes.
+Depois, apenas no ensaio, os fingerprints foram ajustados às fixtures.
+Foram verificados gate fechado, recusa AAL1, competição entre consumo
+nativo e assistido, rejeição de replay em ambos os sentidos, reversão
+transacional e preservação do registro ao fechar os gates.
+
+O pacote é incremental. Os núcleos instalados e o selo IA ficam fora da
+instalação. Antes de aprovar a ponte, confirmar os corpos e privilégios
+dos wrappers nativos, inclusive os papéis efetivos da escrita e do
+gatilho. A reversão operacional `native-totp-bridge.disable.sql` fecha
+os novos gates e conserva o registro compartilhado e o gatilho para
+evitar reuso de eventos. Ela não remove objetos ou cancela agendamentos.
+
+O ensaio não comprova JWT real ou a integração da v76. Os adaptadores
+ainda requerem os pontos internos de snapshot/lock e execução nativa
+com aprovação vinculada, bem como um vínculo confiável entre sessão
+browser e sessão dedicada MCP. A sessão da proposta é verificada antes
+da fase delegada; uma tradução de sessão exige integração autenticada
+explícita com o contrato instalado. Uma chamada direta à Central ou
+um JWT reconstruído não serve como substituto. Nenhum gate foi aberto,
+e `media_execution_verified` e o fluxo manual não foram alterados.
