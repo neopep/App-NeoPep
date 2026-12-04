@@ -10,7 +10,7 @@ window.NEO_CONFIG = Object.freeze({
   cloudValidated: false, // A publicação não equivale à homologação externa de Auth e pagamentos.
   connectAiDedicatedConsent: true,
   assistedNativeScheduling: true,
-  assistedNativeSchedulingEnabled: false,
+  assistedNativeSchedulingEnabled: true,
   connectEnabled: true, // Produção: canal próprio, banco e credenciais independentes do Teste.
   productionGeoEnabled: true, // Registro aproximado somente após permissão no aparelho e consentimento salvo em account_geo.
   campaignOfficialCentralEnabled: true,
