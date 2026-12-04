@@ -12,3 +12,4 @@ f4cdf324cac3c3665e70e1f6ad913991d7cc506a4c19fc95e2a7df30c0e90c6b  dist/sw.js
 5140fcd37475fd4202e34b26d430e09bd4fc2ed778b9ac1e2f3db45e3407ffec  tests/connect-ai-assisted-ui.test.cjs
 35d248ff1d9eaaf41ec8efdd3ec8f0ecdb929d160803c6ec9ed66e5d411cae8b  tests/connect-ai-totp-enrollment.test.cjs
 33fb5039ba7debc720a4fe71752db0a135e5212688e783e6dd398a1451dae794  tests/connect-ai-account-security-browser.cjs
+72571d035fe7f4bd76c31c49808cee01412128ffd21778fb9fe5c37090d01350  tests/production-payment-preservation.test.cjs

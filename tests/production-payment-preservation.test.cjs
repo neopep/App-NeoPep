@@ -19,9 +19,12 @@ test('produção preserva byte a byte o cliente publicado, fora do adaptador fin
  assert.equal(cloud.split(reviewedConsent).length,2,'adaptador de consentimento revisado deve ocorrer exatamente uma vez');
  // Allow only the exact reviewed, inert assisted scheduling adapter; all prior bytes remain pinned.
  const assistedAdapter=cloud.match(/^ async verifyConnectAISchedulingAdmin[\s\S]*?(?=^ async connectAIConnections\()/m)?.[0]||'';
- assert.equal(crypto.createHash('sha256').update(assistedAdapter).digest('hex'),'c4868d3cdd22916d562e17cf75c024f8d7217b21ff3e8d6d20b6ae7650de68f0');
+ assert.equal(crypto.createHash('sha256').update(assistedAdapter).digest('hex'),'8abf4bf97377d77052b2743e4526557d72c46bf9ef60361bd038042162312869');
  assert.equal(cloud.split(assistedAdapter).length,2,'adaptador assistido revisado deve ocorrer exatamente uma vez');
- const preserved=cloud.replace(assistedAdapter,'').replace(reviewedConsent,priorConsent).replace(nutritionAdapter,'').replace(deadlineAdapter,'').replace(deadlineStatus,'').replace(campaignAdapter,'').replace(timeout,timeout.split('.abortSignal')[0]).replace(/ \/\/ BEGIN isolated installment demand adapter\n[\s\S]*? \/\/ END isolated installment demand adapter\n/,'');
+ const accountSecurity=cloud.match(/^\/\/ Bind MFA setup[\s\S]*?(?=^const api=)/m)?.[0]||'';
+ assert.equal(crypto.createHash('sha256').update(accountSecurity).digest('hex'),'fb271360a219801466ee7b36d28027212f27d3b8c9d0535b2e272f633fe32c31');
+ assert.equal(cloud.split(accountSecurity).length,2);
+ const preserved=cloud.replace(accountSecurity,'').replace(assistedAdapter,'').replace(reviewedConsent,priorConsent).replace(nutritionAdapter,'').replace(deadlineAdapter,'').replace(deadlineStatus,'').replace(campaignAdapter,'').replace(timeout,timeout.split('.abortSignal')[0]).replace(/ \/\/ BEGIN isolated installment demand adapter\n[\s\S]*? \/\/ END isolated installment demand adapter\n/,'');
  const blob=crypto.createHash('sha1').update('blob '+Buffer.byteLength(preserved)+'\0').update(preserved).digest('hex');
  assert.equal(blob,'ee5814f0042b77a78d73e0ae2a13676ca27430d2');
  assert.match(shop,/const newFinancialFeatures=false;/);
