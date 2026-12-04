@@ -62,8 +62,8 @@ const api={configured,connectTestEnabled:connectEnabled,
   const {assistedBrowserCallbacks}=await import('../dist/admin/assisted-schedule-admin.mjs');
   const current=()=>version===identityVersion&&user?.id===accountId&&api.assistedScheduleAvailable;
   if(!current())throw Error('A conta mudou.');
-  return assistedBrowserCallbacks({client:sdk,accountId,current,
-   listCampaigns:async(channel,offset)=>{if(!current())throw Error('A conta mudou.');return api.campaignCentral('list',{channel,offset});},
+  return assistedBrowserCallbacks({client:sdk,accountId,current,enabled:config.assistedNativeSchedulingEnabled===true,
+   listCampaigns:async(channel,offset)=>{if(!current())throw Error('A conta mudou.');return api.campaignCentral(channel==='app'?'app_list':'list',{channel,offset});},
    askCode:()=>window.prompt('Confirme esta operação com o código atual do autenticador.')?.trim()});
  },
  async connectAIConnections(action,id=null){
