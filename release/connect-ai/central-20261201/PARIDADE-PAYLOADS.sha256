@@ -1,0 +1,4 @@
+28654fc1c4f05c002fef215e7ae7c4498d7e5838fe89a1f371f88935ae48678e  release/connect-ai/central-20261201/WINDOWS-PAYLOAD-FIXTURE.json
+20aa0a83bd9ba4fdee609d383e8918dd40d4aafd6a3d0908364d01ba151d3e28  release/connect-ai/central-20261201/PARIDADE-PAYLOADS.md
+e82e4e3e35760567be7206519ed66b981226ee1192c5ef3b07b6deee9481c77f  integrations/campaign-mcp/src/draft-plan.mjs
+93f06504bffa5475159ee4dc7951259c2e4378a158214e17d8109299672f427d  integrations/campaign-mcp/tests/native-caption-parity.test.mjs

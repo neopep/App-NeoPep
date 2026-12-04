@@ -1,0 +1,10 @@
+[
+  {"kind":"image","text":"Legenda individual 1\n\nLegenda geral","media_bucket":"fixture-images","media_path":"fixture/photo-1.jpg"},
+  {"kind":"image","text":"Legenda individual 2","media_bucket":"fixture-images","media_path":"fixture/photo-2.jpg"},
+  {"kind":"product","text":"Produto fictício • R$ 20,00\n\nLegenda\nhttps://example.invalid/produto","media_bucket":"fixture-images","media_path":"fixture/product.jpg"},
+  {"kind":"file","text":"Vídeo original","original_mime":"video/mp4","original_name":"fixture.mp4","media_bucket":"fixture-originals","media_path":"fixture/fixture.mp4"},
+  {"kind":"file","text":"Vídeo MOV original","original_mime":"video/quicktime","original_name":"fixture.mov","media_bucket":"fixture-originals","media_path":"fixture/fixture.mov"},
+  {"kind":"file","text":"Documento original","original_mime":"application/pdf","original_name":"fixture.pdf","media_bucket":"fixture-originals","media_path":"fixture/fixture.pdf"},
+  {"kind":"document","text":"Referência Biblioteca\nhttps://example.invalid/biblioteca"},
+  {"kind":"link","text":"https://example.invalid/campanha"}
+]
