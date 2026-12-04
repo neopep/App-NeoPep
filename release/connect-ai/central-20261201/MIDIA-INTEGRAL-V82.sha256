@@ -1,0 +1,6 @@
+02c9aa55dcfaa211657ee8d25decd6b09607c6b16028c913f3826c3d08b604f8  release/connect-ai/central-20261201/media-stream-proof.mjs
+090bd0d205b7261bc6bd660cf1518012d39083e20b82aa5ee67bf019ce3a8c06  release/connect-ai/central-20261201/media-buffer-proof.mjs
+2bfc7a34eb72113b62a1726d013eb141fcec5d675b44be2f4ec179f8d39228c2  release/connect-ai/central-20261201/test-converter-v82.sh
+b643f701107cab833b533bc17dae806122682876eb04fdde2613f71c1fbfbd81  integrations/campaign-mcp/tests/media-real-fixtures.test.mjs
+7aa05c26bcbe631c91f665501e4397a7c257d7c532c07ca7989b63656297ba66  integrations/campaign-mcp/tests/media-stream-proof.test.mjs
+b5b133f6b40c5a90d9b2b0efcb58bcad270c14e445484b8d8594973afcddb2d2  tests/media-editor-v82-browser.cjs
