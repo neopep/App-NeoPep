@@ -102,6 +102,22 @@ const api={configured,connectTestEnabled:connectEnabled,
   return null;
  },
  get assistedScheduleAvailable(){return official&&config.assistedNativeScheduling===true&&Boolean(connectAIHost());},
+ async accountBiometricPilot(){
+  if(!official||location.origin!=='https://app.neopep.com.br'||!await api.verifyConnectAISchedulingAdmin())throw Error('biometric_unavailable');
+  const {sdk,current,sameSession}=await accountSecurityContext();
+  const {createBiometricPilot}=await import('../dist/admin/biometric-pilot.mjs');
+  const call=async(action,payload={})=>{
+   if(!current()||!['status','enroll_begin','enroll_finish','test_begin','test_finish'].includes(action))throw Error('biometric_session_invalid');
+   const {session}=ok(await sdk.auth.getSession());
+   if(!await sameSession(session))throw Error('biometric_session_invalid');
+   const result=await sdk.functions.invoke('connect-biometric-pilot',{headers:{Authorization:'Bearer '+session.access_token},body:{...payload,action}});
+   const active=ok(await sdk.auth.getSession()).session;
+   if(!current()||!await sameSession(active))throw Error('biometric_session_invalid');
+   if(result.error){let code='biometric_unavailable';try{const detail=await result.error.context?.json();if(detail?.error==='recent_login_required')code=detail.error;}catch{}throw Error(code);}
+   return result.data;
+  };
+  return createBiometricPilot({call,current});
+ },
  async accountAuthenticator(){
   const {sdk,accountId,current,requireRecent,sameSession}=await accountSecurityContext();
   const {assistedBrowserCallbacks}=await import('../dist/admin/assisted-schedule-admin.mjs');
