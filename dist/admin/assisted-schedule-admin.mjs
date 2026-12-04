@@ -8,14 +8,15 @@ function reviewLines(preview){
  if(!rows.length||rows.some(x=>!x||!['schedule','app_schedule'].includes(x.action)||!x.planned_local||!isId(x.publication_id)))throw Error('invalid_review');
  return rows.map(x=>({title:x.title||'Publicação',date:x.planned_local,revision:x.revision,details: x.action==='app_schedule'?{configuracao:x.settings,conteudo:x.blocks}: {destinos:x.destinations,conteudo:x.messages}}));
 }
-export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,listCampaigns,connectionId,enabled=false}){
+export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,listCampaigns,connectionId,enabled=false,allowApp=true}){
  if(!isId(connectionId))throw Error('invalid_connection');
  const root=node('section');root.className='monitor-block';
  root.append(node('h3','Agendamento assistido'),node('p','Autorize a IA a preparar o agendamento de uma campanha por até 1 hora. A confirmação continua no NeoPep, com revisão e autenticador.'));
  if(!enabled)root.append(node('p','Em homologação. A concessão e a confirmação serão habilitadas após a validação das autorizações.'));
  const form=node('form'),channel=node('select'),campaign=node('select'),more=button('Carregar mais campanhas'),grant=node('button','Conceder acesso por 1 hora'),status=node('p'),list=node('ul');
  status.setAttribute('role','status');channel.setAttribute('aria-label','Canal');campaign.setAttribute('aria-label','Campanha');
- for(const [id,name] of [['whatsapp','WhatsApp'],['app','App']])channel.append(option(id,name));
+ channel.append(option('whatsapp','WhatsApp'));
+ if(allowApp)channel.append(option('app','App'));
  grant.type='submit';grant.disabled=true;campaign.required=true;
  const label=(text,control)=>{const l=node('label',text);l.append(control);return l;};
  form.append(label('Canal',channel),label('Campanha',campaign),more,grant);root.append(form,status,list);container.append(root);

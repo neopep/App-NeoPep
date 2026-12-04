@@ -78,14 +78,6 @@ window.NeoAdminConnectAI=(()=>{
       button.textContent='Revogar';
       button.addEventListener('click',()=>{if(window.confirm('Revogar esta conexão?'))void refresh(row.id);});
       item.append(button);
-      if(cloud.assistedScheduleAvailable&&scopes.includes('campaigns:publish')){
-       const panel=document.createElement('div');
-       item.append(panel);
-       void import('./assisted-schedule-admin.mjs').then(async ({mountAssistedScheduleAdmin})=>{
-        const browser=await cloud.assistedScheduleBrowser();
-        if(item.isConnected&&panel.isConnected)mountAssistedScheduleAdmin(panel,{...browser,connectionId:row.id});
-       }).catch(()=>{if(panel.isConnected)panel.textContent='Agendamento assistido indisponível.';});
-      }
      }
      list.append(item);
     }
@@ -94,6 +86,81 @@ window.NeoAdminConnectAI=(()=>{
    finally{busy=false;}
   }
   details.addEventListener('toggle',()=>{if(details.open)void refresh();});
+ }
+ function mountScheduling(dialog,cloud){
+  const assisted=dialog.querySelector('[data-connect-ai-assisted]');
+  const messages={
+   browser_unlinked:'Esta sessão do navegador não está vinculada a uma conexão dedicada elegível.',
+   dedicated_unavailable:'A sessão dedicada está indisponível ou em renovação.',
+   disabled:'O servidor mantém esta modalidade desabilitada.',
+   permission:'Nenhuma conexão ativa tem a permissão de publicação com confirmação.',
+   browser_required:'Abra a sessão administrativa do NeoPep para consultar as conexões.',
+   not_installed:'O diagnóstico de elegibilidade ainda não está disponível no servidor.',
+   unavailable:'Não foi possível consultar a elegibilidade.'
+  };
+  let request;
+  const candidates=()=>request||=(async()=>{
+   if(!await cloud.verifyConnectAISchedulingAdmin())return {state:'browser_required'};
+   const rows=(await cloud.connectAIConnections('list')).filter(row=>!row.revoked_at&&
+    Date.parse(row.expires_at)>Date.now()&&row.scopes?.includes('campaigns:publish'));
+   if(!rows.length)return {state:'permission'};
+   const options=(await Promise.all(Array.from({length:Math.ceil(rows.length/50)},(_,i)=>
+    cloud.connectAISchedulingOptions(rows.slice(i*50,i*50+50).map(row=>row.id)))));
+   const error=options.find(result=>result.state!=='ok');
+   return error||{state:'ok',options:options.flatMap(x=>x.options||[]),rows};
+  })().finally(()=>{request=null;});
+  {
+   const panel=assisted;
+   const status=panel.querySelector('[role=status]'),select=panel.querySelector('select');
+   const controls=panel.querySelector('[data-schedule-controls]');
+   const refresh=panel.querySelector('button');
+   let epoch=0,busy=false;
+   const load=async()=>{
+    if(busy||!panel.open)return;
+    busy=true;const token=++epoch;
+    select.hidden=true;controls.replaceChildren();
+    const current=()=>panel.isConnected&&panel.open&&token===epoch;
+    try{
+     if(!cloud?.assistedScheduleAvailable){
+      status.textContent=cloud?.assistedScheduleUnavailableReason||'Abra o NeoPep online e atualize a página para carregar o painel.';return;
+     }
+     status.textContent='Verificando sessões e permissões…';
+     const result=await candidates();
+     if(!current())return;
+     if(result.state!=='ok'){status.textContent=messages[result.state]||messages.unavailable;return;}
+     const eligible=result.options.filter(x=>x.state==='eligible'&&x.assisted===true);
+     if(!eligible.length){
+      const reasons=[...new Set(result.options.map(x=>messages[x.state]).filter(Boolean))];
+      status.textContent=reasons.join(' ')||messages.disabled;
+      return;
+     }
+     const placeholder=new Option('Selecione uma conexão','');
+     select.replaceChildren(placeholder,...eligible.map(x=>{
+      const row=result.rows.find(row=>row.id===x.id);
+      return new Option(String(row.client_id)+' · '+x.id.slice(-8),x.id);
+     }));
+     select.hidden=false;
+     status.textContent='Selecione uma conexão dedicada vinculada a esta sessão.';
+     select.onchange=async()=>{
+      const choice=eligible.find(x=>x.id===select.value);
+      controls.replaceChildren();
+      if(!choice)return;
+      try{
+       const {mountAssistedScheduleAdmin}=await import('./assisted-schedule-admin.mjs?v=assisted-status-1');
+       const browser=await cloud.assistedScheduleBrowser();
+       if(current()&&select.value===choice.id)mountAssistedScheduleAdmin(controls,{...browser,connectionId:choice.id,allowApp:choice.app});
+      }catch{if(current())status.textContent='Não foi possível carregar o painel. Abra o NeoPep online e atualize a página.';}
+     };
+     if(eligible.length===1){select.value=eligible[0].id;void select.onchange();}
+    }catch{if(current())status.textContent=messages.unavailable;}
+    finally{busy=false;}
+   };
+   refresh.onclick=()=>void load();
+   panel.ontoggle=()=>{
+    if(panel.open)void load();
+    else{epoch++;controls.replaceChildren();}
+   };
+  }
  }
  function mountConsent(dialog,cloud){
   if(!cloud?.connectAIAvailable)return;
@@ -223,6 +290,8 @@ window.NeoAdminConnectAI=(()=>{
    <p data-consent-scope>Permitir que este cliente consulte campanhas no NeoPep ${window.location?.origin==='https://app.neopep.com.br'?'Produção':'Teste'} com a sua conta?</p>
    <button type="button" class="primary">Autorizar leitura</button><p role="status"></p>
   </section>
+  <details data-connect-ai-assisted><summary>Agendamento assistido</summary><p role="status"></p><select aria-label="Conexão do agendamento assistido" hidden></select><button type="button" class="secondary">Verificar disponibilidade</button><div data-schedule-controls></div></details>
+  <details data-connect-ai-autonomous><summary>Agendamento autônomo</summary><p>Agendamento autônomo desabilitado neste aplicativo até a homologação específica.</p></details>
   <details data-connect-ai-connections><summary>Conexões</summary><p role="status">A gestão depende da autorização individual do NeoPep.</p><ul></ul></details>
   <details><summary>Ferramentas</summary><p>A disponibilidade será informada pelo catálogo do servidor conectado.</p></details>
   <details data-connect-ai-knowledge><summary>Base de conhecimento da IA</summary><div data-knowledge-content></div></details>
@@ -250,6 +319,7 @@ window.NeoAdminConnectAI=(()=>{
   mountKnowledge(dialog);
   mountInstaller(dialog);
   mountConnections(dialog,window.NeoCloud);
+  mountScheduling(dialog,window.NeoCloud);
   mountConsent(dialog,window.NeoCloud);
   trigger.addEventListener('click',()=>{if(!dialog.open)dialog.showModal();});
   dialog.addEventListener('close',()=>{if(trigger.isConnected)trigger.focus({preventScroll:true});});

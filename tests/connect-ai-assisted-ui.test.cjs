@@ -27,3 +27,16 @@ test('enabled grant requires explicit selection, browser confirmation and TOTP b
  await new Promise(r=>setImmediate(r));const form=root.querySelector('form'),select=form.querySelectorAll('select')[1];select.querySelectorAll('option')[1].selected=true;select.onchange();assert.equal(select.value,uid(4));consent=false;await form.onsubmit({preventDefault(){}});assert.deepEqual(calls,['list']);consent=true;await form.onsubmit({preventDefault(){}});assert.deepEqual(calls,['list','grant_arm','totp']);allowTotp=true;await form.onsubmit({preventDefault(){}});assert.deepEqual(calls,['list','grant_arm','totp','grant_arm','totp','grant_confirm','list']);
  }finally{global.document=old.document;global.window=old.window}
 });
+test('seções de agendamento independem da lista de conexões e verificam acesso no servidor',()=>{
+ const ui=fs.readFileSync('dist/admin/admin-connect-ai.js','utf8');
+ assert.match(ui,/<details data-connect-ai-assisted>/);
+ assert.match(ui,/<details data-connect-ai-autonomous>/);
+ assert.match(ui,/cloud.verifyConnectAISchedulingAdmin\(\)/);
+ assert.match(ui,/eligible.length===1/);
+ assert.match(ui,/assisted-schedule-admin\.mjs\?v=assisted-status-1/);
+ assert.match(fs.readFileSync('dist/admin/index.html','utf8'),/admin-connect-ai\.js\?v=connect-ai-assisted-status-1/);
+ assert.match(fs.readFileSync('dist/sw.js','utf8'),/assisted-status-1/);
+ const cloud=fs.readFileSync('src/cloud.js','utf8');
+ assert.match(cloud,/const allowed=ok\(await sdk.rpc\('neo_admin_access'\)\)/);
+ assert.doesNotMatch(cloud.match(/get assistedScheduleAvailable[^\n]+/)[0],/isAdmin/);
+});

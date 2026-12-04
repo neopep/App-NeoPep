@@ -55,9 +55,28 @@ function validateConnectAIReturn(target, redirect) {
 }
 const api={configured,connectTestEnabled:connectEnabled,
  get connectAIAvailable(){return Boolean(connectAIHost())},
- get assistedScheduleAvailable(){return official&&config.assistedNativeScheduling===true&&Boolean(connectAIHost())&&isAdmin===true;},
+ async verifyConnectAISchedulingAdmin(){
+  const sdk=need(),account=user.id,version=identityVersion;
+  const allowed=ok(await sdk.rpc('neo_admin_access'));
+  if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');
+  return allowed===true;
+ },
+ async connectAISchedulingOptions(connectionIds){
+  const sdk=need(),accountId=user.id,version=identityVersion;
+  if(!official||!connectAIHost())return {state:'unavailable'};
+  const {data,error}=await sdk.rpc('neo_campaign_scheduling_options_v82',{p_connections:connectionIds});
+  if(version!==identityVersion||user?.id!==accountId)return {state:'browser_required'};
+  if(error)return {state:error.code==='42501'?'browser_required':error.code==='PGRST202'?'not_installed':'unavailable'};
+  return data||{state:'unavailable'};
+ },
+ get assistedScheduleUnavailableReason(){
+  if(!official||!connectAIHost())return 'Disponível no ambiente oficial de Produção.';
+  if(config.assistedNativeScheduling!==true)return 'O agendamento assistido não está habilitado nesta versão do aplicativo.';
+  return null;
+ },
+ get assistedScheduleAvailable(){return official&&config.assistedNativeScheduling===true&&Boolean(connectAIHost());},
  async assistedScheduleBrowser(){
-  if(!api.assistedScheduleAvailable)throw Error('Agendamento assistido indisponível.');
+  if(!api.assistedScheduleAvailable||!await api.verifyConnectAISchedulingAdmin())throw Error('Agendamento assistido indisponível.');
   const sdk=need(),accountId=user?.id,version=identityVersion;
   const {assistedBrowserCallbacks}=await import('../dist/admin/assisted-schedule-admin.mjs');
   const current=()=>version===identityVersion&&user?.id===accountId&&api.assistedScheduleAvailable;
