@@ -215,3 +215,10 @@ dialog[data-campaign-edit] .neo-campaign-editor-head{position:sticky;top:0;z-ind
 
 /* 014.32 - individual and general captions. Theme tokens are inherited. */
 .structured-general-caption{grid-column:1/-1;display:grid;gap:.5rem;padding:.65rem;border:1px solid var(--line,rgba(128,128,128,.24));border-radius:12px}.structured-caption-header{display:flex;align-items:center;justify-content:space-between;gap:.4rem;flex-wrap:wrap}.structured-caption-position{display:grid;gap:.25rem}.structured-caption-position select{width:100%}.structured-attached-caption{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:.35rem;padding-top:.35rem;border-top:1px solid var(--line,rgba(128,128,128,.22))}.structured-attached-caption small{display:block;opacity:.7;font-size:.7rem}.structured-individual-caption{white-space:pre-wrap;overflow-wrap:anywhere}.structured-photo-caption-button{font-size:.78rem;margin-top:.2rem}
+
+/* Administrative AI provenance: no extra campaign row; publication badge outside date box. */
+.central-ai-badge{display:flex;align-items:center;justify-content:center;width:1.6rem;height:1.6rem;box-sizing:border-box;flex:none;border:1px solid currentColor;border-radius:50%;font-size:.65rem;font-weight:700;line-height:1;pointer-events:none}
+.central-campaign-card{position:relative}
+.central-campaign-card>.central-ai-badge{position:absolute;right:.65rem;bottom:.65rem}
+.central-publication>.central-date-column{display:flex;flex-direction:column;align-self:stretch;min-width:0;gap:.4rem}
+.central-date-column>.central-ai-badge{margin-top:auto;align-self:flex-start}
