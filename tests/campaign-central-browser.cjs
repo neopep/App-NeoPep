@@ -77,13 +77,14 @@ async function scenario(browser,profile){
   await page.getByRole('button',{name:'Criar campanha'}).click();
   await page.getByRole('button',{name:'+ Adicionar publicação'}).click();
   const modal=page.locator('dialog[open]');
-  await modal.getByLabel('Nome da publicação').fill('Abertura');
+  await modal.getByLabel('Nome da publicação',{exact:true}).fill('Abertura');
   await modal.getByRole('button',{name:'Salvar nome e continuar'}).click();
   await modal.getByLabel('Compor texto').fill('Primeira mensagem');
   await modal.locator('[data-editor=text]').click();
   await modal.getByRole('button',{name:'Adicionar conteúdo'}).click();
   await modal.getByRole('button',{name:'Biblioteca',exact:true}).click();
   await modal.getByRole('button',{name:'Vídeo autorizado'}).click();
+  await modal.getByRole('button',{name:'Capa + link',exact:true}).click();
   const cover=modal.locator('.structured-reference img');
   await cover.waitFor();
   const pixel=await cover.evaluate(async image=>{
@@ -96,9 +97,11 @@ async function scenario(browser,profile){
   await modal.getByRole('button',{name:'Registrar rascunho na Central'}).click();
   await modal.getByRole('status').filter({hasText:'Versão 1 registrada'}).waitFor();
   await modal.getByRole('button',{name:'Voltar',exact:true}).click();
+  await page.getByLabel('Opções da publicação',{exact:true}).click();
   await page.getByRole('button',{name:'Editar publicação'}).click();
   await modal.getByText('Primeira mensagem',{exact:true}).waitFor();
   await modal.getByRole('button',{name:'Voltar',exact:true}).click();
+  await page.getByLabel('Opções da publicação',{exact:true}).click();
   await page.getByRole('button',{name:'Duplicar / distribuir'}).click();
   await page.locator('[name=date]').fill('2027-01-11T10:00');
   await page.getByRole('button',{name:'+ Outro dia'}).click();
@@ -117,13 +120,14 @@ async function scenario(browser,profile){
   assert.match(reference.media_path,/\.jpg$/);
   assert.equal(calls.filter(([action])=>action==='duplicate').length,2);
   assert.equal(calls.filter(([action])=>['schedule','publish'].includes(action)).length,0);
-  await page.getByRole('checkbox',{name:'Selecionar para agendar'}).first().check();
-  const confirmation=page.waitForEvent('dialog');
-  const clicked=page.getByRole('button',{name:'Revisar e agendar selecionadas'}).click();
-  const dialog=await confirmation;
-  assert.match(dialog.message(),/2027-01-11/);
-  await dialog.accept();
-  await clicked;
+  await page.locator('[data-central-publication][data-day="2027-01-11"]').getByRole('checkbox',{name:'Selecionar para agendamento em lote'}).check();
+  let confirmationText;
+  const confirmation=page.waitForEvent('dialog').then(async dialog=>{
+   confirmationText=dialog.message();
+   await dialog.accept();
+  });
+  await Promise.all([confirmation,page.getByRole('button',{name:'Revisar e agendar selecionadas'}).click()]);
+  assert.match(confirmationText,/2027-01-11/);
   await page.getByRole('status').filter({hasText:'agendada'}).waitFor();
   assert.equal(await page.evaluate(()=>campaignCalls.filter(([action])=>action==='schedule').length),1);
   assert.deepEqual(errors,[]);

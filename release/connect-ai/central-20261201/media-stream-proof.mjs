@@ -25,3 +25,23 @@ export async function verifyMediaStream(expected, observed, chunks, approvedLimi
  if (size !== expected.size || sha256 !== expected.sha256) throw Error('MEDIA_INTEGRITY_UNVERIFIED');
  return {mime:expected.mime, storageVersion:expected.storageVersion, size, sha256};
 }
+
+// Adapter contract for an authorized reader. Each range must come from the
+// same immutable source version. The caller owns retry and ticket state.
+export async function verifyMediaRanges(expected, readRange, approvedLimits, chunkSize = 256 * 1024) {
+ if (typeof readRange !== 'function' || !Number.isSafeInteger(chunkSize) ||
+     chunkSize < 1 || chunkSize > 1024 * 1024) throw Error('MEDIA_INTEGRITY_UNVERIFIED');
+ async function* ranges() {
+  for (let start = 0; start < expected.size;) {
+   const end = Math.min(start + chunkSize, expected.size);
+   const range = await readRange({start,end,storageVersion:expected.storageVersion});
+   if (range?.start !== start || range.end !== end || range.total !== expected.size ||
+       range.storageVersion !== expected.storageVersion || range.mime !== expected.mime ||
+       !(range.bytes instanceof Uint8Array) || range.bytes.byteLength !== end - start)
+    throw Error('MEDIA_INTEGRITY_UNVERIFIED');
+   yield range.bytes;
+   start = end;
+  }
+ }
+ return verifyMediaStream(expected,expected,ranges(),approvedLimits);
+}
