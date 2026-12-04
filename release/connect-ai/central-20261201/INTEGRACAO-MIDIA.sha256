@@ -2,6 +2,8 @@
 8edc8bf3d0cc925a2e29ba0188ed269449c7b4c5ffcb082d0e66a5065ea08a17  release/connect-ai/central-20261201/converter-readiness.mjs
 5438fbbffc8756b246b0b5ddc50c00b194460725fca2d9c665b3d976524e7e49  release/connect-ai/central-20261201/homologar-midia.sh
 02c9aa55dcfaa211657ee8d25decd6b09607c6b16028c913f3826c3d08b604f8  release/connect-ai/central-20261201/media-stream-proof.mjs
+8a89acc34fc2a4f9b23b94ee5559dd226c18fd68c484d7ae457203adf4da0022  release/connect-ai/central-20261201/certify-campaign-media.mjs
 990880dfa56be26254e157f9916de151bc71058724ca71ca58d4d6a1ce3bf243  integrations/campaign-mcp/tests/resume-storage-upload.test.mjs
 399d845f81788c1d9613546415e87e3210ecef1c88ad9b526ff3a1179adff6e4  integrations/campaign-mcp/tests/converter-readiness.test.mjs
-b643f701107cab833b533bc17dae806122682876eb04fdde2613f71c1fbfbd81  integrations/campaign-mcp/tests/media-real-fixtures.test.mjs
+17889e8cdecce1cc22422937200083e4ff82cf509fce867b0500294ccc637417  integrations/campaign-mcp/tests/media-real-fixtures.test.mjs
+60317d45eed94d82a2bcfc60994dc7dbd82dd150e75baf0d1ca24d86aaace2e3  integrations/campaign-mcp/tests/certify-campaign-media.test.mjs

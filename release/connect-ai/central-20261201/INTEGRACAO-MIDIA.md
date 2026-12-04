@@ -55,3 +55,36 @@ Sem alvo isolado autorizado, Storage real, Ubuntu e Windows não foram
 acionados. Testes novos usam fixtures locais, incluindo perda de
 resposta após aceite de um chunk acima de 1 MiB, retomada por offset
 e recuperação da disponibilidade por nova sondagem.
+
+## Certificação antes de finalizar
+
+O adaptador `certifyCampaignMedia` recebe o resultado do TUS e relê
+o destino versionado em intervalos, com tamanho, MIME e SHA-256.
+O broker precisa vincular o leitor ao destino autorizado do ticket.
+A finalização nativa deve comparar atomicamente ticket, lease e versão
+atual antes de persistir o recibo. Em resposta incerta, consultar o
+ticket existente e reconciliar o recibo. O adaptador não repete a
+finalização automaticamente.
+
+`collectCampaignMediaDigest` é a interface de homologação sem envio.
+Ela compara publicação, revisão, bloco e posição antes de verificar
+a versão e os bytes. O ensaio público utiliza arquivos válidos dos seis
+formatos. Na integração privada, ligar esse coletor à saída real do
+executor Windows isolado, com o transporte desabilitado. Se a mídia
+for convertida, o digest esperado deve corresponder à derivação
+explicitamente aprovada. O coletor não autoriza a entrega.
+
+Para o overlay v82, ligar os adaptadores depois da revisão dos
+contratos existentes de álbum, legenda e produtos. Comparar manual e IA
+com o mesmo rascunho, após salvar, reabrir, editar, duplicar e alterar a
+data. Verificar legenda geral na primeira foto e link do produto após
+a legenda sem duplicá-los nas demais fotos. Conferir capas, preços,
+links e referências da Biblioteca no payload nativo. Os 74 descritores
+e os limites instalados precisam permanecer idênticos. O rollback
+retira a ligação dos adaptadores e conserva os recibos e objetos.
+
+Validação local deste delta: suíte MCP 31/31 com fixtures reais,
+build e check aprovados e Chromium aprovado para reabertura,
+Biblioteca e duplicação por data com serviços simulados. Storage
+real, executor físico e paridade ponta a ponta na v82 continuam
+pendentes de integração privada. Nenhum deploy ou disparo.

@@ -8,6 +8,8 @@ import {join} from 'node:path';
 import {test} from 'node:test';
 import {verifyMediaRanges, verifyMediaStream} from '../../../release/connect-ai/central-20261201/media-stream-proof.mjs';
 
+import {collectCampaignMediaDigest} from '../../../release/connect-ai/central-20261201/certify-campaign-media.mjs';
+
 const enabled = process.env.NEO_REAL_MEDIA_FIXTURES === '1';
 const tools = ['ffmpeg','magick','python3','pdfinfo'];
 
@@ -50,6 +52,10 @@ open(sys.argv[1],'wb').write(doc)`,pdf]);
    const expected={mime,storageVersion:'local-fixture-v1',size:bytes.length,
     sha256:createHash('sha256').update(bytes).digest('hex')};
    const policy=new Map([[mime,bytes.length]]);
+   const queued={...expected,publicationId:'fixture-publication',revision:1,blockId:ext,ordinal:1};
+   assert.deepEqual(await collectCampaignMediaDigest(queued,queued,createReadStream(file),policy),queued);
+   await assert.rejects(collectCampaignMediaDigest(queued,{...queued,ordinal:2},null,policy),
+    /MEDIA_EXECUTOR_BINDING_CHANGED/);
    const split=Math.floor(bytes.length/2);
    async function* interrupted(){
     yield* createReadStream(file,{end:split-1});
