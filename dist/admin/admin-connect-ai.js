@@ -78,6 +78,14 @@ window.NeoAdminConnectAI=(()=>{
       button.textContent='Revogar';
       button.addEventListener('click',()=>{if(window.confirm('Revogar esta conexão?'))void refresh(row.id);});
       item.append(button);
+      if(cloud.assistedScheduleAvailable&&scopes.includes('campaigns:publish')){
+       const panel=document.createElement('div');
+       item.append(panel);
+       void import('./assisted-schedule-admin.mjs').then(async ({mountAssistedScheduleAdmin})=>{
+        const browser=await cloud.assistedScheduleBrowser();
+        if(item.isConnected&&panel.isConnected)mountAssistedScheduleAdmin(panel,{...browser,connectionId:row.id});
+       }).catch(()=>{if(panel.isConnected)panel.textContent='Agendamento assistido indisponível.';});
+      }
      }
      list.append(item);
     }
