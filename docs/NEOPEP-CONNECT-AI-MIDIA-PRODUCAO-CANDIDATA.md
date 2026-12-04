@@ -56,3 +56,30 @@ A revisão Windows `1e12d21c` tem guardas de 1 MiB por foto JPEG, 5 MiB para PDF
 O downloader Windows usa bucket/caminho autenticado. O contrato inspecionado não fornece revisão dos bytes ao transporte, e o caminho MP4 pode recodificar antes de enviar. O patch `windows-0236-media-buffer.patch`, separado e aplicável ao fonte `1e12d21c`, conserva a conversão e verifica a origem e o próprio buffer entregue ao transporte em operações com prova obrigatória. A fila precisa exigir `verified_media_buffer_v1` antes de conceder claim/start, indicar `media_integrity_required` apenas para mídia da IA e devolver o digest aprovado por item. Para MP4 convertido é necessário aprovar também o digest da versão que realmente irá ao transporte. Se a conversão não produzir bytes reproduzíveis, deve-se preparar e preservar a versão aprovada antes da confirmação ou manter o envio bloqueado. O patch não foi aplicado ou compilado no Windows.
 
 Homologação proposta, com despacho bloqueado: guardar o snapshot do catálogo e a revisão de um produto fictício com oferta, salvar galeria, verificar preço/selo/link no editor e editar nos dois sentidos. Repetir com uma publicação contendo JPEG, PDF, MP4 e referência de Biblioteca. Revogar a referência, substituir o arquivo e repetir a mesma chave de escrita. Conferir recibos e ausência de lote. Ensaiar a fila isolada com manifestos sintéticos e bloquear o transporte, comparando hash antes e depois da conversão. Reverter com os SQLs de rollback existentes e retirar o adaptador da configuração, preservando recibos e rascunhos.
+
+## Execução 04 — contrato para cópia e multicampanha
+
+`createProductionRichCopy` fica desligado por padrão e pode ser ligado
+ao adaptador privado v74 sem substituir o Worker. A prévia recebe origem,
+canal de destino e identidade autorizada. Retorna o ID da prévia e códigos
+de incompatibilidade. A cópia recebe o mesmo alvo, ID de prévia e ID de
+solicitação. O recibo público confirma apenas a criação de rascunho.
+
+O adaptador nativo deve vincular a prévia ao titular, à sessão, aos canais
+e aos fingerprints das revisões, incluindo ordem, IDs de bloco, legendas,
+metadados comerciais e versões SHA-256 das mídias. Sob bloqueio e em ordem
+estável de IDs, revalidar o snapshot, inclusive autorização de Biblioteca
+e possibilidade de cópia, e criar os rascunhos com retenção independente.
+Persistir o recibo junto à criação e devolver o mesmo recibo no replay
+do mesmo pedido. Conflito ou incompatibilidade aborta a transação inteira.
+Arquivos copiados precisam ter sua versão e digest verificados antes da
+vinculação. Para o motor multicampanha, manter aprovados em ordem os mesmos
+snapshots e repetir a validação nativa dentro da transação do lote pai.
+Os testes locais usam callbacks sintéticas para o novo adaptador e não
+homologam a cópia física, a concorrência do banco de Produção ou o editor
+autenticado. A interface e o selo IA ficaram fora do diff.
+
+O patch isolado de integridade do Windows passou em `git apply --check`
+sobre a candidata 0.2.38 `41fd839ddd825bb388b3ff86f46978ac0031f6e1`.
+Antes de ampliar a capacidade, homologar o digest dos bytes finais MP4 e
+a negociação de claim/start. O patch ficou separado do executável.
