@@ -66,3 +66,12 @@ e recorrência para integrar a UI sem inventar endpoints. Faça integração
 seletiva da mídia e homologação do Windows em separado. Não reimplemente
 o cadastro nem os adaptadores de mídia já entregues. Preserve confirmação
 forte e registre evidência antes de qualquer publicação ou despacho.
+
+### Evidências complementares
+
+A suíte integral iniciada durante a implementação terminou com 770/770.
+O commit c3b6e100526251eb839234da27671fa794ed6ea2 contém o delta de
+interface e as verificações dirigidas finais passaram 19/19.
+O ensaio Chromium das configurações de segurança passou em desktop
+e nos perfis emulados iPhone 13 e Pixel 7 após atualização da fixture
+de indisponibilidade do RPC biométrico. Não comprova Face ID físico.

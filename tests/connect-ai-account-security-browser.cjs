@@ -25,7 +25,7 @@ const moduleSource=fs.readFileSync(path.join(__dirname,'../dist/admin/assisted-s
      cancel:async()=>{}
     });
     const region=document.createElement('section');document.body.append(region);
-    await mountSchedulingDevices(region,{connectionId:'fixture',rpc:async()=>({error:{code:'PGRST202'}})});
+    await mountSchedulingDevices(region,{connectionId:'fixture',deviceBiometric:()=>({cancel(){},prepare(){throw Error('unexpected preparation');}}),rpc:async()=>({error:{code:'PGRST202'}})});
    });
    await page.getByText('Autenticador',{exact:true}).click();
    const begin=page.getByRole('button',{name:'Cadastrar autenticador'});
@@ -42,7 +42,7 @@ const moduleSource=fs.readFileSync(path.join(__dirname,'../dist/admin/assisted-s
    await page.getByText(/Autenticador verificado/).waitFor();
    assert.equal(await page.getByText('FIXTUREBASE32KEY').count(),0);
    assert.equal(await page.locator('img[src]').count(),0);
-   assert.equal(await page.getByRole('button',{name:'Vincular este navegador'}).count(),0);
+   assert.equal(await page.getByRole('button',{name:'Vincular este aparelho'}).count(),0);
    await page.close();
   }
   console.log('Chromium: desktop, iPhone 13 e Pixel 7 com SDK/RPC simulados.');
