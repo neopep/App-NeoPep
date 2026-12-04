@@ -1,0 +1,23 @@
+name: Homologacao interface assistida v81
+on:
+  push:
+    branches:
+      - homologacao/connect-ai-assisted-ui-v81-20261204
+permissions:
+  contents: read
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --check dist/admin/admin-connect-ai.js && node --check dist/admin/assisted-schedule-admin.mjs
+      - run: node --test tests/connect-ai-assisted-ui.test.cjs tests/connect-ai-consent-ui.test.cjs tests/connect-ai-dedicated-captcha.test.cjs tests/connect-ai-production-consent.test.cjs tests/connect-ai-return.test.cjs
+      - run: npm run build && npm run check
+      - run: npm test
