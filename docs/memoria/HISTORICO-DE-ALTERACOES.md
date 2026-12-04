@@ -496,3 +496,21 @@ A branch `desenvolvimento/admin-campaigns-navigation-v2` separa as listas, os de
 ## Issue #21 — visual, Biblioteca e calculadora
 
 O leitor PDF contínuo agora atende a Biblioteca e o manual administrativo. A pinça redimensiona a visualização antes da nova rasterização. Pesos exibidos usam duas casas no histórico, gráfico, resumos, Antes/Depois e CSV. O gráfico anuncia a data civil, e o avatar mantém o enquadramento da foto. A autorização de fotos é específica da conta e da finalidade. Na Biblioteca, o leitor interno permanece disponível e o compartilhamento aponta para a publicação. A nova calculadora reaproveita a conversão do núcleo e oferece entrada livre, controles deslizantes, opções de seringa e resultado automático com os dados preenchidos pelo usuário.
+
+## MEM-20261204-001
+
+Em 04/12/2026, a candidata `homologacao/connect-ai-execucao-02` partiu de
+`ff9859e`. A Central preserva a seleção de campanhas durante filtros e
+paginação, verifica a seleção explícita de publicações e exige consulta
+de recibos depois de confirmação incerta. A candidata SQL prepara divisão
+de lotes acima de 24 publicações e autorização delegada privada com
+revogação, validade, escopo, cotas e auditoria. A revisão do cancelamento
+reconsulta a revisão e o lote antes do comando nativo. O recorte
+`0ed4c8b` preserva legendas de álbum e impede uso de estoque inelegível
+na galeria.
+
+Build e check aprovados. A suíte principal passou 778/778, ante 776/776
+na base limpa. Passaram os ensaios sintéticos em PostgreSQL 17.12 e
+Chromium, além das suítes MCP 23/23 e Windows 26/26. Os gates permanecem
+desativados. Wrappers privados, autorização real e projeção nativa da
+origem IA exigem homologação. [Contrato, testes e reversão](../../release/campaign-assisted-schedule/EXECUCAO-02.md)

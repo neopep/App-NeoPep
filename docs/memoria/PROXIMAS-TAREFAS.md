@@ -20,3 +20,12 @@
 - NeoPep Connect: validar a aba **Atualizações** no painel autenticado de Teste e cadastrar o rascunho 0.2.3 com os dados do manifesto correspondente ao EXE já enviado. [Procedimento](../conhecimento/NEOPEP-CONNECT.md#cadastro-de-rascunho-de-atualização)
 
 - Issue #21: homologar o leitor PDF com pinça e VoiceOver no Safari e PWA de um iPhone físico e verificar a Biblioteca com sessões autorizada e comum no ambiente de Teste.
+
+## Campanhas Connect AI — MEM-20261204-001
+
+Usar o preflight em leitura e ligar os adaptadores nativos em ambiente
+isolado. Testar a prova autenticada, os recibos e as projeções
+administrativas e públicas antes de habilitar cada gate. A versão
+Windows 0.2.37 continua como referência instalada. A candidata 0.2.38
+tem evidência de compilação, com publicação oficial por confirmar.
+[Sequência e rollback](../../release/campaign-assisted-schedule/EXECUCAO-02.md)

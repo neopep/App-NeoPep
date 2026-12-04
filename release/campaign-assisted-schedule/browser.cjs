@@ -21,11 +21,20 @@ const {chromium} = require(process.env.NEO_PLAYWRIGHT || 'playwright');
      }
      return [];
     },async campaignOperationBrowser(phase,id,selected){
-     if(phase!=='review'||selected!==channel)throw Error('review changed');
+     if(selected!==channel)throw Error('review changed');
+     if(phase==='status'){
+      window.calls.push(phase);
+      return {id,state:'pending'};
+     }
+     if(phase!=='review')throw Error('review changed');
      window.calls.push(phase);
      return {id};
     },async confirmCampaignOperation(id,selected,stillCurrent){
      if(!stillCurrent()||selected!==channel)throw Error('review changed');
+     if(!window.calls.includes('uncertain')){
+      window.calls.push('uncertain');
+      throw Error('synthetic response loss');
+     }
      window.calls.push(id);
      return {id,action:'schedule_global',state:'registered',publications:[{publication_id:'a1',batch_id:'r1'}]};
     }};
@@ -35,15 +44,26 @@ const {chromium} = require(process.env.NEO_PLAYWRIGHT || 'playwright');
    page.on('pageerror',error=>errors.push(error.message));
    await page.getByRole('checkbox',{name:'Selecionar campanha'}).first().check();
    assert.equal(await page.getByLabel('Criado com IA').count(),1);
+   await page.getByRole('searchbox').fill('Manual');
+   await page.getByRole('searchbox').press('Tab');
+   assert.equal(await page.getByRole('checkbox',{name:'Selecionar campanha'}).count(),1);
    await page.getByRole('button',{name:'Revisar agendamento das campanhas selecionadas'}).click();
    await page.getByText('<Grupo autorizado>',{exact:false}).waitFor();
    await page.getByRole('button',{name:'Confirmar com autenticador'}).click();
+   await page.getByText('Confirmação indisponível',{exact:false}).waitFor();
+   await page.getByRole('button',{name:'Confirmar com autenticador'}).click();
+   await page.getByText('Consulte os recibos antes',{exact:false}).waitFor();
+   await page.getByRole('button',{name:'Consultar recibos'}).click();
+   await page.getByText('Agendamento pendente',{exact:false}).waitFor();
+   await page.getByRole('button',{name:'Confirmar com autenticador'}).click();
    await page.getByText('Recibo r1',{exact:false}).waitFor();
-   const [request,phase,id]=await page.evaluate(()=>window.calls);
+   const [request,phase,uncertain,status,id]=await page.evaluate(()=>window.calls);
    assert.equal(request.scope,'global');
    assert.equal(request.channel,channel);
    assert.deepEqual(request.campaign_ids,['c1']);
    assert.equal(phase,'review');
+   assert.equal(uncertain,'uncertain');
+   assert.equal(status,'status');
    assert.equal(id,'p1');
    assert.deepEqual(errors,[]);
    await page.close();

@@ -149,7 +149,8 @@
    }
    return dates;
   }
-  let batchReady=false,batchProposal=null;
+  let batchReady=false,batchSelectionReady=false,batchProposal=null;
+  const selectedCampaigns=new Set();
   let loadEpoch=0,appRepeatReady=false,appScheduleEditReady=false,appSeries=[],reviewReady=false;
   const legacyStates=new Map();
   let statusTimer=null,statusRefreshing=false;
@@ -274,11 +275,12 @@
    const legacyApp=isApp&&filter==='legacy';
    const feed=[...(legacyApp?[]:rows),...legacy().filter(row=>(legacyApp?(row.popup_enabled!==false||row.push_requested):!isApp&&row.whatsapp_enabled)&&!row.structured_review_only&&!seen.has(row.id)&&!legacyStates.get(row.id)?.deleted).map(row=>({...row,campaign_id:row.id,legacy:true,status:legacyStates.get(row.id)?.status||row.status}))];
    const visible=feed.filter(row=>(legacyApp||!filter||campaignState(row)===filter)&&(row.title||'').toLocaleLowerCase('pt-BR').includes(search));
-   redraw(`<div class="between"><h2>Campanhas ${channelLabel}</h2>${button('new','+ Nova campanha','','primary')}${batchReady?iconAction('schedule_global','Revisar agendamento das campanhas selecionadas'):''}</div>${!isApp?'<div class="inline-actions">'+button('notices','Avisos administrativos'+(noticeCount?' ('+noticeCount+')':''))+'</div>':''}
+   redraw(`<div class="between"><h2>Campanhas ${channelLabel}</h2>${button('new','+ Nova campanha','','primary')}${batchReady?iconAction('schedule_global','Revisar agendamento das campanhas selecionadas')+
+     '<span data-central-selected-count>'+selectedCampaigns.size+' selecionada(s)</span>':''}</div>${!isApp?'<div class="inline-actions">'+button('notices','Avisos administrativos'+(noticeCount?' ('+noticeCount+')':''))+'</div>':''}
     <div class="central-filters"><label class="central-search">${icon('search')}<input type="search" aria-label="Buscar campanha" placeholder="Buscar campanha" data-central-search value="${escape(search)}"></label><label>Estado<select data-central-filter>
     ${[['','Todas'],['draft','Rascunhos'],['active','Ativas'],['paused','Pausadas'],['scheduled','Agendadas'],['completed','Concluídas'],['archived','Arquivadas'],['legacy','Legadas']].map(([value,label])=>`<option value="${value}" ${filter===value?'selected':''}>${label}</option>`).join('')}</select></label>
     ${!isApp&&getLocal(legacyKey)?button('recover','Continuar rascunho anterior'):''}</div>${legacyApp?'<p class="sub">Histórico anterior da área App. Consulte os registros sem reativá-los ou abrir o editor antigo.</p>':''}<div data-central-feed>
-    ${visible.map(row=>`<article class="monitor-block central-campaign-card"><div class="between"><h3>${escape(row.title)}</h3>${batchReady&&!row.legacy&&!row.archived_at&&!row.paused_at?`<label class="check"><input type="checkbox" name="batch-campaign" value="${escape(row.campaign_id)}"> Selecionar campanha</label>`:''}<div class="central-card-state"><span class="campaign-state">${labels[campaignState(row)]}</span>${switchCampaign(row)}</div></div>
+    ${visible.map(row=>`<article class="monitor-block central-campaign-card"><div class="between"><h3>${escape(row.title)}</h3>${batchReady&&!row.legacy&&!row.archived_at&&!row.paused_at?`<label class="check"><input type="checkbox" name="batch-campaign" value="${escape(row.campaign_id)}" ${selectedCampaigns.has(row.campaign_id)?'checked':''}> Selecionar campanha</label>`:''}<div class="central-card-state"><span class="campaign-state">${labels[campaignState(row)]}</span>${switchCampaign(row)}</div></div>
     <p class="sub">${row.legacy?(isApp?'Campanha App existente · fluxo anterior':'Campanha manual · fluxo legado'):`${row.publications} publicação(ões) · ${row.drafts} rascunho(s) · ${row.pending||0} pendente(s) · ${row.problems||0} com problema${row.next_at?' · Próxima: '+date(row.next_at):''}`}</p>
     ${row.creation_origin==='connect_ai'?'<small>'+escape(date(row.created_at)||'Sem data')+'</small>'+aiBadge(row):''}
     ${row.origin_channel?'<p class="sub">Criada a partir do '+(row.origin_channel==='app'?'App':'WhatsApp')+'</p>':''}${legacyApp?'':button(row.legacy?'legacy':'open',row.legacy?'Abrir campanha existente':'Abrir campanha',row.campaign_id)}
@@ -298,7 +300,11 @@
    const epoch=++loadEpoch;
    const [batch,,notices,capabilities]=await Promise.all([rpc('list',{offset:append?page:0}),refreshLegacy(),!isApp?rpc('admin_notices').catch(()=>null):null,append?null:rpc('schedule_batch_capabilities',{channel}).catch(()=>null)]);
    if(!active()||epoch!==loadEpoch)return;
-   if(!append)batchReady=capabilities?.enabled===true&&typeof cloud.confirmCampaignOperation==='function'&&typeof cloud.campaignOperationBrowser==='function';
+   if(!append){
+    batchReady=capabilities?.enabled===true&&typeof cloud.confirmCampaignOperation==='function'&&typeof cloud.campaignOperationBrowser==='function';
+    batchSelectionReady=batchReady&&capabilities.publication_selection===true;
+    if(!batchReady)selectedCampaigns.clear();
+   }
    noticeCount=Number(notices?.unread||0);rows=append?[...rows,...batch]:batch;page=rows.length;more=batch.length===50;
    list();
   }
@@ -432,7 +438,7 @@
       <div class="inline-actions">${editable&&item.state!=='cancelled'?(!paused?button('weekly_edit','Editar datas',item.id):'')+
        (item.state==='scheduled'?button('weekly_pause','Pausar',item.id):'')+button('weekly_cancel','Cancelar repetição',item.id):''}</div></article>`).join('')}`:''}
      ${editable?`<div class="inline-actions">
-      ${!paused&&datedDrafts.some(pub=>isApp||!pub.private_format)?button('schedule_selected','Revisar e agendar selecionadas'):''}</div>`:''}`:
+      ${!paused&&datedDrafts.some(pub=>isApp||!pub.private_format)?(batchReady&&batchSelectionReady?button('schedule_selection','Revisar publicações selecionadas'):'')+button('schedule_selected','Revisar e agendar selecionadas'):''}</div>`:''}`:
      ` ${cards(ordered)+(!isApp?seriesCards():'')||'<p>Sem publicações registradas.</p>'}<h3>Eventos da campanha</h3><ul>${detail.events.map(event=>`<li>${date(event.recorded_at)} · ${({created:'Campanha criada',save:'Versão salva',duplicate:'Duplicada',schedule:'Agendada',publish:'Publicação solicitada',cancel:'Cancelamento solicitado',edit_scheduled:'Agendamento suspenso para edição',archived:'Arquivada',renamed:'Campanha renomeada'})[event.event]||escape(event.event)}${event.revision?' · versão '+escape(event.revision):''}</li>`).join('')}</ul>`}`);
    if(view==='agenda')root.querySelectorAll('[data-central-date-list] > article').forEach(node=>{node.hidden=Boolean(dateFilter&&node.dataset.day<dateFilter);});
    scheduleStatusPoll();
@@ -488,11 +494,19 @@
   }
   async function previewBatch(action,id){
    const campaignId=current;
-   const scope={schedule_one:'publication',schedule_campaign:'campaign',schedule_global:'global'}[action];
-   const campaignIds=scope==='global'?[...root.querySelectorAll('[name=batch-campaign]:checked')].map(item=>item.value):[campaignId];
+   const scope={schedule_one:'publication',schedule_campaign:'campaign',schedule_selection:'campaign',schedule_global:'global'}[action];
+   const campaignIds=scope==='global'?[...selectedCampaigns]:[campaignId];
    if(!campaignIds.length){show('Selecione ao menos uma campanha.');return;}
+   const publicationIds=action==='schedule_selection'
+    ?[...root.querySelectorAll('[name=selected-publication]:checked')].map(item=>item.value):null;
+   if(publicationIds&&!publicationIds.length){show('Selecione uma ou mais publicações.');return;}
    const nativePreview=await rpc('schedule_batch_preview',{channel,scope,campaign_ids:campaignIds,
-    ...(scope==='publication'?{publication_id:id}:{})});
+    ...(scope==='publication'?{publication_id:id}:{}),
+    ...(publicationIds?{publication_ids:publicationIds}:{})});
+   if(active()&&current===campaignId&&nativePreview?.state==='limit_exceeded'&&Number.isInteger(nativePreview.limit)){
+    show('O plano excede o limite de '+nativePreview.limit+' publicações. Divida a seleção e confirme cada lote separadamente.');
+    return;
+   }
    if(!active()||current!==campaignId)return;
    const preview=nativePreview?.id?{...nativePreview,proposal_id:nativePreview.id,
     state:nativePreview.state??'pending',items:nativePreview.items??nativePreview.publications}:nativePreview;
@@ -502,16 +516,30 @@
       new Set(preview.items.map(item=>item.publication_id)).size!==preview.items.length){
     show('Nenhuma publicação elegível para agendar.');return;
    }
+   const expectedIds=publicationIds||(scope==='publication'?[id]:null);
+   if(expectedIds&&(expectedIds.length!==preview.items.length||
+      !preview.items.every(item=>expectedIds.includes(item.publication_id)))){
+    show('O servidor não confirmou a seleção completa. Atualize a agenda e revise novamente.');
+    return;
+   }
    const reviewed=await cloud.campaignOperationBrowser('review',preview.proposal_id,channel);
    if(!active()||current!==campaignId)return;
-   if((reviewed?.id??reviewed?.proposal_id)!==preview.proposal_id){
+   const reviewItems=reviewed?.items??
+    (reviewed?.publications?.every(item=>Array.isArray(item?.destination_labels))?reviewed.publications:null);
+   const reviewFields=item=>[item.publication_id,item.revision??null,item.local_time,item.destination_labels,item.audience_labels??null];
+   const sameReview=Array.isArray(reviewItems)&&reviewItems.length===preview.items.length&&
+    preview.items.every((item,index)=>reviewItems[index]&&
+      JSON.stringify(reviewFields(item))===JSON.stringify(reviewFields(reviewItems[index])));
+   if((reviewed?.id??reviewed?.proposal_id)!==preview.proposal_id||
+      (reviewItems&&!sameReview)||(publicationIds&&!sameReview)){
     show('Não foi possível revisar a proposta.');return;
    }
-   batchProposal=preview;
+   batchProposal={...preview,checkStatusFirst:false};
    stopStatusPoll();screen='batch_review';
    redraw(`<h2>Revisar agendamento</h2><p>Horários de São Paulo</p><ul>${preview.items.map(item=>
     '<li><strong>'+escape(item.campaign_title)+' · '+escape(item.publication_title)+'</strong><br>'+
-    escape(local(item.local_time))+' · '+escape((item.destination_labels||[]).join(', '))+'</li>').join('')}</ul>
+    escape(local(item.local_time))+' · '+escape((item.destination_labels||[]).join(', '))+
+    (Array.isArray(item.audience_labels)&&item.audience_labels.length?' · Público: '+escape(item.audience_labels.join(', ')):'')+'</li>').join('')}</ul>
     ${button('batch_return','Voltar')}${button('batch_confirm','Confirmar com autenticador','','primary')}${button('batch_status','Consultar recibos')}`);
   }
   async function reviewBatch(action){
@@ -523,15 +551,27 @@
    const proposal=batchProposal;
    const same=()=>active()&&screen==='batch_review'&&batchProposal===proposal;
    if(!proposal||!same())return;
+   if(action==='batch_confirm'&&proposal.checkStatusFirst){
+    show('Consulte os recibos antes de tentar confirmar novamente.');
+    return;
+   }
    let result;
    try{
     result=action==='batch_status'?await cloud.campaignOperationBrowser('status',proposal.proposal_id,channel):
      await cloud.confirmCampaignOperation(proposal.proposal_id,channel,same);
    }catch{
+    if(action==='batch_confirm')proposal.checkStatusFirst=true;
     if(same())show('Confirmação indisponível. Consulte os recibos da mesma proposta antes de tentar novamente.');
     return;
    }
    if(!same()||!result)return;
+   if(action==='batch_status'&&result.state==='pending'&&
+      (result.proposal_id??result.id)===proposal.proposal_id){
+    proposal.checkStatusFirst=false;
+    show('Agendamento pendente. Confira a prévia antes de confirmar.');
+    return;
+   }
+   if(action==='batch_confirm')proposal.checkStatusFirst=true;
    const registered=result.state==='registered';
    const receipts=registered
     ?(Array.isArray(result.publications)?result.publications:result.publication_id?[result]:[])
@@ -679,7 +719,8 @@
    control.closest('details.central-action-menu')?.removeAttribute('open');
    busy=true;
    try{
-    if(['schedule_one','schedule_campaign','schedule_global'].includes(action)&&batchReady){await previewBatch(action,id);return;}
+    if(['schedule_one','schedule_campaign','schedule_global','schedule_selection'].includes(action)&&batchReady&&
+       (action!=='schedule_selection'||batchSelectionReady)){await previewBatch(action,id);return;}
     if(['batch_return','batch_confirm','batch_status'].includes(action)){await reviewBatch(action);return;}
     if(action==='connect_ai_review'){
      const campaignId=current;
@@ -864,8 +905,28 @@
      <button class="primary" type="submit">Salvar nome</button></form>`);
     if(action==='delete'&&confirm('Excluir esta campanha e cancelar os envios futuros? O histórico será preservado.')){await rpc('delete',{confirmed:true});await refresh();}
     if(action==='archive'&&confirm('Arquivar esta campanha e manter seu histórico?')){await rpc('archive');await load(current);}
-    if(action==='cancel'&&pub&&confirm('Cancelar somente as mensagens ainda pendentes desta publicação?')){
-     await rpc(!isApp&&pub.private_format?'product_cancel':'cancel',{publication_id:id,batch_id:pub.batches[0].id,...(!isApp&&pub.private_format?{confirmed:true}:{})});await load(current);
+    if(action==='cancel'&&pub?.batches?.[0]){
+     const campaignId=current,batch=pub.batches[0];
+     if(!confirm('Cancelar as pendências de “'+pub.title+'” ('+date(batch.due_at||batch.starts_at)+
+       ')? Os registros e entregas anteriores serão preservados.'))return;
+     const latest=await rpc('get');
+     if(!active()||current!==campaignId)return;
+     const live=latest?.publications?.find(row=>row.id===id);
+     if(!live||live.deleted_at||live.revision!==pub.revision||live.batches?.[0]?.id!==batch.id){
+      show('A publicação ou o agendamento mudou. Atualize a agenda e revise o cancelamento.');
+      return;
+     }
+     try{
+      await rpc(!isApp&&live.private_format?'product_cancel':'cancel',{
+       publication_id:id,batch_id:batch.id,...(!isApp&&live.private_format?{confirmed:true}:{})});
+     }catch{
+      if(active()&&current===campaignId){
+       control.disabled=true;
+       show('O resultado do cancelamento é incerto. Atualize a agenda e confira o lote antes de repetir.');
+      }
+      return;
+     }
+     if(active()&&current===campaignId)await load(campaignId);
     }
     if(action==='retry_group'&&pub&&!isApp){
      if(detail?.paused_at||detail?.archived_at||pub.deleted_at){show('Reative a campanha antes de revisar um reenvio.');return;}
@@ -900,6 +961,12 @@
    finally{busy=false;}
   });
   root.addEventListener('change',event=>{
+   if(event.target.matches('[name=batch-campaign]')){
+    const {checked,value}=event.target;
+    if(checked)selectedCampaigns.add(value);else selectedCampaigns.delete(value);
+    const count=root.querySelector('[data-central-selected-count]');
+    if(count)count.textContent=selectedCampaigns.size+' selecionada(s)';
+   }
    if(event.target.matches('[name=frequency],[name=days],[name=custom_times]')&&event.target.closest('[data-central-form="weekly"]'))syncTimeControls(event.target.form);
    if(event.target.matches('[data-central-filter]')){filter=event.target.value;list();}
    if(event.target.matches('[data-central-search]')){search=event.target.value.trim().toLocaleLowerCase('pt-BR');list();root.querySelector('[data-central-search]').focus();}

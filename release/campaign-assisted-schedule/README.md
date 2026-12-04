@@ -140,3 +140,9 @@ então uma falha também desfaz a reserva do evento. Repetição da mesma
 proposta concluída recupera os recibos existentes sem novo consumo.
 O ensaio usa um registro compartilhado sintético. A ligação ao registro
 nativo e a resolução do evento real são parte da integração privada.
+
+## Execução 02
+
+A candidata foi estendida com seleção explícita, divisão orientada, retomada
+por status e escopo delegado com gate independente. A sequência de instalação,
+os adaptadores privados e a reversão estão em [Execução 02](EXECUCAO-02.md).

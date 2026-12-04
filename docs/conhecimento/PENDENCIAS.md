@@ -16,3 +16,15 @@
 | P-011 | Parcialmente validado | Staging Supabase separado criado e backup manual operacional legível, conforme confirmação do responsável. Pacote sem dados ensaiado localmente. Restam aplicar e auditar o pacote no staging, homologar Auth/Edge/frontend e testar recuperação do backup real em alvo autorizado separado. [MEM-20261120-012](../memoria/HISTORICO-DE-ALTERACOES.md#mem-20261120-012) |
 
 As evidências para lançamento continuam registradas no [checklist de release](../../release/web-readiness.json).
+
+## Campanhas Connect AI — MEM-20261204-001
+
+- Integrar wrappers App e WhatsApp, resolver/executor nativos e consumo
+  compartilhado de TOTP. Repetir concorrência, isolamento e recibos com
+  sessão autenticada em homologação, com os gates fechados.
+- Integrar o consentimento delegado ao verificador privado e às telas
+  de concessão e revogação. Integrar os gravadores IA e conferir a
+  ausência do selo nos payloads públicos.
+- Confirmar contratos de restauração de campanhas e operações coletivas
+  de gerenciamento. Validar formatos e snapshots comerciais no ambiente isolado.
+  [Execução 02](../../release/campaign-assisted-schedule/EXECUCAO-02.md)
