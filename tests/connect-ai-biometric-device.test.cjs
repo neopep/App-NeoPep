@@ -9,3 +9,22 @@ async function fixture({cancel=false,wrong=false,detach=false,receipt='linked'}=
 }
 test('device proof is connection-specific, requires explicit second click and cannot replay',async()=>{const {api,calls}=await fixture();assert.equal(await api.prepare(),'armed');assert.deepEqual(calls.map(c=>c[0]),['device_begin']);assert.equal((await api.complete()).state,'linked');assert.deepEqual(calls.map(c=>c[0]),['device_begin','native','device_finish']);assert.equal(calls[2][1].connection_id,conn);await assert.rejects(api.complete());});
 test('wrong connection, cancellation, detached panel or generic test receipt cannot link',async()=>{for(const x of [{wrong:true},{cancel:true},{detach:true},{receipt:'verified_test'}]){const {api,calls}=await fixture(x);if(x.wrong)await assert.rejects(api.prepare());else{await api.prepare();await assert.rejects(api.complete());}if(x.cancel||x.detach||x.wrong)assert.equal(calls.some(c=>c[0]==='device_finish'),false);}});
+
+test('missing device RPC never exposes biometric preparation',async()=>{
+ const {parseHTML}=require('linkedom');
+ const {mountSchedulingDevices}=await import('../dist/admin/assisted-schedule-admin.mjs');
+ const {document}=parseHTML('<html><body><main></main></body></html>');
+ const previous=global.document;
+ global.document=document;
+ try{
+  let prepared=0;
+  const root=document.querySelector('main');
+  await mountSchedulingDevices(root,{connectionId:conn,rpc:async()=>({error:{code:'PGRST202'}}),
+   deviceBiometric:()=>({cancel(){},async prepare(){prepared++;}})});
+  const bind=[...root.querySelectorAll('button')].find(button=>button.textContent==='Vincular este aparelho');
+  assert.equal(bind.hidden,true);
+  assert.match(root.textContent,/ainda não disponível/);
+  await bind.onclick();
+  assert.equal(prepared,0);
+ }finally{global.document=previous;}
+});

@@ -127,9 +127,6 @@ const api={configured,connectTestEnabled:connectEnabled,
   if(!api.assistedScheduleAvailable||!await api.verifyConnectAISchedulingAdmin())
    throw Error('browser_session_unlinked');
   const {sdk,accountId,current,requireRecent,sameSession}=await accountSecurityContext();
-  const {assistedBrowserCallbacks}=await import('../dist/admin/assisted-schedule-admin.mjs');
-  const {challengeTotp}=assistedBrowserCallbacks({client:sdk,accountId,current,requireRecent,sameSession,enabled:true,
-   askCode:()=>window.prompt('Digite o código atual do autenticador.')?.trim()});
   const deviceCall=async(action,payload)=>{
    if(!current()||!['device_begin','device_finish'].includes(action))throw Error('browser_account_changed');
    const {session}=ok(await sdk.auth.getSession());

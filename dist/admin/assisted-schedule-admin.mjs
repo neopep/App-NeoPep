@@ -26,6 +26,7 @@ function authError(error,fallback){
 function reviewLines(preview){
  const rows=Array.isArray(preview?.publications)?preview.publications:[preview];
  if(!rows.length||rows.some(x=>!x||!['schedule','app_schedule'].includes(x.action)||!x.planned_local||!isId(x.publication_id)))throw Error('invalid_review');
+ if(new Set(rows.map(x=>x.publication_id)).size!==rows.length)throw Error('invalid_review');
  return rows.map(x=>({title:x.title||'Publicação',date:x.planned_local,revision:x.revision,details: x.action==='app_schedule'?{configuracao:x.settings,conteudo:x.blocks}: {destinos:x.destinations,conteudo:x.messages}}));
 }
 export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,authenticator,listCampaigns,connectionId,enabled=false,allowApp=true}){
@@ -216,7 +217,7 @@ export async function mountSchedulingDevices(root,{connectionId,rpc,deviceBiomet
  const status=node('p'),list=node('ul'),bind=button('Vincular este aparelho'),confirm=button('Confirmar vínculo com Face ID / biometria'),refreshButton=button('Atualizar dispositivos'),cancel=button('Cancelar');
  status.setAttribute('role','status');bind.hidden=confirm.hidden=cancel.hidden=true;
  root.replaceChildren(status,list,bind,confirm,cancel,refreshButton);
- const active=()=>root.isConnected&&status.parentElement===root;
+ const active=()=>root.isConnected&&status.parentElement===root&&!root.closest('details:not([open])');
  const biometric=deviceBiometric(connectionId,active);
  const call=async(phase,id)=>{
   if(!active())throw Error('browser_account_changed');
@@ -225,8 +226,9 @@ export async function mountSchedulingDevices(root,{connectionId,rpc,deviceBiomet
   if(error)throw authError(error,error.code==='PGRST202'?'devices_not_installed':'devices_unavailable');
   return data;
  };
+ let canBind=false;
  const refresh=async()=>{
-  biometric.cancel();bind.hidden=confirm.hidden=cancel.hidden=true;list.replaceChildren();
+  canBind=false;biometric.cancel();bind.hidden=confirm.hidden=cancel.hidden=true;list.replaceChildren();
   const result=await call('list'),rows=result?.devices;
   if(result?.state!=='ok'||typeof result.current_linked!=='boolean'||typeof result.original_current!=='boolean'||!Array.isArray(rows)||rows.some(row=>!isId(row?.id)))throw Error('devices_unavailable');
   if(result.original_current)list.append(node('li','Este aparelho é a sessão original da conexão.'));
@@ -240,16 +242,17 @@ export async function mountSchedulingDevices(root,{connectionId,rpc,deviceBiomet
    list.append(item);
   }
   status.textContent=result.current_linked?'Este aparelho está vinculado à conexão.':'Vincule este aparelho usando sua biometria cadastrada. Isso não autoriza campanhas.';
-  bind.hidden=result.current_linked;
+  canBind=!result.current_linked;bind.hidden=!canBind;
  };
  let busy=false;
  const run=async task=>{
   if(busy||!active())return;busy=true;for(const b of [bind,confirm,cancel,refreshButton])b.disabled=true;
   try{await task();}
-  catch(error){if(active()){biometric.cancel();confirm.hidden=cancel.hidden=true;bind.hidden=false;status.textContent=error.message==='devices_not_installed'?'Vinculação ainda não disponível no servidor.':'Não foi possível confirmar o vínculo. Atualize os dispositivos antes de tentar novamente.';}}
+  catch(error){if(active()){biometric.cancel();canBind=false;bind.hidden=confirm.hidden=cancel.hidden=true;status.textContent=error.message==='devices_not_installed'?'Vinculação ainda não disponível no servidor.':'Não foi possível confirmar o vínculo. Atualize os dispositivos antes de tentar novamente.';}}
   finally{busy=false;for(const b of [bind,confirm,cancel,refreshButton])b.disabled=false;}
  };
  bind.onclick=()=>run(async()=>{
+  if(!canBind)return;
   if(!window.confirm('Vincular este aparelho à conexão selecionada? Nenhuma campanha será autorizada.'))return;
   const state=await biometric.prepare();if(!active())return;
   if(state==='already_linked'){await refresh();return;}

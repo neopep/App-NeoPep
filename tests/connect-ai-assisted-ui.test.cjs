@@ -3,8 +3,8 @@ const {parseHTML}=require('linkedom');
 const uid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const load=()=>import('../dist/admin/assisted-schedule-admin.mjs');
 test('review: native single and batch and fail closed on other actions',async()=>{
- const {reviewLines}=await load();const a={action:'schedule',publication_id:uid(1),title:'Fixture',revision:1,planned_local:'2026-12-05T10:00',destinations:['Grupo'],messages:['Legenda']};const b={...a,action:'app_schedule',settings:{audience:'all'},blocks:[{type:'text',text:'Fixture'}]};
- assert.equal(reviewLines(a)[0].date,a.planned_local);assert.deepEqual(reviewLines({publications:[a,b]}).map(x=>x.title),['Fixture','Fixture']);assert.throws(()=>reviewLines({...a,action:'publish'}));assert.throws(()=>reviewLines({...a,planned_local:null}));
+ const {reviewLines}=await load();const a={action:'schedule',publication_id:uid(1),title:'Fixture',revision:1,planned_local:'2026-12-05T10:00',destinations:['Grupo'],messages:['Legenda']};const b={...a,publication_id:uid(2),action:'app_schedule',settings:{audience:'all'},blocks:[{type:'text',text:'Fixture'}]};
+ assert.equal(reviewLines(a)[0].date,a.planned_local);assert.deepEqual(reviewLines({publications:[a,b]}).map(x=>x.title),['Fixture','Fixture']);assert.throws(()=>reviewLines({publications:[a,a]}),/invalid_review/);assert.throws(()=>reviewLines({...a,action:'publish'}));assert.throws(()=>reviewLines({...a,planned_local:null}));
 });
 test('browser adapter: no TOTP or mutation when disabled, identity changes stop calls',async()=>{
  const {assistedBrowserCallbacks}=await load();let valid=true,calls=0,challenge=0;const client={auth:{getSession:async()=>({data:{session:{user:{id:uid(1)}}}}),mfa:{listFactors:async()=>({data:{totp:[{id:uid(2),status:'verified'}]}}),challengeAndVerify:async()=>{challenge++;return{}}}},rpc:async()=>{calls++;return{data:[]}}};
