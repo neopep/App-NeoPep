@@ -53,6 +53,33 @@ function validateConnectAIReturn(target, redirect) {
  if(actual.href!==expected.href)fail();
  return redirect;
 }
+// Bind MFA setup to a verified, recent sign-in in this browser.
+async function accountSecurityContext(){
+ const sdk=need(),accountId=user.id,version=identityVersion;
+ const current=()=>version===identityVersion&&user?.id===accountId;
+ const {session}=ok(await sdk.auth.getSession());
+ const verified=async active=>{
+  const {claims}=ok(await sdk.auth.getClaims(active.access_token));
+  return claims;
+ };
+ const initial=session&&await verified(session);
+ const sessionId=initial?.session_id;
+ const requireRecent=async()=>{
+  const {session:active}=ok(await sdk.auth.getSession());
+  if(!current()||active?.user?.id!==accountId||!sessionId)return false;
+  const claims=await verified(active);
+  const now=Math.floor(Date.now()/1000);
+  return current()&&claims?.sub===accountId&&claims.session_id===sessionId&&
+   Array.isArray(claims.amr)&&claims.amr.some(({method,timestamp})=>
+    ['password','oauth','otp'].includes(method)&&Number.isInteger(timestamp)&&timestamp<=now&&now-timestamp<=300);
+ };
+ const sameSession=async active=>{
+  if(!current()||!sessionId||active?.user?.id!==accountId)return false;
+  const claims=await verified(active);
+  return current()&&claims?.sub===accountId&&claims.session_id===sessionId;
+ };
+ return {sdk,accountId,current,requireRecent,sameSession};
+}
 const api={configured,connectTestEnabled:connectEnabled,
  get connectAIAvailable(){return Boolean(connectAIHost())},
  async verifyConnectAISchedulingAdmin(){
@@ -75,13 +102,38 @@ const api={configured,connectTestEnabled:connectEnabled,
   return null;
  },
  get assistedScheduleAvailable(){return official&&config.assistedNativeScheduling===true&&Boolean(connectAIHost());},
+ async accountAuthenticator(){
+  const {sdk,accountId,current,requireRecent,sameSession}=await accountSecurityContext();
+  const {assistedBrowserCallbacks}=await import('../dist/admin/assisted-schedule-admin.mjs');
+  return assistedBrowserCallbacks({client:sdk,accountId,current,requireRecent,sameSession}).authenticator;
+ },
+ async schedulingDevicesBrowser(){
+  if(!api.assistedScheduleAvailable||!await api.verifyConnectAISchedulingAdmin())
+   throw Error('browser_session_unlinked');
+  const {sdk,accountId,current,requireRecent,sameSession}=await accountSecurityContext();
+  const {assistedBrowserCallbacks}=await import('../dist/admin/assisted-schedule-admin.mjs');
+  const {challengeTotp}=assistedBrowserCallbacks({client:sdk,accountId,current,requireRecent,sameSession,enabled:true,
+   askCode:()=>window.prompt('Digite o código atual do autenticador.')?.trim()});
+  return {requireRecent,challengeTotp,async rpc(phase,connectionId,id){
+   const version=identityVersion;
+   const uuid=/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+   if(!current()||!uuid.test(connectionId)||!['list','arm','confirm','revoke'].includes(phase)||
+      (['confirm','revoke'].includes(phase)&&!uuid.test(id)))throw Error('browser_account_changed');
+   if(!await sameSession(ok(await sdk.auth.getSession()).session))throw Error('browser_account_changed');
+   const response=await sdk.rpc('neo_campaign_scheduling_devices_v1',{
+    p_phase:phase,p_data:{connection_id:connectionId,...(id?{id}:{})}
+   });
+   if(!current()||version!==identityVersion)throw Error('browser_account_changed');
+   return response;
+  }};
+ },
  async assistedScheduleBrowser(){
   if(!api.assistedScheduleAvailable||!await api.verifyConnectAISchedulingAdmin())throw Error('Agendamento assistido indisponível.');
-  const sdk=need(),accountId=user?.id,version=identityVersion;
+  const {sdk,accountId,current:sessionCurrent,requireRecent,sameSession}=await accountSecurityContext();
   const {assistedBrowserCallbacks}=await import('../dist/admin/assisted-schedule-admin.mjs');
-  const current=()=>version===identityVersion&&user?.id===accountId&&api.assistedScheduleAvailable;
+  const current=()=>sessionCurrent()&&api.assistedScheduleAvailable;
   if(!current())throw Error('A conta mudou.');
-  return assistedBrowserCallbacks({client:sdk,accountId,current,enabled:config.assistedNativeSchedulingEnabled===true,
+  return assistedBrowserCallbacks({client:sdk,accountId,current,requireRecent,sameSession,enabled:config.assistedNativeSchedulingEnabled===true,
    listCampaigns:async(channel,offset)=>{if(!current())throw Error('A conta mudou.');return api.campaignCentral(channel==='app'?'app_list':'list',{channel,offset});},
    askCode:()=>window.prompt('Confirme esta operação com o código atual do autenticador.')?.trim()});
  },

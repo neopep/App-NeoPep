@@ -13,9 +13,9 @@ test('uses SDK enrollment, requires initial verification and fences account chan
   }
  };
  const api=assistedBrowserCallbacks({client:{auth:{mfa,getSession:async()=>({data:{session:{user:{id:'owner'}}}})}},
-  enabled:true,accountId:'owner',current:()=>current,askCode:()=> '123456'});
+  enabled:true,requireRecent:async()=>true,accountId:'owner',current:()=>current,askCode:()=> '123456'});
  await assert.rejects(api.challengeTotp(),/browser_totp_missing/);
- assert.match(await api.authenticator.begin(),/^data:image\/svg\+xml;charset=utf-8,/);
+ assert.match((await api.authenticator.begin()).qr,/^data:image\/svg\+xml;charset=utf-8,/);
  await assert.rejects(api.authenticator.begin(),/totp_setup_pending/);
  await assert.rejects(api.authenticator.confirm('000000'),/browser_totp_invalid/);
  assert.equal(await api.authenticator.status(),false);
@@ -25,4 +25,15 @@ test('uses SDK enrollment, requires initial verification and fences account chan
  current=false;
  await assert.rejects(api.challengeTotp(),/browser_account_changed/);
  assert.equal(verifications,2);
+});
+
+test('initial enrollment refuses stale sign-in before calling SDK mutation',async()=>{
+ const {assistedBrowserCallbacks}=await import('../dist/admin/assisted-schedule-admin.mjs');
+ let called=0;
+ const api=assistedBrowserCallbacks({accountId:'owner',current:()=>true,requireRecent:async()=>false,
+  client:{auth:{getSession:async()=>({data:{session:{user:{id:'owner'}}}}),mfa:{
+   listFactors:async()=>({data:{totp:[]}}),enroll:async()=>{called++;}
+  }}}});
+ await assert.rejects(api.authenticator.begin(),/browser_reauth_required/);
+ assert.equal(called,0);
 });

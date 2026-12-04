@@ -33,9 +33,9 @@ test('seções de agendamento independem da lista de conexões e verificam acess
  assert.match(ui,/<details data-connect-ai-autonomous>/);
  assert.match(ui,/cloud.verifyConnectAISchedulingAdmin\(\)/);
  assert.match(ui,/eligible.length===1/);
- assert.match(ui,/assisted-schedule-admin\.mjs\?v=assisted-totp-1/);
- assert.match(fs.readFileSync('dist/admin/index.html','utf8'),/admin-connect-ai\.js\?v=connect-ai-assisted-totp-1/);
- assert.match(fs.readFileSync('dist/sw.js','utf8'),/assisted-totp-1/);
+ assert.match(ui,/assisted-schedule-admin\.mjs\?v=account-security-1/);
+ assert.match(fs.readFileSync('dist/admin/index.html','utf8'),/admin-connect-ai\.js\?v=connect-ai-account-security-1/);
+ assert.match(fs.readFileSync('dist/sw.js','utf8'),/account-security-1/);
  const cloud=fs.readFileSync('src/cloud.js','utf8');
  assert.match(cloud,/const allowed=ok\(await sdk.rpc\('neo_admin_access'\)\)/);
  assert.doesNotMatch(cloud.match(/get assistedScheduleAvailable[^\n]+/)[0],/isAdmin/);

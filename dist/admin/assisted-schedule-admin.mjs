@@ -4,6 +4,7 @@ const node=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)
 const button=(text)=>{const b=node('button',text);b.type='button';b.className='secondary';return b;};
 const option=(value,label)=>{const e=node('option',label);e.value=value;return e;};
 const messages={
+ browser_reauth_required:'Entre novamente na conta para cadastrar o autenticador.',
  browser_totp_missing:'Cadastre um autenticador e reinicie a confirmação.',
  browser_totp_invalid:'Código inválido ou vencido. Use o código atual.',
  browser_session_expired:'Sua sessão expirou. Entre novamente.',
@@ -97,12 +98,12 @@ export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,authenti
  void load(true);void grantRows().catch(()=>{status.textContent='Autorizações indisponíveis.';});
  return ()=>root.remove();
 }
-export function assistedBrowserCallbacks({client,accountId,current,listCampaigns,askCode,enabled=false}){
+export function assistedBrowserCallbacks({client,accountId,current,listCampaigns,askCode,requireRecent,sameSession,enabled=false}){
  const guard=async()=>{
   if(!current())throw Error('browser_account_changed');
   const {data,error}=await client.auth.getSession();
   if(error||!data?.session)throw authError(error,'browser_session_expired');
-  if(!current()||data.session.user?.id!==accountId)throw Error('browser_account_changed');
+  if(!current()||data.session.user?.id!==accountId||(sameSession&&!await sameSession(data.session)))throw Error('browser_account_changed');
  };
  const mfa=client.auth.mfa;
  const factors=async()=>{
@@ -120,7 +121,7 @@ export function assistedBrowserCallbacks({client,accountId,current,listCampaigns
   if(error)throw authError(error,'browser_totp_invalid');
   return true;
  };
- let pendingId=null, enrolling=false;
+ let pendingId=null, enrolling=false, changing=false;
  const authenticator={
   async status(){return (await factors()).totp?.some(x=>x.status==='verified')===true;},
   async begin(){
@@ -128,21 +129,25 @@ export function assistedBrowserCallbacks({client,accountId,current,listCampaigns
    enrolling=true;
    try{
     if(await authenticator.status())throw Error('totp_already_registered');
+    if(typeof requireRecent!=='function'||await requireRecent()!==true)throw Error('browser_reauth_required');
+    await guard();
     const {data,error}=await mfa.enroll({factorType:'totp',friendlyName:'NeoPep'});
     await guard();
     if(error||!data?.id||typeof data.totp?.qr_code!=='string'||
        !data.totp.qr_code.startsWith('data:image/svg+xml;utf-8,'))throw authError(error,'totp_setup_failed');
     pendingId=data.id;
     const svg=data.totp.qr_code.slice('data:image/svg+xml;utf-8,'.length);
-    return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+    return {qr:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg),
+     manual:/^[A-Z2-7]{16,128}$/.test(data.totp.secret||'')?data.totp.secret:null};
    }finally{enrolling=false;}
   },
   async confirm(code){
-   if(!pendingId)throw Error('totp_setup_required');
-   await verify(pendingId,code);
-   pendingId=null;
+   if(!pendingId||changing)throw Error('totp_setup_required');
+   changing=true;
+   try{await verify(pendingId,code);pendingId=null;}finally{changing=false;}
   },
   async cancel(){
+   if(changing)throw Error('totp_setup_pending');
    if(!pendingId)return;
    const id=pendingId;
    await guard();
@@ -171,14 +176,15 @@ export function mountAuthenticator(container,authenticator){
  const panel=node('details'),heading=node('summary','Autenticador'),status=node('p');
  const start=button('Cadastrar autenticador'),setup=node('form'),qr=node('img');
  const code=node('input'),label=node('label','Código de 6 dígitos'),confirm=node('button','Verificar cadastro');
- const cancel=button('Cancelar cadastro');
+ const cancel=button('Cancelar cadastro'),manual=node('details'),key=node('code');
+ manual.append(node('summary','Configurar manualmente neste aparelho'),node('p','No autenticador, adicione uma chave do tipo baseada no tempo.'),key);
  let busy=false;
  status.setAttribute('role','status');qr.alt='QR Code para cadastrar o NeoPep no autenticador';
  qr.width=200;qr.height=200;
  code.inputMode='numeric';code.autocomplete='one-time-code';code.maxLength=6;code.required=true;
- label.append(code);setup.append(qr,label,confirm,cancel);setup.hidden=true;
+ label.append(code);setup.append(qr,manual,label,confirm,cancel);setup.hidden=true;
  panel.append(heading,status,start,setup);container.append(panel);
- const clear=()=>{qr.removeAttribute('src');code.value='';setup.hidden=true;};
+ const clear=()=>{qr.removeAttribute('src');key.textContent='';manual.open=false;code.value='';setup.hidden=true;};
  const action=async(fn)=>{
   if(busy||!panel.isConnected)return;
   busy=true;start.disabled=confirm.disabled=cancel.disabled=true;
@@ -189,16 +195,72 @@ export function mountAuthenticator(container,authenticator){
  start.onclick=()=>action(async()=>{
   if(!setup.hidden)return;
   if(await authenticator.status()){status.textContent='Autenticador verificado.';start.hidden=true;return;}
-  const url=await authenticator.begin();
+  const enrollment=await authenticator.begin();
   if(!panel.isConnected)return;
-  qr.src=url;setup.hidden=false;start.hidden=true;
+  qr.src=enrollment.qr;manual.hidden=!enrollment.manual;key.textContent=enrollment.manual||'';setup.hidden=false;start.hidden=true;
   status.textContent='Escaneie o QR Code com seu aplicativo autenticador e digite o código atual.';
   code.focus();
  });
  setup.onsubmit=event=>{event.preventDefault();const entered=code.value.trim();code.value='';
   return action(async()=>{await authenticator.confirm(entered);clear();status.textContent='Autenticador verificado. Reinicie a operação para confirmar com um novo código.';});};
  cancel.onclick=()=>action(async()=>{clear();start.hidden=false;await authenticator.cancel();status.textContent='Cadastro cancelado.';});
+ panel.addEventListener('toggle',()=>{
+  if(!panel.open&&!setup.hidden&&!busy)void cancel.onclick();
+ });
  return ()=>{clear();panel.remove();};
 }
 
 export {reviewLines};
+
+export async function mountSchedulingDevices(root,{connectionId,rpc,requireRecent,challengeTotp}){
+ const status=node('p'),list=node('ul'),bind=button('Vincular este navegador');
+ status.setAttribute('role','status');bind.hidden=true;
+ root.replaceChildren(status,list,bind);
+ const active=()=>root.isConnected&&status.parentElement===root;
+ const call=async(phase,id)=>{
+  if(!active())throw Error('browser_account_changed');
+  const {data,error}=await rpc(phase,connectionId,id);
+  if(!active())throw Error('browser_account_changed');
+  if(error)throw authError(error,error.code==='PGRST202'?'devices_not_installed':'devices_unavailable');
+  return data;
+ };
+ const refresh=async()=>{
+  bind.hidden=true;list.replaceChildren();
+  const result=await call('list');
+  const rows=Array.isArray(result)?result:result?.devices;
+  if(!Array.isArray(rows)||rows.some(row=>!isId(row?.id)))throw Error('devices_unavailable');
+  for(const row of rows){
+   const item=node('li',typeof row.label==='string'?row.label:'Navegador vinculado');
+   if(!row.revoked_at){
+    const revoke=button('Revogar vínculo');
+    revoke.onclick=()=>run(async()=>{
+     if(!window.confirm('Revogar o vínculo deste navegador?'))return;
+     await call('revoke',row.id);await refresh();
+    });
+    item.append(revoke);
+   }
+   list.append(item);
+  }
+  status.textContent=rows.length?'Vínculos da conexão.':'Nenhum vínculo adicional.';
+  bind.hidden=false;
+ };
+ let busy=false;
+ const run=async task=>{
+  if(busy||!active())return;
+  busy=true;bind.disabled=true;
+  try{await task();}
+  catch(error){if(active())status.textContent=errorMessage(error,error.message==='devices_not_installed'
+   ?'A vinculação de dispositivos ainda não está disponível nesta versão do servidor.'
+   :'Não foi possível confirmar a operação. Consulte os dispositivos antes de tentar novamente.');}
+  finally{busy=false;bind.disabled=false;}
+ };
+ bind.onclick=()=>run(async()=>{
+  if(!window.confirm('Vincular este navegador à conexão existente?'))return;
+  if(await requireRecent()!==true)throw Error('browser_reauth_required');
+  const armed=await call('arm');
+  if(armed?.state!=='armed'||!isId(armed.id)||armed.connection_id!==connectionId)throw Error('devices_unavailable');
+  if(await challengeTotp()!==true||!active())return;
+  await call('confirm',armed.id);await refresh();
+ });
+ await run(refresh);
+}

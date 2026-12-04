@@ -78,6 +78,21 @@ window.NeoAdminConnectAI=(()=>{
       button.textContent='Revogar';
       button.addEventListener('click',()=>{if(window.confirm('Revogar esta conexão?'))void refresh(row.id);});
       item.append(button);
+      if(scopes.includes('campaigns:publish')&&cloud.assistedScheduleAvailable&&typeof cloud.schedulingDevicesBrowser==='function'){
+       const devices=document.createElement('details'),summary=document.createElement('summary');
+       const body=document.createElement('div');
+       summary.textContent='Dispositivos de agendamento';
+       devices.append(summary,body);item.append(devices);
+       devices.addEventListener('toggle',async()=>{
+        if(!devices.open)return;
+        body.textContent='Consultando dispositivos…';
+        try{
+         const {mountSchedulingDevices}=await import('./assisted-schedule-admin.mjs?v=account-security-1');
+         const callbacks=await cloud.schedulingDevicesBrowser();
+         if(devices.open&&body.isConnected)await mountSchedulingDevices(body,{...callbacks,connectionId:row.id});
+        }catch{if(body.isConnected)body.textContent='Não foi possível consultar dispositivos nesta sessão.';}
+       });
+      }
      }
      list.append(item);
     }
@@ -146,7 +161,7 @@ window.NeoAdminConnectAI=(()=>{
       controls.replaceChildren();
       if(!choice)return;
       try{
-       const {mountAssistedScheduleAdmin}=await import('./assisted-schedule-admin.mjs?v=assisted-totp-1');
+       const {mountAssistedScheduleAdmin}=await import('./assisted-schedule-admin.mjs?v=account-security-1');
        const browser=await cloud.assistedScheduleBrowser();
        if(current()&&select.value===choice.id)mountAssistedScheduleAdmin(controls,{...browser,connectionId:choice.id,allowApp:choice.app});
       }catch{if(current())status.textContent='Não foi possível carregar o painel. Abra o NeoPep online e atualize a página.';}
