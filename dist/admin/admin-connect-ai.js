@@ -146,7 +146,7 @@ window.NeoAdminConnectAI=(()=>{
       controls.replaceChildren();
       if(!choice)return;
       try{
-       const {mountAssistedScheduleAdmin}=await import('./assisted-schedule-admin.mjs?v=assisted-status-1');
+       const {mountAssistedScheduleAdmin}=await import('./assisted-schedule-admin.mjs?v=assisted-totp-1');
        const browser=await cloud.assistedScheduleBrowser();
        if(current()&&select.value===choice.id)mountAssistedScheduleAdmin(controls,{...browser,connectionId:choice.id,allowApp:choice.app});
       }catch{if(current())status.textContent='Não foi possível carregar o painel. Abra o NeoPep online e atualize a página.';}

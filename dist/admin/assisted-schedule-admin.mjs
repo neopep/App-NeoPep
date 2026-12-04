@@ -3,12 +3,31 @@ const isId=x=>typeof x==='string'&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
 const node=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
 const button=(text)=>{const b=node('button',text);b.type='button';b.className='secondary';return b;};
 const option=(value,label)=>{const e=node('option',label);e.value=value;return e;};
+const messages={
+ browser_totp_missing:'Cadastre um autenticador e reinicie a confirmação.',
+ browser_totp_invalid:'Código inválido ou vencido. Use o código atual.',
+ browser_session_expired:'Sua sessão expirou. Entre novamente.',
+ browser_session_renewing:'A sessão está sendo renovada. Aguarde e tente novamente.',
+ browser_session_unlinked:'Este navegador precisa ser vinculado à conexão antes de continuar.',
+ browser_account_changed:'A conta mudou. Abra o painel novamente.'
+};
+const errorMessage=(error,fallback)=>Object.hasOwn(messages,error?.message)?messages[error.message]:fallback;
+function authError(error,fallback){
+ const code=error?.code||error?.message;
+ if(['session_not_found','refresh_token_not_found','refresh_token_already_used','bad_jwt','jwt_expired'].includes(code))
+  return Error('browser_session_expired');
+ if(['session_renewing','refresh_in_progress','dedicated_session_renewing'].includes(code))
+  return Error('browser_session_renewing');
+ if(['browser_required','browser_not_linked','session_not_linked'].includes(code))
+  return Error('browser_session_unlinked');
+ return Error(fallback);
+}
 function reviewLines(preview){
  const rows=Array.isArray(preview?.publications)?preview.publications:[preview];
  if(!rows.length||rows.some(x=>!x||!['schedule','app_schedule'].includes(x.action)||!x.planned_local||!isId(x.publication_id)))throw Error('invalid_review');
  return rows.map(x=>({title:x.title||'Publicação',date:x.planned_local,revision:x.revision,details: x.action==='app_schedule'?{configuracao:x.settings,conteudo:x.blocks}: {destinos:x.destinations,conteudo:x.messages}}));
 }
-export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,listCampaigns,connectionId,enabled=false,allowApp=true}){
+export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,authenticator,listCampaigns,connectionId,enabled=false,allowApp=true}){
  if(!isId(connectionId))throw Error('invalid_connection');
  const root=node('section');root.className='monitor-block';
  root.append(node('h3','Agendamento assistido'),node('p','Autorize a IA a preparar o agendamento de uma campanha por até 1 hora. A confirmação continua no NeoPep, com revisão e autenticador.'));
@@ -20,13 +39,14 @@ export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,listCamp
  grant.type='submit';grant.disabled=true;campaign.required=true;
  const label=(text,control)=>{const l=node('label',text);l.append(control);return l;};
  form.append(label('Canal',channel),label('Campanha',campaign),more,grant);root.append(form,status,list);container.append(root);
+ if(authenticator)mountAuthenticator(root,authenticator);
  let offset=0,epoch=0,loading=false,grantBusy=false;const selected=new Map();
  const active=()=>root.isConnected;
  const call=async(phase,data={},connection=true)=>{
   if(!active())throw Error('detached');
   if(!enabled&&phase!=='list')throw Error('assisted_disabled');
   const {data:value,error}=await rpc('neo_campaign_assisted_native_v1',{p_phase:phase,p_data:connection?{connection_id:connectionId,...data}:data});
-  if(error||!active())throw Error('assisted_request_failed');return value;
+  if(error||!active())throw authError(error,'assisted_request_failed');return value;
  };
  async function load(reset=false){
   if(loading&&!reset)return;const token=++epoch;loading=true;more.disabled=true;grant.disabled=true;
@@ -59,7 +79,7 @@ export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,listCamp
     const setBusy=value=>{reviewBusy=value;read.disabled=check.disabled=confirm.disabled=request.disabled=value;};
     read.onclick=async()=>{if(reviewBusy)return;clear();setBusy(true);try{const keys=args(),preview=await call('review',keys,false);const lines=reviewLines(preview);for(const x of lines){const card=node('article');card.append(node('h4',x.title),node('p','Data e horário: '+x.date.replace('T',' ')+' (Brasília)'),node('p','Revisão: '+String(x.revision??'')),node('pre',JSON.stringify(x.details,null,2)));out.append(card);}reviewed=keys;confirm.hidden=false;}catch{status.textContent='Não foi possível revisar. Confira o ID e a validade da proposta.';}finally{setBusy(false);}};
     check.onclick=async()=>{if(reviewBusy)return;clear();setBusy(true);try{const value=await call('status_browser',args(),false);out.append(node('pre',JSON.stringify(value,null,2)));}catch{status.textContent='Recibo indisponível.';}finally{setBusy(false);}};
-    confirm.onclick=async()=>{if(reviewBusy||!reviewed)return;const keys=reviewed;if(!window.confirm('Confirmar o agendamento exatamente como exibido?'))return;setBusy(true);try{const armed=await call('arm',keys,false);if(armed?.state!=='armed')throw Error('not_armed');if(await challengeTotp()!==true)return;const receipt=await call('confirm',keys,false);clear();out.append(node('pre',JSON.stringify(receipt,null,2)));status.textContent='Confira o recibo do agendamento.';}catch{status.textContent='Não foi possível confirmar o resultado. Consulte o recibo antes de repetir.';clear();}finally{setBusy(false);}};
+    confirm.onclick=async()=>{if(reviewBusy||!reviewed)return;const keys=reviewed;if(!window.confirm('Confirmar o agendamento exatamente como exibido?'))return;setBusy(true);try{if(authenticator&&!await authenticator.status())throw Error('browser_totp_missing');const armed=await call('arm',keys,false);if(armed?.state!=='armed')throw Error('not_armed');if(await challengeTotp()!==true)return;const receipt=await call('confirm',keys,false);clear();out.append(node('pre',JSON.stringify(receipt,null,2)));status.textContent='Confira o recibo do agendamento.';}catch(error){status.textContent=errorMessage(error,'Não foi possível confirmar o resultado. Consulte o recibo antes de repetir.');clear();}finally{setBusy(false);}};
     review.append(summary,label('Solicitação',request),read,check,out,confirm);item.append(copy,revoke,review);
    }return item;
   }));
@@ -69,8 +89,8 @@ export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,listCamp
   const chosen={channel:channel.value,campaign_id:campaign.value};const name=selected.get(chosen.campaign_id);
   if(!window.confirm('Autorizar preparação por 1 hora para '+name+'? Nenhuma publicação será disparada.'))return;
   grantBusy=true;grant.disabled=channel.disabled=campaign.disabled=more.disabled=true;
-  try{const armed=await call('grant_arm',chosen);if(armed?.campaign_id!==chosen.campaign_id||armed.channel!==chosen.channel||armed.connection_id!==connectionId||!isId(armed.id))throw Error('grant_mismatch');if(await challengeTotp()!==true)return;const issued=await call('grant_confirm',{id:armed.id});status.textContent=issued?.state==='active'?'Autorização criada. Copie o identificador na lista.':'Autorização não está ativa.';await grantRows();}
-  catch{status.textContent='Não foi possível confirmar a autorização. Confira a lista antes de tentar novamente.';}
+  try{if(authenticator&&!await authenticator.status())throw Error('browser_totp_missing');const armed=await call('grant_arm',chosen);if(armed?.campaign_id!==chosen.campaign_id||armed.channel!==chosen.channel||armed.connection_id!==connectionId||!isId(armed.id))throw Error('grant_mismatch');if(await challengeTotp()!==true)return;const issued=await call('grant_confirm',{id:armed.id});status.textContent=issued?.state==='active'?'Autorização criada. Copie o identificador na lista.':'Autorização não está ativa.';await grantRows();}
+  catch(error){status.textContent=errorMessage(error,'Não foi possível confirmar a autorização. Confira a lista antes de tentar novamente.');}
   finally{grantBusy=false;channel.disabled=campaign.disabled=more.disabled=false;grant.disabled=!enabled||loading||!selected.has(campaign.value);}
  };
  const refresh=button('Atualizar autorizações');refresh.onclick=()=>{void grantRows().catch(()=>{status.textContent='Autorizações indisponíveis.';});};root.append(refresh);
@@ -78,13 +98,107 @@ export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,listCamp
  return ()=>root.remove();
 }
 export function assistedBrowserCallbacks({client,accountId,current,listCampaigns,askCode,enabled=false}){
- const sameAccount=async()=>{if(!current())return false;const {data,error}=await client.auth.getSession();return !error&&current()&&data.session?.user?.id===accountId;};
- const guard=async()=>{if(!await sameAccount())throw Error('browser_account_changed');};
+ const guard=async()=>{
+  if(!current())throw Error('browser_account_changed');
+  const {data,error}=await client.auth.getSession();
+  if(error||!data?.session)throw authError(error,'browser_session_expired');
+  if(!current()||data.session.user?.id!==accountId)throw Error('browser_account_changed');
+ };
+ const mfa=client.auth.mfa;
+ const factors=async()=>{
+  await guard();
+  const {data,error}=await mfa.listFactors();
+  await guard();
+  if(error)throw authError(error,'browser_totp_unavailable');
+  return data;
+ };
+ const verify=async(factorId,code)=>{
+  if(!/^\d{6}$/.test(code))throw Error('browser_totp_invalid');
+  await guard();
+  const {error}=await mfa.challengeAndVerify({factorId,code});
+  await guard();
+  if(error)throw authError(error,'browser_totp_invalid');
+  return true;
+ };
+ let pendingId=null, enrolling=false;
+ const authenticator={
+  async status(){return (await factors()).totp?.some(x=>x.status==='verified')===true;},
+  async begin(){
+   if(enrolling||pendingId)throw Error('totp_setup_pending');
+   enrolling=true;
+   try{
+    if(await authenticator.status())throw Error('totp_already_registered');
+    const {data,error}=await mfa.enroll({factorType:'totp',friendlyName:'NeoPep'});
+    await guard();
+    if(error||!data?.id||typeof data.totp?.qr_code!=='string'||
+       !data.totp.qr_code.startsWith('data:image/svg+xml;utf-8,'))throw authError(error,'totp_setup_failed');
+    pendingId=data.id;
+    const svg=data.totp.qr_code.slice('data:image/svg+xml;utf-8,'.length);
+    return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+   }finally{enrolling=false;}
+  },
+  async confirm(code){
+   if(!pendingId)throw Error('totp_setup_required');
+   await verify(pendingId,code);
+   pendingId=null;
+  },
+  async cancel(){
+   if(!pendingId)return;
+   const id=pendingId;
+   await guard();
+   const data=await factors();
+   if(data.all?.some(x=>x.id===id&&x.status==='unverified')){
+    const result=await mfa.unenroll({factorId:id});
+    if(result.error)throw authError(result.error,'totp_setup_failed');
+   }
+   pendingId=null;
+  }
+ };
  return {
-  enabled,
+  enabled,authenticator,
   async rpc(name,args){if(name!=='neo_campaign_assisted_native_v1'||(!enabled&&args?.p_phase!=='list'))throw Error('invalid_rpc');await guard();const result=await client.rpc(name,args);await guard();return result;},
   async listCampaigns(channel,offset){await guard();if(!['app','whatsapp'].includes(channel)||!Number.isSafeInteger(offset)||offset<0)throw Error('invalid_list');const result=await listCampaigns(channel,offset);await guard();return result;},
-  async challengeTotp(){if(!enabled)throw Error('assisted_disabled');await guard();const {data,error}=await client.auth.mfa.listFactors();const factor=!error&&data?.totp?.find(x=>x.status==='verified');if(!factor)throw Error('browser_totp_unavailable');const code=await askCode();if(!code)return false;if(!/^\d{6}$/.test(code))throw Error('browser_totp_invalid');await guard();const {error:failure}=await client.auth.mfa.challengeAndVerify({factorId:factor.id,code});if(failure)throw Error('browser_totp_invalid');await guard();return true;}
+  async challengeTotp(){
+   if(!enabled)throw Error('assisted_disabled');
+   const factor=(await factors()).totp?.find(x=>x.status==='verified');
+   if(!factor)throw Error('browser_totp_missing');
+   const code=await askCode();
+   return code?verify(factor.id,code):false;
+  }
  };
 }
+export function mountAuthenticator(container,authenticator){
+ const panel=node('details'),heading=node('summary','Autenticador'),status=node('p');
+ const start=button('Cadastrar autenticador'),setup=node('form'),qr=node('img');
+ const code=node('input'),label=node('label','Código de 6 dígitos'),confirm=node('button','Verificar cadastro');
+ const cancel=button('Cancelar cadastro');
+ let busy=false;
+ status.setAttribute('role','status');qr.alt='QR Code para cadastrar o NeoPep no autenticador';
+ qr.width=200;qr.height=200;
+ code.inputMode='numeric';code.autocomplete='one-time-code';code.maxLength=6;code.required=true;
+ label.append(code);setup.append(qr,label,confirm,cancel);setup.hidden=true;
+ panel.append(heading,status,start,setup);container.append(panel);
+ const clear=()=>{qr.removeAttribute('src');code.value='';setup.hidden=true;};
+ const action=async(fn)=>{
+  if(busy||!panel.isConnected)return;
+  busy=true;start.disabled=confirm.disabled=cancel.disabled=true;
+  try{await fn();}
+  catch(error){status.textContent=errorMessage(error,'Não foi possível concluir o cadastro. Confira o autenticador e tente novamente.');}
+  finally{busy=false;start.disabled=confirm.disabled=cancel.disabled=false;}
+ };
+ start.onclick=()=>action(async()=>{
+  if(!setup.hidden)return;
+  if(await authenticator.status()){status.textContent='Autenticador verificado.';start.hidden=true;return;}
+  const url=await authenticator.begin();
+  if(!panel.isConnected)return;
+  qr.src=url;setup.hidden=false;start.hidden=true;
+  status.textContent='Escaneie o QR Code com seu aplicativo autenticador e digite o código atual.';
+  code.focus();
+ });
+ setup.onsubmit=event=>{event.preventDefault();const entered=code.value.trim();code.value='';
+  return action(async()=>{await authenticator.confirm(entered);clear();status.textContent='Autenticador verificado. Reinicie a operação para confirmar com um novo código.';});};
+ cancel.onclick=()=>action(async()=>{clear();start.hidden=false;await authenticator.cancel();status.textContent='Cadastro cancelado.';});
+ return ()=>{clear();panel.remove();};
+}
+
 export {reviewLines};

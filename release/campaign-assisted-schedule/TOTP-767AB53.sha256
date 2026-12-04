@@ -1,0 +1,6 @@
+8c4983e37bb13663088e28641ed1603b0e6f0555144de0a4919c6e1f5788bc88  dist/admin/assisted-schedule-admin.mjs
+051c9339750d039d50ce62af82be824cc5b29483a9c7ffcb85bd33fa437587a7  dist/admin/admin-connect-ai.js
+2e2c078d6523be09522b7073f9f2362ae86192a10037a936ae173239d1423281  dist/admin/index.html
+11cbb87e3777ae165291a662a4c5a1598fdbd340c0b1a84805d51dccbc64a08e  dist/sw.js
+672c6af75ec7d3830b0c4229e941df8fc17c0b2711c0a4a5d111ad5ef7d8fd4d  tests/connect-ai-assisted-ui.test.cjs
+d3a1116067f0b6f8b5d8f276604578862cf4176c7e71ad900f2abfbae9982006  tests/connect-ai-totp-enrollment.test.cjs
