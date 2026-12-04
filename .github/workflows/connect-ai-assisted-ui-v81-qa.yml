@@ -2,7 +2,7 @@ name: Homologacao interface assistida v81
 on:
   push:
     branches:
-      - homologacao/connect-ai-assisted-ui-v81-20261204
+      - homologacao/connect-ai-assisted-activation-v81-20261204
 permissions:
   contents: read
 jobs:
