@@ -1,0 +1,7 @@
+8faa676f190b02e200ec42a6b32386260b09cd99605cd208c736dcce2747c75e  release/connect-ai/central-20261201/resume-storage-upload.mjs
+8edc8bf3d0cc925a2e29ba0188ed269449c7b4c5ffcb082d0e66a5065ea08a17  release/connect-ai/central-20261201/converter-readiness.mjs
+5438fbbffc8756b246b0b5ddc50c00b194460725fca2d9c665b3d976524e7e49  release/connect-ai/central-20261201/homologar-midia.sh
+02c9aa55dcfaa211657ee8d25decd6b09607c6b16028c913f3826c3d08b604f8  release/connect-ai/central-20261201/media-stream-proof.mjs
+990880dfa56be26254e157f9916de151bc71058724ca71ca58d4d6a1ce3bf243  integrations/campaign-mcp/tests/resume-storage-upload.test.mjs
+399d845f81788c1d9613546415e87e3210ecef1c88ad9b526ff3a1179adff6e4  integrations/campaign-mcp/tests/converter-readiness.test.mjs
+b643f701107cab833b533bc17dae806122682876eb04fdde2613f71c1fbfbd81  integrations/campaign-mcp/tests/media-real-fixtures.test.mjs
