@@ -8,10 +8,11 @@ function reviewLines(preview){
  if(!rows.length||rows.some(x=>!x||!['schedule','app_schedule'].includes(x.action)||!x.planned_local||!isId(x.publication_id)))throw Error('invalid_review');
  return rows.map(x=>({title:x.title||'Publicação',date:x.planned_local,revision:x.revision,details: x.action==='app_schedule'?{configuracao:x.settings,conteudo:x.blocks}: {destinos:x.destinations,conteudo:x.messages}}));
 }
-export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,listCampaigns,connectionId}){
+export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,listCampaigns,connectionId,enabled=false}){
  if(!isId(connectionId))throw Error('invalid_connection');
  const root=node('section');root.className='monitor-block';
  root.append(node('h3','Agendamento assistido'),node('p','Autorize a IA a preparar o agendamento de uma campanha por até 1 hora. A confirmação continua no NeoPep, com revisão e autenticador.'));
+ if(!enabled)root.append(node('p','Em homologação. A concessão e a confirmação serão habilitadas após a validação das autorizações.'));
  const form=node('form'),channel=node('select'),campaign=node('select'),more=button('Carregar mais campanhas'),grant=node('button','Conceder acesso por 1 hora'),status=node('p'),list=node('ul');
  status.setAttribute('role','status');channel.setAttribute('aria-label','Canal');campaign.setAttribute('aria-label','Campanha');
  for(const [id,name] of [['whatsapp','WhatsApp'],['app','App']])channel.append(option(id,name));
@@ -22,6 +23,7 @@ export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,listCamp
  const active=()=>root.isConnected;
  const call=async(phase,data={},connection=true)=>{
   if(!active())throw Error('detached');
+  if(!enabled&&phase!=='list')throw Error('assisted_disabled');
   const {data:value,error}=await rpc('neo_campaign_assisted_native_v1',{p_phase:phase,p_data:connection?{connection_id:connectionId,...data}:data});
   if(error||!active())throw Error('assisted_request_failed');return value;
  };
@@ -33,19 +35,19 @@ export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,listCamp
    const rows=await listCampaigns(lane,offset);
    if(!active()||token!==epoch)return;
    if(!Array.isArray(rows)||rows.length>50)throw Error('invalid_campaigns');
-   for(const row of rows){if(!isId(row.campaign_id)||typeof row.title!=='string'||row.status==='archived'||selected.has(row.campaign_id))continue;selected.set(row.campaign_id,row.title);campaign.append(option(row.campaign_id,row.title));}
+   for(const row of rows){if(!isId(row.campaign_id)||typeof row.title!=='string'||(row.status==='archived'||row.archived_at)||selected.has(row.campaign_id))continue;selected.set(row.campaign_id,row.title);campaign.append(option(row.campaign_id,row.title));}
    offset+=rows.length;more.hidden=rows.length<50;
   }catch{if(active()&&token===epoch)status.textContent='Não foi possível consultar as campanhas.';}
-  finally{if(token===epoch){loading=false;more.disabled=grantBusy;grant.disabled=grantBusy||!selected.has(campaign.value);}}
+  finally{if(token===epoch){loading=false;more.disabled=grantBusy;grant.disabled=!enabled||grantBusy||!selected.has(campaign.value);}}
  }
- channel.onchange=()=>{void load(true);};campaign.onchange=()=>{grant.disabled=loading||grantBusy||!selected.has(campaign.value);};more.onclick=()=>{void load(false);};
+ channel.onchange=()=>{void load(true);};campaign.onchange=()=>{grant.disabled=!enabled||loading||grantBusy||!selected.has(campaign.value);};more.onclick=()=>{void load(false);};
  const grantRows=async()=>{
   const rows=await call('list');if(!Array.isArray(rows))throw Error('invalid_grants');
   list.replaceChildren(...rows.map(row=>{
    const item=node('li');const open=!row.revoked_at&&Date.parse(row.expires_at)>Date.now();
    item.append(node('p',(row.channel==='app'?'App':'WhatsApp')+' · '+(row.revoked_at?'Revogada':open?'Ativa':'Expirada')+' · '+new Date(row.expires_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})));
    item.append(node('small','Autorização: '+row.id));
-   if(open){
+   if(open&&enabled){
     const copy=button('Copiar autorização');copy.onclick=async()=>{try{await navigator.clipboard.writeText(row.id);status.textContent='Identificador da autorização copiado.';}catch{status.textContent='Selecione e copie o identificador exibido.';}};
     const revoke=button('Revogar');revoke.onclick=async()=>{if(!window.confirm('Revogar esta autorização de preparação?'))return;revoke.disabled=true;try{await call('revoke',{id:row.id});await grantRows();}catch{status.textContent='Não foi possível confirmar a revogação. Atualize a lista.';revoke.disabled=false;}};
     const review=node('details'),summary=node('summary','Revisar uma proposta'),request=node('input'),read=button('Consultar e revisar'),check=button('Consultar recibo'),out=node('div'),confirm=button('Confirmar agendamento');
@@ -62,25 +64,26 @@ export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,listCamp
   }));
  };
  form.onsubmit=async event=>{
-  event.preventDefault();if(grantBusy||loading||!selected.has(campaign.value))return;
+  event.preventDefault();if(!enabled||grantBusy||loading||!selected.has(campaign.value))return;
   const chosen={channel:channel.value,campaign_id:campaign.value};const name=selected.get(chosen.campaign_id);
   if(!window.confirm('Autorizar preparação por 1 hora para '+name+'? Nenhuma publicação será disparada.'))return;
   grantBusy=true;grant.disabled=channel.disabled=campaign.disabled=more.disabled=true;
   try{const armed=await call('grant_arm',chosen);if(armed?.campaign_id!==chosen.campaign_id||armed.channel!==chosen.channel||armed.connection_id!==connectionId||!isId(armed.id))throw Error('grant_mismatch');if(await challengeTotp()!==true)return;const issued=await call('grant_confirm',{id:armed.id});status.textContent=issued?.state==='active'?'Autorização criada. Copie o identificador na lista.':'Autorização não está ativa.';await grantRows();}
   catch{status.textContent='Não foi possível confirmar a autorização. Confira a lista antes de tentar novamente.';}
-  finally{grantBusy=false;channel.disabled=campaign.disabled=more.disabled=false;grant.disabled=loading||!selected.has(campaign.value);}
+  finally{grantBusy=false;channel.disabled=campaign.disabled=more.disabled=false;grant.disabled=!enabled||loading||!selected.has(campaign.value);}
  };
  const refresh=button('Atualizar autorizações');refresh.onclick=()=>{void grantRows().catch(()=>{status.textContent='Autorizações indisponíveis.';});};root.append(refresh);
  void load(true);void grantRows().catch(()=>{status.textContent='Autorizações indisponíveis.';});
  return ()=>root.remove();
 }
-export function assistedBrowserCallbacks({client,accountId,current,listCampaigns,askCode}){
+export function assistedBrowserCallbacks({client,accountId,current,listCampaigns,askCode,enabled=false}){
  const sameAccount=async()=>{if(!current())return false;const {data,error}=await client.auth.getSession();return !error&&current()&&data.session?.user?.id===accountId;};
  const guard=async()=>{if(!await sameAccount())throw Error('browser_account_changed');};
  return {
-  async rpc(name,args){if(name!=='neo_campaign_assisted_native_v1')throw Error('invalid_rpc');await guard();const result=await client.rpc(name,args);await guard();return result;},
+  enabled,
+  async rpc(name,args){if(name!=='neo_campaign_assisted_native_v1'||(!enabled&&args?.p_phase!=='list'))throw Error('invalid_rpc');await guard();const result=await client.rpc(name,args);await guard();return result;},
   async listCampaigns(channel,offset){await guard();if(!['app','whatsapp'].includes(channel)||!Number.isSafeInteger(offset)||offset<0)throw Error('invalid_list');const result=await listCampaigns(channel,offset);await guard();return result;},
-  async challengeTotp(){await guard();const {data,error}=await client.auth.mfa.listFactors();const factor=!error&&data?.totp?.find(x=>x.status==='verified');if(!factor)throw Error('browser_totp_unavailable');const code=await askCode();if(!code)return false;if(!/^\d{6}$/.test(code))throw Error('browser_totp_invalid');await guard();const {error:failure}=await client.auth.mfa.challengeAndVerify({factorId:factor.id,code});if(failure)throw Error('browser_totp_invalid');await guard();return true;}
+  async challengeTotp(){if(!enabled)throw Error('assisted_disabled');await guard();const {data,error}=await client.auth.mfa.listFactors();const factor=!error&&data?.totp?.find(x=>x.status==='verified');if(!factor)throw Error('browser_totp_unavailable');const code=await askCode();if(!code)return false;if(!/^\d{6}$/.test(code))throw Error('browser_totp_invalid');await guard();const {error:failure}=await client.auth.mfa.challengeAndVerify({factorId:factor.id,code});if(failure)throw Error('browser_totp_invalid');await guard();return true;}
  };
 }
 export {reviewLines};
