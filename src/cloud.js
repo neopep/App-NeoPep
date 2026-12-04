@@ -113,7 +113,7 @@ const api={configured,connectTestEnabled:connectEnabled,
    const result=await sdk.functions.invoke('connect-biometric-pilot',{headers:{Authorization:'Bearer '+session.access_token},body:{...payload,action}});
    const active=ok(await sdk.auth.getSession()).session;
    if(!current()||!await sameSession(active))throw Error('biometric_session_invalid');
-   if(result.error){let code='biometric_unavailable';try{const detail=await result.error.context?.json();if(detail?.error==='recent_login_required')code=detail.error;}catch{}throw Error(code);}
+   if(result.error){let code='biometric_unavailable';try{const detail=await result.error.context?.json();if(['recent_login_required','biometric_password_invalid','biometric_captcha_invalid','biometric_rate_limited','biometric_reauth_unavailable'].includes(detail?.error))code=detail.error;}catch{}throw Error(code);}
    return result.data;
   };
   return createBiometricPilot({call,current});
