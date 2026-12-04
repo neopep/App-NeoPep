@@ -82,3 +82,38 @@ export async function mountBiometricPilot(root,api,{captchaRequired=false,captch
  confirm.onclick=()=>run(async()=>{confirm.hidden=true;const receipt=await api.complete();await load();if(root.isConnected)status.textContent=receipt.state==='registered'?'Biometria cadastrada. Faça o teste de confirmação.':'Confirmação biométrica validada pelo servidor. Nenhuma campanha foi autorizada.';});
  await run(load);
 }
+
+// Separate purpose; an enrollment/test assertion is never accepted for device linking.
+export function createDeviceBiometric({connectionId,call,current,platform=globalThis}){
+ const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+ if(!uuid.test(connectionId))throw Error('invalid_connection');
+ let pending=null,busy=false;
+ const guard=()=>{if(!current()||platform.location?.origin!==ORIGIN||!platform.isSecureContext)throw Error('biometric_session_invalid');};
+ const rpc=async(action,payload)=>{guard();const result=await call(action,{...payload,connection_id:connectionId});guard();return result;};
+ return {
+  async prepare(){
+   if(busy)throw Error('biometric_busy');pending=null;busy=true;
+   try{
+    guard();
+    if(!await platform.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable?.())throw Error('biometric_unsupported');
+    const r=await rpc('device_begin',{});
+    if(r?.state==='already_linked')return 'already_linked';
+    if(!uuid.test(r?.id)||r.connection_id!==connectionId)throw Error('biometric_options_invalid');
+    pending={id:r.id,publicKey:publicKeyOptions(r.options,false),expires:Date.now()+165000};
+    return 'armed';
+   }finally{busy=false;}
+  },
+  async complete(){
+   if(busy||!pending||pending.expires<=Date.now())throw Error('biometric_challenge_expired');
+   guard();const p=pending;pending=null;busy=true;
+   try{
+    const credential=await platform.navigator.credentials.get({publicKey:p.publicKey});
+    guard();
+    const result=await rpc('device_finish',{id:p.id,response:serializeCredential(credential,false)});
+    if(result?.state!=='linked'||!uuid.test(result.id)||result.connection_id!==connectionId)throw Error('biometric_receipt_invalid');
+    return result;
+   }finally{busy=false;}
+  },
+  cancel(){pending=null;}
+ };
+}

@@ -212,11 +212,12 @@ export function mountAuthenticator(container,authenticator){
 
 export {reviewLines};
 
-export async function mountSchedulingDevices(root,{connectionId,rpc,requireRecent,challengeTotp}){
- const status=node('p'),list=node('ul'),bind=button('Vincular este navegador');
- status.setAttribute('role','status');bind.hidden=true;
- root.replaceChildren(status,list,bind);
+export async function mountSchedulingDevices(root,{connectionId,rpc,deviceBiometric}){
+ const status=node('p'),list=node('ul'),bind=button('Vincular este aparelho'),confirm=button('Confirmar vínculo com Face ID / biometria'),refreshButton=button('Atualizar dispositivos'),cancel=button('Cancelar');
+ status.setAttribute('role','status');bind.hidden=confirm.hidden=cancel.hidden=true;
+ root.replaceChildren(status,list,bind,confirm,cancel,refreshButton);
  const active=()=>root.isConnected&&status.parentElement===root;
+ const biometric=deviceBiometric(connectionId,active);
  const call=async(phase,id)=>{
   if(!active())throw Error('browser_account_changed');
   const {data,error}=await rpc(phase,connectionId,id);
@@ -225,42 +226,38 @@ export async function mountSchedulingDevices(root,{connectionId,rpc,requireRecen
   return data;
  };
  const refresh=async()=>{
-  bind.hidden=true;list.replaceChildren();
-  const result=await call('list');
-  const rows=Array.isArray(result)?result:result?.devices;
-  if(!Array.isArray(rows)||rows.some(row=>!isId(row?.id)))throw Error('devices_unavailable');
+  biometric.cancel();bind.hidden=confirm.hidden=cancel.hidden=true;list.replaceChildren();
+  const result=await call('list'),rows=result?.devices;
+  if(result?.state!=='ok'||typeof result.current_linked!=='boolean'||typeof result.original_current!=='boolean'||!Array.isArray(rows)||rows.some(row=>!isId(row?.id)))throw Error('devices_unavailable');
+  if(result.original_current)list.append(node('li','Este aparelho é a sessão original da conexão.'));
   for(const row of rows){
-   const item=node('li',typeof row.label==='string'?row.label:'Navegador vinculado');
-   if(!row.revoked_at){
+   const item=node('li',(row.current?'Este aparelho':'Outro aparelho')+' · '+(row.revoked_at?'Revogado':row.active?'Ativo':'Expirado ou desconectado'));
+   if(row.active&&result.current_linked){
     const revoke=button('Revogar vínculo');
-    revoke.onclick=()=>run(async()=>{
-     if(!window.confirm('Revogar o vínculo deste navegador?'))return;
-     await call('revoke',row.id);await refresh();
-    });
+    revoke.onclick=()=>run(async()=>{if(!window.confirm('Revogar este vínculo?'))return;await call('revoke',row.id);await refresh();});
     item.append(revoke);
    }
    list.append(item);
   }
-  status.textContent=rows.length?'Vínculos da conexão.':'Nenhum vínculo adicional.';
-  bind.hidden=false;
+  status.textContent=result.current_linked?'Este aparelho está vinculado à conexão.':'Vincule este aparelho usando sua biometria cadastrada. Isso não autoriza campanhas.';
+  bind.hidden=result.current_linked;
  };
  let busy=false;
  const run=async task=>{
-  if(busy||!active())return;
-  busy=true;bind.disabled=true;
+  if(busy||!active())return;busy=true;for(const b of [bind,confirm,cancel,refreshButton])b.disabled=true;
   try{await task();}
-  catch(error){if(active())status.textContent=errorMessage(error,error.message==='devices_not_installed'
-   ?'A vinculação de dispositivos ainda não está disponível nesta versão do servidor.'
-   :'Não foi possível confirmar a operação. Consulte os dispositivos antes de tentar novamente.');}
-  finally{busy=false;bind.disabled=false;}
+  catch(error){if(active()){biometric.cancel();confirm.hidden=cancel.hidden=true;bind.hidden=false;status.textContent=error.message==='devices_not_installed'?'Vinculação ainda não disponível no servidor.':'Não foi possível confirmar o vínculo. Atualize os dispositivos antes de tentar novamente.';}}
+  finally{busy=false;for(const b of [bind,confirm,cancel,refreshButton])b.disabled=false;}
  };
  bind.onclick=()=>run(async()=>{
-  if(!window.confirm('Vincular este navegador à conexão existente?'))return;
-  if(await requireRecent()!==true)throw Error('browser_reauth_required');
-  const armed=await call('arm');
-  if(armed?.state!=='armed'||!isId(armed.id)||armed.connection_id!==connectionId)throw Error('devices_unavailable');
-  if(await challengeTotp()!==true||!active())return;
-  await call('confirm',armed.id);await refresh();
+  if(!window.confirm('Vincular este aparelho à conexão selecionada? Nenhuma campanha será autorizada.'))return;
+  const state=await biometric.prepare();if(!active())return;
+  if(state==='already_linked'){await refresh();return;}
+  if(state!=='armed')throw Error('devices_unavailable');
+  bind.hidden=true;confirm.hidden=cancel.hidden=false;status.textContent='Confirme o vínculo com a segurança nativa do aparelho.';
  });
+ confirm.onclick=()=>run(async()=>{confirm.hidden=cancel.hidden=true;await biometric.complete();await refresh();});
+ cancel.onclick=()=>run(refresh);
+ refreshButton.onclick=()=>run(refresh);
  await run(refresh);
 }

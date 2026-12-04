@@ -130,11 +130,21 @@ const api={configured,connectTestEnabled:connectEnabled,
   const {assistedBrowserCallbacks}=await import('../dist/admin/assisted-schedule-admin.mjs');
   const {challengeTotp}=assistedBrowserCallbacks({client:sdk,accountId,current,requireRecent,sameSession,enabled:true,
    askCode:()=>window.prompt('Digite o código atual do autenticador.')?.trim()});
-  return {requireRecent,challengeTotp,async rpc(phase,connectionId,id){
+  const deviceCall=async(action,payload)=>{
+   if(!current()||!['device_begin','device_finish'].includes(action))throw Error('browser_account_changed');
+   const {session}=ok(await sdk.auth.getSession());
+   if(!await sameSession(session))throw Error('browser_account_changed');
+   const result=await sdk.functions.invoke('connect-biometric-pilot',{headers:{Authorization:'Bearer '+session.access_token},body:{...payload,action}});
+   if(!current()||!await sameSession(ok(await sdk.auth.getSession()).session))throw Error('browser_account_changed');
+   if(result.error)throw Error('device_biometric_unavailable');
+   return result.data;
+  };
+  const {createDeviceBiometric}=await import('../dist/admin/biometric-pilot.mjs');
+  return {deviceBiometric:(connectionId,active)=>createDeviceBiometric({connectionId,call:deviceCall,current:()=>current()&&active()}),async rpc(phase,connectionId,id){
    const version=identityVersion;
    const uuid=/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-   if(!current()||!uuid.test(connectionId)||!['list','arm','confirm','revoke'].includes(phase)||
-      (['confirm','revoke'].includes(phase)&&!uuid.test(id)))throw Error('browser_account_changed');
+   if(!current()||!uuid.test(connectionId)||!['list','revoke'].includes(phase)||
+      (phase==='revoke'&&!uuid.test(id)))throw Error('browser_account_changed');
    if(!await sameSession(ok(await sdk.auth.getSession()).session))throw Error('browser_account_changed');
    const response=await sdk.rpc('neo_campaign_scheduling_devices_v1',{
     p_phase:phase,p_data:{connection_id:connectionId,...(id?{id}:{})}

@@ -87,7 +87,7 @@ window.NeoAdminConnectAI=(()=>{
         if(!devices.open)return;
         body.textContent='Consultando dispositivos…';
         try{
-         const {mountSchedulingDevices}=await import('./assisted-schedule-admin.mjs?v=account-security-1');
+         const {mountSchedulingDevices}=await import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-1');
          const callbacks=await cloud.schedulingDevicesBrowser();
          if(devices.open&&body.isConnected)await mountSchedulingDevices(body,{...callbacks,connectionId:row.id});
         }catch{if(body.isConnected)body.textContent='Não foi possível consultar dispositivos nesta sessão.';}
@@ -161,7 +161,7 @@ window.NeoAdminConnectAI=(()=>{
       controls.replaceChildren();
       if(!choice)return;
       try{
-       const {mountAssistedScheduleAdmin}=await import('./assisted-schedule-admin.mjs?v=account-security-1');
+       const {mountAssistedScheduleAdmin}=await import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-1');
        const browser=await cloud.assistedScheduleBrowser();
        if(current()&&select.value===choice.id)mountAssistedScheduleAdmin(controls,{...browser,connectionId:choice.id,allowApp:choice.app});
       }catch{if(current())status.textContent='Não foi possível carregar o painel. Abra o NeoPep online e atualize a página.';}
