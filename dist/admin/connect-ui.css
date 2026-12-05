@@ -222,3 +222,37 @@ dialog[data-campaign-edit] .neo-campaign-editor-head{position:sticky;top:0;z-ind
 .central-campaign-card>.central-ai-badge{position:absolute;right:.65rem;bottom:.65rem}
 .central-publication>.central-date-column{display:flex;flex-direction:column;align-self:stretch;min-width:0;gap:.4rem}
 .central-date-column>.central-ai-badge{margin-top:auto;align-self:flex-start}
+
+/* Connect AI takes the viewport while preserving the dialog focus boundary. */
+dialog.neo-connect-ai-dialog {
+ position:fixed; inset:0; margin:0; border:0; border-radius:0;
+ box-sizing:border-box; width:100%; max-width:none;
+ height:100%; max-height:none; height:100dvh; overflow:auto;
+ padding:0; overscroll-behavior:contain;
+}
+.neo-connect-ai-dialog [hidden]{display:none!important}
+.neo-ai-heading{
+ position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:.8rem;
+ padding:calc(.55rem + env(safe-area-inset-top)) max(.75rem,env(safe-area-inset-right)) .55rem max(.75rem,env(safe-area-inset-left));
+ background:var(--panel,Canvas);border-bottom:1px solid var(--line,GrayText);
+}
+.neo-ai-heading h2{margin:0;font-size:1.05rem}
+.neo-ai-body{
+ padding:1rem max(.75rem,env(safe-area-inset-right)) calc(1rem + env(safe-area-inset-bottom)) max(.75rem,env(safe-area-inset-left));
+ overflow-wrap:anywhere;
+}
+.neo-ai-status,.neo-ai-card{border:1px solid var(--line,GrayText);border-radius:.85rem;padding:1rem}
+.neo-ai-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.7rem;margin-top:1rem}
+.neo-ai-card{
+ display:flex;align-items:center;text-align:left;gap:.7rem;min-width:0;min-height:3.3rem;
+ background:var(--panel,Canvas);color:inherit;font:inherit;cursor:pointer;
+}
+.neo-ai-card svg{width:1.45rem;flex:none;color:var(--module-color)}
+.neo-ai-card.blue{--module-color:#2673cf}.neo-ai-card.purple{--module-color:#8656cd}.neo-ai-card.green{--module-color:#228355}
+[data-theme="dark"] .neo-ai-card.blue{--module-color:#87bbff}
+[data-theme="dark"] .neo-ai-card.purple{--module-color:#c5a8ff}
+[data-theme="dark"] .neo-ai-card.green{--module-color:#71dbab}
+.neo-ai-card:focus-visible,.neo-ai-body button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.neo-ai-module>summary{display:none}
+.neo-ai-module :is(input,select,pre,img){max-width:100%;box-sizing:border-box}
+.neo-ai-module pre{white-space:pre-wrap}

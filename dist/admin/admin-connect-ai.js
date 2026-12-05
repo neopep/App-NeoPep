@@ -2,8 +2,8 @@ window.NeoAdminConnectAI=(()=>{
  const markup=`<button type="button" class="secondary neo-connect-ai-entry" data-connect-ai-open aria-haspopup="dialog">
  <span aria-hidden="true">✦</span><span><strong>NeoPep Connect AI</strong><small>Integrações, automação e gerenciamento inteligente.</small></span><span aria-hidden="true">›</span>
  </button>`;
- const localEnvironment=window.location?.origin==='https://app.neopep.com.br'?'production':'test';
- const environmentNames={production:'Produção',test:'Teste'};
+ const localEnvironment=window.location?.origin==='https://app.neopep.com.br'?'production':window.location?.origin==='https://teste.app.neopep.com.br'?'test':'unknown';
+ const environmentNames={unknown:'Ambiente não identificado',production:'Produção',test:'Teste'};
  const packages={production:{file:'NeoPep_Connect_AI_Producao_1.0.5.zip',sha:'30eb394710a4c13fcc8add7d719e1e8957cbfb13af3f5b768126e122ef9216fb'},test:{file:'NeoPep_Connect_AI_Teste_1.0.5.zip',sha:'83bd516d6cc9107c66c35536eabbe07d35f81a85573da57b132e212c633d3f80'}};
  const clients={
   chatgpt:{label:'ChatGPT',help:'No ChatGPT Windows, adicione um servidor MCP personalizado por URL HTTPS e selecione OAuth. Use o ícone PNG abaixo. Valide Web e iPhone separadamente.',url:'https://developers.openai.com/plugins/build/plugins'},
@@ -29,7 +29,7 @@ window.NeoAdminConnectAI=(()=>{
    const cloudPanel=dialog.querySelector('[data-connect-ai-cloud]');
    cloudPanel.hidden=!cloudWeb;
    const supported=environment.value===localEnvironment&&surface.value==='desktop'&&['codex','chatgpt'].includes(select.value);
-   pack.hidden=!supported;
+   pack.hidden=!supported||localEnvironment==='unknown';
    instructions.textContent=cloudWeb?'No ChatGPT, adicione um servidor MCP personalizado com OAuth e CIMD, mantendo a conexão existente se já funciona. O ZIP é uma alternativa para Desktop.':mobile&&['chatgpt','codex'].includes(select.value)?'O uso no iPhone ainda não foi homologado.':client.help;
    if(supported&&localEnvironment==='test')instructions.textContent+=' O ZIP de Teste é candidato: instalação por ZIP ainda não homologada.';
    address.value=environment.value==='production'?'https://connect.neopep.com.br/mcp':'https://connect-teste.neopep.com.br/mcp';
@@ -73,6 +73,9 @@ window.NeoAdminConnectAI=(()=>{
     const button=node('button','Revogar conexão');button.type='button';button.className='secondary';
     button.onclick=()=>{if(window.confirm('Revogar esta conexão? Isso poderá interromper o cliente que a utiliza.'))void refresh(row.id);};more.append(button);
    }
+   const email=cloud.user?.email;
+   if(email)more.append(node('p','Conta NeoPep: '+email+' · '+(cloud.user.email_confirmed_at?'e-mail verificado':'verificação não confirmada')));
+   more.append(node('p','O e-mail do cliente externo não é informado por esta integração.'));
    item.append(more);return item;
   };
   async function refresh(id){
@@ -107,9 +110,21 @@ window.NeoAdminConnectAI=(()=>{
     }
     const others=rows.filter(r=>r.id!==primary?.id);
     if(others.length){
-     const item=node('li'),history=node('details'),nested=node('ul');
-     history.append(node('summary','Outras conexões ('+others.length+')'),node('p','Autorizações adicionais ou anteriores. Não é necessário revogá-las para vincular o aparelho.'),nested);
-     for(const row of others)nested.append(itemFor(row));
+     const item=node('li'),history=node('details'),nested=node('ul'),search=node('input'),filter=node('select');
+     search.type='search';search.placeholder='Buscar conexão';search.setAttribute('aria-label','Buscar conexão');
+     filter.setAttribute('aria-label','Situação da conexão');
+     for(const label of ['Todas','Ativa','Expirada','Revogada']){
+      const choice=node('option',label);choice.value=label;filter.append(choice);
+     }
+     const render=()=>{
+      const q=search.value.trim().toLocaleLowerCase('pt-BR');
+      const visible=others.filter(row=>(filter.value==='Todas'||state(row)===filter.value)&&
+       (clientName(row)+' '+(row.label||'')).toLocaleLowerCase('pt-BR').includes(q));
+      nested.replaceChildren(...(visible.length?visible.map(row=>itemFor(row)):[node('li','Nenhuma conexão encontrada.')]));
+     };
+     search.oninput=filter.onchange=render;
+     history.append(node('summary','Outras conexões ('+others.length+')'),search,filter,nested);
+     render();
      item.append(history);list.append(item);
     }
     status.textContent=primary?'Conexão de agendamento identificada automaticamente.':diagnostic!=='ok'?'Não foi possível identificar a conexão de agendamento com segurança.':eligible.length>1?'Há mais de uma conexão elegível. A vinculação automática está indisponível até identificar a correta.':'Nenhuma conexão elegível para agendamento.';
@@ -349,24 +364,27 @@ window.NeoAdminConnectAI=(()=>{
   const dialog=document.createElement('dialog');
   dialog.className='card neo-connect-ai-dialog';
   dialog.setAttribute('aria-labelledby','neoConnectAITitle');
-  dialog.innerHTML=`<h2 id="neoConnectAITitle">NeoPep Connect AI</h2>
-  <p>Integração externa com as campanhas do NeoPep.</p>
-  <p role="status">${environmentNames[localEnvironment]} · Conexão MCP · Leitura e rascunhos textuais mediante disponibilidade e autorização individual.</p>
-  <section aria-label="Modalidades de integração"><h3>Conectar diretamente por MCP</h3><p>OAuth com CIMD, no ambiente selecionado. ZIP de Desktop disponível como alternativa. A conexão atual não precisa ser removida.</p></section>
+  dialog.innerHTML=`<header class="neo-ai-heading"><form method="dialog"><button type="submit" class="secondary" autofocus>← Campanhas</button></form><h2 id="neoConnectAITitle">NeoPep Connect AI</h2></header>
+  <div class="neo-ai-body">
   <section data-connect-ai-consent hidden aria-label="Autorizar integração">
    <h3>Autorizar integração</h3><p data-consent-client></p>
    <p data-consent-scope>Permitir que este cliente consulte campanhas no NeoPep ${window.location?.origin==='https://app.neopep.com.br'?'Produção':'Teste'} com a sua conta?</p>
    <button type="button" class="primary">Autorizar leitura</button><p role="status"></p>
   </section>
+  <section data-ai-home aria-label="Visão geral">
+   <div class="neo-ai-status"><h3>Status da central</h3><p>${environmentNames[localEnvironment]}</p>
+   <p>${window.NeoCloud?.connectAIAvailable?'Integração configurada. Consulte cada módulo para verificar o acesso.':'Integração indisponível nesta sessão.'}</p></div>
+   <nav class="neo-ai-grid" aria-label="Módulos do Connect AI"></nav>
+  </section>
+  <button type="button" class="secondary" data-ai-back hidden>← Visão geral</button>
   <details data-connect-ai-assisted><summary>Agendamento assistido</summary><p role="status"></p><select aria-label="Conexão do agendamento assistido" hidden></select><button type="button" class="secondary">Verificar disponibilidade</button><div data-schedule-controls></div></details>
   <details data-connect-ai-autonomous><summary>Agendamento autônomo</summary><p role="status"></p><select aria-label="Conexão do agendamento autônomo" hidden></select><button type="button" class="secondary">Verificar disponibilidade</button><div data-schedule-controls></div></details>
   <details data-connect-ai-management><summary>Gerenciamento de campanhas</summary><p role="status"></p><select aria-label="Conexão do gerenciamento" hidden></select><button type="button" class="secondary">Verificar disponibilidade</button><div data-schedule-controls></div></details>
-  <details data-connect-ai-autonomous><summary>Agendamento autônomo</summary><p>Agendamento autônomo desabilitado neste aplicativo até a homologação específica.</p></details>
   <details data-connect-ai-connections><summary>Conexões</summary><p role="status">A gestão depende da autorização individual do NeoPep.</p><ul></ul></details>
-  <details><summary>Ferramentas</summary><p>A disponibilidade será informada pelo catálogo do servidor conectado.</p></details>
+  <details data-connect-ai-tools><summary>Ferramentas</summary><p>A disponibilidade será informada pelo catálogo do servidor conectado.</p></details>
   <details data-connect-ai-knowledge><summary>Base de conhecimento da IA</summary><div data-knowledge-content></div></details>
-  <details><summary>Histórico</summary><p>Histórico de operações disponível após a conexão ao servidor.</p></details>
-  <details><summary>Instalar integração</summary>
+  <details data-connect-ai-history><summary>Histórico e recibos</summary><p>Histórico de operações disponível após a conexão ao servidor.</p></details>
+  <details data-connect-ai-install><summary>Instalação e integrações</summary>
    <label>Cliente<select data-connect-ai-client>${Object.entries(clients).map(([id,client])=>`<option value="${id}">${client.label}</option>`).join('')}</select></label>
    <label>Dispositivo ou superfície<select data-connect-ai-surface><option value="desktop">Desktop</option><option value="web">Web</option><option value="iphone">iPhone</option></select></label>
    <label>Ambiente<select data-connect-ai-environment><option value="test">Teste</option><option value="production"${window.location?.origin==='https://app.neopep.com.br'?' selected':''}>Produção</option></select></label>
@@ -376,15 +394,42 @@ window.NeoAdminConnectAI=(()=>{
    <label>Endereço MCP candidato<input data-connect-ai-address readonly></label>
    <button type="button" class="secondary" data-connect-ai-copy>Copiar endereço MCP</button>
    <p role="status" data-connect-ai-copy-status></p>
-   <section data-connect-ai-package hidden><h3>Plugin ZIP · 1.0.5</h3><p>${environmentNames[localEnvironment]} · somente leitura · ${localEnvironment==='test'?'candidato, instalação ainda não homologada':'pacote existente preservado'}.</p><a class="secondary" href="../assets/${packages[localEnvironment].file}" download="${packages[localEnvironment].file}">Baixar plugin ZIP 1.0.5</a><p><small>SHA-256: ${packages[localEnvironment].sha}</small></p></section>
+   <section data-connect-ai-package hidden><h3>Plugin ZIP · 1.0.5</h3><p>${environmentNames[localEnvironment]} · somente leitura · ${localEnvironment==='test'?'candidato, instalação ainda não homologada':'pacote existente preservado'}.</p><a class="secondary" href="../assets/${(packages[localEnvironment]||packages.test).file}" download="${(packages[localEnvironment]||packages.test).file}">Baixar plugin ZIP 1.0.5</a><p><small>SHA-256: ${(packages[localEnvironment]||packages.test).sha}</small></p></section>
    <section data-connect-ai-cloud hidden><h3>Configurar servidor MCP personalizado</h3><p>Nome sugerido: NeoPep Connect AI – Produção ou Teste, conforme o ambiente. Autenticação: OAuth, CIMD quando disponível. Escopo: campaigns:read.</p><p>Abra Plugins pelo navegador, escolha Adicionar servidor MCP personalizado, informe o endereço acima e autorize sua conta administrativa NeoPep. A opção depende do plano e das permissões do workspace.</p><a class="secondary" href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">Abrir Plugins do ChatGPT</a><p>Não compartilhe tokens ou senhas. Após o registro, teste em uma nova conversa. Não confunda registro com homologação móvel.</p></section>
    <button type="button" class="secondary" disabled>Verificar conexão</button>
   </details>
-  <h3>Processamento</h3>
-  <dl><dt>Cloudflare</dt><dd>Servidor MCP do ambiente selecionado</dd>
-  <dt>Vercel</dt><dd>Interface administrativa</dd>
-  <dt>NeoPep Connect Windows</dt><dd>Executor existente de campanhas; não é necessário para consulta</dd></dl>
-  <form method="dialog"><button type="submit" class="secondary" autofocus>Voltar a Campanhas</button></form>`;
+  </div>`;
+  const modules=[
+   ['assisted','Agendamento assistido','calendar','blue'],
+   ['autonomous','Agendamento autônomo','clock','purple'],
+   ['management','Gerenciamento de campanhas','list','green'],
+   ['connections','Conexões e dispositivos','link','blue'],
+   ['tools','Ferramentas','tool','purple'],
+   ['knowledge','Base de conhecimento da IA','book','green'],
+   ['history','Histórico e recibos','receipt','blue'],
+   ['install','Instalação e integrações','download','purple']
+  ];
+  const icons={calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',list:'<path d="M4 6h16M4 12h16M4 18h16"/>',link:'<path d="M9 15l6-6m-7 8-2 2a4 4 0 0 1-6-6l4-4m12-2 2-2a4 4 0 0 1 6 6l-4 4" transform="translate(2 1) scale(.8)"/>',tool:'<path d="M4 6h16v12H4zM8 10l2 2-2 2m5 0h3"/>',book:'<path d="M4 5h7v14H4zm9 0h7v14h-7z"/>',receipt:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6m-6 4h6"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 18v3h16v-3"/>'};
+  const home=dialog.querySelector('[data-ai-home]'),grid=home.querySelector('nav'),back=dialog.querySelector('[data-ai-back]');
+  let returnCard;
+  const panels=modules.map(([key,title,symbol,color])=>{
+   const panel=dialog.querySelector('[data-connect-ai-'+key+']');
+   panel.classList.add('neo-ai-module');panel.hidden=true;
+   const heading=document.createElement('h3');heading.textContent=title;heading.tabIndex=-1;
+   panel.querySelector('summary').after(heading);
+   const card=document.createElement('button');card.type='button';card.className='neo-ai-card '+color;
+   card.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6">${icons[symbol]}</svg><span>${title}</span>`;
+   card.onclick=()=>{
+    returnCard=card;home.hidden=true;back.hidden=false;panel.hidden=false;panel.open=true;dialog.scrollTop=0;heading.focus();
+   };
+   grid.append(card);return panel;
+  });
+  const showHome=focus=>{
+   for(const panel of panels){panel.open=false;panel.hidden=true;}
+   home.hidden=false;back.hidden=true;dialog.scrollTop=0;
+   if(focus)returnCard?.focus();
+  };
+  back.onclick=()=>showHome(true);
   toolbar.after(dialog);
   mountKnowledge(dialog);
   mountInstaller(dialog);
@@ -392,7 +437,7 @@ window.NeoAdminConnectAI=(()=>{
   mountScheduling(dialog,window.NeoCloud);
   mountConsent(dialog,window.NeoCloud);
   trigger.addEventListener('click',()=>{if(!dialog.open)dialog.showModal();});
-  dialog.addEventListener('close',()=>{if(trigger.isConnected)trigger.focus({preventScroll:true});});
+  dialog.addEventListener('close',()=>{showHome(false);if(trigger.isConnected)trigger.focus({preventScroll:true});});
  }
  return {mount};
 })();
