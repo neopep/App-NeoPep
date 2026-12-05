@@ -56,53 +56,67 @@ window.NeoAdminConnectAI=(()=>{
   if(!cloud?.connectAIAvailable)return;
   const details=dialog.querySelector('[data-connect-ai-connections]');
   const list=details.querySelector('ul'),status=details.querySelector('p');
-  let busy=false;
+  let busy=false,epoch=0;
+  const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+  const clientName=row=>row.client_id==='https://chatgpt.com/oauth/client.json'?'ChatGPT':row.client_id==='https://chatgpt.com/oauth/codex/client.json'?'Codex':String(row.label||'Cliente externo');
+  const permissions=row=>{
+   const scopes=Array.isArray(row.scopes)?row.scopes:[];
+   return ['Leitura',...(scopes.includes('campaigns:drafts')?['Rascunhos WhatsApp']:[]),...(scopes.includes('campaigns:media')?['Mídias']:[]),...(scopes.includes('campaigns:app-drafts')?['App e duplicação']:[]),...(scopes.includes('campaigns:manage')?['Gerenciamento']:[]),...(scopes.includes('campaigns:publish')?['Publicação com confirmação']:[]),...(scopes.includes('connect:control')?['Controle Windows']:[])].join(' · ');
+  };
+  const state=row=>row.revoked_at?'Revogada':Date.parse(row.expires_at)>Date.now()?'Ativa':'Expirada';
+  const live=()=>details.isConnected&&details.open;
+  const itemFor=(row,primary=false)=>{
+   const item=node('li'),heading=node('strong',primary?'Conexão principal de agendamento':clientName(row)+' · '+state(row));
+   item.append(heading,node('p',clientName(row)+' · '+String(row.label||'NeoPep Connect AI')),node('small','Criada em '+new Date(row.created_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})+' · final '+String(row.id).slice(-8)));
+   const more=node('details');more.append(node('summary','Permissões e informações'),node('p',permissions(row)),node('p','Validade: '+new Date(row.expires_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})));
+   if(state(row)==='Ativa'){
+    const button=node('button','Revogar conexão');button.type='button';button.className='secondary';
+    button.onclick=()=>{if(window.confirm('Revogar esta conexão? Isso poderá interromper o cliente que a utiliza.'))void refresh(row.id);};more.append(button);
+   }
+   item.append(more);return item;
+  };
   async function refresh(id){
-   if(busy)return;
-   busy=true;
-   list.replaceChildren();
-   status.textContent='Consultando conexões…';
+   if(busy||!live())return;busy=true;const token=++epoch;const current=()=>live()&&epoch===token;
+   list.replaceChildren();status.textContent='Consultando conexões…';
    try{
     if(id&&!await cloud.connectAIConnections('revoke',id))throw Error();
-    const rows=await cloud.connectAIConnections('list');
-    for(const row of rows){
-     const item=document.createElement('li');
-     const state=row.revoked_at?'Revogada':Date.parse(row.expires_at)<=Date.now()?'Expirada':'Ativa';
-     const scopes=Array.isArray(row.scopes)?row.scopes:[];
-     const permissions=['Leitura',...(scopes.includes('campaigns:drafts')?['rascunhos WhatsApp']:[]),...(scopes.includes('campaigns:media')?['mídias']:[]),...(scopes.includes('campaigns:app-drafts')?['rascunhos App e duplicação textual']:[]),...(scopes.includes('campaigns:manage')?['gerenciamento']:[]),...(scopes.includes('campaigns:publish')?['publicação com confirmação']:[]),...(scopes.includes('connect:control')?['controle Windows']:[])].join(' · ');
-     item.textContent=row.client_id+' · '+state+' · '+permissions+' ';
-     if(state==='Ativa'){
-      const button=document.createElement('button');
-      button.type='button';
-      button.className='secondary';
-      button.textContent='Revogar';
-      button.addEventListener('click',()=>{if(window.confirm('Revogar esta conexão?'))void refresh(row.id);});
-      item.append(button);
-      if(scopes.includes('campaigns:publish')&&cloud.assistedScheduleAvailable&&typeof cloud.schedulingDevicesBrowser==='function'){
-       const devices=document.createElement('details'),summary=document.createElement('summary');
-       const body=document.createElement('div');
-       summary.textContent='Dispositivos de agendamento';
-       devices.append(summary,body);item.append(devices);
-       let deviceEpoch=0;
-       devices.addEventListener('toggle',async()=>{
-        const token=++deviceEpoch;
-        if(!devices.open){body.replaceChildren();return;}
-        body.textContent='Consultando dispositivos…';
-        try{
-         const {mountSchedulingDevices}=await import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-2');
-         const callbacks=await cloud.schedulingDevicesBrowser();
-         if(token===deviceEpoch&&devices.open&&body.isConnected)await mountSchedulingDevices(body,{...callbacks,connectionId:row.id});
-        }catch{if(token===deviceEpoch&&devices.open&&body.isConnected)body.textContent='Não foi possível consultar dispositivos nesta sessão.';}
-       });
-      }
+    const rows=await cloud.connectAIConnections('list');if(!current())return;
+    if(!Array.isArray(rows)||rows.some(r=>!r||typeof r.id!=='string'))throw Error('connections_invalid');
+    let eligible=[],diagnostic='indisponível';
+    const candidates=rows.filter(row=>state(row)==='Ativa'&&row.scopes?.includes('campaigns:publish'));
+    if(cloud.assistedScheduleAvailable&&typeof cloud.schedulingDevicesBrowser==='function'&&await cloud.verifyConnectAISchedulingAdmin()){
+     const pages=await Promise.all(Array.from({length:Math.ceil(candidates.length/50)},(_,i)=>cloud.connectAISchedulingOptions(candidates.slice(i*50,i*50+50).map(row=>row.id))));
+     if(!current())return;
+     const options=pages.flatMap(p=>Array.isArray(p?.options)?p.options:[]);
+     const ids=new Set(candidates.map(r=>r.id));
+     if(pages.every(p=>p?.state==='ok'&&Array.isArray(p.options))&&options.length===candidates.length&&new Set(options.map(o=>o.id)).size===candidates.length&&options.every(o=>ids.has(o.id))){
+      diagnostic='ok';
+      eligible=candidates.filter(r=>options.some(o=>o.id===r.id&&['eligible','browser_unlinked'].includes(o.state)));
      }
-     list.append(item);
     }
-    status.textContent=id?'Conexão revogada.':rows.length?'Suas conexões':'Nenhuma conexão registrada.';
-   }catch{status.textContent='Não foi possível consultar ou atualizar suas conexões.';}
-   finally{busy=false;}
+    if(!current())return;
+    const primary=diagnostic==='ok'&&eligible.length===1?eligible[0]:null;
+    if(primary){
+     const item=itemFor(primary,true),body=node('div');body.textContent='Consultando este aparelho…';item.append(body);list.append(item);
+     try{
+      const {mountSchedulingDevices}=await import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-2');
+      const callbacks=await cloud.schedulingDevicesBrowser();
+      if(current()&&body.isConnected)await mountSchedulingDevices(body,{...callbacks,connectionId:primary.id});
+     }catch{if(current()&&body.isConnected)body.textContent='Não foi possível consultar este aparelho. Feche e abra Conexões novamente.';}
+     if(!current())return;
+    }
+    const others=rows.filter(r=>r.id!==primary?.id);
+    if(others.length){
+     const item=node('li'),history=node('details'),nested=node('ul');
+     history.append(node('summary','Outras conexões ('+others.length+')'),node('p','Autorizações adicionais ou anteriores. Não é necessário revogá-las para vincular o aparelho.'),nested);
+     for(const row of others)nested.append(itemFor(row));
+     item.append(history);list.append(item);
+    }
+    status.textContent=primary?'Conexão de agendamento identificada automaticamente.':diagnostic!=='ok'?'Não foi possível identificar a conexão de agendamento com segurança.':eligible.length>1?'Há mais de uma conexão elegível. A vinculação automática está indisponível até identificar a correta.':'Nenhuma conexão elegível para agendamento.';
+   }catch{if(current())status.textContent='Não foi possível consultar ou atualizar suas conexões.';}
+   finally{busy=false;if(live()&&token!==epoch)void refresh();}
   }
-  details.addEventListener('toggle',()=>{if(details.open)void refresh();});
+  details.addEventListener('toggle',()=>{if(details.open)void refresh();else{epoch++;list.replaceChildren();}});
  }
  function mountScheduling(dialog,cloud){
   const assisted=dialog.querySelector('[data-connect-ai-assisted]');
