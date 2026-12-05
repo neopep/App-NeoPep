@@ -3,7 +3,7 @@ const {parseHTML}=require('linkedom');
 const source=fs.readFileSync('dist/admin/admin-connect-ai.js','utf8');
 const start=source.indexOf(' function mountConnections(dialog,cloud){'),end=source.indexOf(' function mountScheduling(dialog,cloud){',start);
 async function setup(states,{error=false}={}){
- const {document}=parseHTML('<html><body><details open data-connect-ai-connections><p></p><ul></ul></details></body></html>');const details=document.querySelector('details');
+ const {document}=parseHTML('<html><body><details open data-connect-ai-connections><p></p><ul></ul></details></body></html>');const details=document.querySelector('details');details.open=true; // linkedom does not reflect the native HTMLDetailsElement.open property from markup.
  const rows=states.map((state,i)=>({id:'a5100000-2026-4000-8000-'+String(i+1).padStart(12,'0'),client_id:'https://chatgpt.com/oauth/client.json',label:'Fixture',created_at:'2026-12-02T10:00:00Z',expires_at:'2099-01-01T00:00:00Z',scopes:['campaigns:publish']}));
  // Stub only the native device panel import, not the eligibility or rendering logic.
  const calls=[];const cloud={connectAIAvailable:true,assistedScheduleAvailable:true,connectAIConnections:async phase=>{calls.push(phase);return rows;},verifyConnectAISchedulingAdmin:async()=>true,connectAISchedulingOptions:async ids=>error?{state:'unavailable'}:{state:'ok',options:ids.map(id=>({id,state:states[rows.findIndex(r=>r.id===id)]}))},schedulingDevicesBrowser:async()=>({})};
