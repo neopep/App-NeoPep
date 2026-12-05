@@ -30,11 +30,11 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,listOptions
  more.type=refresh.type='button';more.hidden=true;review.hidden=true;
  root.append(heading,refresh,pending,more,history,manual,review,confirm,notice,details);container.append(root);
  if(!enabled)notice.textContent='Em homologação: as alterações ainda não estão liberadas.';
- let reviewed=null;
+ let reviewed=null,operationBusy=false;
  const current=()=>root.isConnected;
  let cursor=null,loading=false,items=[];const seen=new Set();
  const clear=()=>{reviewed=null;confirm.hidden=true;details.textContent='';};
- const busy=value=>{input.disabled=status.disabled=value;review.disabled=confirm.disabled=value||!enabled;};
+ const busy=value=>{operationBusy=value;input.disabled=status.disabled=value;review.disabled=confirm.disabled=value||!enabled;for(const button of root.querySelectorAll('[data-management-choice]'))button.disabled=value||button.dataset.requiresReview==='true'&&!enabled;};
  const call=async(phase,data)=>{
   if(!current()||phase!=='status'&&!enabled)throw Error('management_disabled');
   const {data:value,error}=await rpc('neo_campaign_management_v82',{p_phase:phase,p_data:data});
@@ -43,6 +43,7 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,listOptions
  const key=()=>{const value=input.value.trim();if(!uuid.test(value))throw Error('invalid_code');return value;};
  input.oninput=()=>{clear();review.hidden=false;};busy(false);
  review.onclick=async()=>{
+  if(operationBusy||!enabled||!current())return;
   clear();busy(true);
   try{
    const id=key(),r=await call('review',{id});
@@ -54,6 +55,7 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,listOptions
   finally{busy(false);}
  };
  status.onclick=async()=>{
+  if(operationBusy||!current())return;
   clear();busy(true);
   try{
    const value=key();
@@ -66,7 +68,7 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,listOptions
   finally{busy(false);}
  };
  confirm.onclick=async()=>{
-  if(!reviewed||!window.confirm(labels[reviewed.action]+'? '+(impact[reviewed.action]||'')))return;
+  if(operationBusy||!enabled||!current()||!reviewed||!window.confirm(labels[reviewed.action]+'? '+(impact[reviewed.action]||'')))return;
   const {id}=reviewed;busy(true);
   try{
    if((await call('arm',{id}))?.state!=='armed'||await challengeTotp()!==true)return;
@@ -89,8 +91,8 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,listOptions
    cursor=page.next;pending.replaceChildren();list.replaceChildren();
    for(const p of items){
     const row=make('div'),action=make('strong',labels[p.action]),label=make('p',p.state==='pending'?'Aguardando revisão':p.state==='recorded'?'Registrada':'Expirada');
-    const choose=make('button',p.state==='pending'?'Revisar proposta':'Consultar recibo');choose.type='button';choose.disabled=p.state==='pending'&&!enabled;
-    choose.onclick=()=>{input.value=p.id;if(p.state==='pending')void review.onclick();else void status.onclick();};
+    const choose=make('button',p.state==='pending'?'Revisar proposta':'Consultar recibo');choose.type='button';choose.setAttribute('data-management-choice','');choose.dataset.requiresReview=String(p.state==='pending');choose.disabled=operationBusy||p.state==='pending'&&!enabled;
+    choose.onclick=()=>{if(operationBusy||choose.disabled||!current())return;input.value=p.id;if(p.state==='pending')void review.onclick();else void status.onclick();};
     row.append(action,label,choose);(p.state==='pending'?pending:list).append(row);
    }
    if(!items.some(p=>p.state==='pending'))pending.append(make('p','Nenhuma proposta pendente.'));

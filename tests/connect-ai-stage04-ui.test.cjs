@@ -32,3 +32,20 @@ test('management loads proposals without copying a code; only explicit review an
  await find('Confirmar com autenticador').onclick();assert.deepEqual(calls,['list','review']);
  }finally{global.document=saved.document;global.window=saved.window}
 });
+
+test('review in flight cannot be replaced by a second proposal or duplicate confirmation',async()=>{
+ const {parseHTML}=require('linkedom');const {mountCampaignManagement}=await import('../dist/admin/campaign-management-v82.mjs');
+ const {document,window}=parseHTML('<html><body><div id="root"></div></body></html>'),saved={document:global.document,window:global.window};global.document=document;global.window=window;
+ const one='00000000-0000-4000-8000-000000000011',two='00000000-0000-4000-8000-000000000012',calls=[];
+ let resolveReview;
+ try{
+  window.confirm=()=>false;
+  const root=document.querySelector('#root');
+  mountCampaignManagement(root,{connectionId:one,enabled:true,listOptions:async()=>({state:'ok',items:[one,two].map(id=>({id,request_id:id,action:'app_pause',state:'pending'})),next:null}),challengeTotp:async()=>{throw Error('unexpected')},
+  rpc:async(name,args)=>{calls.push(args.p_data.id);return new Promise(resolve=>{resolveReview=resolve})}});
+  await new Promise(r=>setImmediate(r));
+  const rows=[...root.querySelectorAll('[data-management-choice]')];
+  rows[0].onclick();rows[1].onclick();assert.deepEqual(calls,[one]);assert.equal(rows[1].disabled,true);
+  resolveReview({data:{id:one,action:'app_pause'}});await new Promise(r=>setImmediate(r));assert.equal(rows[1].disabled,false);
+ }finally{global.document=saved.document;global.window=saved.window}
+});
