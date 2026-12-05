@@ -17,7 +17,7 @@ const impact={
  wa_series_replace:'Revise as datas antigas e as novas. Entregas já iniciadas podem terminar.',
  retry:'Revise o destino e as mensagens autorizadas para esta recuperação.'
 };
-export function mountCampaignManagement(container,{rpc,challengeTotp,connectionId,enabled}){
+export function mountCampaignManagement(container,{rpc,challengeTotp,listOptions,connectionId,enabled}){
  const root=make('section'),input=make('input'),review=make('button','Revisar operação'),
   status=make('button','Consultar recibo'), confirm=make('button','Confirmar com autenticador'),
   details=make('pre'),notice=make('p'),heading=make('h3','Gerenciamento de campanhas');
@@ -25,10 +25,14 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,connectionI
  input.placeholder='Código da proposta ou ID da solicitação';input.setAttribute('aria-label',input.placeholder);
  input.autocomplete='off';confirm.hidden=true;
  for(const b of [review,status,confirm])b.type='button';
- root.append(heading,input,review,status,confirm,notice,details);container.append(root);
+ const pending=make('div'),history=make('details'),list=make('div'),more=make('button','Mais propostas'),refresh=make('button','Atualizar propostas'),manual=make('details');
+ history.append(make('summary','Histórico de propostas'),list);manual.append(make('summary','Consulta por código'),input,status);
+ more.type=refresh.type='button';more.hidden=true;review.hidden=true;
+ root.append(heading,refresh,pending,more,history,manual,review,confirm,notice,details);container.append(root);
  if(!enabled)notice.textContent='Em homologação: as alterações ainda não estão liberadas.';
  let reviewed=null;
  const current=()=>root.isConnected;
+ let cursor=null,loading=false,items=[];const seen=new Set();
  const clear=()=>{reviewed=null;confirm.hidden=true;details.textContent='';};
  const busy=value=>{input.disabled=status.disabled=value;review.disabled=confirm.disabled=value||!enabled;};
  const call=async(phase,data)=>{
@@ -37,7 +41,7 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,connectionI
   if(error||!current())throw Error('management_rpc_failed');return value;
  };
  const key=()=>{const value=input.value.trim();if(!uuid.test(value))throw Error('invalid_code');return value;};
- input.oninput=clear;busy(false);
+ input.oninput=()=>{clear();review.hidden=false;};busy(false);
  review.onclick=async()=>{
   clear();busy(true);
   try{
@@ -68,8 +72,33 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,connectionI
    if((await call('arm',{id}))?.state!=='armed'||await challengeTotp()!==true)return;
    const r=await call('confirm',{id});clear();details.textContent=JSON.stringify(r,null,2);
    notice.textContent='Confira o resultado registrado pelo servidor.';
+   void load(true);
   }catch{clear();notice.textContent='Resultado incerto. Consulte o recibo antes de tentar novamente.';}
   finally{busy(false);}
  };
+ async function load(reset=false){
+  if(loading||!current()||typeof listOptions!=='function')return;
+  loading=true;refresh.disabled=more.disabled=true;
+  try{
+   const page=await listOptions({connection_id:connectionId,after:reset?null:cursor});
+   if(!current())return;
+   if(page?.state==='disabled'){pending.textContent='Novas propostas ainda não estão liberadas.';more.hidden=true;return;}
+   if(page?.state!=='ok'||!Array.isArray(page.items)||page.items.length>30||page.items.some(p=>!uuid.test(p.id)||!uuid.test(p.request_id)||!Object.hasOwn(labels,p.action)||!['pending','recorded','expired'].includes(p.state))||page.next!=null&&!uuid.test(page.next))throw Error('invalid_inbox');
+   if(reset){items=[];seen.clear();}
+   for(const p of page.items)if(!seen.has(p.id)){seen.add(p.id);items.push(p);}
+   cursor=page.next;pending.replaceChildren();list.replaceChildren();
+   for(const p of items){
+    const row=make('div'),action=make('strong',labels[p.action]),label=make('p',p.state==='pending'?'Aguardando revisão':p.state==='recorded'?'Registrada':'Expirada');
+    const choose=make('button',p.state==='pending'?'Revisar proposta':'Consultar recibo');choose.type='button';choose.disabled=p.state==='pending'&&!enabled;
+    choose.onclick=()=>{input.value=p.id;if(p.state==='pending')void review.onclick();else void status.onclick();};
+    row.append(action,label,choose);(p.state==='pending'?pending:list).append(row);
+   }
+   if(!items.some(p=>p.state==='pending'))pending.append(make('p','Nenhuma proposta pendente.'));
+   more.hidden=!cursor;
+  }catch{if(current())pending.textContent='Não foi possível consultar as propostas. Atualize a lista.';}
+  finally{loading=false;if(current())refresh.disabled=more.disabled=false;}
+ }
+ refresh.onclick=()=>void load(true);more.onclick=()=>void load(false);
+ void load(true);
  return ()=>root.remove();
 }

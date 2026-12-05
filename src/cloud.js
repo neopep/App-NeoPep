@@ -109,6 +109,7 @@ const api={configured,connectTestEnabled:connectEnabled,
   return autonomousBrowserCallbacks({client:sdk,accountId,sameSession,
    current:()=>sessionCurrent()&&api.campaignManagementV82Available,
    enabled:config.campaignManagementV82Enabled===true,rpcName:'neo_campaign_management_v82',readPhases:['status'],
+   listOptions:async ({connection_id,after})=>ok(await sdk.rpc('neo_campaign_management_inbox_v1',{p_connection:connection_id,p_after:after??null,p_limit:20})),
    askCode:()=>window.prompt('Confirme a operação revisada com o código atual do autenticador.')?.trim()});
  },
  async verifyConnectAISchedulingAdmin(){

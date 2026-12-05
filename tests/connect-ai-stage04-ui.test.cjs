@@ -15,3 +15,20 @@ test('closed adapter refuses mutations and detects same-account session change',
  await assert.rejects(b.rpc('neo_campaign_autonomous_v1',{p_phase:'grant_arm'}));await assert.rejects(b.challengeTotp());
  same=false;await assert.rejects(b.rpc('neo_campaign_autonomous_v1',{p_phase:'list'}));assert.deepEqual(calls,['list']);
 });
+
+test('management loads proposals without copying a code; only explicit review and confirmation mutate',async()=>{
+ const {parseHTML}=require('linkedom');const {mountCampaignManagement}=await import('../dist/admin/campaign-management-v82.mjs');
+ const {document,window}=parseHTML('<html><body><div id="root"></div></body></html>');
+ const saved={document:global.document,window:global.window};global.document=document;global.window=window;
+ const id='00000000-0000-4000-8000-000000000001',conn='00000000-0000-4000-8000-000000000002',calls=[];
+ try{
+ window.confirm=()=>false;
+ const root=document.querySelector('#root');
+ mountCampaignManagement(root,{connectionId:conn,enabled:true,listOptions:async args=>{assert.equal(args.connection_id,conn);calls.push('list');return{state:'ok',items:[{id,request_id:id,action:'app_pause',state:'pending'}],next:null}},challengeTotp:async()=>{throw Error('unexpected TOTP')},
+ rpc:async(name,args)=>{calls.push(args.p_phase);assert.equal(args.p_data.id,id);return{data:{id,action:'app_pause'}}}});
+ await new Promise(r=>setImmediate(r));
+ assert.deepEqual(calls,['list']);const find=text=>[...root.querySelectorAll('button')].find(b=>b.textContent===text);
+ assert.ok(find('Revisar proposta'));find('Revisar proposta').onclick();await new Promise(r=>setImmediate(r));assert.deepEqual(calls,['list','review']);
+ await find('Confirmar com autenticador').onclick();assert.deepEqual(calls,['list','review']);
+ }finally{global.document=saved.document;global.window=saved.window}
+});
