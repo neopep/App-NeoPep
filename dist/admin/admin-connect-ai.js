@@ -99,7 +99,7 @@ window.NeoAdminConnectAI=(()=>{
     if(primary){
      const item=itemFor(primary,true),body=node('div');body.textContent='Consultando este aparelho…';item.append(body);list.append(item);
      try{
-      const {mountSchedulingDevices}=await import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-2');
+      const {mountSchedulingDevices}=await import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-2-stage02');
       const callbacks=await cloud.schedulingDevicesBrowser();
       if(current()&&body.isConnected)await mountSchedulingDevices(body,{...callbacks,connectionId:primary.id});
      }catch{if(current()&&body.isConnected)body.textContent='Não foi possível consultar este aparelho. Feche e abra Conexões novamente.';}
@@ -177,7 +177,7 @@ window.NeoAdminConnectAI=(()=>{
       controls.replaceChildren();
       if(!choice)return;
       try{
-       const {mountAssistedScheduleAdmin}=await import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-2');
+       const {mountAssistedScheduleAdmin}=await import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-2-stage02');
        const browser=await cloud.assistedScheduleBrowser();
        if(current()&&select.value===choice.id)mountAssistedScheduleAdmin(controls,{...browser,connectionId:choice.id,allowApp:choice.app});
       }catch{if(current())status.textContent='Não foi possível carregar o painel. Abra o NeoPep online e atualize a página.';}

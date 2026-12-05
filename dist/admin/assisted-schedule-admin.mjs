@@ -29,10 +29,10 @@ function reviewLines(preview){
  if(new Set(rows.map(x=>x.publication_id)).size!==rows.length)throw Error('invalid_review');
  return rows.map(x=>({title:x.title||'Publicação',date:x.planned_local,revision:x.revision,details: x.action==='app_schedule'?{configuracao:x.settings,conteudo:x.blocks}: {destinos:x.destinations,conteudo:x.messages}}));
 }
-export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,authenticator,listCampaigns,connectionId,enabled=false,allowApp=true}){
+export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,authenticator,listCampaigns,connectionId,enabled=false,allowApp=true,grantBiometric}){
  if(!isId(connectionId))throw Error('invalid_connection');
  const root=node('section');root.className='monitor-block';
- root.append(node('h3','Agendamento assistido'),node('p','Autorize a IA a preparar o agendamento de uma campanha por até 1 hora. A confirmação continua no NeoPep, com revisão e autenticador.'));
+ root.append(node('h3','Agendamento assistido'),node('p','Autorize a IA a preparar o agendamento de uma campanha por até 1 hora. A confirmação do agendamento continua separada, no NeoPep.'));
  if(!enabled)root.append(node('p','Em homologação. A concessão e a confirmação serão habilitadas após a validação das autorizações.'));
  const form=node('form'),channel=node('select'),campaign=node('select'),more=button('Carregar mais campanhas'),grant=node('button','Conceder acesso por 1 hora'),status=node('p'),list=node('ul');
  status.setAttribute('role','status');channel.setAttribute('aria-label','Canal');campaign.setAttribute('aria-label','Campanha');
@@ -40,10 +40,14 @@ export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,authenti
  if(allowApp)channel.append(option('app','App'));
  grant.type='submit';grant.disabled=true;campaign.required=true;
  const label=(text,control)=>{const l=node('label',text);l.append(control);return l;};
- form.append(label('Canal',channel),label('Campanha',campaign),more,grant);root.append(form,status,list);container.append(root);
+ const face=button('Confirmar concessão com Face ID / biometria'),cancelGrant=button('Cancelar confirmação');face.hidden=cancelGrant.hidden=true;
+ form.append(label('Canal',channel),label('Campanha',campaign),more,grant,face,cancelGrant);root.append(form,status,list);container.append(root);
  if(authenticator)mountAuthenticator(root,authenticator);
  let offset=0,epoch=0,loading=false,grantBusy=false;const selected=new Map();
- const active=()=>root.isConnected;
+ const active=()=>root.isConnected&&!root.closest('details:not([open])');
+ let pendingGrant=null;
+ const clearGrant=()=>{pendingGrant?.bio.cancel();pendingGrant=null;face.hidden=cancelGrant.hidden=true;};
+ const lockGrant=value=>{grantBusy=value;channel.disabled=campaign.disabled=more.disabled=value;grant.disabled=value||!enabled||loading||!selected.has(campaign.value);};
  const call=async(phase,data={},connection=true)=>{
   if(!active())throw Error('detached');
   if(!enabled&&phase!=='list')throw Error('assisted_disabled');
@@ -82,7 +86,38 @@ export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,authenti
     read.onclick=async()=>{if(reviewBusy)return;clear();setBusy(true);try{const keys=args(),preview=await call('review',keys,false);const lines=reviewLines(preview);for(const x of lines){const card=node('article');card.append(node('h4',x.title),node('p','Data e horário: '+x.date.replace('T',' ')+' (Brasília)'),node('p','Revisão: '+String(x.revision??'')),node('pre',JSON.stringify(x.details,null,2)));out.append(card);}reviewed=keys;confirm.hidden=false;}catch{status.textContent='Não foi possível revisar. Confira o ID e a validade da proposta.';}finally{setBusy(false);}};
     check.onclick=async()=>{if(reviewBusy)return;clear();setBusy(true);try{const value=await call('status_browser',args(),false);out.append(node('pre',JSON.stringify(value,null,2)));}catch{status.textContent='Recibo indisponível.';}finally{setBusy(false);}};
     confirm.onclick=async()=>{if(reviewBusy||!reviewed)return;const keys=reviewed;if(!window.confirm('Confirmar o agendamento exatamente como exibido?'))return;setBusy(true);try{if(authenticator&&!await authenticator.status())throw Error('browser_totp_missing');const armed=await call('arm',keys,false);if(armed?.state!=='armed')throw Error('not_armed');if(await challengeTotp()!==true)return;const receipt=await call('confirm',keys,false);clear();out.append(node('pre',JSON.stringify(receipt,null,2)));status.textContent='Confira o recibo do agendamento.';}catch(error){status.textContent=errorMessage(error,'Não foi possível confirmar o resultado. Consulte o recibo antes de repetir.');clear();}finally{setBusy(false);}};
-    review.append(summary,label('Solicitação',request),read,check,out,confirm);item.append(copy,revoke,review);
+    const proposals=node('ul'),browse=button('Consultar propostas e recibos');
+    let cursor=null,browsing=false,loaded=false;
+    browse.onclick=async()=>{
+     if(browsing||!active())return;
+     browsing=true;browse.disabled=true;
+     try{
+      const {data,error}=await rpc('neo_campaign_assisted_requests_v82',{
+       p_connection:connectionId,p_grant:row.id,p_after:cursor,p_limit:20});
+      if(error||!active()||!review.isConnected||data?.state!=='ok'||data.channel!==row.channel||
+       !Array.isArray(data.items)||data.items.length>20||(data.next!==null&&(!isId(data.next)||data.next===cursor))||
+       data.items.some(x=>!isId(x?.request_id)||typeof x.title!=='string'||!['pending','recorded','expired'].includes(x.state)))
+       throw Error('invalid_proposals');
+      for(const proposal of data.items){
+       const entry=node('li');entry.append(node('span',proposal.title+' · '+
+        (proposal.state==='recorded'?'Registrada':proposal.state==='expired'?'Expirada':'Pendente')+
+        (typeof proposal.planned_local==='string'?' · '+proposal.planned_local.replace('T',' ')+' (Brasília)':'')));
+       if(proposal.state!=='expired'){
+        const pick=button(proposal.state==='recorded'?'Abrir recibo':'Abrir revisão');
+        pick.onclick=()=>{if(reviewBusy||!review.isConnected)return;clear();request.value=proposal.request_id;
+         return (proposal.state==='recorded'?check:read).onclick();};
+        entry.append(pick);
+       }
+       proposals.append(entry);
+      }
+      if(!loaded&&!data.items.length)proposals.append(node('li','Nenhuma proposta disponível.'));
+      loaded=true;cursor=data.next;
+      browse.textContent='Carregar mais propostas';
+      browse.hidden=cursor===null;
+     }catch{if(active()&&review.isConnected)status.textContent='Não foi possível listar. Se tiver o identificador, use a consulta abaixo.';}
+     finally{browsing=false;browse.disabled=false;}
+    };
+    review.append(summary,browse,proposals,label('Solicitação',request),read,check,out,confirm);item.append(copy,revoke,review);
    }return item;
   }));
  };
@@ -91,13 +126,35 @@ export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,authenti
   const chosen={channel:channel.value,campaign_id:campaign.value};const name=selected.get(chosen.campaign_id);
   if(!window.confirm('Autorizar preparação por 1 hora para '+name+'? Nenhuma publicação será disparada.'))return;
   grantBusy=true;grant.disabled=channel.disabled=campaign.disabled=more.disabled=true;
-  try{if(authenticator&&!await authenticator.status())throw Error('browser_totp_missing');const armed=await call('grant_arm',chosen);if(armed?.campaign_id!==chosen.campaign_id||armed.channel!==chosen.channel||armed.connection_id!==connectionId||!isId(armed.id))throw Error('grant_mismatch');if(await challengeTotp()!==true)return;const issued=await call('grant_confirm',{id:armed.id});status.textContent=issued?.state==='active'?'Autorização criada. Copie o identificador na lista.':'Autorização não está ativa.';await grantRows();}
-  catch(error){status.textContent=errorMessage(error,'Não foi possível confirmar a autorização. Confira a lista antes de tentar novamente.');}
-  finally{grantBusy=false;channel.disabled=campaign.disabled=more.disabled=false;grant.disabled=!enabled||loading||!selected.has(campaign.value);}
+  try{
+   if(!grantBiometric&&authenticator&&!await authenticator.status())throw Error('browser_totp_missing');
+   const armed=await call('grant_arm',chosen);
+   if(armed?.campaign_id!==chosen.campaign_id||armed.channel!==chosen.channel||armed.connection_id!==connectionId||!isId(armed.id))throw Error('grant_mismatch');
+   if(grantBiometric){
+    const bio=grantBiometric(connectionId,armed.id,active);
+    if(await bio.prepare()!=='armed'||!active())throw Error('grant_biometric_unavailable');
+    pendingGrant={bio,id:armed.id};face.hidden=cancelGrant.hidden=false;status.textContent='Confirme a concessão de preparação para '+name+' com Face ID. Nenhum agendamento será executado.';return;
+   }
+   if(await challengeTotp()!==true)return;
+   const issued=await call('grant_confirm',{id:armed.id});status.textContent=issued?.state==='active'?'Autorização criada. Copie o identificador na lista.':'Autorização não está ativa.';await grantRows();
+  }catch(error){clearGrant();status.textContent=errorMessage(error,'Não foi possível confirmar a autorização. Confira a lista antes de tentar novamente.');}
+  finally{if(!pendingGrant)lockGrant(false);}
  };
+ face.onclick=async()=>{
+  if(!pendingGrant||!active()||face.disabled)return;const p=pendingGrant;face.disabled=cancelGrant.disabled=true;
+  try{
+   const proof=await p.bio.complete();
+   if(!active()||pendingGrant!==p||proof?.target_id!==p.id||proof.connection_id!==connectionId||proof.purpose!=='assisted_grant'||!isId(proof.proof_id))throw Error('grant_mismatch');
+   const issued=await call('grant_confirm',{id:p.id,biometric_proof_id:proof.proof_id});
+   if(issued?.state!=='active'||issued.id!==p.id)throw Error('grant_receipt_invalid');
+   status.textContent='Autorização de preparação confirmada por biometria. Nenhum agendamento foi executado.';await grantRows();
+  }catch(error){if(active())status.textContent=errorMessage(error,'Não foi possível confirmar o resultado. Atualize as autorizações antes de tentar novamente.');}
+  finally{clearGrant();lockGrant(false);face.disabled=cancelGrant.disabled=false;}
+ };
+ cancelGrant.onclick=()=>{if(face.disabled)return;clearGrant();lockGrant(false);status.textContent='Confirmação cancelada.';};
  const refresh=button('Atualizar autorizações');refresh.onclick=()=>{void grantRows().catch(()=>{status.textContent='Autorizações indisponíveis.';});};root.append(refresh);
  void load(true);void grantRows().catch(()=>{status.textContent='Autorizações indisponíveis.';});
- return ()=>root.remove();
+ return ()=>{clearGrant();root.remove();};
 }
 export function assistedBrowserCallbacks({client,accountId,current,listCampaigns,askCode,requireRecent,sameSession,enabled=false}){
  const guard=async()=>{
@@ -162,7 +219,7 @@ export function assistedBrowserCallbacks({client,accountId,current,listCampaigns
  };
  return {
   enabled,authenticator,
-  async rpc(name,args){if(name!=='neo_campaign_assisted_native_v1'||(!enabled&&args?.p_phase!=='list'))throw Error('invalid_rpc');await guard();const result=await client.rpc(name,args);await guard();return result;},
+  async rpc(name,args){if(!((name==='neo_campaign_assisted_native_v1'&&(enabled||args?.p_phase==='list'))||(enabled&&name==='neo_campaign_assisted_requests_v82')))throw Error('invalid_rpc');await guard();const result=await client.rpc(name,args);await guard();return result;},
   async listCampaigns(channel,offset){await guard();if(!['app','whatsapp'].includes(channel)||!Number.isSafeInteger(offset)||offset<0)throw Error('invalid_list');const result=await listCampaigns(channel,offset);await guard();return result;},
   async challengeTotp(){
    if(!enabled)throw Error('assisted_disabled');

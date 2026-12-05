@@ -117,3 +117,33 @@ export function createDeviceBiometric({connectionId,call,current,platform=global
   cancel(){pending=null;}
  };
 }
+
+// Exact operation-specific assertion, independent of enrollment and device linking.
+export function createAssistedGrantBiometric({connectionId,targetId,call,current,platform=globalThis}){
+ const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+ if(!uuid.test(connectionId)||!uuid.test(targetId))throw Error('invalid_target');
+ let pending=null,busy=false,epoch=0;
+ const guard=()=>{if(!current()||platform.location?.origin!==ORIGIN||!platform.isSecureContext)throw Error('biometric_session_invalid');};
+ const rpc=async(action,payload)=>{guard();const r=await call(action,{...payload,connection_id:connectionId,target_id:targetId});guard();return r;};
+ return {
+  async prepare(){
+   if(busy)throw Error('biometric_busy');pending=null;busy=true;const token=++epoch;
+   try{guard();if(!await platform.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable?.())throw Error('biometric_unsupported');
+    const r=await rpc('assisted_grant_begin',{});
+    if(token!==epoch||!uuid.test(r?.id)||r.connection_id!==connectionId||r.target_id!==targetId)throw Error('biometric_options_invalid');
+    pending={id:r.id,publicKey:publicKeyOptions(r.options,false),expires:Date.now()+145000};return 'armed';
+   }finally{busy=false;}
+  },
+  async complete(){
+   if(busy||!pending||pending.expires<=Date.now())throw Error('biometric_challenge_expired');
+   guard();const p=pending,token=epoch;pending=null;busy=true;
+   try{const credential=await platform.navigator.credentials.get({publicKey:p.publicKey});guard();
+    if(token!==epoch)throw Error('biometric_session_invalid');
+    const r=await rpc('assisted_grant_finish',{id:p.id,response:serializeCredential(credential,false)});
+    if(token!==epoch||r?.state!=='verified'||r.purpose!=='assisted_grant'||r.proof_id!==p.id||r.target_id!==targetId||r.connection_id!==connectionId)throw Error('biometric_receipt_invalid');
+    return r;
+   }finally{busy=false;}
+  },
+  cancel(){epoch++;pending=null;}
+ };
+}

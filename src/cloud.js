@@ -156,9 +156,18 @@ const api={configured,connectTestEnabled:connectEnabled,
   const {assistedBrowserCallbacks}=await import('../dist/admin/assisted-schedule-admin.mjs');
   const current=()=>sessionCurrent()&&api.assistedScheduleAvailable;
   if(!current())throw Error('A conta mudou.');
-  return assistedBrowserCallbacks({client:sdk,accountId,current,requireRecent,sameSession,enabled:config.assistedNativeSchedulingEnabled===true,
+  const callbacks=assistedBrowserCallbacks({client:sdk,accountId,current,requireRecent,sameSession,enabled:config.assistedNativeSchedulingEnabled===true,
    listCampaigns:async(channel,offset)=>{if(!current())throw Error('A conta mudou.');return api.campaignCentral(channel==='app'?'app_list':'list',{channel,offset});},
    askCode:()=>window.prompt('Confirme esta operação com o código atual do autenticador.')?.trim()});
+  const {createAssistedGrantBiometric}=await import('../dist/admin/biometric-pilot.mjs');
+  const call=async(action,payload)=>{
+   if(!current()||!['assisted_grant_begin','assisted_grant_finish'].includes(action))throw Error('browser_account_changed');
+   const {session}=ok(await sdk.auth.getSession());if(!await sameSession(session))throw Error('browser_account_changed');
+   const result=await sdk.functions.invoke('connect-biometric-pilot',{headers:{Authorization:'Bearer '+session.access_token},body:{...payload,action}});
+   if(!current()||!await sameSession(ok(await sdk.auth.getSession()).session))throw Error('browser_account_changed');
+   if(result.error)throw Error('grant_biometric_unavailable');return result.data;
+  };
+  return {...callbacks,grantBiometric:(connectionId,targetId,active)=>createAssistedGrantBiometric({connectionId,targetId,call,current:()=>current()&&active()})};
  },
  async connectAIConnections(action,id=null){
   if(!api.connectAIAvailable||!['list','revoke'].includes(action))throw Error('Operação indisponível.');
