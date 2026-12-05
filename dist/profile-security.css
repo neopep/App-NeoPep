@@ -1,0 +1,19 @@
+/* Scoped to the profile; no campaign editor or account SDK changes. */
+.profile-security .profile-security-options{display:grid;gap:8px}
+.profile-security .profile-security-option{min-width:0;border:1px solid var(--border);border-radius:14px;background:var(--surface);overflow:hidden}
+.profile-security .profile-security-row{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;border:0;border-radius:13px;background:transparent;color:var(--ink);text-align:left;padding:11px 12px;font:inherit;cursor:pointer;box-shadow:none}
+.profile-security .profile-security-row:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.profile-security .profile-security-row:disabled{cursor:default;opacity:.76}
+.profile-security .profile-security-icon{width:38px;height:38px;display:grid;place-items:center;flex:none;border:1px solid var(--border);border-radius:12px;color:var(--accent)}
+.profile-security .profile-security-symbol{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.profile-security .profile-security-words{display:grid;gap:4px;flex:1;min-width:0}
+.profile-security .profile-security-words strong{font-size:13px;font-weight:600}
+.profile-security .profile-security-words small{font-size:11px;font-weight:400;color:var(--muted);overflow-wrap:anywhere}
+.profile-security .profile-security-arrow{font-size:20px;color:var(--muted);line-height:1}
+.profile-security .profile-security-note{font-size:11px;line-height:1.5;color:var(--muted);padding:0 12px 10px;margin:0}
+.profile-security .profile-security-auth,.profile-security .profile-security-proof{padding:0 12px 12px;font-size:12px}
+.profile-security .profile-security-auth>details>summary{display:none}
+.profile-security .profile-security-auth>details>p{margin:0 0 8px}
+.profile-security .profile-security-auth button,.profile-security .profile-security-proof button{min-height:44px}
+.profile-security [hidden]{display:none!important}
+@media(max-width:400px){.profile-security .profile-setting-content{padding-inline:14px}.profile-security .profile-security-row{padding:10px;gap:9px}}
