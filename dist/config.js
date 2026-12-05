@@ -12,9 +12,9 @@ window.NEO_CONFIG = Object.freeze({
   assistedNativeScheduling: true,
   assistedNativeSchedulingEnabled: true,
   autonomousNativeScheduling: true,
-  autonomousNativeSchedulingEnabled: false,
+  autonomousNativeSchedulingEnabled: true,
   campaignManagementV82: true,
-  campaignManagementV82Enabled: false,
+  campaignManagementV82Enabled: true,
   connectEnabled: true, // Produção: canal próprio, banco e credenciais independentes do Teste.
   productionGeoEnabled: true, // Registro aproximado somente após permissão no aparelho e consentimento salvo em account_geo.
   campaignOfficialCentralEnabled: true,

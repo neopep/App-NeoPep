@@ -1,8 +1,8 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-test('stage04 UI is additive and closed by default',()=>{
+test('stage04 UI is additive and server-gated',()=>{
  const ui=fs.readFileSync('dist/admin/admin-connect-ai.js','utf8'),config=fs.readFileSync('dist/config.js','utf8');
  for(const id of ['assisted','autonomous','management'])assert.ok(ui.includes('<details data-connect-ai-'+id+'>'));
- for(const name of ['autonomousNativeSchedulingEnabled','campaignManagementV82Enabled'])assert.match(config,new RegExp(name+': false'));
+ for(const name of ['autonomousNativeSchedulingEnabled','campaignManagementV82Enabled'])assert.match(config,new RegExp(name+': true'));
  assert.match(ui,/select.hidden=eligible.length===1/);
  assert.match(ui,/choice.autonomous===true/);
  assert.match(config,/assistedNativeSchedulingEnabled: true/);
@@ -55,4 +55,17 @@ test('autonomous dates conform exactly to native UTC contract and reject invalid
  assert.equal(autonomousUtc('2026-12-05T21:30'),'2026-12-06T00:30:00Z');
  assert.match(autonomousUtc('2026-12-05T10:00'),/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?Z$/);
  for(const value of ['','2026-02-30T10:00','2026-12-05T24:00','2026-12-05T10:00:00','2026-12-05T10:00Z'])assert.throws(()=>autonomousUtc(value));
+});
+
+test('server gate closed prevents management review even when UI flags permit discovery',async()=>{
+ const {parseHTML}=require('linkedom');const {mountCampaignManagement}=await import('../dist/admin/campaign-management-v82.mjs');
+ const {document,window}=parseHTML('<html><body><div id="root"></div></body></html>'),saved={document:global.document,window:global.window};global.document=document;global.window=window;
+ const calls=[];try{
+ const root=document.querySelector('#root');
+ mountCampaignManagement(root,{enabled:true,connectionId:'00000000-0000-4000-8000-000000000001',listOptions:async()=>({state:'disabled',items:[],next:null}),challengeTotp:async()=>{throw Error('unexpected TOTP')},rpc:async(name,args)=>{calls.push(args.p_phase);throw Error('unexpected mutation')}});
+ await new Promise(r=>setImmediate(r));
+ const review=[...root.querySelectorAll('button')].find(x=>x.textContent==='Revisar operação');
+ const input=root.querySelector('input');input.value='00000000-0000-4000-8000-000000000002';input.oninput();
+ assert.equal(review.disabled,true);await review.onclick();assert.deepEqual(calls,[]);assert.match(root.textContent,/Novas propostas ainda não estão liberadas/);
+ }finally{global.document=saved.document;global.window=saved.window}
 });
