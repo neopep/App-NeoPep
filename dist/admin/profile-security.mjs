@@ -40,7 +40,7 @@ export function mountCompactSecurity(root,{current,biometric,authenticator,captc
   const submit=node('button','primary full','Confirmar identidade');submit.type='submit';
   const cancel=node('button','text-btn','Cancelar');cancel.type='button';form.append(submit,cancel);form.hidden=true;
   region.append(b,note,form);group.append(region);
-  let api,registered=null,readyUntil=0,busy=false;
+  let api,registered=null,recoveryRequired=false,readyUntil=0,busy=false;
   const say=(text)=>{note.textContent=text;note.hidden=!text;};
   const clearProof=()=>{password.value='';if(!form.hidden&&captchaRequired)captcha?.remove?.(captchaRoot);form.hidden=true;};
   const showProof=()=>{if(!active())return;readyUntil=0;form.hidden=false;caption.textContent='Confirme sua identidade';say('Somente no primeiro cadastro, sem sair da conta.');if(captchaRequired)void captcha?.mount?.(captchaRoot);password.focus();};
@@ -60,7 +60,7 @@ export function mountCompactSecurity(root,{current,biometric,authenticator,captc
    if(!api)api=await biometric();if(!active())return;
    readyUntil=0;clearProof();const status=await api.status();if(!active())return;
    if(typeof status?.registered!=='boolean')throw Error('biometric_unavailable');
-   registered=status.registered;say('');
+   registered=status.registered;recoveryRequired=status.recovery_required===true;say('');
    if(registered){caption.textContent='Cadastrada · preparando confirmação…';await prepare();}
    else if(status.recovery_required){caption.textContent='Recuperação necessária';say('A credencial precisa ser recuperada pelo procedimento seguro da conta.');}
    else caption.textContent='Cadastrar biometria';
@@ -73,7 +73,7 @@ export function mountCompactSecurity(root,{current,biometric,authenticator,captc
    caption.textContent='Cadastrada · teste confirmado';say('Confirmação validada pelo servidor. Este teste não autoriza campanhas.');
   };
   b.onclick=()=>run(async()=>{
-   if(registered===null){await load();return;}
+   if(registered===null||recoveryRequired){await load();return;}
    if(readyUntil>now())return complete(); // direct user click: no network await before native WebAuthn
    say('');await prepare();
    if(active()&&readyUntil>now()&&userGesture())await complete();

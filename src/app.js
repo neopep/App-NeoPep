@@ -2805,5 +2805,3 @@ document.addEventListener('toggle',async event=>{
   view.dispose=mountCompactSecurity(root,{current,biometric:Cloud.admin?()=>Cloud.accountBiometricPilot():null,authenticator:()=>Cloud.accountAuthenticator(),captchaRequired:window.NEO_CONFIG?.captchaRequired===true,captcha:window.NeoCaptcha});
  }catch{if(current())root.textContent='Não foi possível consultar a segurança da conta. Feche e abra novamente.';}
 },true);
- catch{if(target.isConnected)target.textContent='Biometria indisponível nesta sessão.';}finally{if(button.isConnected)button.disabled=false;}
-});
