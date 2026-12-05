@@ -217,7 +217,7 @@ window.NeoAdminConnectAI=(()=>{
       const choice=eligible.find(x=>x.id===select.value);controls.replaceChildren();if(!choice)return;
       try{
        const browser=auto?await cloud.autonomousScheduleBrowser():await cloud.campaignManagementV82Browser();
-       const module=auto?await import('./autonomous-schedule-admin.mjs?v=stage04-1'):await import('./campaign-management-v82.mjs?v=stage04-inbox-1');
+       const module=auto?await import('./autonomous-schedule-admin.mjs?v=stage04-utc-1'):await import('./campaign-management-v82.mjs?v=stage04-inbox-1');
        if(!current()||select.value!==choice.id)return;
        const mount=auto?module.mountAutonomousScheduleAdmin:module.mountCampaignManagement;
        mount(controls,{...browser,enabled:browser.enabled&&(auto?choice.autonomous===true:true),connectionId:choice.id,allowApp:choice.app});

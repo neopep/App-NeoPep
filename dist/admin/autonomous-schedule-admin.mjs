@@ -4,6 +4,13 @@ const add=(select,value,text)=>{const option=node('option',text);option.value=va
 const selected=select=>[...select.selectedOptions].map(option=>option.value);
 const uuid=/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
+// The native SQL contract accepts UTC with whole seconds, never fractional seconds.
+export function autonomousUtc(value){
+ if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(value))throw Error('invalid_local_time');
+ const date=new Date(value+'-03:00');
+ if(!Number.isFinite(date.getTime())||new Date(date.getTime()-3*3600000).toISOString().slice(0,16)!==value)throw Error('invalid_local_time');
+ return date.toISOString().replace('.000Z','Z');
+}
 export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,listOptions,connectionId,enabled,allowApp=true}){
  const root=node('section'), heading=node('h3','Agendamento autônomo');
  const status=node('p'), list=node('ul');
@@ -35,7 +42,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,listOp
   if(!root.isConnected||turn!==generation)return;
   for(const c of options.campaigns)if(uuid.test(c.campaign_id))add(campaigns,c.campaign_id,c.title);
   for(const target of options.targets)add(targets,target.id,target.name);
-  grant.disabled=!enabled||!campaigns.length||!targets.length;
+  grant.disabled=!enabled||!campaigns.options.length||!targets.options.length;
  };
  const report=msg=>{if(root.isConnected)status.textContent=msg;};
  const refresh=async()=>{
@@ -61,7 +68,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,listOp
  form.onsubmit=async event=>{
   event.preventDefault();if(!enabled||grant.disabled)return;
   const ch=channel.value;
-  const iso=value=>new Date(value+'-03:00').toISOString();
+  const iso=autonomousUtc;
   grant.disabled=channel.disabled=campaigns.disabled=targets.disabled=from.disabled=until.disabled=limit.disabled=true;
   try{
    const terms={[ch]:selected(campaigns),targets:{[ch]:selected(targets)},from:iso(from.value),until:iso(until.value),max:Number(limit.value)};
@@ -75,7 +82,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,listOp
    report(issued.state==='active'?'Autorização ativa. A execução respeitará o período, os destinos e a cota selecionados.':'Autorização indisponível.');
    await refresh();
   }catch{report('Não foi possível confirmar a concessão. Confira a lista antes de tentar de novo.');}
-  finally{grant.disabled=channel.disabled=campaigns.disabled=targets.disabled=from.disabled=until.disabled=limit.disabled=false;}
+  finally{channel.disabled=campaigns.disabled=targets.disabled=from.disabled=until.disabled=limit.disabled=false;grant.disabled=!enabled||!campaigns.options.length||!targets.options.length;}
  };
  if(!enabled){form.hidden=true;report('Em homologação: novas autorizações ainda não estão liberadas.');}
  if(enabled)void load().catch(()=>report('Campanhas ou destinos indisponíveis.'));

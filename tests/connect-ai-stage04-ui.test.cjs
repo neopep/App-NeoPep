@@ -49,3 +49,10 @@ test('review in flight cannot be replaced by a second proposal or duplicate conf
   resolveReview({data:{id:one,action:'app_pause'}});await new Promise(r=>setImmediate(r));assert.equal(rows[1].disabled,false);
  }finally{global.document=saved.document;global.window=saved.window}
 });
+
+test('autonomous dates conform exactly to native UTC contract and reject invalid calendar dates',async()=>{
+ const {autonomousUtc}=await import('../dist/admin/autonomous-schedule-admin.mjs');
+ assert.equal(autonomousUtc('2026-12-05T21:30'),'2026-12-06T00:30:00Z');
+ assert.match(autonomousUtc('2026-12-05T10:00'),/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?Z$/);
+ for(const value of ['','2026-02-30T10:00','2026-12-05T24:00','2026-12-05T10:00:00','2026-12-05T10:00Z'])assert.throws(()=>autonomousUtc(value));
+});
