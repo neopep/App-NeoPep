@@ -17,25 +17,27 @@ const impact={
  wa_series_replace:'Revise as datas antigas e as novas. Entregas já iniciadas podem terminar.',
  retry:'Revise o destino e as mensagens autorizadas para esta recuperação.'
 };
-export function mountCampaignManagement(container,{rpc,challengeTotp,listOptions,connectionId,enabled}){
+export function mountCampaignManagement(container,{rpc,challengeTotp,biometric,listOptions,connectionId,enabled}){
  const root=make('section'),input=make('input'),review=make('button','Revisar operação'),
-  status=make('button','Consultar recibo'), confirm=make('button','Confirmar com autenticador'),
-  details=make('pre'),notice=make('p'),heading=make('h3','Gerenciamento de campanhas');
+  status=make('button','Consultar recibo'), confirm=make('button','Confirmar com autenticador'), face=make('button','Confirmar com Face ID / biometria'), prepare=make('button','Preparar Face ID / biometria'),
+  details=make('div'),notice=make('p'),heading=make('h3','Gerenciamento de campanhas');
  root.className='monitor-block';notice.setAttribute('role','status');
  input.placeholder='Código da proposta ou ID da solicitação';input.setAttribute('aria-label',input.placeholder);
  input.autocomplete='off';confirm.hidden=true;
- for(const b of [review,status,confirm])b.type='button';
+ for(const b of [review,status,confirm,face,prepare])b.type='button';
  const pending=make('div'),history=make('details'),list=make('div'),more=make('button','Mais propostas'),refresh=make('button','Atualizar propostas'),manual=make('details');
  history.append(make('summary','Histórico de propostas'),list);manual.append(make('summary','Consulta por código'),input,status);
  more.type=refresh.type='button';more.hidden=true;review.hidden=true;
- root.append(heading,refresh,pending,more,history,manual,review,confirm,notice,details);container.append(root);
+ root.append(heading,refresh,pending,more,history,manual,review,prepare,face,confirm,notice,details);container.append(root);
  if(!enabled)notice.textContent='Em homologação: as alterações ainda não estão liberadas.';
  let reviewed=null,operationBusy=false,inboxReady=false;
  const canReview=()=>enabled&&inboxReady;
  const current=()=>root.isConnected;
  let cursor=null,loading=false,items=[];const seen=new Set();
- const clear=()=>{reviewed=null;confirm.hidden=true;details.textContent='';};
- const busy=value=>{operationBusy=value;input.disabled=status.disabled=value;review.disabled=confirm.disabled=value||!canReview();for(const button of root.querySelectorAll('[data-management-choice]'))button.disabled=value||button.dataset.requiresReview==='true'&&!canReview();};
+ let armedId=null;
+ const clear=()=>{biometric?.cancel();armedId=null;reviewed=null;confirm.hidden=prepare.hidden=face.hidden=true;details.textContent='';};
+ clear();
+ const busy=value=>{operationBusy=value;input.disabled=status.disabled=value;review.disabled=confirm.disabled=face.disabled=prepare.disabled=value||!canReview();for(const button of root.querySelectorAll('[data-management-choice]'))button.disabled=value||button.dataset.requiresReview==='true'&&!canReview();};
  const call=async(phase,data)=>{
   if(!current()||phase!=='status'&&!canReview())throw Error('management_disabled');
   const {data:value,error}=await rpc('neo_campaign_management_v82',{p_phase:phase,p_data:data});
@@ -49,9 +51,10 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,listOptions
   try{
    const id=key(),r=await call('review',{id});
    if(r?.id!==id||!Object.hasOwn(labels,r.action))throw Error('invalid_review');
-   details.textContent=JSON.stringify(r,null,2);
-   notice.textContent=[labels[r.action],impact[r.action]].filter(Boolean).join(' · ');
-   reviewed={id,action:r.action};confirm.hidden=false;
+   details.textContent=[r.campaign_title,labels[r.action],impact[r.action],
+    Number.isSafeInteger(r.affected_publication_count)?r.affected_publication_count+' publicação(ões)':null].filter(Boolean).join('\n');
+   notice.textContent='Revise os dados antes de confirmar.';
+   reviewed={id,action:r.action};prepare.hidden=!biometric;confirm.hidden=false;
   }catch{notice.textContent='Proposta indisponível. Confira o código e a validade.';}
   finally{busy(false);}
  };
@@ -63,24 +66,54 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,listOptions
    let r;
    try{r=await call('status',{id:value});}
    catch{r=await call('status',{connection_id:connectionId,request_id:value});}
-   details.textContent=JSON.stringify(r,null,2);
+   const receipt=make('details'),raw=make('pre');
+   raw.textContent=JSON.stringify(r,null,2);
+   receipt.append(make('summary','Detalhes técnicos'),raw);
+   details.replaceChildren(make('p',receiptMessage(r)),receipt);
    notice.textContent='Confira o resultado registrado pelo servidor.';
   }catch{notice.textContent='Recibo indisponível.';}
   finally{busy(false);}
  };
- confirm.onclick=async()=>{
-  if(operationBusy||!canReview()||!current()||!reviewed||!window.confirm(labels[reviewed.action]+'? '+(impact[reviewed.action]||'')))return;
+ const receiptMessage=r=>({
+  confirmed:'Operação confirmada pelo servidor.',completed:'Operação concluída.',
+  recorded:'Recibo registrado pelo servidor.',pending:'A operação ainda está pendente.',
+  expired:'O prazo da proposta expirou.'
+ }[r?.state]||'Consulte os detalhes do recibo registrado pelo servidor.');
+ const finish=async(id,proof)=>{
+  const r=await call('confirm',{id,...(proof?{biometric_proof_id:proof}:{})});
+  clear();details.textContent=receiptMessage(r);
+  notice.textContent='';
+ };
+ prepare.onclick=async()=>{
+  if(operationBusy||!reviewed||!biometric)return;
   const {id}=reviewed;busy(true);
   try{
-   if((await call('arm',{id}))?.state!=='armed'||await challengeTotp()!==true)return;
-   const r=await call('confirm',{id});clear();details.textContent=JSON.stringify(r,null,2);
-   notice.textContent='Confira o resultado registrado pelo servidor.';
-   void load(true);
-  }catch{clear();notice.textContent='Resultado incerto. Consulte o recibo antes de tentar novamente.';}
+   if(!await biometric.ready(id)){notice.textContent='Biometria indisponível nesta sessão. Você pode escolher o autenticador.';return;}
+   if((await call('arm',{id}))?.state!=='armed')throw Error('management_not_armed');
+   await biometric.prepare(id);
+   armedId=id;face.hidden=false;prepare.hidden=true;
+   notice.textContent='Toque em Confirmar com Face ID / biometria.';
+  }catch{clear();notice.textContent='Não foi possível preparar a biometria. Consulte a proposta novamente.';}
   finally{busy(false);}
  };
+ face.onclick=async()=>{
+  if(operationBusy||!armedId||!current())return;
+  const id=armedId;armedId=null;face.hidden=true;busy(true);
+  try{const proof=await biometric.complete();await finish(id,proof);}
+  catch{clear();notice.textContent='Confirmação não concluída. Consulte o recibo antes de repetir.';}
+  finally{busy(false);if(!reviewed)void load(true);}
+ };
+ confirm.onclick=async()=>{
+  if(operationBusy||!canReview()||!current()||!reviewed||!window.confirm(labels[reviewed.action]+'? '+(impact[reviewed.action]||'')))return;
+  const {id}=reviewed;biometric?.cancel();armedId=null;face.hidden=true;busy(true);
+  try{
+   if((await call('arm',{id}))?.state!=='armed'||await challengeTotp()!==true)return;
+   await finish(id);
+  }catch{clear();notice.textContent='Resultado incerto. Consulte o recibo antes de tentar novamente.';}
+  finally{busy(false);if(!reviewed)void load(true);}
+ };
  async function load(reset=false){
-  if(loading||!current()||typeof listOptions!=='function')return;
+  if(loading||operationBusy||!current()||typeof listOptions!=='function')return;
   loading=true;refresh.disabled=more.disabled=true;
   try{
    const page=await listOptions({connection_id:connectionId,after:reset?null:cursor});
@@ -104,5 +137,6 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,listOptions
  }
  refresh.onclick=()=>void load(true);more.onclick=()=>void load(false);
  void load(true);
- return ()=>root.remove();
+ const timer=setInterval(()=>{if(!current())clearInterval(timer);else if(!reviewed&&!operationBusy&&!cursor)void load(true);},30000);timer.unref?.();
+ return ()=>{clearInterval(timer);biometric?.cancel();root.remove();};
 }

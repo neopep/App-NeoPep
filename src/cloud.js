@@ -112,6 +112,23 @@ const api={configured,connectTestEnabled:connectEnabled,
    listOptions:async ({connection_id,after})=>ok(await sdk.rpc('neo_campaign_management_inbox_v1',{p_connection:connection_id,p_after:after??null,p_limit:20})),
    askCode:()=>window.prompt('Confirme a operação revisada com o código atual do autenticador.')?.trim()});
  },
+ async stage04Biometric(connectionId,purpose,active){
+  if(!official||!connectAIHost()||!await api.verifyConnectAISchedulingAdmin())throw Error('biometric_unavailable');
+  const {sdk,current,sameSession}=await accountSecurityContext();
+  const live=()=>current()&&active();
+  const {createStage04Biometric}=await import('../dist/admin/biometric-pilot.mjs');
+  return createStage04Biometric({connectionId,purpose,current:live,call:async(action,payload)=>{
+   if(!live()||!['stage04_ready','stage04_begin','stage04_finish'].includes(action))throw Error('biometric_session_invalid');
+   const {session}=ok(await sdk.auth.getSession());
+   if(!await sameSession(session)||!live())throw Error('biometric_session_invalid');
+   const result=await sdk.functions.invoke('connect-biometric-pilot',{
+    headers:{Authorization:'Bearer '+session.access_token},body:{...payload,action}
+   });
+   if(!live()||!await sameSession(ok(await sdk.auth.getSession()).session))throw Error('biometric_session_invalid');
+   if(result.error)throw Error('biometric_unavailable');
+   return result.data;
+  }});
+ },
  async verifyConnectAISchedulingAdmin(){
   const sdk=need(),account=user.id,version=identityVersion;
   const allowed=ok(await sdk.rpc('neo_admin_access'));

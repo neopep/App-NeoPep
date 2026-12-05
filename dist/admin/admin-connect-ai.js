@@ -155,6 +155,34 @@ window.NeoAdminConnectAI=(()=>{
    const error=options.find(result=>result.state!=='ok');
    return error||{state:'ok',options:options.flatMap(x=>x.options||[]),rows};
   })().finally(()=>{request=null;});
+  const home=dialog.querySelector('[data-ai-home]');
+  const pending=dialog.querySelector('[data-ai-pending]');
+  let pendingBusy=false;
+  const refreshPending=async()=>{
+   if(!pending||pendingBusy||!dialog.open||home.hidden||!cloud?.campaignManagementV82Available)return;
+   pendingBusy=true;
+   try{
+    const result=await candidates();
+    if(result.state!=='ok')return;
+    const eligible=result.options.filter(x=>x.state==='eligible');
+    const browser=await cloud.campaignManagementV82Browser();
+    if(!browser.enabled||typeof browser.listOptions!=='function')return;
+    const pages=await Promise.all(eligible.map(x=>browser.listOptions({connection_id:x.id,after:null})));
+    if(dialog.open&&!home.hidden)pending.hidden=!pages.some(page=>page.state==='ok'&&page.items?.some(row=>row.state==='pending'));
+   }catch{pending.hidden=true;}
+   finally{pendingBusy=false;}
+  };
+  if(pending&&typeof MutationObserver==='function'){
+   pending.onclick=()=>home.querySelector('[data-ai-module-card="management"]')?.click();
+   let timer;
+   const observer=new MutationObserver(()=>{
+    if(dialog.open&&!home.hidden){void refreshPending();timer??=setInterval(refreshPending,30000);}
+    else{clearInterval(timer);timer=null;pending.hidden=true;}
+   });
+   observer.observe(dialog,{attributes:true,attributeFilter:['open']});
+   observer.observe(home,{attributes:true,attributeFilter:['hidden']});
+  }
+
   {
    const panel=assisted;
    const status=panel.querySelector('[role=status]'),select=panel.querySelector('select');
@@ -214,9 +242,10 @@ window.NeoAdminConnectAI=(()=>{
    const auto=kind==='autonomous';
    const status=panel.querySelector('[role=status]'),select=panel.querySelector('select');
    const controls=panel.querySelector('[data-schedule-controls]'),refresh=panel.querySelector('button');
-   let epoch=0;
+   let epoch=0,selectionEpoch=0,dispose;
+   const reset=()=>{selectionEpoch++;dispose?.();dispose=null;controls.replaceChildren();};
    const load=async()=>{
-    const token=++epoch;select.hidden=true;controls.replaceChildren();
+    const token=++epoch;select.hidden=true;reset();
     const current=()=>panel.isConnected&&panel.open&&epoch===token;
     try{
      if(auto?!cloud?.autonomousScheduleAvailable:!cloud?.campaignManagementV82Available){status.textContent='Modalidade ainda indisponível.';return;}
@@ -229,20 +258,25 @@ window.NeoAdminConnectAI=(()=>{
      select.hidden=eligible.length===1;
      status.textContent=eligible.length===1?'Conexão principal identificada automaticamente.':'Selecione sua conexão dedicada.';
      select.onchange=async()=>{
-      const choice=eligible.find(x=>x.id===select.value);controls.replaceChildren();if(!choice)return;
+      const choice=eligible.find(x=>x.id===select.value);reset();if(!choice)return;
+      const selection=selectionEpoch;
       try{
        const browser=auto?await cloud.autonomousScheduleBrowser():await cloud.campaignManagementV82Browser();
-       const module=auto?await import('./autonomous-schedule-admin.mjs?v=stage04-utc-1'):await import('./campaign-management-v82.mjs?v=stage04-server-gate-1');
-       if(!current()||select.value!==choice.id)return;
+       const module=auto?await import('./autonomous-schedule-admin.mjs?v=stage04-utc-1-face-id'):await import('./campaign-management-v82.mjs?v=stage04-server-gate-1-face-id');
+       if(!current()||selection!==selectionEpoch||select.value!==choice.id)return;
        const mount=auto?module.mountAutonomousScheduleAdmin:module.mountCampaignManagement;
-       mount(controls,{...browser,enabled:browser.enabled&&(auto?choice.autonomous===true:true),connectionId:choice.id,allowApp:choice.app});
+       const active=()=>current()&&selection===selectionEpoch&&select.value===choice.id;
+       const biometric=typeof cloud.stage04Biometric==='function'
+        ?await cloud.stage04Biometric(choice.id,auto?'autonomous_grant':'management_confirmation',active).catch(()=>null):null;
+       if(!active())return;
+       dispose=mount(controls,{...browser,biometric,enabled:browser.enabled&&(auto?choice.autonomous===true:true),connectionId:choice.id,allowApp:choice.app});
       }catch{if(current())status.textContent='Não foi possível carregar a modalidade.';}
      };
      if(eligible.length===1){select.value=eligible[0].id;void select.onchange();}
     }catch{if(current())status.textContent=messages.unavailable;}
    };
    refresh.onclick=()=>void load();
-   panel.ontoggle=()=>{if(panel.open)void load();else{epoch++;controls.replaceChildren();}};
+   panel.ontoggle=()=>{if(panel.open)void load();else{epoch++;reset();}};
   }
  }
  function mountConsent(dialog,cloud){
@@ -374,6 +408,7 @@ window.NeoAdminConnectAI=(()=>{
   <section data-ai-home aria-label="Visão geral">
    <div class="neo-ai-status"><h3>Status da central</h3><p>${environmentNames[localEnvironment]}</p>
    <p>${window.NeoCloud?.connectAIAvailable?'Integração configurada. Consulte cada módulo para verificar o acesso.':'Integração indisponível nesta sessão.'}</p></div>
+   <button class="secondary" type="button" data-ai-pending hidden>Revisar propostas pendentes</button>
    <nav class="neo-ai-grid" aria-label="Módulos do Connect AI"></nav>
   </section>
   <button type="button" class="secondary" data-ai-back hidden>← Visão geral</button>
@@ -419,6 +454,7 @@ window.NeoAdminConnectAI=(()=>{
    panel.querySelector('summary').after(heading);
    const card=document.createElement('button');card.type='button';card.className='neo-ai-card '+color;
    card.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6">${icons[symbol]}</svg><span>${title}</span>`;
+   card.dataset.aiModuleCard=key;
    card.onclick=()=>{
     returnCard=card;home.hidden=true;back.hidden=false;panel.hidden=false;panel.open=true;dialog.scrollTop=0;heading.focus();
    };

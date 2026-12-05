@@ -11,22 +11,23 @@ export function autonomousUtc(value){
  if(!Number.isFinite(date.getTime())||new Date(date.getTime()-3*3600000).toISOString().slice(0,16)!==value)throw Error('invalid_local_time');
  return date.toISOString().replace('.000Z','Z');
 }
-export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,listOptions,connectionId,enabled,allowApp=true}){
+export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biometric,listOptions,connectionId,enabled,allowApp=true}){
  const root=node('section'), heading=node('h3','Agendamento autônomo');
- const status=node('p'), list=node('ul');
+ const status=node('p'), list=node('ul'),face=node('button','Confirmar com Face ID / biometria'),fallback=node('button','Autorizar com autenticador');
+ face.type=fallback.type='button';face.hidden=true;fallback.hidden=!biometric||!enabled;
  status.setAttribute('role','status');
  root.className='monitor-block';
  root.append(heading,node('p','Delimite as campanhas, os destinos, o período e a cota antes de autorizar.'));
  const form=node('form'), channel=node('select'), campaigns=node('select'), targets=node('select');
- const from=node('input'), until=node('input'), limit=node('input'), grant=node('button','Autorizar com autenticador');
+ const from=node('input'), until=node('input'), limit=node('input'), grant=node('button',biometric?'Preparar Face ID / biometria':'Autorizar com autenticador');
  add(channel,'whatsapp','WhatsApp');if(allowApp)add(channel,'app','App');
  campaigns.multiple=targets.multiple=true;campaigns.required=targets.required=true;
  from.type=until.type='datetime-local';from.required=until.required=true;
  limit.type='number';limit.min='1';limit.max='60';limit.value='1';limit.required=true;
  grant.type='submit';
  form.append(label('Canal',channel),label('Campanhas',campaigns),label('Destinos',targets),
-  label('Início em Brasília',from),label('Fim em Brasília',until),label('Máximo de ocorrências',limit),grant);
- root.append(form,status,list);container.append(root);
+  label('Início em Brasília',from),label('Fim em Brasília',until),label('Máximo de ocorrências',limit),grant,fallback);
+ root.append(form,face,status,list);container.append(root);
  let generation=0;
  const call=async(phase,data={})=>{
   if(!root.isConnected)throw Error('detached');
@@ -64,9 +65,25 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,listOp
    return li;
   }));
  };
+ let armedId=null,working=false;
+ const clearProof=()=>{armedId=null;face.hidden=true;biometric?.cancel();};
+ form.addEventListener('input',clearProof);
+ const finish=async(id,proof)=>{
+  const issued=await call('grant_confirm',{id,...(proof?{biometric_proof_id:proof}:{})});
+  report(issued.state==='active'?'Autorização ativa. A execução respeitará o período, os destinos e a cota selecionados.':'Autorização indisponível.');
+  await refresh();
+ };
+ face.onclick=async()=>{
+  if(working||!armedId||!root.isConnected)return;
+  const id=armedId;armedId=null;face.hidden=true;working=true;
+  try{const proof=await biometric.complete();await finish(id,proof);}
+  catch{report('Confirmação não concluída. Consulte a lista antes de tentar novamente.');}
+  finally{working=false;}
+ };
  channel.onchange=()=>{void load().catch(()=>report('Campanhas ou destinos indisponíveis.'));};
- form.onsubmit=async event=>{
-  event.preventDefault();if(!enabled||grant.disabled)return;
+ const submit=async useBiometric=>{
+  if(!enabled||grant.disabled||working)return;
+  clearProof();working=true;
   const ch=channel.value;
   const iso=autonomousUtc;
   grant.disabled=channel.disabled=campaigns.disabled=targets.disabled=from.disabled=until.disabled=limit.disabled=true;
@@ -76,18 +93,22 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,listOp
    const campaignsText=[...campaigns.selectedOptions].map(x=>x.textContent).join(', ');
    const targetsText=[...targets.selectedOptions].map(x=>x.textContent).join(', ');
    if(!window.confirm('Autorizar o agendamento autônomo de '+terms.max+' ocorrências em '+campaignsText+' para '+targetsText+' de '+from.value+' a '+until.value+' (Brasília)?'))return;
+   if(useBiometric&&!await biometric.ready()){report('Biometria indisponível nesta sessão. Você pode escolher o autenticador.');return;}
    const armed=await call('grant_arm',{connection_id:connectionId,terms});
-   if(armed.state!=='armed'||!uuid.test(armed.id)||await challengeTotp()!==true)return;
-   const issued=await call('grant_confirm',{id:armed.id});
-   report(issued.state==='active'?'Autorização ativa. A execução respeitará o período, os destinos e a cota selecionados.':'Autorização indisponível.');
-   await refresh();
+   if(armed.state!=='armed'||!uuid.test(armed.id))throw Error('autonomy_not_armed');
+   if(useBiometric){
+    await biometric.prepare(armed.id);
+    armedId=armed.id;face.hidden=false;report('Toque em Confirmar com Face ID / biometria.');
+   }else if(await challengeTotp()===true)await finish(armed.id);
   }catch{report('Não foi possível confirmar a concessão. Confira a lista antes de tentar de novo.');}
-  finally{channel.disabled=campaigns.disabled=targets.disabled=from.disabled=until.disabled=limit.disabled=false;grant.disabled=!enabled||!campaigns.options.length||!targets.options.length;}
+  finally{working=false;channel.disabled=campaigns.disabled=targets.disabled=from.disabled=until.disabled=limit.disabled=false;grant.disabled=!enabled||!campaigns.options.length||!targets.options.length;}
  };
+ form.onsubmit=event=>{event.preventDefault();void submit(Boolean(biometric));};
+ fallback.onclick=()=>void submit(false);
  if(!enabled){form.hidden=true;report('Em homologação: novas autorizações ainda não estão liberadas.');}
  if(enabled)void load().catch(()=>report('Campanhas ou destinos indisponíveis.'));
  void refresh().catch(()=>report('Autorizações indisponíveis.'));
- return ()=>root.remove();
+ return ()=>{clearProof();root.remove();};
 }
 
 export function autonomousBrowserCallbacks({client,current,accountId,askCode,listOptions,enabled,sameSession=async()=>true,rpcName='neo_campaign_autonomous_v1',readPhases=['list','status_browser','revoke']}){

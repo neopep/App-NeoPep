@@ -176,3 +176,47 @@ export function createNativeConfirmationBiometric({connectionId,targetId,call,cu
   cancel(){epoch++;pending=null;}
  };
 }
+
+// Operation proof, separate from enrollment, device linkage and assisted scheduling.
+export function createStage04Biometric({connectionId,purpose,call,current,platform=globalThis}){
+ const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+ if(!uuid.test(connectionId)||!['management_confirmation','autonomous_grant'].includes(purpose))throw Error('invalid_target');
+ let pending,epoch=0,controller;
+ const guard=token=>{
+  if(token!==epoch||!current()||platform.location?.origin!==ORIGIN||!platform.isSecureContext)
+   throw Error('biometric_session_invalid');
+ };
+ const rpc=async(token,action,data)=>{
+  guard(token);
+  const result=await call(action,{...data,purpose,connection_id:connectionId});
+  guard(token);return result;
+ };
+ return {
+  async ready(targetId){
+   if((targetId==null&&purpose!=='autonomous_grant')||(targetId!=null&&!uuid.test(targetId)))throw Error('invalid_target');
+   return (await rpc(epoch,'stage04_ready',targetId?{target_id:targetId}:{}))?.state==='ready';
+  },
+  async prepare(targetId){
+   if(!uuid.test(targetId))throw Error('invalid_target');
+   const token=++epoch;pending=null;
+   const result=await rpc(token,'stage04_begin',{target_id:targetId});
+   if(!uuid.test(result?.id)||result.target_id!==targetId||result.connection_id!==connectionId||result.purpose!==purpose)
+    throw Error('biometric_options_invalid');
+   pending={id:result.id,targetId,options:publicKeyOptions(result.options,false),expires:Date.now()+145000};
+  },
+  async complete(){
+   const token=epoch,challenge=pending;pending=null;
+   guard(token);
+   if(!challenge||challenge.expires<=Date.now())throw Error('biometric_challenge_expired');
+   const abort=new AbortController();controller=abort;
+   try{
+    const credential=await platform.navigator.credentials.get({publicKey:challenge.options,signal:abort.signal});
+    const result=await rpc(token,'stage04_finish',{id:challenge.id,target_id:challenge.targetId,response:serializeCredential(credential,false)});
+    if(result?.state!=='verified'||!uuid.test(result.proof_id)||result.target_id!==challenge.targetId||
+       result.connection_id!==connectionId||result.purpose!==purpose)throw Error('biometric_receipt_invalid');
+    return result.proof_id;
+   }finally{if(controller===abort)controller=null;}
+  },
+  cancel(){epoch++;pending=null;controller?.abort();}
+ };
+}
