@@ -29,7 +29,7 @@ function reviewLines(preview){
  if(new Set(rows.map(x=>x.publication_id)).size!==rows.length)throw Error('invalid_review');
  return rows.map(x=>({title:x.title||'Publicação',date:x.planned_local,revision:x.revision,details: x.action==='app_schedule'?{configuracao:x.settings,conteudo:x.blocks}: {destinos:x.destinations,conteudo:x.messages}}));
 }
-export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,authenticator,listCampaigns,connectionId,enabled=false,allowApp=true,grantBiometric}){
+export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,authenticator,listCampaigns,connectionId,enabled=false,allowApp=true,grantBiometric,nativeBiometric}){
  if(!isId(connectionId))throw Error('invalid_connection');
  const root=node('section');root.className='monitor-block';
  root.append(node('h3','Agendamento assistido'),node('p','Autorize a IA a preparar o agendamento de uma campanha por até 1 hora. A confirmação do agendamento continua separada, no NeoPep.'));
@@ -77,15 +77,49 @@ export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,authenti
    if(open&&enabled){
     const copy=button('Copiar autorização');copy.onclick=async()=>{try{await navigator.clipboard.writeText(row.id);status.textContent='Identificador da autorização copiado.';}catch{status.textContent='Selecione e copie o identificador exibido.';}};
     const revoke=button('Revogar');revoke.onclick=async()=>{if(!window.confirm('Revogar esta autorização de preparação?'))return;revoke.disabled=true;try{await call('revoke',{id:row.id});await grantRows();}catch{status.textContent='Não foi possível confirmar a revogação. Atualize a lista.';revoke.disabled=false;}};
-    const review=node('details'),summary=node('summary','Revisar uma proposta'),request=node('input'),read=button('Consultar e revisar'),check=button('Consultar recibo'),out=node('div'),confirm=button('Confirmar agendamento');
+    const review=node('details'),summary=node('summary','Revisar uma proposta'),request=node('input'),read=button('Consultar e revisar'),check=button('Consultar recibo'),out=node('div'),confirm=button(nativeBiometric?'Preparar confirmação biométrica':'Confirmar agendamento'),faceConfirm=button('Confirmar agendamento com Face ID / biometria'),cancelConfirmation=button('Cancelar confirmação');faceConfirm.hidden=cancelConfirmation.hidden=true;
     request.placeholder='ID da solicitação da IA';request.setAttribute('aria-label','ID da solicitação');request.autocomplete='off';confirm.hidden=true;
-    let reviewed=null,reviewBusy=false;const clear=()=>{reviewed=null;confirm.hidden=true;out.replaceChildren();};
+    let reviewed=null,reviewBusy=false,pendingNative=null;const discardNative=()=>{pendingNative?.bio.cancel();pendingNative=null;faceConfirm.hidden=cancelConfirmation.hidden=true;};const clear=()=>{discardNative();reviewed=null;confirm.hidden=true;out.replaceChildren();};
     request.oninput=clear;
     const args=()=>{const key=request.value.trim();if(!isId(key)||!isId(row.id))throw Error('invalid_request');return {grant_id:row.id,request_id:key};};
-    const setBusy=value=>{reviewBusy=value;read.disabled=check.disabled=confirm.disabled=request.disabled=value;};
-    read.onclick=async()=>{if(reviewBusy)return;clear();setBusy(true);try{const keys=args(),preview=await call('review',keys,false);const lines=reviewLines(preview);for(const x of lines){const card=node('article');card.append(node('h4',x.title),node('p','Data e horário: '+x.date.replace('T',' ')+' (Brasília)'),node('p','Revisão: '+String(x.revision??'')),node('pre',JSON.stringify(x.details,null,2)));out.append(card);}reviewed=keys;confirm.hidden=false;}catch{status.textContent='Não foi possível revisar. Confira o ID e a validade da proposta.';}finally{setBusy(false);}};
+    const setBusy=value=>{reviewBusy=value;read.disabled=check.disabled=confirm.disabled=request.disabled=faceConfirm.disabled=cancelConfirmation.disabled=value;};
+    read.onclick=async()=>{if(reviewBusy)return;clear();setBusy(true);try{const keys=args(),preview=await call('review',keys,false);const lines=reviewLines(preview);for(const x of lines){const card=node('article');card.append(node('h4',x.title),node('p','Data e horário: '+x.date.replace('T',' ')+' (Brasília)'),node('p','Revisão: '+String(x.revision??'')),node('pre',JSON.stringify(x.details,null,2)));out.append(card);}if(!isId(preview?.id))throw Error('invalid_review');reviewed={keys,targetId:preview.id};confirm.hidden=false;}catch{status.textContent='Não foi possível revisar. Confira o ID e a validade da proposta.';}finally{setBusy(false);}};
     check.onclick=async()=>{if(reviewBusy)return;clear();setBusy(true);try{const value=await call('status_browser',args(),false);out.append(node('pre',JSON.stringify(value,null,2)));}catch{status.textContent='Recibo indisponível.';}finally{setBusy(false);}};
-    confirm.onclick=async()=>{if(reviewBusy||!reviewed)return;const keys=reviewed;if(!window.confirm('Confirmar o agendamento exatamente como exibido?'))return;setBusy(true);try{if(authenticator&&!await authenticator.status())throw Error('browser_totp_missing');const armed=await call('arm',keys,false);if(armed?.state!=='armed')throw Error('not_armed');if(await challengeTotp()!==true)return;const receipt=await call('confirm',keys,false);clear();out.append(node('pre',JSON.stringify(receipt,null,2)));status.textContent='Confira o recibo do agendamento.';}catch(error){status.textContent=errorMessage(error,'Não foi possível confirmar o resultado. Consulte o recibo antes de repetir.');clear();}finally{setBusy(false);}};
+    const stillActive=()=>active()&&review.isConnected&&review.open===true;
+    confirm.onclick=async()=>{
+     if(reviewBusy||!reviewed||pendingNative||!stillActive())return;
+     const selection=reviewed,keys=selection.keys;
+     if(!window.confirm('Confirmar o agendamento exatamente como exibido?'))return;
+     setBusy(true);
+     try{
+      if(!nativeBiometric&&authenticator&&!await authenticator.status())throw Error('browser_totp_missing');
+      const armed=await call('arm',keys,false);
+      if(armed?.state!=='armed'||!stillActive()||reviewed!==selection)throw Error('not_armed');
+      if(nativeBiometric){
+       const bio=nativeBiometric(connectionId,selection.targetId,stillActive);
+       if(await bio.prepare()!=='armed'||!stillActive()||reviewed!==selection)throw Error('native_biometric_unavailable');
+       pendingNative={bio,selection};confirm.hidden=true;faceConfirm.hidden=cancelConfirmation.hidden=false;
+       status.textContent='Confirme com Face ID somente se data, conteúdo e destinos estiverem corretos.';return;
+      }
+      if(await challengeTotp()!==true)return;
+      const receipt=await call('confirm',keys,false);clear();out.append(node('pre',JSON.stringify(receipt,null,2)));status.textContent='Confira o recibo do agendamento.';
+     }catch(error){status.textContent=errorMessage(error,'Não foi possível confirmar o resultado. Consulte o recibo antes de repetir.');clear();}
+     finally{setBusy(false);if(pendingNative){read.disabled=check.disabled=request.disabled=true;}}
+    };
+    faceConfirm.onclick=async()=>{
+     if(reviewBusy||!pendingNative||!stillActive())return;
+     const p=pendingNative;setBusy(true);
+     try{
+      const proof=await p.bio.complete();
+      if(!stillActive()||pendingNative!==p||reviewed!==p.selection||proof?.purpose!=='native_confirmation'||proof.target_id!==p.selection.targetId||proof.connection_id!==connectionId||!isId(proof.proof_id))throw Error('native_biometric_mismatch');
+      const receipt=await call('confirm',{...p.selection.keys,biometric_proof_id:proof.proof_id},false);
+      if(!receipt||typeof receipt!=='object')throw Error('invalid_receipt');
+      clear();out.append(node('pre',JSON.stringify(receipt,null,2)));status.textContent='Confira o recibo do agendamento confirmado com biometria.';
+     }catch(error){if(stillActive())status.textContent=errorMessage(error,'Não foi possível confirmar o resultado. Consulte o recibo antes de repetir.');clear();}
+     finally{setBusy(false);}
+    };
+    cancelConfirmation.onclick=()=>{if(reviewBusy)return;discardNative();setBusy(false);confirm.hidden=!reviewed;status.textContent='Confirmação cancelada. Revise antes de tentar novamente.';};
+    review.addEventListener('toggle',()=>{if(!review.open){clear();setBusy(false);}});
     const proposals=node('ul'),browse=button('Consultar propostas e recibos');
     let cursor=null,browsing=false,loaded=false;
     browse.onclick=async()=>{
@@ -117,7 +151,7 @@ export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,authenti
      }catch{if(active()&&review.isConnected)status.textContent='Não foi possível listar. Se tiver o identificador, use a consulta abaixo.';}
      finally{browsing=false;browse.disabled=false;}
     };
-    review.append(summary,browse,proposals,label('Solicitação',request),read,check,out,confirm);item.append(copy,revoke,review);
+    review.append(summary,browse,proposals,label('Solicitação',request),read,check,out,confirm,faceConfirm,cancelConfirmation);item.append(copy,revoke,review);
    }return item;
   }));
  };
