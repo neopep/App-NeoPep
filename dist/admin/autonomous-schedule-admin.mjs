@@ -1,0 +1,110 @@
+const node=(tag,text)=>{const element=document.createElement(tag);if(text)element.textContent=text;return element;};
+const label=(text,input)=>{const field=node('label',text);field.append(input);return field;};
+const add=(select,value,text)=>{const option=node('option',text);option.value=value;select.append(option);};
+const selected=select=>[...select.selectedOptions].map(option=>option.value);
+const uuid=/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+
+export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,listOptions,connectionId,enabled,allowApp=true}){
+ const root=node('section'), heading=node('h3','Agendamento autônomo');
+ const status=node('p'), list=node('ul');
+ status.setAttribute('role','status');
+ root.className='monitor-block';
+ root.append(heading,node('p','Delimite as campanhas, os destinos, o período e a cota antes de autorizar.'));
+ const form=node('form'), channel=node('select'), campaigns=node('select'), targets=node('select');
+ const from=node('input'), until=node('input'), limit=node('input'), grant=node('button','Autorizar com autenticador');
+ add(channel,'whatsapp','WhatsApp');if(allowApp)add(channel,'app','App');
+ campaigns.multiple=targets.multiple=true;campaigns.required=targets.required=true;
+ from.type=until.type='datetime-local';from.required=until.required=true;
+ limit.type='number';limit.min='1';limit.max='60';limit.value='1';limit.required=true;
+ grant.type='submit';
+ form.append(label('Canal',channel),label('Campanhas',campaigns),label('Destinos',targets),
+  label('Início em Brasília',from),label('Fim em Brasília',until),label('Máximo de ocorrências',limit),grant);
+ root.append(form,status,list);container.append(root);
+ let generation=0;
+ const call=async(phase,data={})=>{
+  if(!root.isConnected)throw Error('detached');
+  if(!enabled&&!['list','status_browser','revoke'].includes(phase))throw Error('autonomy_disabled');
+  const {data:value,error}=await rpc('neo_campaign_autonomous_v1',{p_phase:phase,p_data:data});
+  if(error||!root.isConnected)throw Error('autonomy_unavailable');
+  return value;
+ };
+ const load=async()=>{
+  const turn=++generation;grant.disabled=true;
+  campaigns.replaceChildren();targets.replaceChildren();
+  const options=await listOptions(channel.value);
+  if(!root.isConnected||turn!==generation)return;
+  for(const c of options.campaigns)if(uuid.test(c.campaign_id))add(campaigns,c.campaign_id,c.title);
+  for(const target of options.targets)add(targets,target.id,target.name);
+  grant.disabled=!enabled||!campaigns.length||!targets.length;
+ };
+ const report=msg=>{if(root.isConnected)status.textContent=msg;};
+ const refresh=async()=>{
+  const records=await call('list');
+  list.replaceChildren(...records.filter(x=>x.connection_id===connectionId).map(row=>{
+   const li=node('li'), active=row.activated_at&&!row.revoked_at&&Date.parse(row.expires_at)>Date.now();
+   li.append(node('p',(row.revoked_at?'Revogada':active?'Ativa':'Inativa')+' · '+String(row.remaining)+' ocorrências restantes'));
+   if(active){
+    const button=node('button','Revogar');button.type='button';
+    button.onclick=async()=>{button.disabled=true;try{await call('revoke',{id:row.id});await refresh();}
+     catch{button.disabled=false;report('Não foi possível confirmar a revogação.');}};
+    li.append(button);
+   }
+   const request=node('input'), check=node('button','Consultar recibo'), result=node('pre');
+   check.type='button';request.placeholder='ID da solicitação';request.setAttribute('aria-label','ID da solicitação');
+   check.onclick=async()=>{try{if(!uuid.test(request.value.trim()))throw Error();result.textContent=JSON.stringify(await call('status_browser',{id:row.id,request_id:request.value.trim()}),null,2);}
+    catch{report('Recibo indisponível.');}};
+   const more=node('details'),summary=node('summary','Identificador e recibo');more.append(summary,node('code',row.id),request,check,result);li.append(more);
+   return li;
+  }));
+ };
+ channel.onchange=()=>{void load().catch(()=>report('Campanhas ou destinos indisponíveis.'));};
+ form.onsubmit=async event=>{
+  event.preventDefault();if(!enabled||grant.disabled)return;
+  const ch=channel.value;
+  const iso=value=>new Date(value+'-03:00').toISOString();
+  grant.disabled=channel.disabled=campaigns.disabled=targets.disabled=from.disabled=until.disabled=limit.disabled=true;
+  try{
+   const terms={[ch]:selected(campaigns),targets:{[ch]:selected(targets)},from:iso(from.value),until:iso(until.value),max:Number(limit.value)};
+   if(!terms[ch].length||terms[ch].length>6||!terms.targets[ch].length||terms.targets[ch].length>30||!Number.isInteger(terms.max)||terms.max<1||terms.max>60||Date.parse(terms.from)>=Date.parse(terms.until)||Date.parse(terms.until)>Date.now()+7*86400000||Date.parse(terms.from)<Date.now()-300000)throw Error('invalid_scope');
+   const campaignsText=[...campaigns.selectedOptions].map(x=>x.textContent).join(', ');
+   const targetsText=[...targets.selectedOptions].map(x=>x.textContent).join(', ');
+   if(!window.confirm('Autorizar o agendamento autônomo de '+terms.max+' ocorrências em '+campaignsText+' para '+targetsText+' de '+from.value+' a '+until.value+' (Brasília)?'))return;
+   const armed=await call('grant_arm',{connection_id:connectionId,terms});
+   if(armed.state!=='armed'||!uuid.test(armed.id)||await challengeTotp()!==true)return;
+   const issued=await call('grant_confirm',{id:armed.id});
+   report(issued.state==='active'?'Autorização ativa. A execução respeitará o período, os destinos e a cota selecionados.':'Autorização indisponível.');
+   await refresh();
+  }catch{report('Não foi possível confirmar a concessão. Confira a lista antes de tentar de novo.');}
+  finally{grant.disabled=channel.disabled=campaigns.disabled=targets.disabled=from.disabled=until.disabled=limit.disabled=false;}
+ };
+ if(!enabled){form.hidden=true;report('Em homologação: novas autorizações ainda não estão liberadas.');}
+ if(enabled)void load().catch(()=>report('Campanhas ou destinos indisponíveis.'));
+ void refresh().catch(()=>report('Autorizações indisponíveis.'));
+ return ()=>root.remove();
+}
+
+export function autonomousBrowserCallbacks({client,current,accountId,askCode,listOptions,enabled,sameSession=async()=>true,rpcName='neo_campaign_autonomous_v1',readPhases=['list','status_browser','revoke']}){
+ async function guard(){
+  if(!current())throw Error('browser_account_changed');
+  const {data,error}=await client.auth.getSession();
+  if(error||!current()||data.session?.user?.id!==accountId||!await sameSession(data.session)||!current())throw Error('browser_account_changed');
+ }
+ return {
+  enabled,
+  async rpc(name,args){
+   if(name!==rpcName||!enabled&&!readPhases.includes(args?.p_phase))throw Error('invalid_rpc');
+   await guard();const response=await client.rpc(name,args);await guard();return response;
+  },
+  async listOptions(channel){await guard();const response=await listOptions(channel);await guard();return response;},
+  async challengeTotp(){
+   if(!enabled)throw Error('autonomy_disabled');
+   await guard();const {data,error}=await client.auth.mfa.listFactors();
+   const factor=!error&&data?.totp?.find(x=>x.status==='verified');
+   if(!factor)throw Error('browser_totp_unavailable');
+   const code=await askCode();if(!code)return false;
+   if(!/^\d{6}$/.test(code))throw Error('browser_totp_invalid');
+   await guard();const {error:failure}=await client.auth.mfa.challengeAndVerify({factorId:factor.id,code});
+   if(failure)throw Error('browser_totp_invalid');await guard();return true;
+  }
+ };
+}

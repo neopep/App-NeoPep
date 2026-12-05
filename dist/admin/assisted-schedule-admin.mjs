@@ -10,10 +10,12 @@ const messages={
  browser_session_expired:'Sua sessão expirou. Entre novamente.',
  browser_session_renewing:'A sessão está sendo renovada. Aguarde e tente novamente.',
  browser_session_unlinked:'Este navegador precisa ser vinculado à conexão antes de continuar.',
- browser_account_changed:'A conta mudou. Abra o painel novamente.'
+ browser_account_changed:'A conta mudou. Abra o painel novamente.',
+ campaign_operation_media_execution_unverified:'O Connect Windows ainda não está pronto para executar esta publicação com mídia verificada. Nenhum agendamento foi registrado.'
 };
 const errorMessage=(error,fallback)=>Object.hasOwn(messages,error?.message)?messages[error.message]:fallback;
 function authError(error,fallback){
+ if(error?.message==='campaign_operation_media_execution_unverified')return Error(error.message);
  const code=error?.code||error?.message;
  if(['session_not_found','refresh_token_not_found','refresh_token_already_used','bad_jwt','jwt_expired'].includes(code))
   return Error('browser_session_expired');

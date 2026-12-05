@@ -1,0 +1,22 @@
+name: Etapa 04 — interface e regressao
+on:
+  push:
+    branches: [homologacao/connect-ai-stage04-ui-20261205]
+permissions:
+  contents: read
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --check dist/admin/assisted-schedule-admin.mjs && node --check dist/admin/admin-connect-ai.js && node --check dist/admin/autonomous-schedule-admin.mjs && node --check dist/admin/campaign-management-v82.mjs
+      - run: node --test tests/connect-ai-agenda-simple.test.cjs tests/connect-ai-assisted-ui.test.cjs tests/connect-ai-assisted-grant-biometric.test.cjs tests/connect-ai-native-confirmation-biometric.test.cjs tests/connect-ai-connections-organized.test.cjs tests/connect-ai-stage04-ui.test.cjs
+      - run: npm run build && npm run check
+      - run: npm test

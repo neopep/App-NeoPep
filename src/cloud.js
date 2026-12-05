@@ -82,6 +82,35 @@ async function accountSecurityContext(){
 }
 const api={configured,connectTestEnabled:connectEnabled,
  get connectAIAvailable(){return Boolean(connectAIHost())},
+ get autonomousScheduleAvailable(){return official&&config.autonomousNativeScheduling===true&&Boolean(connectAIHost());},
+ async autonomousScheduleBrowser(){
+  if(!api.autonomousScheduleAvailable||!await api.verifyConnectAISchedulingAdmin())throw Error('Agendamento autônomo indisponível.');
+  const {sdk,accountId,current:sessionCurrent,sameSession}=await accountSecurityContext();
+  const {autonomousBrowserCallbacks}=await import('../dist/admin/autonomous-schedule-admin.mjs');
+  const current=()=>sessionCurrent()&&api.autonomousScheduleAvailable;
+  return autonomousBrowserCallbacks({client:sdk,accountId,current,sameSession,enabled:config.autonomousNativeSchedulingEnabled===true,
+   askCode:()=>window.prompt('Confirme a concessão autônoma com o código atual do autenticador.')?.trim(),
+   listOptions:async channel=>{
+    if(!current()||!['app','whatsapp'].includes(channel))throw Error('Canal indisponível.');
+    const campaigns=await api.campaignCentral(channel==='app'?'app_list':'list',{channel,offset:0});
+    const targets=channel==='app'
+     ?[{id:'all',name:'Público geral'},...ok(await sdk.rpc('neo_campaign_app_report_014',{p_action:'plans',p_data:{}}))
+        .filter(x=>typeof x==='string').map(x=>({id:'plan:'+x,name:x}))]
+     :ok(await sdk.rpc('neo_campaign_wa_sync',{p_action:'catalog',p_id:null,p_data:{}})).filter(x=>x.state==='eligible');
+    if(!current())throw Error('A conta mudou.');
+    return {campaigns:campaigns.filter(x=>!x.archived_at&&x.status!=='archived'),targets};
+   }});
+ },
+ get campaignManagementV82Available(){return official&&config.campaignManagementV82===true&&Boolean(connectAIHost());},
+ async campaignManagementV82Browser(){
+  if(!api.campaignManagementV82Available||!await api.verifyConnectAISchedulingAdmin())throw Error('Gerenciamento indisponível.');
+  const {sdk,accountId,current:sessionCurrent,sameSession}=await accountSecurityContext();
+  const {autonomousBrowserCallbacks}=await import('../dist/admin/autonomous-schedule-admin.mjs');
+  return autonomousBrowserCallbacks({client:sdk,accountId,sameSession,
+   current:()=>sessionCurrent()&&api.campaignManagementV82Available,
+   enabled:config.campaignManagementV82Enabled===true,rpcName:'neo_campaign_management_v82',readPhases:['status'],
+   askCode:()=>window.prompt('Confirme a operação revisada com o código atual do autenticador.')?.trim()});
+ },
  async verifyConnectAISchedulingAdmin(){
   const sdk=need(),account=user.id,version=identityVersion;
   const allowed=ok(await sdk.rpc('neo_admin_access'));

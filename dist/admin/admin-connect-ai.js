@@ -192,6 +192,43 @@ window.NeoAdminConnectAI=(()=>{
     else{epoch++;controls.replaceChildren();}
    };
   }
+  // Additional panels use the same verified connection discovery; leave the assisted panel unchanged.
+  for(const kind of ['autonomous','management']){
+   const panel=dialog.querySelector('[data-connect-ai-'+kind+']');
+   if(!panel)continue;
+   const auto=kind==='autonomous';
+   const status=panel.querySelector('[role=status]'),select=panel.querySelector('select');
+   const controls=panel.querySelector('[data-schedule-controls]'),refresh=panel.querySelector('button');
+   let epoch=0;
+   const load=async()=>{
+    const token=++epoch;select.hidden=true;controls.replaceChildren();
+    const current=()=>panel.isConnected&&panel.open&&epoch===token;
+    try{
+     if(auto?!cloud?.autonomousScheduleAvailable:!cloud?.campaignManagementV82Available){status.textContent='Modalidade ainda indisponível.';return;}
+     status.textContent='Verificando conexão dedicada…';
+     const result=await candidates();if(!current())return;
+     if(result.state!=='ok'){status.textContent=messages[result.state]||messages.unavailable;return;}
+     const eligible=result.options.filter(x=>x.state==='eligible'&&result.rows.some(r=>r.id===x.id&&(auto?r.scopes?.includes('campaigns:publish'):r.scopes?.some(s=>['campaigns:manage','campaigns:publish'].includes(s)))));
+     if(!eligible.length){status.textContent='Nenhuma conexão vinculada elegível.';return;}
+     select.replaceChildren(new Option('Selecione uma conexão',''),...eligible.map(x=>new Option(String(result.rows.find(r=>r.id===x.id)?.label||'NeoPep Connect AI')+' · '+x.id.slice(-8),x.id)));
+     select.hidden=eligible.length===1;
+     status.textContent=eligible.length===1?'Conexão principal identificada automaticamente.':'Selecione sua conexão dedicada.';
+     select.onchange=async()=>{
+      const choice=eligible.find(x=>x.id===select.value);controls.replaceChildren();if(!choice)return;
+      try{
+       const browser=auto?await cloud.autonomousScheduleBrowser():await cloud.campaignManagementV82Browser();
+       const module=auto?await import('./autonomous-schedule-admin.mjs?v=stage04-1'):await import('./campaign-management-v82.mjs?v=stage04-1');
+       if(!current()||select.value!==choice.id)return;
+       const mount=auto?module.mountAutonomousScheduleAdmin:module.mountCampaignManagement;
+       mount(controls,{...browser,enabled:browser.enabled&&(auto?choice.autonomous===true:true),connectionId:choice.id,allowApp:choice.app});
+      }catch{if(current())status.textContent='Não foi possível carregar a modalidade.';}
+     };
+     if(eligible.length===1){select.value=eligible[0].id;void select.onchange();}
+    }catch{if(current())status.textContent=messages.unavailable;}
+   };
+   refresh.onclick=()=>void load();
+   panel.ontoggle=()=>{if(panel.open)void load();else{epoch++;controls.replaceChildren();}};
+  }
  }
  function mountConsent(dialog,cloud){
   if(!cloud?.connectAIAvailable)return;
@@ -322,6 +359,8 @@ window.NeoAdminConnectAI=(()=>{
    <button type="button" class="primary">Autorizar leitura</button><p role="status"></p>
   </section>
   <details data-connect-ai-assisted><summary>Agendamento assistido</summary><p role="status"></p><select aria-label="Conexão do agendamento assistido" hidden></select><button type="button" class="secondary">Verificar disponibilidade</button><div data-schedule-controls></div></details>
+  <details data-connect-ai-autonomous><summary>Agendamento autônomo</summary><p role="status"></p><select aria-label="Conexão do agendamento autônomo" hidden></select><button type="button" class="secondary">Verificar disponibilidade</button><div data-schedule-controls></div></details>
+  <details data-connect-ai-management><summary>Gerenciamento de campanhas</summary><p role="status"></p><select aria-label="Conexão do gerenciamento" hidden></select><button type="button" class="secondary">Verificar disponibilidade</button><div data-schedule-controls></div></details>
   <details data-connect-ai-autonomous><summary>Agendamento autônomo</summary><p>Agendamento autônomo desabilitado neste aplicativo até a homologação específica.</p></details>
   <details data-connect-ai-connections><summary>Conexões</summary><p role="status">A gestão depende da autorização individual do NeoPep.</p><ul></ul></details>
   <details><summary>Ferramentas</summary><p>A disponibilidade será informada pelo catálogo do servidor conectado.</p></details>
