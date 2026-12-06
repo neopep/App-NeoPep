@@ -2,7 +2,7 @@ name: NeoPep Connect Official Candidate (no release)
 
 on:
   push:
-    branches: [release/ciclo-aprovado-20261125, fix/connect-0238-reconexao]
+    branches: [release/ciclo-aprovado-20261125, fix/connect-0238-reconexao, homologacao/connect-windows-jpeg-5mib]
     paths:
       - 'connect/windows/**'
       - 'connect/whatsapp-lab/**'
@@ -20,7 +20,7 @@ permissions:
 jobs:
   dual-profile-official:
     env:
-      CONNECT_CANDIDATE_VERSION: ${{ (github.head_ref || github.ref_name) == 'fix/connect-0238-reconexao' && '0.2.38' || github.head_ref == 'release/connect-windows-0237-production-20261203' && '0.2.37' || '0.2.13' }}
+      CONNECT_CANDIDATE_VERSION: ${{ (github.head_ref || github.ref_name) != '' && contains(fromJSON('["fix/connect-0238-reconexao","homologacao/connect-windows-jpeg-5mib"]'), github.head_ref || github.ref_name) && '0.2.38' || github.head_ref == 'release/connect-windows-0237-production-20261203' && '0.2.37' || '0.2.13' }}
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
@@ -65,10 +65,10 @@ jobs:
           if ((Get-Item -LiteralPath $installer).Length -ne $manifest.bytes) { throw "Installer size mismatch" }
           $manifest | ConvertTo-Json -Depth 5 -Compress | Write-Output
       - name: Store unsigned 0.2.38 candidate
-        if: github.event_name == 'push' && github.ref_name == 'fix/connect-0238-reconexao'
+        if: github.event_name == 'push' && (github.ref_name == 'fix/connect-0238-reconexao' || github.ref_name == 'homologacao/connect-windows-jpeg-5mib')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: neopep-connect-0.2.38-unsigned
+          name: ${{ github.ref_name == 'homologacao/connect-windows-jpeg-5mib' && 'neopep-connect-jpeg-5mib-unsigned' || 'neopep-connect-0.2.38-unsigned' }}
           path: |
             ${{ runner.temp }}/connect-0213/NeoPepConnectSetup.exe
             ${{ runner.temp }}/connect-0213/manifest.json

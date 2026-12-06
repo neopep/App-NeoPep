@@ -20,3 +20,9 @@ Manter o original com MIME, tamanho, versão, resolução e SHA-256 próprios. J
 ## Reversão
 
 Fechar primeiro o gate de novas tarefas e impedir novas reservas de >1 MiB. Preservar tarefas e recibos existentes; não repetir disparos incertos. Depois de resolver reservas em andamento, restaurar as definições anteriores auditadas e aplicar rollback.sql. Usar a distribuição Windows assinada anterior se necessário. Candidata sem publicação, migração remota ou disparos.
+
+## Homologação da branch
+
+O preflight somente leitura lista as assinaturas e fingerprints para comparação no ambiente autorizado. O checkpoint privado 91e22470 retornou HTTP 404 para a conta colaboradora. A integração real requer as assinaturas, os fingerprints e as definições autorizadas de rich_admin e rich_device, ou um delta revisado pelo responsável pelo backend. O seletor isolado não modifica as RPCs.
+
+O workflow existente compila uma candidata sem assinatura com os dois perfis e publica somente um artefato de CI, separado das versões distribuídas. A versão de compilação 0.2.38 serve ao ensaio isolado e não deve entrar no atualizador. Validar no Windows com dados sintéticos e transporte simulado, incluindo claim/start em executor legado, recusa de política ausente, limites de álbum e produto e preservação de recibos. Para reversão local, descartar a candidata e utilizar o executável assinado anterior.
