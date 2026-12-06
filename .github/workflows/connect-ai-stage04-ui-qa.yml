@@ -1,7 +1,7 @@
 name: Etapa 04 — interface e regressao
 on:
   push:
-    branches: [homologacao/connect-ai-stage04-ui-20261205, homologacao/connect-ai-central-visual-20261205]
+    branches: [homologacao/connect-ai-stage04-ui-20261205, homologacao/connect-ai-central-visual-20261205, homologacao/connect-ai-ux02-20261206]
 permissions:
   contents: read
 jobs:
@@ -20,3 +20,24 @@ jobs:
       - run: node --test tests/connect-ai-agenda-simple.test.cjs tests/connect-ai-assisted-ui.test.cjs tests/connect-ai-assisted-grant-biometric.test.cjs tests/connect-ai-native-confirmation-biometric.test.cjs tests/connect-ai-connections-organized.test.cjs tests/connect-ai-stage04-ui.test.cjs tests/connect-ai-stage04-biometric.test.cjs
       - run: npm run build && npm run check
       - run: npm test
+  browser:
+    if: github.ref_name == 'homologacao/connect-ai-ux02-20261206'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        engine: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm install --prefix "$RUNNER_TEMP/ux02" --no-package-lock playwright@1.57.0
+      - run: node "$RUNNER_TEMP/ux02/node_modules/playwright/cli.js" install --with-deps "${{ matrix.engine }}"
+      - run: NODE_PATH="$RUNNER_TEMP/ux02/node_modules" UX02_ENGINE="${{ matrix.engine }}" UX02_SHOTS="$RUNNER_TEMP/ux02-shots" node tests/connect-ai-ux02-browser.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ux02-${{ matrix.engine }}
+          path: ${{ runner.temp }}/ux02-shots

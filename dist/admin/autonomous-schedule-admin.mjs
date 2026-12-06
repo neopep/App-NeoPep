@@ -25,9 +25,80 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  from.type=until.type='datetime-local';from.required=until.required=true;
  limit.type='number';limit.min='1';limit.max='60';limit.value='1';limit.required=true;
  grant.type='submit';
- form.append(label('Canal',channel),label('Campanhas',campaigns),label('Destinos',targets),
-  label('Início em Brasília',from),label('Fim em Brasília',until),label('Máximo de ocorrências',limit),grant,fallback);
- root.append(form,face,status,list);container.append(root);
+ const buttons=node('div'), open=node('button','Nova autorização'), next=node('button','Continuar'), back=node('button','Voltar');
+ for(const button of [open,next,back])button.type='button';
+ open.className=next.className=grant.className='primary';back.className='secondary';
+ buttons.className='neo-ux-actions';buttons.append(back,next);
+ const headings=['Escopo','Período e limite','Revisão','Confirmação'];
+ const steps=node('ol'), title=node('h4'), panes=headings.map(()=>node('div'));
+ steps.className='neo-ux-steps';title.tabIndex=-1;form.noValidate=true;
+ const picker=(name,select,max)=>{
+  const group=node('fieldset'), search=node('input'), options=node('div'), count=node('p');
+  group.className='neo-ux-picker';search.type='search';search.placeholder='Buscar '+name.toLowerCase();
+  search.setAttribute('aria-label',search.placeholder);count.setAttribute('aria-live','polite');select.hidden=true;
+  options.className='neo-ux-picker-options';group.append(node('legend',name),search,count,options,select);
+  const sync=()=>{
+   options.replaceChildren();
+   const query=search.value.trim().toLocaleLowerCase('pt-BR');
+   const controls=[];
+   for(const option of select.options){
+    if(!option.textContent.toLocaleLowerCase('pt-BR').includes(query))continue;
+    const checkbox=node('input'), row=node('label');checkbox.type='checkbox';checkbox.checked=option.selected;
+    controls.push(checkbox);
+    checkbox.onchange=()=>{option.selected=checkbox.checked;update();};
+    row.append(checkbox,node('span',option.textContent));options.append(row);
+   }
+   if(!controls.length)options.append(node('p','Nenhum resultado.'));
+   function update(){
+    const n=selected(select).length;
+    count.textContent=n+' de '+max+' selecionados';
+    for(const control of controls)control.disabled=n>=max&&!control.checked;
+   }
+   update();
+  };
+  search.oninput=sync;
+  return {group,sync};
+ };
+ const campaignPicker=picker('Campanhas',campaigns,6), targetPicker=picker('Destinos',targets,30);
+ panes[0].append(label('Canal',channel),campaignPicker.group,targetPicker.group);
+ panes[1].append(label('Início em Brasília',from),label('Fim em Brasília',until),label('Máximo de ocorrências',limit));
+ const alternative=node('details');alternative.hidden=!biometric;alternative.append(node('summary','Usar autenticador'),fallback);
+ panes[3].append(grant,face,alternative);
+ form.append(steps,title,...panes,buttons);
+ list.className='neo-ux-records';form.className='neo-ux-wizard';
+ root.append(open,form,status,list);container.append(root);
+ let step=-1;
+ const show=index=>{
+  if(index!==3)clearProof();
+  step=index;form.hidden=index<0;list.hidden=index>=0;open.hidden=index>=0||!enabled;
+  if(index<0){if(!open.hidden)open.focus();return;}
+  panes.forEach((pane,i)=>{pane.hidden=i!==index;pane.className='neo-ux-pane';});
+  steps.replaceChildren(...headings.map((name,i)=>{const item=node('li',name);if(i===index)item.setAttribute('aria-current','step');return item;}));
+  title.textContent=headings[index];title.focus();next.hidden=index===3;back.textContent=index===0?'Cancelar':'Voltar';
+ };
+ const terms=()=>{
+  const ch=channel.value;
+  const t={[ch]:selected(campaigns),targets:{[ch]:selected(targets)},from:autonomousUtc(from.value),until:autonomousUtc(until.value),max:Number(limit.value)};
+  if(!t[ch].length||t[ch].length>6||!t.targets[ch].length||t.targets[ch].length>30||!Number.isInteger(t.max)||t.max<1||t.max>60||Date.parse(t.from)>=Date.parse(t.until)||Date.parse(t.until)>Date.now()+7*86400000||Date.parse(t.from)<Date.now()-300000)throw Error('invalid_scope');
+  return t;
+ };
+ open.onclick=()=>show(0);
+ back.onclick=()=>{if(!working)show(step-1);};
+ next.onclick=()=>{
+  if(step===0&&(!selected(campaigns).length||!selected(targets).length)){report('Selecione ao menos uma campanha e um destino.');return;}
+  if(step===1){
+   try{terms();}catch{report('Confira as datas em Brasília e informe de 1 a 60 ocorrências.');return;}
+   panes[2].replaceChildren(...[
+    ['Canal',channel.selectedOptions[0].textContent],
+    ['Campanhas',[...campaigns.selectedOptions].map(x=>x.textContent).join(', ')],
+    ['Destinos',[...targets.selectedOptions].map(x=>x.textContent).join(', ')],
+    ['Período',from.value.replace('T',' ')+' a '+until.value.replace('T',' ')+' (Brasília)'],
+    ['Limite',limit.value+' ocorrências']
+   ].map(([name,value])=>{const card=node('div');card.append(node('strong',name),node('p',value));return card;}));
+  }
+  report('');show(step+1);
+ };
+ const selections=new Map();let previousChannel=channel.value;
  let generation=0;
  const call=async(phase,data={})=>{
   if(!root.isConnected)throw Error('detached');
@@ -38,11 +109,16 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  };
  const load=async()=>{
   const turn=++generation;grant.disabled=true;
-  campaigns.replaceChildren();targets.replaceChildren();
-  const options=await listOptions(channel.value);
+  const ch=channel.value;
+  campaigns.replaceChildren();targets.replaceChildren();campaignPicker.sync();targetPicker.sync();
+  const options=await listOptions(ch);
   if(!root.isConnected||turn!==generation)return;
   for(const c of options.campaigns)if(uuid.test(c.campaign_id))add(campaigns,c.campaign_id,c.title);
   for(const target of options.targets)add(targets,target.id,target.name);
+  const saved=selections.get(ch);
+  for(const option of campaigns.options)option.selected=saved?.campaigns.includes(option.value)||false;
+  for(const option of targets.options)option.selected=saved?.targets.includes(option.value)||false;
+  campaignPicker.sync();targetPicker.sync();
   grant.disabled=!enabled||!campaigns.options.length||!targets.options.length;
  };
  const report=msg=>{if(root.isConnected)status.textContent=msg;};
@@ -53,7 +129,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
    li.append(node('p',(row.revoked_at?'Revogada':active?'Ativa':'Inativa')+' · '+String(row.remaining)+' ocorrências restantes'));
    if(active){
     const button=node('button','Revogar');button.type='button';
-    button.onclick=async()=>{button.disabled=true;try{await call('revoke',{id:row.id});await refresh();}
+    button.onclick=async()=>{if(!window.confirm('Revogar esta autorização?'))return;button.disabled=true;try{await call('revoke',{id:row.id});await refresh();}
      catch{button.disabled=false;report('Não foi possível confirmar a revogação.');}};
     li.append(button);
    }
@@ -70,6 +146,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  form.addEventListener('input',clearProof);
  const finish=async(id,proof)=>{
   const issued=await call('grant_confirm',{id,...(proof?{biometric_proof_id:proof}:{})});
+  if(issued.state==='active')show(-1);
   report(issued.state==='active'?'Autorização ativa. A execução respeitará o período, os destinos e a cota selecionados.':'Autorização indisponível.');
   await refresh();
  };
@@ -80,21 +157,15 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
   catch{report('Confirmação não concluída. Consulte a lista antes de tentar novamente.');}
   finally{working=false;}
  };
- channel.onchange=()=>{void load().catch(()=>report('Campanhas ou destinos indisponíveis.'));};
+ channel.onchange=()=>{selections.set(previousChannel,{campaigns:selected(campaigns),targets:selected(targets)});previousChannel=channel.value;void load().catch(()=>report('Campanhas ou destinos indisponíveis.'));};
  const submit=async useBiometric=>{
-  if(!enabled||grant.disabled||working)return;
+  if(!enabled||step!==3||grant.disabled||working||armedId)return;
   clearProof();working=true;
-  const ch=channel.value;
-  const iso=autonomousUtc;
   grant.disabled=channel.disabled=campaigns.disabled=targets.disabled=from.disabled=until.disabled=limit.disabled=true;
   try{
-   const terms={[ch]:selected(campaigns),targets:{[ch]:selected(targets)},from:iso(from.value),until:iso(until.value),max:Number(limit.value)};
-   if(!terms[ch].length||terms[ch].length>6||!terms.targets[ch].length||terms.targets[ch].length>30||!Number.isInteger(terms.max)||terms.max<1||terms.max>60||Date.parse(terms.from)>=Date.parse(terms.until)||Date.parse(terms.until)>Date.now()+7*86400000||Date.parse(terms.from)<Date.now()-300000)throw Error('invalid_scope');
-   const campaignsText=[...campaigns.selectedOptions].map(x=>x.textContent).join(', ');
-   const targetsText=[...targets.selectedOptions].map(x=>x.textContent).join(', ');
-   if(!window.confirm('Autorizar o agendamento autônomo de '+terms.max+' ocorrências em '+campaignsText+' para '+targetsText+' de '+from.value+' a '+until.value+' (Brasília)?'))return;
+   const scope=terms();
    if(useBiometric&&!await biometric.ready()){report('Biometria indisponível nesta sessão. Você pode escolher o autenticador.');return;}
-   const armed=await call('grant_arm',{connection_id:connectionId,terms});
+   const armed=await call('grant_arm',{connection_id:connectionId,terms:scope});
    if(armed.state!=='armed'||!uuid.test(armed.id))throw Error('autonomy_not_armed');
    if(useBiometric){
     await biometric.prepare(armed.id);
@@ -105,6 +176,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  };
  form.onsubmit=event=>{event.preventDefault();void submit(Boolean(biometric));};
  fallback.onclick=()=>void submit(false);
+ show(-1);
  if(!enabled){form.hidden=true;report('Em homologação: novas autorizações ainda não estão liberadas.');}
  if(enabled)void load().catch(()=>report('Campanhas ou destinos indisponíveis.'));
  void refresh().catch(()=>report('Autorizações indisponíveis.'));

@@ -57,7 +57,19 @@ export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,authenti
  grant.type='submit';grant.disabled=true;campaign.required=true;
  const label=(text,control)=>{const l=node('label',text);l.append(control);return l;};
  const face=button('Confirmar concessão com Face ID / biometria'),cancelGrant=button('Cancelar confirmação');face.hidden=cancelGrant.hidden=true;
- form.append(label('Canal',channel),label('Campanha',campaign),more,grant,face,cancelGrant);const authorization=node('details');authorization.append(node('summary','Autorizar outra campanha'),form);authorization.open=true;root.append(status,list,authorization);container.append(root);
+ form.append(label('Canal',channel),label('Campanha',campaign),more,grant,face,cancelGrant);const authorization=node('details');authorization.append(node('summary','Autorizar outra campanha'),form);authorization.open=true;
+ const tabs=node('div');tabs.className='neo-ux-choices';tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Agendamento assistido');
+ list.classList.add('neo-ux-records');
+ for(const [key,name] of [['pending','Pendentes'],['authorizations','Autorizações'],['history','Histórico']]){
+  const tab=button(name);tab.dataset.assistedView=key;tab.setAttribute('aria-pressed',String(key==='pending'));
+  tab.onclick=()=>{
+   list.dataset.assistedView=key;authorization.hidden=key!=='authorizations';
+   for(const child of tabs.children)child.setAttribute('aria-pressed',String(child===tab));
+  };
+  tabs.append(tab);
+ }
+ list.dataset.assistedView='pending';authorization.hidden=true;
+ root.append(tabs,status,list,authorization);container.append(root);
  if(authenticator)mountAuthenticator(root,authenticator);
  let offset=0,epoch=0,loading=false,grantBusy=false;const selected=new Map();
  const active=()=>root.isConnected&&!root.closest('details:not([open])');
@@ -86,7 +98,7 @@ export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,authenti
  channel.onchange=()=>{void load(true);};campaign.onchange=()=>{grant.disabled=!enabled||loading||grantBusy||!selected.has(campaign.value);};more.onclick=()=>{void load(false);};
  const grantRows=async()=>{
   const rows=await call('list');if(!Array.isArray(rows))throw Error('invalid_grants');
-  const activeRows=rows.filter(row=>!row.revoked_at&&Date.parse(row.expires_at)>Date.now());authorization.open=activeRows.length===0;const ordered=[...activeRows,...rows.filter(row=>!activeRows.includes(row))];const history=node('details');history.append(node('summary','Autorizações encerradas'));const historyList=node('ul');history.append(historyList);let first=true;const auto=[];
+  const activeRows=rows.filter(row=>!row.revoked_at&&Date.parse(row.expires_at)>Date.now());authorization.open=activeRows.length===0;const ordered=[...activeRows,...rows.filter(row=>!activeRows.includes(row))];const history=node('details');history.append(node('summary','Autorizações encerradas'));const historyList=node('ul');history.className='neo-ux-assist-history';history.append(historyList);let first=true;const auto=[];
   list.replaceChildren(...ordered.map(row=>{
    const item=node('li');const open=!row.revoked_at&&Date.parse(row.expires_at)>Date.now();
    item.append(node('p',(row.channel==='app'?'App':'WhatsApp')+' · '+(row.revoked_at?'Revogada':open?'Ativa':'Expirada')+' · '+new Date(row.expires_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})));
@@ -138,7 +150,7 @@ export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,authenti
     };
     cancelConfirmation.onclick=()=>{if(reviewBusy)return;discardNative();setBusy(false);confirm.hidden=!reviewed;status.textContent='Confirmação cancelada. Revise antes de tentar novamente.';};
     review.addEventListener('toggle',()=>{if(!review.open){clear();setBusy(false);}});
-    const proposals=node('ul'),browse=button('Atualizar propostas'),older=node('details'),olderList=node('ul'),moreProposals=button('Carregar mais propostas');older.append(node('summary','Histórico de propostas'),olderList);moreProposals.hidden=true;
+    const proposals=node('ul'),browse=button('Atualizar propostas'),older=node('details'),olderList=node('ul'),moreProposals=button('Carregar mais propostas');older.className='neo-ux-assist-receipts';older.append(node('summary','Histórico de propostas'),olderList);moreProposals.hidden=true;
     let cursor=null,browsing=false,loaded=false;
     const loadProposals=async(reset=false)=>{
      if(browsing||reviewBusy||pendingNative||!active())return;
@@ -173,7 +185,7 @@ export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,authenti
     browse.onclick=()=>loadProposals(true);moreProposals.onclick=()=>loadProposals(false);
     review.addEventListener('toggle',()=>{if(review.open&&!loaded&&isId(row.campaign_id))void loadProposals(true);});
     const manual=node('details');manual.append(node('summary','Consulta manual (opcional)'),label('Solicitação',request),read,check);
-    review.append(summary,browse,proposals,moreProposals,out,confirm,faceConfirm,cancelConfirmation,older,manual);technical.append(copy,revoke);item.prepend(review);
+    out.className='neo-ux-assist-result';review.className='neo-ux-assist-review';review.open=true;proposals.className='neo-ux-records';review.append(summary,browse,proposals,moreProposals,out,confirm,faceConfirm,cancelConfirmation,older,manual);technical.append(copy,revoke);item.prepend(review);
     if(first&&isId(row.campaign_id)){first=false;review.open=true;auto.push(()=>loadProposals(true));}
    }else{historyList.append(item);return node('span');}return item;
   }));if(historyList.childNodes.length)list.append(history);for(const start of auto)void start();

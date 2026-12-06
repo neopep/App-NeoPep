@@ -256,3 +256,49 @@ dialog.neo-connect-ai-dialog {
 .neo-ai-module>summary{display:none}
 .neo-ai-module :is(input,select,pre,img){max-width:100%;box-sizing:border-box}
 .neo-ai-module pre{white-space:pre-wrap}
+
+/* Connect AI subtelas */
+.neo-connect-ai-dialog .neo-ai-heading { justify-content: space-between; }
+.neo-connect-ai-dialog .neo-ai-heading button { min-height: 44px; }
+.neo-connect-ai-dialog .neo-ai-heading h2 { min-width: 0; overflow-wrap: anywhere; }
+.neo-ai-module { min-width: 0; }
+.neo-ai-module .monitor-block > h3 { display: none; }
+.neo-ai-module .monitor-block { border: 0; padding-inline: 0; }
+.neo-ai-module .neo-ux-sr { position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); overflow: hidden; }
+.neo-ai-module :is(button,summary,select,input:not([type=checkbox],[type=radio])) { min-height: 44px; }
+.neo-ai-module :is(input,select) { font-size: max(16px, 1rem); }
+.neo-ai-module :is(p,li,pre,code) { overflow-wrap: anywhere; }
+.neo-ai-module .neo-ux-card,
+.neo-ai-module .neo-ux-records > *,
+.neo-ai-module .neo-ux-pane > div,
+.neo-ai-module .neo-ux-picker {
+ border: 1px solid var(--line, GrayText);
+ border-radius: .85rem;
+ padding: .9rem;
+ min-width: 0;
+}
+.neo-ai-module .neo-ux-records,
+.neo-ai-module .neo-ux-pane {
+ display: grid;
+ gap: .8rem;
+ grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr));
+ padding: 0;
+ list-style: none;
+}
+.neo-ai-module .neo-ux-wizard { max-width: 54rem; }
+.neo-ai-module .neo-ux-steps { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); list-style: none; gap: .3rem; padding: 0; }
+.neo-ai-module .neo-ux-steps li { font-size: .8rem; padding: .45rem .25rem; border-bottom: 2px solid var(--line, GrayText); }
+.neo-ai-module .neo-ux-steps [aria-current] { border-color: #8656cd; font-weight: 700; }
+.neo-ai-module .neo-ux-picker-options { max-block-size: 15rem; overflow: auto; }
+.neo-ai-module .neo-ux-picker-options label { display: flex; align-items: center; min-height: 44px; gap: .65rem; }
+.neo-ai-module .neo-ux-picker-options input { inline-size: 1.25rem; block-size: 1.25rem; flex: none; accent-color: #8656cd; }
+.neo-ai-module .neo-ux-actions { display: flex; justify-content: space-between; gap: .5rem; margin-block: 1rem; }
+.neo-connect-ai-dialog [hidden] { display: none !important; }
+.neo-ai-module .neo-ux-choices { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: .5rem; }
+.neo-ai-module .neo-ux-choices [aria-pressed=true] { border-color: currentColor; font-weight: 700; }
+.neo-ai-module [data-assisted-view=pending] > .neo-ux-assist-history,
+.neo-ai-module [data-assisted-view=pending] > li > details:not(.neo-ux-assist-review),
+.neo-ai-module [data-assisted-view=history] > li > :not(.neo-ux-assist-review),
+.neo-ai-module [data-assisted-view=history] .neo-ux-assist-review > :not(.neo-ux-assist-receipts,.neo-ux-assist-result),
+.neo-ai-module [data-assisted-view=pending] .neo-ux-assist-receipts,
+.neo-ai-module [data-assisted-view=authorizations] :is(.neo-ux-assist-review,.neo-ux-assist-history) { display: none; }

@@ -37,6 +37,17 @@ window.NeoAdminConnectAI=(()=>{
    official.href=cloudWeb||mobile&&['chatgpt','codex'].includes(select.value)?'https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt':client.url;
    state.textContent=environmentNames[environment.value]+ ' · Leitura e rascunhos textuais conforme autorização individual. '+(mobile?'Uso móvel não homologado.':environment.value==='test'?'MCP direto consultado com sucesso no ChatGPT.':'MCP direto validado; ZIP 1.0.5 permanece disponível para leitura.');
   }
+  for(const control of [select,surface,environment]){
+   const tiles=document.createElement('div');tiles.className='neo-ux-choices';
+   tiles.setAttribute('role','group');tiles.setAttribute('aria-label',control.parentElement.firstChild.textContent);
+   const buttons=[...control.options].map(option=>{
+    const choice=document.createElement('button');choice.type='button';choice.textContent=option.textContent;
+    choice.onclick=()=>{control.value=option.value;control.dispatchEvent(new Event('change'));};
+    tiles.append(choice);return [option.value,choice];
+   });
+   const update=()=>{for(const [value,choice] of buttons)choice.setAttribute('aria-pressed',String(control.value===value));};
+   control.after(tiles);control.hidden=true;control.addEventListener('change',update);update();
+  }
   select.addEventListener('change',render);
   environment.addEventListener('change',render);
   surface.addEventListener('change',render);
@@ -55,7 +66,8 @@ window.NeoAdminConnectAI=(()=>{
  function mountConnections(dialog,cloud){
   if(!cloud?.connectAIAvailable)return;
   const details=dialog.querySelector('[data-connect-ai-connections]');
-  const list=details.querySelector('ul'),status=details.querySelector('p');
+  const list=details.querySelector('ul'),status=details.querySelector('p');list.className='neo-ux-records';
+  const reload=document.createElement('button');reload.type='button';reload.textContent='Atualizar conexões';reload.hidden=true;reload.onclick=()=>void refresh();details.append(reload);
   let busy=false,epoch=0;
   const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
   const clientName=row=>row.client_id==='https://chatgpt.com/oauth/client.json'?'ChatGPT':row.client_id==='https://chatgpt.com/oauth/codex/client.json'?'Codex':String(row.label||'Cliente externo');
@@ -74,13 +86,13 @@ window.NeoAdminConnectAI=(()=>{
     button.onclick=()=>{if(window.confirm('Revogar esta conexão? Isso poderá interromper o cliente que a utiliza.'))void refresh(row.id);};more.append(button);
    }
    const email=cloud.user?.email;
-   if(email)more.append(node('p','Conta NeoPep: '+email+' · '+(cloud.user.email_confirmed_at?'e-mail verificado':'verificação não confirmada')));
+   if(email)(primary?item:more).append(node('p','Conta NeoPep: '+email+' · '+(cloud.user.email_confirmed_at?'e-mail verificado':'verificação não confirmada')));
    more.append(node('p','O e-mail do cliente externo não é informado por esta integração.'));
    item.append(more);return item;
   };
   async function refresh(id){
    if(busy||!live())return;busy=true;const token=++epoch;const current=()=>live()&&epoch===token;
-   list.replaceChildren();status.textContent='Consultando conexões…';
+   status.textContent='Consultando conexões…';
    try{
     if(id&&!await cloud.connectAIConnections('revoke',id))throw Error();
     const rows=await cloud.connectAIConnections('list');if(!current())return;
@@ -98,6 +110,7 @@ window.NeoAdminConnectAI=(()=>{
      }
     }
     if(!current())return;
+    list.replaceChildren();
     const primary=diagnostic==='ok'&&eligible.length===1?eligible[0]:null;
     if(primary){
      const item=itemFor(primary,true),body=node('div');body.textContent='Consultando este aparelho…';item.append(body);list.append(item);
@@ -108,7 +121,7 @@ window.NeoAdminConnectAI=(()=>{
      }catch{if(current()&&body.isConnected)body.textContent='Não foi possível consultar este aparelho. Feche e abra Conexões novamente.';}
      if(!current())return;
     }
-    const others=rows.filter(r=>r.id!==primary?.id);
+    const others=rows.filter(r=>r.id!==primary?.id).sort((a,b)=>Number(state(b)==='Ativa')-Number(state(a)==='Ativa'));
     if(others.length){
      const item=node('li'),history=node('details'),nested=node('ul'),search=node('input'),filter=node('select');
      search.type='search';search.placeholder='Buscar conexão';search.setAttribute('aria-label','Buscar conexão');
@@ -220,7 +233,7 @@ window.NeoAdminConnectAI=(()=>{
       controls.replaceChildren();
       if(!choice)return;
       try{
-       const {mountAssistedScheduleAdmin}=await import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-2-stage03-agenda-simple-1');
+       const {mountAssistedScheduleAdmin}=await import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-2-stage03-agenda-simple-1-ux02');
        const browser=await cloud.assistedScheduleBrowser();
        if(current()&&select.value===choice.id)mountAssistedScheduleAdmin(controls,{...browser,connectionId:choice.id,allowApp:choice.app});
       }catch{if(current())status.textContent='Não foi possível carregar o painel. Abra o NeoPep online e atualize a página.';}
@@ -262,7 +275,7 @@ window.NeoAdminConnectAI=(()=>{
       const selection=selectionEpoch;
       try{
        const browser=auto?await cloud.autonomousScheduleBrowser():await cloud.campaignManagementV82Browser();
-       const module=auto?await import('./autonomous-schedule-admin.mjs?v=stage04-utc-1-face-id'):await import('./campaign-management-v82.mjs?v=stage04-server-gate-1-face-id');
+       const module=auto?await import('./autonomous-schedule-admin.mjs?v=stage04-utc-1-face-id-ux02'):await import('./campaign-management-v82.mjs?v=stage04-server-gate-1-face-id-ux02');
        if(!current()||selection!==selectionEpoch||select.value!==choice.id)return;
        const mount=auto?module.mountAutonomousScheduleAdmin:module.mountCampaignManagement;
        const active=()=>current()&&selection===selectionEpoch&&select.value===choice.id;
@@ -362,9 +375,12 @@ window.NeoAdminConnectAI=(()=>{
   if(!source||source.kind!=='candidate_reference_only'){body.textContent='Manual não carregado nesta versão.';return;}
   const add=(parent,tag,value)=>{const node=document.createElement(tag);node.textContent=value;parent.append(node);return node;};
   const list=(parent,values)=>{const ul=document.createElement('ul');for(const value of values)add(ul,'li',value);parent.append(ul);};
-  const section=(name,fill)=>{const d=document.createElement('details');add(d,'summary',name);fill(d);body.append(d);return d;};
+  const section=(name,fill)=>{const d=document.createElement('details');add(d,'summary',name);fill(d);grid.append(d);return d;};
   body.replaceChildren();
-  add(body,'p','Versão '+source.version+' · referência candidata, somente leitura. Não representa permissões ou ferramentas ativas do servidor.');
+  const search=add(body,'input','');search.type='search';search.placeholder='Buscar conhecimento';search.setAttribute('aria-label',search.placeholder);
+  const grid=add(body,'div','');grid.className='neo-ux-records';
+  search.oninput=()=>{const query=search.value.trim().toLocaleLowerCase('pt-BR');for(const group of grid.children)group.hidden=!group.textContent.toLocaleLowerCase('pt-BR').includes(query);};
+
   section('Manual operacional',d=>list(d,source.workflow));
   section('Modelos de publicações e legendas',d=>{
    list(d,source.native_editor.caption_modes);
@@ -388,7 +404,8 @@ window.NeoAdminConnectAI=(()=>{
    };input.addEventListener('input',refresh);refresh();
   });
   section('Segurança e regras de uso',d=>list(d,source.guardrails));
-  section('Identidade visual, exemplos aprovados e histórico',d=>add(d,'p','Edição administrativa, aprovação de exemplos e histórico persistente ainda não habilitados. Nenhuma informação de membros é carregada.'));
+  section('Identidade visual',d=>add(d,'p','Diretrizes de marca indisponíveis nesta referência.'));
+  add(body,'small','Versão '+source.version+' · referência candidata, somente leitura.');
  }
  function mount(root){
   const toolbar=root.querySelector('.neo-campaign-toolbar');
@@ -398,7 +415,7 @@ window.NeoAdminConnectAI=(()=>{
   const dialog=document.createElement('dialog');
   dialog.className='card neo-connect-ai-dialog';
   dialog.setAttribute('aria-labelledby','neoConnectAITitle');
-  dialog.innerHTML=`<header class="neo-ai-heading"><form method="dialog"><button type="submit" class="secondary" autofocus>← Campanhas</button></form><h2 id="neoConnectAITitle">NeoPep Connect AI</h2></header>
+  dialog.innerHTML=`<header class="neo-ai-heading"><form method="dialog"><button type="submit" class="secondary" autofocus>← Campanhas</button></form><button type="button" class="secondary" data-ai-back hidden>‹ Voltar</button><h2 id="neoConnectAITitle">NeoPep Connect AI</h2><button type="button" class="secondary" data-ai-refresh hidden>Atualizar</button></header>
   <div class="neo-ai-body">
   <section data-connect-ai-consent hidden aria-label="Autorizar integração">
    <h3>Autorizar integração</h3><p data-consent-client></p>
@@ -411,14 +428,13 @@ window.NeoAdminConnectAI=(()=>{
    <button class="secondary" type="button" data-ai-pending hidden>Revisar propostas pendentes</button>
    <nav class="neo-ai-grid" aria-label="Módulos do Connect AI"></nav>
   </section>
-  <button type="button" class="secondary" data-ai-back hidden>← Visão geral</button>
   <details data-connect-ai-assisted><summary>Agendamento assistido</summary><p role="status"></p><select aria-label="Conexão do agendamento assistido" hidden></select><button type="button" class="secondary">Verificar disponibilidade</button><div data-schedule-controls></div></details>
   <details data-connect-ai-autonomous><summary>Agendamento autônomo</summary><p role="status"></p><select aria-label="Conexão do agendamento autônomo" hidden></select><button type="button" class="secondary">Verificar disponibilidade</button><div data-schedule-controls></div></details>
   <details data-connect-ai-management><summary>Gerenciamento de campanhas</summary><p role="status"></p><select aria-label="Conexão do gerenciamento" hidden></select><button type="button" class="secondary">Verificar disponibilidade</button><div data-schedule-controls></div></details>
-  <details data-connect-ai-connections><summary>Conexões</summary><p role="status">A gestão depende da autorização individual do NeoPep.</p><ul></ul></details>
-  <details data-connect-ai-tools><summary>Ferramentas</summary><p>A disponibilidade será informada pelo catálogo do servidor conectado.</p></details>
+  <details data-connect-ai-connections><summary>Conexões</summary><p role="status">A gestão depende da autorização individual do NeoPep.</p><ul></ul><article class="neo-ux-card"><h3>Connect Windows</h3><p>Diagnóstico indisponível nesta central.</p></article></details>
+  <details data-connect-ai-tools><summary>Ferramentas</summary><article class="neo-ux-card"><h3>Disponibilidade desconhecida</h3><p>O catálogo autenticado ainda não está disponível nesta central.</p></article></details>
   <details data-connect-ai-knowledge><summary>Base de conhecimento da IA</summary><div data-knowledge-content></div></details>
-  <details data-connect-ai-history><summary>Histórico e recibos</summary><p>Histórico de operações disponível após a conexão ao servidor.</p></details>
+  <details data-connect-ai-history><summary>Histórico e recibos</summary><div class="neo-ux-records"><button type="button" data-ux-go="assisted">Recibos de agendamento assistido ›</button><button type="button" data-ux-go="autonomous">Recibos de autorizações autônomas ›</button><button type="button" data-ux-go="management">Recibos de gerenciamento ›</button></div></details>
   <details data-connect-ai-install><summary>Instalação e integrações</summary>
    <label>Cliente<select data-connect-ai-client>${Object.entries(clients).map(([id,client])=>`<option value="${id}">${client.label}</option>`).join('')}</select></label>
    <label>Dispositivo ou superfície<select data-connect-ai-surface><option value="desktop">Desktop</option><option value="web">Web</option><option value="iphone">iPhone</option></select></label>
@@ -446,29 +462,40 @@ window.NeoAdminConnectAI=(()=>{
   ];
   const icons={calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',list:'<path d="M4 6h16M4 12h16M4 18h16"/>',link:'<path d="M9 15l6-6m-7 8-2 2a4 4 0 0 1-6-6l4-4m12-2 2-2a4 4 0 0 1 6 6l-4 4" transform="translate(2 1) scale(.8)"/>',tool:'<path d="M4 6h16v12H4zM8 10l2 2-2 2m5 0h3"/>',book:'<path d="M4 5h7v14H4zm9 0h7v14h-7z"/>',receipt:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6m-6 4h6"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 18v3h16v-3"/>'};
   const home=dialog.querySelector('[data-ai-home]'),grid=home.querySelector('nav'),back=dialog.querySelector('[data-ai-back]');
+  const mainTitle=dialog.querySelector('#neoConnectAITitle'), formBack=dialog.querySelector('form[method=dialog]'), refresh=dialog.querySelector('[data-ai-refresh]');
   let returnCard;
   const panels=modules.map(([key,title,symbol,color])=>{
    const panel=dialog.querySelector('[data-connect-ai-'+key+']');
    panel.classList.add('neo-ai-module');panel.hidden=true;
    const heading=document.createElement('h3');heading.textContent=title;heading.tabIndex=-1;
-   panel.querySelector('summary').after(heading);
+   heading.className='neo-ux-sr';panel.querySelector('summary').after(heading);
    const card=document.createElement('button');card.type='button';card.className='neo-ai-card '+color;
    card.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6">${icons[symbol]}</svg><span>${title}</span>`;
    card.dataset.aiModuleCard=key;
    card.onclick=()=>{
-    returnCard=card;home.hidden=true;back.hidden=false;panel.hidden=false;panel.open=true;dialog.scrollTop=0;heading.focus();
+    for(const other of dialog.querySelectorAll('.neo-ai-module')){other.open=false;other.hidden=true;}
+    returnCard=card;home.hidden=true;back.hidden=false;formBack.hidden=true;panel.hidden=false;panel.open=true;dialog.scrollTop=0;heading.focus();
+    mainTitle.textContent=title;
+    const reload=['assisted','autonomous','management','connections'].includes(key)?panel.querySelector('button'):null;
+    refresh.hidden=!reload;refresh.onclick=reload?()=>reload.click():null;
    };
    grid.append(card);return panel;
   });
   const showHome=focus=>{
    for(const panel of panels){panel.open=false;panel.hidden=true;}
-   home.hidden=false;back.hidden=true;dialog.scrollTop=0;
+   home.hidden=false;back.hidden=true;refresh.hidden=true;formBack.hidden=false;mainTitle.textContent='NeoPep Connect AI';dialog.scrollTop=0;
    if(focus)returnCard?.focus();
   };
+  for(const link of dialog.querySelectorAll('[data-ux-go]'))link.onclick=()=>grid.querySelector('[data-ai-module-card='+link.dataset.uxGo+']')?.click();
   back.onclick=()=>showHome(true);
   toolbar.after(dialog);
   mountKnowledge(dialog);
   mountInstaller(dialog);
+  const advanced=document.createElement('details'), advancedTitle=document.createElement('summary');
+  advancedTitle.textContent='Opções avançadas';advanced.append(advancedTitle);
+  const install=dialog.querySelector('[data-connect-ai-install]');
+  for(const selector of ['[data-connect-ai-package]','[data-connect-ai-cloud]','a[download]'])advanced.append(install.querySelector(selector));
+  install.append(advanced);
   mountConnections(dialog,window.NeoCloud);
   mountScheduling(dialog,window.NeoCloud);
   mountConsent(dialog,window.NeoCloud);

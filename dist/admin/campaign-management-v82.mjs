@@ -26,16 +26,27 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,biometric,l
  input.autocomplete='off';confirm.hidden=true;
  for(const b of [review,status,confirm,face,prepare])b.type='button';
  const pending=make('div'),history=make('details'),list=make('div'),more=make('button','Mais propostas'),refresh=make('button','Atualizar propostas'),manual=make('details');
+ pending.className=list.className='neo-ux-records';
  history.append(make('summary','Histórico de propostas'),list);manual.append(make('summary','Consulta por código'),input,status);
  more.type=refresh.type='button';more.hidden=true;review.hidden=true;
- root.append(heading,refresh,pending,more,history,manual,review,prepare,face,confirm,notice,details);container.append(root);
+ const filters=make('div');filters.className='neo-ux-choices';filters.setAttribute('role','group');filters.setAttribute('aria-label','Canal da proposta');
+ let channelFilter='';
+ const channelOf=action=>action.startsWith('app_')?'app':'wa';
+ const filterRows=()=>{for(const row of [...pending.children,...list.children])if(row.dataset.channel)row.hidden=Boolean(channelFilter)&&row.dataset.channel!==channelFilter;};
+ for(const [key,text] of [['','Todas'],['app','App'],['wa','WhatsApp']]){
+  const filter=make('button',text);filter.type='button';filter.setAttribute('aria-pressed',String(key===''));
+  filter.onclick=()=>{channelFilter=key;for(const item of filters.children)item.setAttribute('aria-pressed',String(item===filter));filterRows();};filters.append(filter);
+ }
+ const alternate=make('details');alternate.append(make('summary','Usar autenticador'),confirm);
+ const cards=make('div');cards.className='neo-ux-actions';cards.append(prepare,face);
+ root.append(heading,refresh,filters,pending,more,history,manual,review,notice,details,cards,alternate);container.append(root);
  if(!enabled)notice.textContent='Em homologação: as alterações ainda não estão liberadas.';
  let reviewed=null,operationBusy=false,inboxReady=false;
  const canReview=()=>enabled&&inboxReady;
  const current=()=>root.isConnected;
  let cursor=null,loading=false,items=[];const seen=new Set();
  let armedId=null;
- const clear=()=>{biometric?.cancel();armedId=null;reviewed=null;confirm.hidden=prepare.hidden=face.hidden=true;details.textContent='';};
+ const clear=()=>{biometric?.cancel();armedId=null;reviewed=null;alternate.hidden=true;confirm.hidden=prepare.hidden=face.hidden=true;details.textContent='';};
  clear();
  const busy=value=>{operationBusy=value;input.disabled=status.disabled=value;review.disabled=confirm.disabled=face.disabled=prepare.disabled=value||!canReview();for(const button of root.querySelectorAll('[data-management-choice]'))button.disabled=value||button.dataset.requiresReview==='true'&&!canReview();};
  const call=async(phase,data)=>{
@@ -54,7 +65,7 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,biometric,l
    details.textContent=[r.campaign_title,labels[r.action],impact[r.action],
     Number.isSafeInteger(r.affected_publication_count)?r.affected_publication_count+' publicação(ões)':null].filter(Boolean).join('\n');
    notice.textContent='Revise os dados antes de confirmar.';
-   reviewed={id,action:r.action};prepare.hidden=!biometric;confirm.hidden=false;
+   reviewed={id,action:r.action};prepare.hidden=!biometric;confirm.hidden=false;alternate.hidden=false;alternate.open=!biometric;
   }catch{notice.textContent='Proposta indisponível. Confira o código e a validade.';}
   finally{busy(false);}
  };
@@ -128,10 +139,12 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,biometric,l
     const row=make('div'),action=make('strong',labels[p.action]),label=make('p',p.state==='pending'?'Aguardando revisão':p.state==='recorded'?'Registrada':'Expirada');
     const choose=make('button',p.state==='pending'?'Revisar proposta':'Consultar recibo');choose.type='button';choose.setAttribute('data-management-choice','');choose.dataset.requiresReview=String(p.state==='pending');choose.disabled=operationBusy||p.state==='pending'&&!canReview();
     choose.onclick=()=>{if(operationBusy||choose.disabled||!current())return;input.value=p.id;if(p.state==='pending')void review.onclick();else void status.onclick();};
+    row.dataset.channel=channelOf(p.action);
+    if(typeof p.campaign_title==='string'&&p.campaign_title.trim())row.append(make('strong',p.campaign_title));
     row.append(action,label,choose);(p.state==='pending'?pending:list).append(row);
    }
    if(!items.some(p=>p.state==='pending'))pending.append(make('p','Nenhuma proposta pendente.'));
-   more.hidden=!cursor;
+   filterRows();more.hidden=!cursor;
   }catch{if(current()){inboxReady=false;clear();busy(operationBusy);pending.textContent='Não foi possível consultar as propostas. Atualize a lista.';}}
   finally{loading=false;if(current())refresh.disabled=more.disabled=false;}
  }
