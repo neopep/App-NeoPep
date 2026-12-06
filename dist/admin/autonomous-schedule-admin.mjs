@@ -157,6 +157,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  form.addEventListener('input',clearProof);
  const finish=async(id,proof)=>{
   const issued=await call('grant_confirm',{id,...(proof?{biometric_proof_id:proof}:{})});
+  if(issued?.id!=null&&issued.id!==id)throw Error('autonomy_receipt_mismatch');
   if(issued.state==='active')show(-1);
   report(issued.state==='active'?'Autorização ativa. A execução respeitará o período, os destinos e a cota selecionados.':'Autorização indisponível.');
   await refresh();
@@ -186,7 +187,14 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
   finally{working=false;channel.disabled=campaigns.disabled=targets.disabled=from.disabled=until.disabled=limit.disabled=false;grant.disabled=!enabled||!campaigns.options.length||!targets.options.length;}
  };
  form.onsubmit=event=>{event.preventDefault();void submit(Boolean(biometric));};
- fallback.onclick=()=>void submit(false);
+ fallback.onclick=async()=>{
+  if(!armedId){void submit(false);return;}
+  if(working||step!==3||!root.isConnected)return;
+  const id=armedId;clearProof();working=true;
+  try{if(await challengeTotp()===true)await finish(id);}
+  catch{report('Resultado indisponível. Confira a lista antes de tentar novamente.');}
+  finally{working=false;}
+ };
  show(-1);
  if(!enabled){form.hidden=true;report('Em homologação: novas autorizações ainda não estão liberadas.');}
  if(enabled)void load().catch(()=>report('Campanhas ou destinos indisponíveis.'));

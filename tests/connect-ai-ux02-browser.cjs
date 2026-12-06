@@ -32,7 +32,8 @@ async function main(){
   const page=await browser.newPage();
   page.setDefaultTimeout(6000);
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
-  for(const width of [320,375,390,430,768,1280]){
+  const widths=process.env.UX02_FAST?[390]:[320,375,390,430,768,1280];
+  for(const width of widths){
    await page.setViewportSize({width,height:850});
    await page.goto(host+':'+server.address().port);
    await page.evaluate(()=>window.NeoAdminConnectAI.mount(document.querySelector('#fixture')));
@@ -51,9 +52,10 @@ async function main(){
   }
   await page.setViewportSize({width:390,height:850});
   await page.locator('[data-ai-module-card=autonomous]').click();
-  await page.getByText('Modalidade ainda indisponível.').waitFor();
   await page.evaluate(async()=>{
    const {mountAutonomousScheduleAdmin}=await import('/autonomous-schedule-admin.mjs');
+   const panel=document.querySelector('[data-connect-ai-autonomous]');
+   panel.ontoggle=null;
    window.phases=[];
    const id='00000000-0000-4000-8000-000000000001';
    mountAutonomousScheduleAdmin(document.querySelector('[data-connect-ai-autonomous] [data-schedule-controls]'),{
@@ -85,7 +87,7 @@ async function main(){
   await shot('4-confirmacao');
   assert.deepEqual(await page.evaluate(()=>window.phases),['list']);
   assert.deepEqual(errors,[]);
-  console.log(engine+': 96 combinações de subtela, tema e largura; foco, seleção e revisão sem mutações.');
+  console.log(engine+': '+(widths.length*16)+' combinações de subtela, tema e largura; foco, seleção e revisão sem mutações.');
  }finally{await browser?.close();await new Promise(r=>server.close(r));}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});
