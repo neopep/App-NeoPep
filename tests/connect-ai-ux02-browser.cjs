@@ -18,8 +18,8 @@ const html = '<!doctype html><meta name="viewport" content="width=device-width,i
 async function main(){
  const server=http.createServer(async(req,res)=>{
   const file=files[new URL(req.url,host).pathname];
-  if(!file){res.setHeader('content-type','text/html');res.end(html);return;}
-  res.setHeader('content-type',file.endsWith('.css')?'text/css':'application/javascript');
+  if(!file){res.setHeader('content-type','text/html; charset=utf-8');res.end(html);return;}
+  res.setHeader('content-type',file.endsWith('.css')?'text/css; charset=utf-8':'application/javascript; charset=utf-8');
   res.end(await fs.readFile(file));
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -43,6 +43,7 @@ async function main(){
     for(const module of modules){
      await page.locator('[data-ai-module-card='+module+']').click();
      const dialog=page.locator('dialog');
+     assert.equal(await dialog.locator('h2').innerText(),await page.locator('[data-ai-module-card='+module+']').innerText());
      assert.equal(await dialog.evaluate(el=>el.scrollWidth>el.clientWidth),false,module+' '+width+' '+theme);
      if(width===390||width===1280)await dialog.screenshot({path:path.join(output,engine+'-'+module+'-'+width+'-'+theme+'.png'),animations:'disabled'});
      await page.locator('[data-ai-back]').click();
@@ -112,7 +113,11 @@ async function main(){
   await panel.getByRole('checkbox',{name:'Outro destino whatsapp'}).check();
   await panel.getByRole('searchbox',{name:'Buscar destinos'}).fill('ausente');
   assert.match(await panel.getByRole('list',{name:'Destinos selecionados'}).innerText(),/Destino fictício whatsapp[\s\S]*Outro destino whatsapp/);
-  const shot=async stage=>page.locator('dialog').screenshot({path:path.join(output,engine+'-autonomia-'+stage+'.png'),animations:'disabled'});
+  const shot=async stage=>{
+   const dialog=page.locator('dialog');
+   await dialog.evaluate(element=>{element.scrollTop=0;});
+   await dialog.screenshot({path:path.join(output,engine+'-autonomia-'+stage+'.png'),animations:'disabled'});
+  };
   await shot('1-escopo');await panel.getByRole('button',{name:'Continuar'}).click();
   const local=minutes=>new Date(Date.now()+(minutes-180)*60000).toISOString().slice(0,16);
   await panel.getByLabel('Início em Brasília').fill(local(10));
