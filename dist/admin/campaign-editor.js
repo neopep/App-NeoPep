@@ -435,7 +435,7 @@
     ${pane('community_share','Publicação da Comunidade','<div data-community-share-preview></div><div class="inline-actions"><button type="button" class="secondary" data-editor="community_reference">Manter referência à publicação</button><button type="button" class="primary" data-editor="community_import">Importar texto e imagem editáveis</button></div><p class="sub">Use a referência para manter o acesso restrito à Comunidade. Para republicar conteúdo a outro público, confirme a autorização do autor. Nenhuma mensagem será enviada nesta etapa.</p><p class="sub" role="status" data-community-share-status></p>')}
     ${pane('library_share','Como deseja compartilhar?','<p class="sub" data-library-share-name></p><div class="inline-actions"><button type="button" class="secondary" data-editor="library_share_cover">Capa + link</button><button type="button" class="secondary" data-editor="library_share_preview" disabled>Prévia curta + link</button><button type="button" class="secondary" data-editor="library_share_original" disabled>Arquivo original</button></div><div data-library-share-policy hidden class="monitor-block"><strong>Compartilhamento em campanhas</strong><p class="sub" data-library-member-download></p><label>Autorização deste arquivo<select data-library-share-mode><option value="cover">Somente capa + link</option><option value="preview">Somente prévia curta + link</option><option value="original">Permitir arquivo completo</option></select></label><button type="button" class="secondary" data-editor="library_permission_apply">Salvar autorização</button><p class="sub">Esta opção não altera o download dos membros. Arquivos enviados ao WhatsApp podem ser salvos pelos destinatários.</p></div><div data-library-share-video></div><p class="sub" data-library-share-status role="status"></p>')}
     ${pane('file_help','Envio de arquivos','<p>O envio de arquivos originais e prévias em vídeo depende da liberação no servidor e de um NeoPep Connect compatível. O documento pode permanecer no rascunho sem ser enviado.</p><p>Use Capa + link para materiais disponíveis na Biblioteca. Para liberar a modalidade de arquivo, confira a configuração do canal e os dispositivos autorizados.</p><button type="button" class="secondary" data-editor="connect">Abrir NeoPep Connect</button>')}
-    ${pane('schedule','Publicação e horário','<label>Horário planejado (São Paulo)<input name="planned_local" type="datetime-local" value="'+e(draft.planned_local)+'"></label>'+ (channel==='whatsapp'&&publication?'<details><summary>Aguardar conexão por até</summary><p class="sub">ⓘ Se o WhatsApp estiver indisponível, o envio poderá começar após o horário programado.</p><label>Prazo<select name="wait_minutes"><option value="">Política atual</option><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60">1 hora</option><option value="360">6 horas</option><option value="1440">24 horas</option><option value="0">Até reconectar</option></select></label></details>':'')+'<p data-editor-summary class="sub"></p><div class="inline-actions"><button type="button" class="secondary" data-editor="schedule" disabled>Agendar</button><button type="button" class="secondary" data-editor="simulate">Ver prévia</button><button type="button" class="primary" data-editor="publish_now_panel">Publicar agora</button></div><div class="structured-issues" data-editor-issues role="status"></div><section class="structured-campaign-preparation" data-campaign-preparation hidden><strong data-campaign-progress-label role="status">Preparando campanha…</strong><progress data-campaign-progress aria-label="Progresso da preparação"></progress><small class="sub" data-campaign-progress-count></small><small class="sub">Nenhuma mensagem é enviada antes da confirmação.</small></section><p role="status" class="sub" data-editor-simulation></p><p class="sub">A prévia não envia mensagens. '+(channel==='app'?'Confira público, exibição e horário antes de confirmar.':'Escolha os grupos autorizados e confirme o envio.')+'</p><p class="sub" data-dispatch-gate></p>')}
+    ${pane('schedule','Publicação e horário','<label>Horário planejado (São Paulo)<input name="planned_local" type="datetime-local" value="'+e(draft.planned_local)+'"></label>'+ (channel==='whatsapp'&&publication?'<details><summary>Aguardar conexão por até</summary><p class="sub">ⓘ Se o WhatsApp estiver indisponível, o envio poderá começar após o horário programado.</p><label>Prazo<select name="wait_minutes"><option value="">Política atual</option><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60">1 hora</option><option value="360">6 horas</option><option value="1440">24 horas</option><option value="0">Até reconectar</option></select></label></details>':'')+'<p data-editor-summary class="sub"></p><section data-native-publication-authorization class="space" hidden></section><div class="inline-actions"><button type="button" class="secondary" data-editor="schedule" disabled>Agendar</button><button type="button" class="secondary" data-editor="simulate">Ver prévia</button><button type="button" class="primary" data-editor="publish_now_panel">Publicar agora</button></div><div class="structured-issues" data-editor-issues role="status"></div><section class="structured-campaign-preparation" data-campaign-preparation hidden><strong data-campaign-progress-label role="status">Preparando campanha…</strong><progress data-campaign-progress aria-label="Progresso da preparação"></progress><small class="sub" data-campaign-progress-count></small><small class="sub">Nenhuma mensagem é enviada antes da confirmação.</small></section><p role="status" class="sub" data-editor-simulation></p><p class="sub">A prévia não envia mensagens. '+(channel==='app'?'Confira público, exibição e horário antes de confirmar.':'Escolha os grupos autorizados e confirme o envio.')+'</p><p class="sub" data-dispatch-gate></p>')}
     ${pane('confirmation','Confirmar campanha','<p data-confirm-question></p><p class="sub" data-confirm-summary></p><p class="structured-confirm-content" data-confirm-content></p><button type="button" class="primary" data-editor="confirm_dispatch">Confirmar</button> <button type="button" class="secondary" data-editor="sheet_close">Voltar à composição</button>')}
     ${channel==='whatsapp'&&!testWA?pane('recurrence','Recorrência','<label>Ocorrências semanais<input name="weekly_count" type="number" min="1" max="6" step="1" value="1"></label>'):''}
     ${pane('format','Formatação do trecho selecionado','<div class="inline-actions"><button type="button" class="secondary" data-format="*" aria-label="Aplicar negrito">Negrito</button><button type="button" class="secondary" data-format="_" aria-label="Aplicar itálico">Itálico</button><button type="button" class="secondary" data-format="~">Riscado</button><button type="button" class="secondary" data-format="&#96;">Monoespaçado</button></div>')}
@@ -566,10 +566,29 @@
    if(open){panel.querySelector('button').focus({preventScroll:true});}
    else $('[data-pane-open=schedule]')?.focus({preventScroll:true});
   }
+  let nativeAuthorization=null,nativeAuthorizationLoad=0;
+  function cancelNativeAuthorization(){nativeAuthorizationLoad++;nativeAuthorization?.cancel();}
+  async function refreshNativeAuthorization(){
+   if(!officialWA||readOnly||!publication?.id||typeof cloud.pendingCampaignPublicationBrowser!=='function')return;
+   const root=$('[data-native-publication-authorization]');if(!root)return;
+   const token=++nativeAuthorizationLoad;
+   const activePane=()=>current()&&dialog.open&&!sheet.hidden&&sheet.dataset.activePane==='schedule';
+   try{
+    const {mountNativePublicationAuthorization}=await import('./native-publish-authorization.mjs?v=20261206-1');
+    if(token!==nativeAuthorizationLoad||!activePane())return;
+    nativeAuthorization||=mountNativePublicationAuthorization(root,{
+     active:activePane,
+     context:()=>current()&&!state.dispatchConfirmed&&!editing&&!message.value.trim()&&sameDraft(state.savedDraft,draft)&&Number.isInteger(state.revision)&&state.revision>0?{campaignId:publication.campaignId,publicationId:publication.id,revision:state.revision,plannedLocal:draft.planned_local,key:JSON.stringify([publication.id,state.revision,stableDraft(draft)])}:null,
+     load:(target,active)=>cloud.pendingCampaignPublicationBrowser(target,active),
+     onRegistered:()=>{if(!current())return;state.dispatchConfirmed=true;state.dispatchAttempt=null;const persisted=saveLocal();tell('Operação registrada. Confira o histórico por destino.');onSaved?.();if(persisted&&draftIsClean())dialog.close();}
+    });
+    await nativeAuthorization.refresh();
+   }catch{if(activePane())root.hidden=true;}
+  }
   function closeSheet(focus=true){
    if(!sheet||sheet.hidden)return;
    dismissKeyboard();cancelCatalog();libraryShare=null;communityShare=null;$('[data-library-share-video]')?.replaceChildren();
-   sheet.hidden=true;pendingDispatch=null;if(focus&&!isTyping(sheetTrigger))sheetTrigger?.focus({preventScroll:true});sheetTrigger=null;
+   cancelNativeAuthorization();sheet.hidden=true;pendingDispatch=null;if(focus&&!isTyping(sheetTrigger))sheetTrigger?.focus({preventScroll:true});sheetTrigger=null;
   }
   function openPane(name,trigger){
    if(!sheet)return;
@@ -583,6 +602,7 @@
    if(sheet.hidden)sheetTrigger=trigger;
    sheet.hidden=false;
    sheet.dataset.activePane=name;
+   if(name==='schedule')void refreshNativeAuthorization();else cancelNativeAuthorization();
    if(name==='video'){const note=$('[data-video-select-status]');if(note)note.textContent='';}
    sheet.scrollTop=0;
    for(const section of sheet.querySelectorAll('[data-editor-pane]'))section.hidden=section!==pane;
@@ -1292,6 +1312,7 @@
   const replacesOfficialApp=()=>channel==='app'&&Boolean(publication?.replaceBatch)&&!state.productRemote;
   async function requestDispatch(scheduled,trigger,replacesBatch=null){
    if(saving||dispatching||preparingDispatch||mediaSelectionBusy||!current())return;
+   if(nativeAuthorization?.blocksManual()){openPane('schedule',trigger);tell('Revise a proposta IA no painel de autorização.');return;}
    if(!flushCaptions())return;
    if(publication&&state.dispatchConfirmed){tell('Esta publicação já foi registrada. Volte à Central para editar e republicar.');return;}
    productAppConfirmation=null;productWAConfirmation=null;checkDispatch=true;checkScheduled=scheduled;paintIssues();
@@ -1405,6 +1426,7 @@
   }
   async function dispatch(scheduled){
    if(dispatching||saving||!current()||state.dispatchConfirmed&&publication)return;
+   if(nativeAuthorization?.blocksManual()){tell('Existe uma proposta IA pendente. Revise a autorização antes de publicar.');return;}
    if(replacesOfficialApp()){if(scheduled)await saveRemote(true);return;}
    if(productWAContext()){
     const confirmation=productWAConfirmation;productWAConfirmation=null;
@@ -1688,7 +1710,7 @@
   let campaignConnectMonitor=null;
   function finish(){
    if(!active)return;
-   campaignConnectMonitor?.stop();
+   cancelNativeAuthorization();campaignConnectMonitor?.stop();
    if(stopOpen===stop)stopOpen=null;
    viewport?.removeEventListener('resize',resize);viewport?.removeEventListener('scroll',resize);window.removeEventListener('resize',resize);if(viewportFrame!==null)cancelAnimationFrame(viewportFrame);document.documentElement.classList.remove('neo-campaign-editor-open');
    active=false;cancelCatalog();previewAbort.abort();if(openedReference)window.NeoLibraryFiles?.close();clearTimeout(pending);clearTimeout(noticeTimer);clearTimeout(captionRepaint);window.removeEventListener('pagehide',saveLocal);
