@@ -229,6 +229,38 @@ const api={configured,connectTestEnabled:connectEnabled,
   };
   return {...callbacks,grantBiometric:(connectionId,targetId,active)=>createAssistedGrantBiometric({connectionId,targetId,call,current:()=>current()&&active()}),nativeBiometric:(connectionId,targetId,active)=>createNativeConfirmationBiometric({connectionId,targetId,call,current:()=>current()&&active()})};
  },
+ async pendingCampaignPublicationBrowser(target,active){
+  if(!official||location.origin!=='https://app.neopep.com.br'||!api.connectAIAvailable||!await api.verifyConnectAISchedulingAdmin())throw Error('campaign_operation_unavailable');
+  const {sdk,current,sameSession}=await accountSecurityContext();
+  const live=()=>current()&&active();
+  const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+  if(!uuid.test(target.campaignId)||!uuid.test(target.publicationId)||!Number.isInteger(target.revision)||target.revision<1)throw Error('invalid_target');
+  const guard=async()=>{if(!live()||!await sameSession(ok(await sdk.auth.getSession()).session)||!live())throw Error('browser_account_changed');};
+  await guard();
+  const pending=ok(await sdk.rpc('neo_campaign_pending_publication_v1',{p_campaign:target.campaignId,p_publication:target.publicationId,p_revision:target.revision}));
+  await guard();
+  if(pending?.state!=='pending')return {pending};
+  if(!uuid.test(pending.id))throw Error('invalid_target');
+  const rpc=async(phase,proof)=>{
+   await guard();
+   const result=ok(await sdk.rpc('neo_campaign_operation_browser_v1',{p_phase:phase,p_data:{id:pending.id,...(proof?{biometric_proof_id:proof}:{})}}));
+   await guard();return result;
+  };
+  const {createNativeConfirmationBiometric}=await import('../dist/admin/biometric-pilot.mjs');
+  return {pending,review:()=>rpc('review'),arm:()=>rpc('arm'),status:()=>rpc('status'),
+   confirm:proof=>{
+    if(proof?.purpose!=='native_confirmation'||proof.target_id!==pending.id||proof.connection_id!==pending.connection_id||!uuid.test(proof.proof_id))throw Error('invalid_proof');
+    return rpc('confirm',proof.proof_id);
+   },
+   biometric:()=>createNativeConfirmationBiometric({connectionId:pending.connection_id,targetId:pending.id,current:live,call:async(action,payload)=>{
+    if(!['native_confirm_begin','native_confirm_finish'].includes(action))throw Error('invalid_biometric_action');
+    await guard();
+    const {session}=ok(await sdk.auth.getSession());
+    if(!await sameSession(session)||!live())throw Error('browser_account_changed');
+    const result=await sdk.functions.invoke('connect-biometric-pilot',{headers:{Authorization:'Bearer '+session.access_token},body:{...payload,action}});
+    await guard();if(result.error)throw Error('native_biometric_unavailable');return result.data;
+   }})};
+ },
  async connectAIConnections(action,id=null){
   if(!api.connectAIAvailable||!['list','revoke'].includes(action))throw Error('Operação indisponível.');
   const version=identityVersion;
