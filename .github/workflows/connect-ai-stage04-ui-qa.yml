@@ -19,6 +19,8 @@ jobs:
       - run: node --check dist/admin/assisted-schedule-admin.mjs && node --check dist/admin/admin-connect-ai.js && node --check dist/admin/autonomous-schedule-admin.mjs && node --check dist/admin/campaign-management-v82.mjs
       - run: node --test tests/connect-ai-agenda-simple.test.cjs tests/connect-ai-assisted-ui.test.cjs tests/connect-ai-assisted-grant-biometric.test.cjs tests/connect-ai-native-confirmation-biometric.test.cjs tests/connect-ai-connections-organized.test.cjs tests/connect-ai-stage04-ui.test.cjs tests/connect-ai-stage04-biometric.test.cjs
       - run: npm run build && npm run check
+      - run: git diff --exit-code -- dist/cloud.js
+        if: github.ref_name == 'homologacao/connect-ai-ux02-20261206'
       - run: npm test
   browser:
     if: github.ref_name == 'homologacao/connect-ai-ux02-20261206'

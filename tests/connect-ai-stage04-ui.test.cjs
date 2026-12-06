@@ -69,3 +69,27 @@ test('server gate closed prevents management review even when UI flags permit di
  assert.equal(review.disabled,true);await review.onclick();assert.deepEqual(calls,[]);assert.match(root.textContent,/Novas propostas ainda não estão liberadas/);
  }finally{global.document=saved.document;global.window=saved.window}
 });
+
+test('autonomous catalog uses native channel actions, paginates and rejects conflicting channels',async()=>{
+ const vm=require('node:vm');
+ const source=fs.readFileSync('src/cloud.js','utf8');
+ const body=source.match(/listOptions:async channel=>(\{[\s\S]*?\n   \})\}\);/)[1];
+ const row=(campaign_id,attributes={})=>({campaign_id,title:'Mesmo título',...attributes});
+ const calls=[];
+ const api={async campaignCentral(action,{channel,offset}){
+  calls.push({action,channel,offset});
+  if(action==='list')return [row('wa',{origin_channel:'app'}),row('foreign',{channel:'app'})];
+  if(offset===0)return Array.from({length:50},(_,i)=>row('app-'+i,{channel:'app'}));
+  return [row('foreign',{channel:'whatsapp'}),row('legacy',{origin_channel:'whatsapp'}),row('archived',{status:'archived'})];
+ }};
+ const execute=vm.runInNewContext('(async channel=>'+body+')',{
+  api,current:()=>true,ok:x=>x,sdk:{rpc:async()=>[]}
+ });
+ const app=await execute('app'),whatsapp=await execute('whatsapp');
+ assert.deepEqual(calls,[{action:'app_list',channel:'app',offset:0},{action:'app_list',channel:'app',offset:50},{action:'list',channel:'whatsapp',offset:0}]);
+ assert.equal(app.campaigns.length,51);
+ assert.equal(app.campaigns.at(-1).campaign_id,'legacy');
+ assert.equal(app.campaigns.every(row=>row.channel==='app'),true);
+ assert.equal(whatsapp.campaigns.length,1);
+ assert.equal(whatsapp.campaigns[0].channel,'whatsapp');
+});

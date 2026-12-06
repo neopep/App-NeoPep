@@ -92,13 +92,26 @@ const api={configured,connectTestEnabled:connectEnabled,
    askCode:()=>window.prompt('Confirme a concessão autônoma com o código atual do autenticador.')?.trim(),
    listOptions:async channel=>{
     if(!current()||!['app','whatsapp'].includes(channel))throw Error('Canal indisponível.');
-    const campaigns=await api.campaignCentral(channel==='app'?'app_list':'list',{channel,offset:0});
+    // Legacy rows inherit their channel from the authorized, channel-specific RPC action.
+    // origin_channel identifies a copy source and does not identify the current channel.
+    const campaigns=new Map();
+    for(let offset=0;;offset+=50){
+     const rows=await api.campaignCentral(channel==='app'?'app_list':'list',{channel,offset});
+     if(!current()||!Array.isArray(rows)||rows.length>50)throw Error('Lista de campanhas indisponível.');
+     for(const row of rows){
+      if(!row||typeof row.campaign_id!=='string'||row.archived_at||row.status==='archived'||
+       Object.hasOwn(row,'channel')&&row.channel!==channel)continue;
+      campaigns.set(row.campaign_id,{...row,channel});
+     }
+     if(rows.length<50)break;
+     if(offset>=4950)throw Error('Lista de campanhas incompleta.');
+    }
     const targets=channel==='app'
      ?[{id:'all',name:'Público geral'},...ok(await sdk.rpc('neo_campaign_app_report_014',{p_action:'plans',p_data:{}}))
         .filter(x=>typeof x==='string').map(x=>({id:'plan:'+x,name:x}))]
      :ok(await sdk.rpc('neo_campaign_wa_sync',{p_action:'catalog',p_id:null,p_data:{}})).filter(x=>x.state==='eligible');
     if(!current())throw Error('A conta mudou.');
-    return {campaigns:campaigns.filter(x=>!x.archived_at&&x.status!=='archived'),targets};
+    return {campaigns:[...campaigns.values()],targets};
    }});
  },
  get campaignManagementV82Available(){return official&&config.campaignManagementV82===true&&Boolean(connectAIHost());},

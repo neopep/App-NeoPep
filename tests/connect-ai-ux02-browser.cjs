@@ -56,36 +56,90 @@ async function main(){
    const {mountAutonomousScheduleAdmin}=await import('/autonomous-schedule-admin.mjs');
    const panel=document.querySelector('[data-connect-ai-autonomous]');
    panel.ontoggle=null;
-   window.phases=[];
+   window.phases=[];window.bio=[];window.deferApp=false;
    const id='00000000-0000-4000-8000-000000000001';
-   mountAutonomousScheduleAdmin(document.querySelector('[data-connect-ai-autonomous] [data-schedule-controls]'),{
-    enabled:true,connectionId:id,biometric:{cancel(){},async ready(){throw Error('isolated, no biometric verification');}},
-    listOptions:async ch=>({campaigns:[{campaign_id:id,title:'Campanha fictícia '+ch}],targets:[{id,name:'Destino fictício '+ch}]}),
-    rpc:async(_,x)=>{window.phases.push(x.p_phase);return {data:[]};}
+   const second='00000000-0000-4000-8000-000000000002';
+   const fixture=ch=>({
+    campaigns:[{campaign_id:id,title:'Campanha fictícia '+ch},...(window.dropCampaign?[]:[{campaign_id:second,title:'Alternativa '+ch}])],
+    targets:[{id,name:'Destino fictício '+ch},{id:second,name:'Outro destino '+ch}]
+   });
+   window.controller=mountAutonomousScheduleAdmin(panel.querySelector('[data-schedule-controls]'),{
+    enabled:true,connectionId:id,biometric:{
+     cancel(){window.bio.push('cancel');},
+     async ready(){window.bio.push('ready');return true;},
+     async prepare(){window.bio.push('prepare');},
+     complete(){
+      window.bio.push('gesture');
+      return new Promise(resolve=>{window.resolveProof=()=>resolve(id);});
+     }
+    },
+    listOptions:ch=>window.deferApp&&ch==='app'
+     ?new Promise(resolve=>{window.resolveApp=()=>resolve(fixture(ch));}):Promise.resolve(fixture(ch)),
+    rpc:async(_,x)=>{
+     window.phases.push(x.p_phase);
+     if(x.p_phase==='grant_arm'){window.testTerms=x.p_data.terms;return {data:{state:'armed',id}};}
+     if(x.p_phase!=='list')throw Error('Unexpected mutation');
+     return {data:[{connection_id:id,id,remaining:2,activated_at:new Date().toISOString(),
+      expires_at:new Date(Date.now()+86400000).toISOString(),
+      terms:{whatsapp:[id],targets:{whatsapp:[id]},max:3}}]};
+    }
    });
   });
   const panel=page.locator('[data-connect-ai-autonomous]');
   await panel.getByRole('button',{name:'Nova autorização'}).click();
   await panel.getByRole('checkbox',{name:'Campanha fictícia whatsapp'}).check();
+  await panel.getByRole('checkbox',{name:'Alternativa whatsapp'}).check();
   const channels=panel.getByRole('group',{name:'Canal',exact:true});
   await channels.getByRole('button',{name:'App',exact:true}).click();await panel.getByRole('checkbox',{name:'Campanha fictícia app'}).waitFor();
   await channels.getByRole('button',{name:'WhatsApp',exact:true}).click();
   await panel.getByRole('checkbox',{name:'Campanha fictícia whatsapp'}).waitFor();
   assert.equal(await panel.getByRole('checkbox',{name:'Campanha fictícia whatsapp'}).isChecked(),true);
+  await page.evaluate(()=>{window.deferApp=true;});
+  await channels.getByRole('button',{name:'App',exact:true}).click();
+  await page.waitForFunction(()=>typeof window.resolveApp==='function');
+  await channels.getByRole('button',{name:'WhatsApp',exact:true}).click();
+  await page.evaluate(()=>window.resolveApp());
+  assert.equal(await panel.getByRole('checkbox',{name:'Alternativa whatsapp'}).isChecked(),true);
+  assert.equal(await panel.getByRole('checkbox',{name:'Alternativa app'}).count(),0);
+  await page.evaluate(()=>window.controller.refresh());
+  await panel.getByRole('checkbox',{name:'Campanha fictícia whatsapp'}).waitFor();
+  assert.equal(await panel.getByRole('checkbox',{name:'Alternativa whatsapp'}).isChecked(),true);
   await panel.getByRole('searchbox',{name:'Buscar campanhas'}).fill('ausente');
+  assert.match(await panel.getByRole('list',{name:'Campanhas selecionadas'}).innerText(),/Campanha fictícia whatsapp[\s\S]*Alternativa whatsapp/);
   assert.equal(await panel.getByText('Nenhum resultado.').count(),1);
   await panel.getByRole('searchbox',{name:'Buscar campanhas'}).fill('');
   await panel.getByRole('checkbox',{name:'Destino fictício whatsapp'}).check();
+  await panel.getByRole('checkbox',{name:'Outro destino whatsapp'}).check();
+  await panel.getByRole('searchbox',{name:'Buscar destinos'}).fill('ausente');
+  assert.match(await panel.getByRole('list',{name:'Destinos selecionados'}).innerText(),/Destino fictício whatsapp[\s\S]*Outro destino whatsapp/);
   const shot=async stage=>page.locator('dialog').screenshot({path:path.join(output,engine+'-autonomia-'+stage+'.png'),animations:'disabled'});
   await shot('1-escopo');await panel.getByRole('button',{name:'Continuar'}).click();
   const local=minutes=>new Date(Date.now()+(minutes-180)*60000).toISOString().slice(0,16);
   await panel.getByLabel('Início em Brasília').fill(local(10));
   await panel.getByLabel('Fim em Brasília').fill(local(60));
   await shot('2-periodo');await panel.getByRole('button',{name:'Continuar'}).click();
-  await panel.getByText('Campanha fictícia whatsapp',{exact:true}).last().waitFor();
+  await panel.getByText('Campanha fictícia whatsapp, Alternativa whatsapp',{exact:true}).waitFor();
   await shot('3-revisao');await panel.getByRole('button',{name:'Continuar'}).click();
   await shot('4-confirmacao');
-  assert.deepEqual(await page.evaluate(()=>window.phases),['list']);
+  assert.equal(await page.evaluate(()=>window.phases.every(x=>x==='list')),true);
+  await panel.getByRole('button',{name:'Preparar Face ID / biometria',exact:true}).click();
+  await panel.getByRole('button',{name:'Confirmar com Face ID / biometria',exact:true}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.bio.filter(x=>x!=='cancel')),['ready','prepare']);
+  assert.equal(await page.evaluate(()=>window.testTerms.whatsapp.length),2);
+  assert.equal(await page.evaluate(()=>window.testTerms.targets.whatsapp.length),2);
+  assert.equal(await page.evaluate(()=>Object.hasOwn(window.testTerms,'app')),false);
+  await panel.getByRole('button',{name:'Confirmar com Face ID / biometria',exact:true}).click();
+  await page.waitForFunction(()=>typeof window.resolveProof==='function');
+  await page.evaluate(()=>{window.dropCampaign=true;window.controller.refresh();window.resolveProof();});
+  await panel.getByRole('heading',{name:'Escopo',exact:true}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.bio.filter(x=>x!=='cancel')),['ready','prepare','gesture']);
+  assert.equal(await page.evaluate(()=>window.phases.includes('grant_confirm')),false);
+  await panel.getByRole('checkbox',{name:'Campanha fictícia whatsapp'}).waitFor();
+  assert.equal(await panel.getByRole('checkbox',{name:'Campanha fictícia whatsapp'}).isChecked(),true);
+  assert.equal(await panel.getByRole('checkbox',{name:'Alternativa whatsapp'}).count(),0);
+  await panel.getByRole('button',{name:'Cancelar',exact:true}).click();
+  await panel.getByText('2 de 3 ocorrências restantes',{exact:true}).waitFor();
+  await panel.getByText('Validade em Brasília',{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
   console.log(engine+': '+(widths.length*16)+' combinações de subtela, tema e largura; foco, seleção e revisão sem mutações.');
  }finally{await browser?.close();await new Promise(r=>server.close(r));}
