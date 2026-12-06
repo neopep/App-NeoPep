@@ -1,0 +1,21 @@
+name: Native publication editor acceptance
+on:
+  push:
+    branches: [homologacao/connect-ai-native-publish-editor-20261206]
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.1'
+      - run: npm ci --ignore-scripts
+      - run: npm run build && npm run check
+      - run: node --test tests/native-publish-authorization.test.cjs
+      - run: npm test
