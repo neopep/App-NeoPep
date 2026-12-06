@@ -174,9 +174,14 @@ export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,authenti
          await read.onclick();if(nativeBiometric&&reviewed&&stillActive())await prepareConfirmation(true);};
         entry.append(pick);
        }
-       (proposal.state==='pending'?proposals:olderList).append(entry);
+       if(proposal.state==='expired'){
+        entry.append(node('p','Esta proposta venceu e não pode ser confirmada. Peça à IA uma nova proposta com horário futuro. Se a autorização ainda estiver ativa, não é preciso concedê-la novamente.'));
+        entry.classList.add('neo-ux-assist-expired');
+       }
+       (proposal.state==='recorded'?olderList:proposals).append(entry);
       }
-      if(!loaded&&!data.items.some(x=>x.state==='pending'))proposals.append(node('li','Nenhum agendamento pendente nesta página.'));
+      if(!loaded&&!data.items.some(x=>x.state==='pending'||x.state==='expired'))proposals.append(node('li','Nenhum agendamento pendente nesta página.'));
+      else if(!loaded&&!data.items.some(x=>x.state==='pending'))proposals.prepend(node('li','Não há confirmação pendente; as propostas abaixo expiraram.'));
       loaded=true;cursor=data.next;
       moreProposals.hidden=cursor===null;
      }catch{if(active()&&review.isConnected)status.textContent='Não foi possível listar. Se tiver o identificador, use a consulta abaixo.';}
@@ -187,8 +192,8 @@ export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,authenti
     const manual=node('details');manual.append(node('summary','Consulta manual (opcional)'),label('Solicitação',request),read,check);
     out.className='neo-ux-assist-result';review.className='neo-ux-assist-review';review.open=true;proposals.className='neo-ux-records';review.append(summary,browse,proposals,moreProposals,out,confirm,faceConfirm,cancelConfirmation,older,manual);technical.append(copy,revoke);item.prepend(review);
     if(first&&isId(row.campaign_id)){first=false;review.open=true;auto.push(()=>loadProposals(true));}
-   }else{historyList.append(item);return node('span');}return item;
-  }));if(historyList.childNodes.length)list.append(history);for(const start of auto)void start();
+   }else{historyList.append(item);return null;}return item;
+  }).filter(Boolean));if(historyList.childNodes.length)list.append(history);for(const start of auto)void start();
  };
  form.onsubmit=async event=>{
   event.preventDefault();if(!enabled||grantBusy||loading||!selected.has(campaign.value))return;
