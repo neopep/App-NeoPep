@@ -202,7 +202,7 @@ export async function createBaileysProvider(
    return sendToParticipatingGroup(groupJid,{text:text.trim()});
   },
   async sendImage(groupJid,caption,image){
-   if(typeof caption!=='string'||caption.length>2000||!Buffer.isBuffer(image)||image.length<4||image.length>1024*1024)
+   if(typeof caption!=='string'||caption.length>2000||!Buffer.isBuffer(image)||image.length<4||image.length>5*1024*1024)
     throw Error('Imagem ou legenda inválida.');
    return sendToParticipatingGroup(groupJid,{image,caption:caption.trim(),mimetype:'image/jpeg'});
   },

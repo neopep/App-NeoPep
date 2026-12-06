@@ -502,7 +502,7 @@ sealed partial class Connect : Form {
             p_action=action,p_device=Value(local,"device"),p_secret=Value(local,"secret"),p_data=data
         },true);
     }
-    async Task<byte[]> LoadRichCampaignJpeg(string bucket,string path) {
+    async Task<byte[]> LoadRichCampaignJpeg(string bucket,string path,int maximumBytes=1048576) {
         if((bucket!="neo-campaign-images"&&bucket!="neo-shop-products")
            ||path==null||!System.Text.RegularExpressions.Regex.IsMatch(path,
                @"\A[a-f0-9-]{36}/[a-f0-9-]{36}[.]jpg\z",System.Text.RegularExpressions.RegexOptions.CultureInvariant))
@@ -512,7 +512,7 @@ sealed partial class Connect : Form {
             client.Headers["apikey"]=profile.PublishableKey;
             var data=await client.DownloadDataTaskAsync(profile.Endpoint(
                 "/storage/v1/object/authenticated/"+bucket+"/"+path));
-            if(data==null||data.Length<4||data.Length>1048576||data[0]!=0xff||data[1]!=0xd8||data[2]!=0xff)
+            if(data==null||data.Length<4||data.Length>maximumBytes||data[0]!=0xff||data[1]!=0xd8||data[2]!=0xff)
                 throw new InvalidOperationException();
             return data;
         }
@@ -542,7 +542,7 @@ sealed partial class Connect : Form {
             &&await Task.Run(()=>PreviewToolReady(runtime));
         if(updateRequested||installingUpdate||whatsapp!=window||window.CampaignConnection!=connection||!deviceApproved||!SessionReady()||!window.CampaignSessionReady||Value(local,"campaign_worker_enabled")!="1")return;
         // Album capability is explicit; the server still checks owner, device, destination and media.
-        var lease=await RichCampaign("claim",new {originals_v1=true,originals_25mb=true,originals_mov=true,originals_50mb=true,native_video_v1=nativeVideoReady,album_v1=true});
+        var lease=await RichCampaign("claim",new {originals_v1=true,originals_25mb=true,originals_mov=true,originals_50mb=true,native_video_v1=nativeVideoReady,album_v1=true,jpeg_single_5mib_v1=true});
         if(lease==null)return;
         var id=Value(lease,"id");var fence=Value(lease,"fence");
         var started=false;
@@ -550,7 +550,7 @@ sealed partial class Connect : Form {
         Dictionary<string,object> albumReceipt=null;
         try {
             var dispatchClock=System.Diagnostics.Stopwatch.StartNew();
-            var job=await RichCampaign("start",new {id=id,fence=fence,originals_v1=true,originals_25mb=true,originals_mov=true,originals_50mb=true,native_video_v1=nativeVideoReady,album_v1=true});
+            var job=await RichCampaign("start",new {id=id,fence=fence,originals_v1=true,originals_25mb=true,originals_mov=true,originals_50mb=true,native_video_v1=nativeVideoReady,album_v1=true,jpeg_single_5mib_v1=true});
             if(job==null)return;
             started=true;
             Guid request;
@@ -558,7 +558,8 @@ sealed partial class Connect : Form {
                 &&Guid.TryParse(fence,out request)){
                 var kind=Value(job,"kind");
                 if(kind=="image"||(kind=="product"&&!String.IsNullOrEmpty(Value(job,"media_path")))){
-                    var bytes=await LoadRichCampaignJpeg(Value(job,"media_bucket"),Value(job,"media_path"));
+                    var maximumBytes=kind=="image"&&Value(job,"jpeg_policy")=="jpeg_single_5mib_v1"?5*1024*1024:1048576;
+                    var bytes=await LoadRichCampaignJpeg(Value(job,"media_bucket"),Value(job,"media_path"),maximumBytes);
                     if(whatsapp==window&&window.CampaignSessionReady)
                         outcome=await window.DispatchCampaignImageAsync(request,Value(job,"group_jid"),Value(job,"text"),bytes);
                 }else if(kind=="album"){

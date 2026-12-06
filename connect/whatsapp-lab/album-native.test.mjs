@@ -37,3 +37,22 @@ test('bridge correlates child receipts and blocks replay',async()=>{
  assert.equal(calls,1);assert.equal(out.filter(x=>x.type==='send_result')[0].value.status,'accepted');assert.equal(out.filter(x=>x.type==='send_result')[1].value.status,'uncertain');
  assert.equal(out.filter(x=>x.type==='delivery_receipt')[0].value.message_id,'child1');await bridge.close();
 });
+
+test('5 MiB single JPEG reaches the mocked provider, while overflow and larger album items are refused',async()=>{
+ const out=[],{p,sent}=await provider();
+ const bridge=createBridge({emit:x=>out.push(x),providerFactory:async opts=>({
+  start(){opts.onState('conectado');},close(){},sendImage:p.sendImage,sendAlbum:p.sendAlbum
+ })});
+ const jpegBytes=size=>{const bytes=Buffer.alloc(size);bytes.set([255,216,255]);bytes.set([255,217],size-2);return bytes.toString('base64');};
+ const max=5*1024*1024, image=jpegBytes(max);
+ const command={action:'send_image',request_id:req,group_jid:jid,text:'legenda',image};
+ await bridge.receive({action:'connect'});
+ await bridge.receive(command);
+ await bridge.receive({...command,request_id:req.replace(/1$/,'2'),image:jpegBytes(max+1)});
+ await bridge.receive({...command,request_id:req.replace(/1$/,'3'),action:'send_album',items:[{image,text:'primeira'},{image,text:'segunda'}]});
+ assert.equal(sent.length,1);
+ assert.equal(sent[0].payload.image.length,max);
+ assert.equal(sent[0].payload.caption,'legenda');
+ assert.deepEqual(out.filter(x=>x.type==='send_result').map(x=>x.value.status),['accepted','rejected','rejected']);
+ await bridge.close();p.close();
+});
