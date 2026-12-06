@@ -60,7 +60,18 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
   return {group,sync};
  };
  const campaignPicker=picker('Campanhas',campaigns,6), targetPicker=picker('Destinos',targets,30);
- panes[0].append(label('Canal',channel),campaignPicker.group,targetPicker.group);
+ const channels=node('div');channels.className='neo-ux-choices';channels.setAttribute('role','group');channels.setAttribute('aria-label','Canal');
+ for(const option of channel.options){
+  const choice=node('button',option.textContent);choice.type='button';choice.setAttribute('aria-pressed',String(option.value===channel.value));
+  choice.onclick=()=>{
+   if(working||channel.value===option.value)return;
+   channel.value=option.value;channel.onchange();
+   for(const sibling of channels.children)sibling.setAttribute('aria-pressed',String(sibling===choice));
+  };
+  channels.append(choice);
+ }
+ channel.hidden=true;
+ panes[0].append(channels,channel,campaignPicker.group,targetPicker.group);
  panes[1].append(label('Início em Brasília',from),label('Fim em Brasília',until),label('Máximo de ocorrências',limit));
  const alternative=node('details');alternative.hidden=!biometric;alternative.append(node('summary','Usar autenticador'),fallback);
  panes[3].append(grant,face,alternative);

@@ -34,6 +34,8 @@ window.NeoAdminConnectAI=(()=>{
    if(supported&&localEnvironment==='test')instructions.textContent+=' O ZIP de Teste é candidato: instalação por ZIP ainda não homologada.';
    address.value=environment.value==='production'?'https://connect.neopep.com.br/mcp':'https://connect-teste.neopep.com.br/mcp';
    copyStatus.textContent='';
+   const setup=dialog.querySelector('[data-connect-ai-install-steps]');
+   setup.hidden=mobile||!['codex','chatgpt'].includes(select.value);
    official.href=cloudWeb||mobile&&['chatgpt','codex'].includes(select.value)?'https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt':client.url;
    state.textContent=environmentNames[environment.value]+ ' · Leitura e rascunhos textuais conforme autorização individual. '+(mobile?'Uso móvel não homologado.':environment.value==='test'?'MCP direto consultado com sucesso no ChatGPT.':'MCP direto validado; ZIP 1.0.5 permanece disponível para leitura.');
   }
@@ -439,10 +441,10 @@ window.NeoAdminConnectAI=(()=>{
    <label>Cliente<select data-connect-ai-client>${Object.entries(clients).map(([id,client])=>`<option value="${id}">${client.label}</option>`).join('')}</select></label>
    <label>Dispositivo ou superfície<select data-connect-ai-surface><option value="desktop">Desktop</option><option value="web">Web</option><option value="iphone">iPhone</option></select></label>
    <label>Ambiente<select data-connect-ai-environment><option value="test">Teste</option><option value="production"${window.location?.origin==='https://app.neopep.com.br'?' selected':''}>Produção</option></select></label>
-   <p data-connect-ai-instructions></p><p role="status" data-connect-ai-install-state></p>
+   <p data-connect-ai-instructions></p><ol data-connect-ai-install-steps><li>Abra as configurações da plataforma selecionada.</li><li>Adicione um servidor MCP personalizado.</li><li>Informe o endereço do ambiente selecionado.</li><li>Autorize o acesso na sua conta NeoPep.</li></ol><p role="status" data-connect-ai-install-state></p>
    <a class="text-btn" data-connect-ai-guide target="_blank" rel="noopener noreferrer">Abrir instruções oficiais</a>
    <a class="text-btn" href="../assets/connect-ai-mcp-icon.png" download="neopep-connect-ai.png">Baixar ícone PNG do servidor</a>
-   <label>Endereço MCP candidato<input data-connect-ai-address readonly></label>
+   <label class="neo-ux-card">Endereço MCP<input data-connect-ai-address readonly></label>
    <button type="button" class="secondary" data-connect-ai-copy>Copiar endereço MCP</button>
    <p role="status" data-connect-ai-copy-status></p>
    <section data-connect-ai-package hidden><h3>Plugin ZIP · 1.0.5</h3><p>${environmentNames[localEnvironment]} · somente leitura · ${localEnvironment==='test'?'candidato, instalação ainda não homologada':'pacote existente preservado'}.</p><a class="secondary" href="../assets/${(packages[localEnvironment]||packages.test).file}" download="${(packages[localEnvironment]||packages.test).file}">Baixar plugin ZIP 1.0.5</a><p><small>SHA-256: ${(packages[localEnvironment]||packages.test).sha}</small></p></section>
@@ -477,7 +479,8 @@ window.NeoAdminConnectAI=(()=>{
     returnCard=card;home.hidden=true;back.hidden=false;formBack.hidden=true;panel.hidden=false;panel.open=true;dialog.scrollTop=0;heading.focus();
     mainTitle.textContent=title;
     const reload=['assisted','autonomous','management','connections'].includes(key)?panel.querySelector('button'):null;
-    refresh.hidden=!reload;refresh.onclick=reload?()=>reload.click():null;
+    if(reload)reload.hidden=true;
+   refresh.hidden=!reload;refresh.onclick=reload?()=>reload.click():null;
    };
    grid.append(card);return panel;
   });

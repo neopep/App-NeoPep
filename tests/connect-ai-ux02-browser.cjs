@@ -65,9 +65,10 @@ async function main(){
   const panel=page.locator('[data-connect-ai-autonomous]');
   await panel.getByRole('button',{name:'Nova autorização'}).click();
   await panel.getByRole('checkbox',{name:'Campanha fictícia whatsapp'}).check();
-  const channel=panel.getByLabel('Canal',{exact:true});
-  await channel.selectOption('app');await panel.getByRole('checkbox',{name:'Campanha fictícia app'}).waitFor();
-  await channel.selectOption('whatsapp');
+  const channels=panel.getByRole('group',{name:'Canal',exact:true});
+  await channels.getByRole('button',{name:'App',exact:true}).click();await panel.getByRole('checkbox',{name:'Campanha fictícia app'}).waitFor();
+  await channels.getByRole('button',{name:'WhatsApp',exact:true}).click();
+  await panel.getByRole('checkbox',{name:'Campanha fictícia whatsapp'}).waitFor();
   assert.equal(await panel.getByRole('checkbox',{name:'Campanha fictícia whatsapp'}).isChecked(),true);
   await panel.getByRole('searchbox',{name:'Buscar campanhas'}).fill('ausente');
   assert.equal(await panel.getByText('Nenhum resultado.').count(),1);
