@@ -94,3 +94,12 @@ test('campaigns claim before preview polling and converter reservations span bot
  assert.match(install,/videoConverterGate.Wait\(0\)/);
  assert.match(install,/provisioningVideoTools=false;videoConverterGate.Release\(\)/);
 });
+
+test('individual JPEG validates the full transport digest before dispatch',()=>{
+  const image=connect.slice(connect.indexOf('var maximumBytes=kind'),connect.indexOf('}else if(kind=="album")'));
+  assert.match(image,/maximumBytes>1048576&&!integrityRequired\)throw/);
+  assert.match(image,/Value\(job,"transport_sha256"\)/);
+  assert.match(image,/sha\.ComputeHash\(bytes\)/);
+  assert.ok(image.indexOf('String.Equals(actual,digest')<image.indexOf('DispatchCampaignImageAsync'));
+  assert.match(image,/CampaignConnection==connection&&window\.CampaignSessionReady/);
+});

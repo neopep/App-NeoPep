@@ -560,7 +560,23 @@ sealed partial class Connect : Form {
                 if(kind=="image"||(kind=="product"&&!String.IsNullOrEmpty(Value(job,"media_path")))){
                     var maximumBytes=kind=="image"&&Value(job,"jpeg_policy")=="jpeg_single_5mib_v1"?5*1024*1024:1048576;
                     var bytes=await LoadRichCampaignJpeg(Value(job,"media_bucket"),Value(job,"media_path"),maximumBytes);
-                    if(whatsapp==window&&window.CampaignSessionReady)
+                    object integrityFlag;
+                    var hasFlag=job.TryGetValue("media_integrity_required",out integrityFlag);
+                    if(hasFlag&&!(integrityFlag is bool))throw new InvalidOperationException();
+                    var integrityRequired=hasFlag&&(bool)integrityFlag;
+                    var digest=Value(job,"transport_sha256");
+                    if(maximumBytes>1048576&&!integrityRequired)throw new InvalidOperationException();
+                    if(integrityRequired||!String.IsNullOrEmpty(digest)){
+                        if(!System.Text.RegularExpressions.Regex.IsMatch(digest??"",
+                           @"\A[0-9a-fA-F]{64}\z",System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+                            throw new InvalidOperationException();
+                        using(var sha=SHA256.Create()){
+                            var actual=BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","");
+                            if(!String.Equals(actual,digest,StringComparison.OrdinalIgnoreCase))
+                                throw new InvalidOperationException();
+                        }
+                    }
+                    if(whatsapp==window&&window.CampaignConnection==connection&&window.CampaignSessionReady)
                         outcome=await window.DispatchCampaignImageAsync(request,Value(job,"group_jid"),Value(job,"text"),bytes);
                 }else if(kind=="album"){
                     object raw;
