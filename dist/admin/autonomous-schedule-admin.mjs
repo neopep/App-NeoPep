@@ -172,10 +172,11 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
    if(date(terms?.from)&&date(terms?.until))fact('Período autorizado em Brasília',date(terms.from)+' a '+date(terms.until));
    fact('Cota',Number.isSafeInteger(row.remaining)
     ?row.remaining+(Number.isSafeInteger(terms?.max)?' de '+terms.max:'')+' ocorrências restantes':'Não informada');
+   if(Number.isSafeInteger(terms?.max)&&Number.isSafeInteger(row.remaining)&&row.remaining>=0&&row.remaining<=terms.max)fact('Cota utilizada',String(terms.max-row.remaining));
    li.append(facts);
    if(active){
     const button=node('button','Revogar');button.type='button';
-    button.onclick=async()=>{if(!window.confirm('Revogar esta autorização?'))return;button.disabled=true;try{await call('revoke',{id:row.id});await refresh();}
+    button.onclick=async()=>{if(!window.confirm('Revogar esta autorização? Agendamentos existentes permanecem ativos.'))return;button.disabled=true;try{await call('revoke',{id:row.id});await refresh();}
      catch{button.disabled=false;report('Não foi possível confirmar a revogação.');}};
     li.append(button);
    }
