@@ -23,3 +23,29 @@ test('biometric enrollment is independent of device capability and rejects accou
  cloud.accountBiometricPilot=async()=>({status:async()=>{cloud.user={id:'other'};return {registered:true};}});
  await assert.rejects(biometricIndicators(cloud),/account_changed/);
 });
+
+test('unscoped production-shaped health data exposes no devices and is never requested by the panel',async()=>{
+ const {windowsIndicators,mountWindowIndicators}=await import('../dist/admin/connect-ai-indicators.mjs');
+ const health={server_now:'2026-12-06T12:00:10Z',
+  devices:[{id:'dev',label:'Private label',state:'approved',version:'0.2.39',last_seen:'2026-12-06T12:00:00Z'}],
+  connections:[{device_id:'dev',status:'connected',last_seen_at:'2026-12-06T12:00:00Z'}]};
+ assert.deepEqual(windowsIndicators(health,[],[],'owner'),[]);
+ const body={textContent:''},card={querySelector:()=>body};
+ let calls=0;
+ const cloud={user:{id:'owner'},connectAdmin(){calls++;return health;}};
+ mountWindowIndicators(card,cloud,()=>true);
+ assert.equal(calls,0);
+ assert.match(body.textContent,/por titular indisponível/);
+ let resolve;
+ cloud.readConnectAIWindows=()=>new Promise(done=>{resolve=done;});
+ mountWindowIndicators(card,cloud,()=>true);
+ await Promise.resolve();
+ cloud.user={id:'other'};
+ resolve({state:'ok',accountId:'owner',health});
+ await new Promise(done=>setImmediate(done));
+ assert.doesNotMatch(body.textContent,/Private label/);
+ cloud.readConnectAIWindows=async()=>({state:'ok',accountId:'owner',health});
+ mountWindowIndicators(card,cloud,()=>true);
+ await new Promise(done=>setImmediate(done));
+ assert.match(body.textContent,/indisponível/);
+});

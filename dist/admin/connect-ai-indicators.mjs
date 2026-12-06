@@ -1,7 +1,7 @@
 const make=(tag,text)=>{const element=document.createElement(tag);if(text!=null)element.textContent=text;return element;};
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const date=value=>Number.isFinite(Date.parse(value))?new Date(value).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):'Não informado';
-const channel=action=>action.startsWith('app_')?'App':'WhatsApp';
+const channels={app:'App',whatsapp:'WhatsApp'};
 const states={pending:'Pendente',recorded:'Registrada',expired:'Expirada'};
 const commands={queued:'Na fila',claimed:'Em execução',connected:'Confirmado pelo Connect',failed:'Falhou',expired:'Expirado'};
 const actionLabels={app_pause:'Pausar campanha',app_resume:'Retomar campanha',app_archive:'Arquivar campanha',app_delete:'Excluir campanha',app_delete_publication:'Excluir publicação',app_series_cancel:'Cancelar série',app_series_create:'Criar série',app_series_replace:'Substituir série',app_schedule_cancel:'Cancelar agendamento',app_schedule_replace:'Reprogramar',app_schedule_batch:'Agendar lote',wa_archive:'Arquivar campanha',wa_delete:'Excluir campanha',wa_delete_publication:'Excluir publicação',wa_series_pause:'Pausar série',wa_series_cancel:'Cancelar série',wa_series_replace:'Substituir série',cancel:'Cancelar agendamento',pause:'Pausar campanha',resume:'Retomar campanha',replace_schedule:'Reprogramar',retry:'Recuperar falha'};
@@ -28,12 +28,15 @@ export function mountWindowIndicators(card,cloud,current){
  const owner=cloud.user?.id;
  const body=card.querySelector('[data-ai-windows-result]');
  const active=()=>current()&&cloud.user?.id===owner;
- const safe=read=>Promise.resolve().then(read).catch(()=>null);
+ if(!owner||typeof cloud.readConnectAIWindows!=='function'){
+  body.textContent='Diagnóstico por titular indisponível nesta sessão.';
+  return;
+ }
  body.textContent='Consultando diagnóstico do Connect Windows…';
- void Promise.all([
-  cloud.connectAdmin('health'),safe(()=>cloud.connectWaConnections()),safe(()=>cloud.connectAdmin('wa_reconnect_status',{}))
- ]).then(([health,links,commands])=>{
+ void Promise.resolve().then(()=>cloud.readConnectAIWindows()).then(result=>{
   if(!active())return;
+  if(result?.state!=='ok'||result.accountId!==owner)throw Error('diagnostic_unavailable');
+  const {health,links,commands}=result;
   const rows=windowsIndicators(health,links,commands,owner);
   body.replaceChildren();
   if(!rows.length)body.append(make('p','Nenhum computador do titular identificado no diagnóstico.'));
@@ -69,21 +72,20 @@ export function mountReadHistory(panel,cloud,isOpen){
  for(const [control,label] of [[connection,'Conexão'],[kind,'Canal'],[state,'Situação'],[from,'Desde (Brasília)'],[until,'Até (Brasília)']]){
   const field=make('label',label);field.append(control);controls.append(field);
  }
- from.type=until.type='date';
- kind.append(option('','Todos os canais'),option('App','App'),option('WhatsApp','WhatsApp'));
+ from.type=until.type='date';from.disabled=until.disabled=true;
+ controls.append(make('p','Filtro por período indisponível. O servidor informa a validade da proposta.'));
+ kind.append(option('','Todos os canais'),option('app','App'),option('whatsapp','WhatsApp'));
  state.append(option('','Todas as situações'),...Object.entries(states).map(([key,label])=>option(key,label)));
  root.append(reload,status,controls,out,more);
  let generation=0,rows=[],cursor=null,browser,owner;
  const live=(token,id)=>isOpen()&&token===generation&&owner===cloud?.user?.id&&connection.value===id;
- const localDay=value=>new Date(value).toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
  const show=()=>{
-  const visible=rows.filter(row=>(!kind.value||channel(row.action)===kind.value)&&(!state.value||row.state===state.value)&&
-   (!(from.value||until.value)||Number.isFinite(Date.parse(row.created_at))&&(!from.value||localDay(row.created_at)>=from.value)&&(!until.value||localDay(row.created_at)<=until.value)));
+  const visible=rows.filter(row=>(!kind.value||row.channel===kind.value)&&(!state.value||row.state===state.value));
   out.replaceChildren();
   if(!visible.length)out.append(make('p','Nenhum registro nas páginas lidas para estes filtros.'));
   for(const row of visible){
    const item=make('article'), title=actionLabels[row.action], receipt=button('Consultar recibo'), result=make('p');
-   item.append(make('strong',title),make('p',[row.campaign_title,channel(row.action),states[row.state],date(row.created_at)].filter(Boolean).join(' · ')));
+   item.append(make('strong',title),make('p',[channels[row.channel],states[row.state],Number.isFinite(Date.parse(row.expires_at))?'Validade da proposta: '+date(row.expires_at):null].filter(Boolean).join(' · ')));
    if(row.state==='recorded'){
     receipt.onclick=async()=>{
      const token=generation,id=connection.value;
@@ -114,10 +116,10 @@ export function mountReadHistory(panel,cloud,isOpen){
    const next=result.next;
    if(next!=null&&!uuid.test(next))throw Error();
    const unique=new Map(rows.map(row=>[row.id,row]));
-   for(const row of result.items)if(uuid.test(row?.id)&&uuid.test(row.request_id)&&Object.hasOwn(actionLabels,row.action)&&Object.hasOwn(states,row.state)&&(row.connection_id==null||row.connection_id===id))unique.set(row.id,row);
-   rows=[...unique.values()].sort((a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0));cursor=uuid.test(next)&&next!==cursor?next:null;more.hidden=!cursor;
-   show();status.textContent='Gerenciamento · filtros aplicados às páginas carregadas.';
-  }catch{if(live(token,id))status.textContent='Histórico indisponível para esta conexão.';}
+   for(const row of result.items)if(uuid.test(row?.id)&&uuid.test(row.request_id)&&Object.hasOwn(actionLabels,row.action)&&Object.hasOwn(states,row.state)&&Object.hasOwn(channels,row.channel)&&(row.connection_id==null||row.connection_id===id))unique.set(row.id,row);
+   rows=[...unique.values()];cursor=uuid.test(next)&&next!==cursor?next:null;more.hidden=!cursor;
+   show();status.textContent='Gerenciamento · '+rows.length+' registros carregados · '+(cursor?'há mais páginas.':'fim da listagem.');
+  }catch{if(live(token,id)){status.textContent='Histórico indisponível para esta conexão.';more.hidden=!cursor;}}
  };
  const refresh=async()=>{
   const token=++generation;owner=cloud?.user?.id;browser=null;rows=[];cursor=null;
@@ -136,7 +138,7 @@ export function mountReadHistory(panel,cloud,isOpen){
   }catch{if(live(token,''))status.textContent='A leitura do histórico de gerenciamento está indisponível.';}
  };
  reload.onclick=refresh;connection.onchange=()=>void page(false);more.onclick=()=>void page(true);
- for(const field of [kind,state,from,until])field.onchange=show;
+ for(const field of [kind,state])field.onchange=show;
  panel.addEventListener('toggle',()=>{if(isOpen())void refresh();else{generation++;browser=null;rows=[];out.replaceChildren();}});
 }
 

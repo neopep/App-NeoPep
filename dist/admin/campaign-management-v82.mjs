@@ -31,7 +31,6 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,biometric,l
  more.type=refresh.type='button';more.hidden=true;review.hidden=true;
  const filters=make('div');filters.className='neo-ux-choices';filters.setAttribute('role','group');filters.setAttribute('aria-label','Canal da proposta');
  let channelFilter='';
- const channelOf=action=>action.startsWith('app_')?'app':'wa';
  const filterRows=()=>{for(const row of [...pending.children,...list.children])if(row.dataset.channel)row.hidden=Boolean(channelFilter)&&row.dataset.channel!==channelFilter;};
  for(const [key,text] of [['','Todas'],['app','App'],['wa','WhatsApp']]){
   const filter=make('button',text);filter.type='button';filter.setAttribute('aria-pressed',String(key===''));
@@ -139,8 +138,7 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,biometric,l
     const row=make('div'),action=make('strong',labels[p.action]),label=make('p',p.state==='pending'?'Aguardando revisão':p.state==='recorded'?'Registrada':'Expirada');
     const choose=make('button',p.state==='pending'?'Revisar proposta':'Consultar recibo');choose.type='button';choose.setAttribute('data-management-choice','');choose.dataset.requiresReview=String(p.state==='pending');choose.disabled=operationBusy||p.state==='pending'&&!canReview();
     choose.onclick=()=>{if(operationBusy||choose.disabled||!current())return;input.value=p.id;if(p.state==='pending')void review.onclick();else void status.onclick();};
-    row.dataset.channel=channelOf(p.action);
-    if(typeof p.campaign_title==='string'&&p.campaign_title.trim())row.append(make('strong',p.campaign_title));
+    row.dataset.channel=p.channel==='app'?'app':p.channel==='whatsapp'?'wa':'unknown';
     row.append(action,label,choose);(p.state==='pending'?pending:list).append(row);
    }
    if(!items.some(p=>p.state==='pending'))pending.append(make('p','Nenhuma proposta pendente.'));

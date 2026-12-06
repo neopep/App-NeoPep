@@ -97,8 +97,8 @@ window.NeoAdminConnectAI=(()=>{
   async function refresh(id){
    if(busy||!live())return;busy=true;const token=++epoch,account=cloud.user?.id;const current=()=>live()&&epoch===token&&account===cloud.user?.id;
    status.textContent='Consultando conexões…';
-   if(cloud.connectTestEnabled&&typeof cloud.connectAdmin==='function'&&typeof cloud.connectWaConnections==='function'){
-    void import('./connect-ai-indicators.mjs?v=ux03').then(module=>{
+   if(windows){
+    void import('./connect-ai-indicators.mjs?v=ux03-final').then(module=>{
      if(current())module.mountWindowIndicators(windows,cloud,current);
     }).catch(()=>{});
    }
@@ -125,7 +125,7 @@ window.NeoAdminConnectAI=(()=>{
     if(primary){
      const item=itemFor(primary,true),body=node('div'),biometry=node('p','Consultando cadastro e disponibilidade biométrica…');
      item.append(node('p',optionsStateForBrowser(primary.id)),biometry);
-     void import('./connect-ai-indicators.mjs?v=ux03').then(async module=>{
+     void import('./connect-ai-indicators.mjs?v=ux03-final').then(async module=>{
       const result=await module.biometricIndicators(cloud);
       if(!current()||!biometry.isConnected)return;
       biometry.textContent=[
@@ -295,7 +295,7 @@ window.NeoAdminConnectAI=(()=>{
       const selection=selectionEpoch;
       try{
        const browser=auto?await cloud.autonomousScheduleBrowser():await cloud.campaignManagementV82Browser();
-       const module=auto?await import('./autonomous-schedule-admin.mjs?v=stage04-utc-1-face-id-ux03'):await import('./campaign-management-v82.mjs?v=stage04-server-gate-1-face-id-ux02');
+       const module=auto?await import('./autonomous-schedule-admin.mjs?v=stage04-utc-1-face-id-ux03'):await import('./campaign-management-v82.mjs?v=stage04-server-gate-1-face-id-ux03-final');
        if(!current()||selection!==selectionEpoch||select.value!==choice.id)return;
        const mount=auto?module.mountAutonomousScheduleAdmin:module.mountCampaignManagement;
        const active=()=>current()&&selection===selectionEpoch&&select.value===choice.id;
@@ -524,7 +524,7 @@ window.NeoAdminConnectAI=(()=>{
     if(!panel.open)return;
     panel.removeEventListener('toggle',initialize);
     try{
-     const module=await import('./connect-ai-indicators.mjs?v=ux03');
+     const module=await import('./connect-ai-indicators.mjs?v=ux03-final');
      const cloud=window.NeoCloud;
      const active=()=>dialog.isConnected&&dialog.open&&panel.open&&!panel.hidden;
      if(key==='history')module.mountReadHistory(panel,cloud,active);

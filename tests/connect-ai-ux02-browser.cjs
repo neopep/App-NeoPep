@@ -154,14 +154,18 @@ async function main(){
     const link={id,label:'Conexão sintética',expires_at:'2099-01-01T00:00:00Z',scopes:['campaigns:manage']};
     window.NeoCloud={
      user:{id},campaignManagementV82Available:true,connectAIAvailable:true,
-     connectAIConnections:async()=>[link],
+     connectAIConnections:async()=>[link,{...link,id:other,label:'Segunda conexão sintética',revoked_at:'2026-12-06T10:00:00Z'}],
+     connectAdmin:async()=>{window.globalWindowsRead=true;throw Error('Leitura global proibida');},
      campaignManagementV82Browser:async()=>({
-      listOptions:async({connection_id})=>({
-       state:'ok',next:null,items:[
-        {id,request_id:id,connection_id,action:'app_pause',state:'recorded',campaign_title:'Campanha sintética App',created_at:'2026-12-06T10:00:00Z'},
-        {id:other,request_id:other,connection_id:other,action:'pause',state:'recorded',campaign_title:'Registro de outra conexão'}
-       ]
-      }),
+      listOptions:async({connection_id,after})=>{
+       if(connection_id===other)return {state:'disabled',next:null,items:[]};
+       if(after)return {state:'ok',next:null,items:[
+        {id:other,request_id:other,channel:'whatsapp',action:'pause',expires_at:'2026-12-06T10:00:00Z',state:'expired'}
+       ]};
+       return {state:'ok',next:other,items:[
+        {id,request_id:id,channel:'app',action:'app_pause',expires_at:'2026-12-06T10:00:00Z',state:'recorded'}
+       ]};
+      },
       rpc:async(_,args)=>{if(args.p_phase!=='status')throw Error('Mutação inesperada');return {data:{state:'completed',connection_id:id,request_id:id}};}
      }),
      readConnectAIToolCatalog:async()=>({state:'ok',connectionId:id,observedAt:'2026-12-06T10:00:00Z',items:[
@@ -173,12 +177,23 @@ async function main(){
    });
    await page.locator('[data-connect-ai-open]').click();
    await page.locator('[data-ai-module-card=history]').click();
-   await page.getByText('Campanha sintética App',{exact:false}).waitFor();
-   assert.equal(await page.getByText('Registro de outra conexão').count(),0);
+   await page.getByText('App · Registrada · Validade da proposta:',{exact:false}).waitFor();
+   const history=page.locator('[data-connect-ai-history]');
+   assert.equal(await history.getByLabel('Desde (Brasília)').isDisabled(),true);
+   assert.equal(await history.getByLabel('Até (Brasília)').isDisabled(),true);
    await page.getByRole('button',{name:'Consultar recibo',exact:true}).click();
    await page.getByText('Concluída',{exact:true}).waitFor();
-   await page.locator('[data-connect-ai-history] select').nth(1).selectOption('WhatsApp');
+   await history.locator('select').nth(1).selectOption('whatsapp');
    await page.getByText('Nenhum registro nas páginas lidas para estes filtros.').waitFor();
+   await history.getByRole('button',{name:'Carregar mais'}).click();
+   await page.getByText('WhatsApp · Expirada · Validade da proposta:',{exact:false}).waitFor();
+   await history.locator('select').first().selectOption({label:'Segunda conexão sintética'});
+   await page.getByText('Histórico indisponível para esta conexão.').waitFor();
+   assert.equal(await page.getByText('WhatsApp · Expirada · Validade da proposta:',{exact:false}).count(),0);
+   await page.locator('[data-ai-back]').click();
+   await page.locator('[data-ai-module-card=connections]').click();
+   await page.getByText('Diagnóstico por titular indisponível nesta sessão.').waitFor();
+   assert.equal(await page.evaluate(()=>Boolean(window.globalWindowsRead)),false);
    await page.locator('[data-ai-back]').click();
    await page.locator('[data-ai-module-card=tools]').click();
    await page.getByText('1 disponíveis de 2 listadas',{exact:false}).waitFor();
