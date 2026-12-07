@@ -22,6 +22,10 @@ export function buildAutonomousTerms({channel,campaigns,targets,from,until,max,f
  return t;
 }
 export function futureCampaignCapability(value){return value?.contract==='future_campaigns_v1'&&value.future_campaigns===true;}
+const canonicalTerms=value=>Array.isArray(value)?value.map(canonicalTerms):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonicalTerms(value[key])])):value;
+export function matchesFutureScopeReceipt(expected,actual){
+ return Boolean(expected?.future_campaigns&&actual&&JSON.stringify(canonicalTerms(expected))===JSON.stringify(canonicalTerms(actual)));
+}
 export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biometric,listOptions,connectionId,enabled,allowApp=true,allowFutureCampaigns=false}){
  const root=node('section'), heading=node('h3','Agendamento autônomo');
  const status=node('p'), list=node('ul'),face=node('button','Confirmar com Face ID / biometria'),fallback=node('button','Autorizar com autenticador');
@@ -233,7 +237,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
    if(useBiometric&&!await biometric.ready()){report('Biometria indisponível nesta sessão. Você pode escolher o autenticador.');return;}
    if(version!==proofVersion||!root.isConnected)return;
    const armed=await call('grant_arm',{connection_id:connectionId,terms:scope});
-   if(scope.future_campaigns&&(!Array.isArray(armed?.terms?.future_campaigns)||armed.terms.future_campaigns.length!==1||armed.terms.future_campaigns[0]!==channel))throw Error('future_scope_not_confirmed');
+   if(scope.future_campaigns&&!matchesFutureScopeReceipt(scope,armed?.terms))throw Error('future_scope_not_confirmed');
    if(version!==proofVersion||!root.isConnected)return;
    if(armed.state!=='armed'||!uuid.test(armed.id))throw Error('autonomy_not_armed');
    if(useBiometric){
