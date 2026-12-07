@@ -1,0 +1,15 @@
+name: Autonomous future campaign UI contract
+on:
+  push:
+    branches: [homologacao/autonomous-new-campaigns-ui-20261206]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
+        with:
+          persist-credentials: false
+      - run: node --check dist/admin/autonomous-schedule-admin.mjs && node --test tests/autonomous-future-scope.test.mjs
