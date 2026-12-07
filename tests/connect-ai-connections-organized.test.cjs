@@ -1,16 +1,20 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const {parseHTML}=require('linkedom');
 const source=fs.readFileSync('dist/admin/admin-connect-ai.js','utf8');
-const start=source.indexOf(' function mountConnections(dialog,cloud){'),end=source.indexOf(' function mountScheduling(dialog,cloud){',start);
+assert.equal(source.split('return {mount};').length,2);
 async function setup(states,{error=false}={}){
- const {document}=parseHTML('<html><body><details open data-connect-ai-connections><p></p><ul></ul></details></body></html>');const details=document.querySelector('details');details.open=true; // linkedom does not reflect the native HTMLDetailsElement.open property from markup.
- const rows=states.map((state,i)=>({id:'a5100000-2026-4000-8000-'+String(i+1).padStart(12,'0'),client_id:'https://chatgpt.com/oauth/client.json',label:'Fixture',created_at:'2026-12-02T10:00:00Z',expires_at:'2099-01-01T00:00:00Z',scopes:['campaigns:publish']}));
- // Stub only the native device panel import, not the eligibility or rendering logic.
- const calls=[];const cloud={connectAIAvailable:true,assistedScheduleAvailable:true,connectAIConnections:async phase=>{calls.push(phase);return rows;},verifyConnectAISchedulingAdmin:async()=>true,connectAISchedulingOptions:async ids=>error?{state:'unavailable'}:{state:'ok',options:ids.map(id=>({id,state:states[rows.findIndex(r=>r.id===id)]}))},schedulingDevicesBrowser:async()=>({})};
- const code=source.slice(start,end).replace("await import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-2-stage03')","{mountSchedulingDevices:async(body,args)=>{calls.push(args.connectionId);body.textContent='Vincular este aparelho';}}");
- vm.runInNewContext(code+';mountConnections(document,cloud);',{document,cloud,calls,Date,Set,Promise,window:{confirm:()=>false}});
- details.dispatchEvent(new document.defaultView.Event('toggle'));for(let i=0;i<30;i++)await Promise.resolve();
- return {details,calls,rows};
+ const {document,window}=parseHTML('<html><body><dialog open><h2 id="neoConnectAITitle"></h2><details open data-connect-ai-connections><summary>Minhas conexões</summary><p></p><ul></ul></details></dialog></body></html>');
+ const dialog=document.querySelector('dialog'),details=dialog.querySelector('details');details.open=true;
+ const proto=Object.getPrototypeOf(document.createElement('select')),descriptor=Object.getOwnPropertyDescriptor(proto,'value');
+ if(descriptor&&!descriptor.set)Object.defineProperty(proto,'value',{configurable:true,get(){return [...this.options].find(o=>o.hasAttribute('selected'))?.value??this.options[0]?.value??'';},set(value){for(const o of this.options){if(o.value===String(value))o.setAttribute('selected','');else o.removeAttribute('selected');}}});
+ const rows=states.map((state,i)=>({id:'a5100000-2026-4000-8000-'+String(i+1).padStart(12,'0'),client_id:'https://chatgpt.com/oauth/client.json',label:'Fixture '+i,created_at:'2026-12-02T10:00:00Z',expires_at:'2099-01-01T00:00:00Z',scopes:['campaigns:publish']}));
+ const calls=[],cloud={user:{id:'owner'},connectAIAvailable:true,connectAIConnections:async phase=>{calls.push(phase);return rows;},verifyConnectAISchedulingAdmin:async()=>true,connectAISchedulingOptions:async ids=>error?{state:'unavailable'}:{state:'ok',options:ids.map(id=>({id,state:states[rows.findIndex(r=>r.id===id)]}))},schedulingDevicesBrowser:async()=>({})};
+ const loaders={devices:async()=>({mountSchedulingDevices:async(body,args)=>{calls.push(args.connectionId);body.textContent='Vincular este aparelho';}})};
+ vm.runInNewContext(source.replace('return {mount};','return {mount,mountConnections};')+';window.NeoAdminConnectAI.mountConnections(dialog,cloud,loaders);',{document,window,cloud,dialog,loaders,Date,Set,Map,Promise});
+ const pause=()=>new Promise(resolve=>setImmediate(resolve));
+ details.dispatchEvent(new window.Event('toggle'));await pause();await pause();
+ const click=(label,root=details)=>[...root.querySelectorAll('button')].find(b=>b.textContent===label||b.getAttribute('aria-label')===label)?.onclick();
+ return {details,calls,rows,click,pause,cards:()=>[...details.querySelector('ul').children]};
 }
-test('one verified eligible connection first; all other connections collapsed without device panels',async()=>{const f=await setup(['dedicated_unavailable','browser_unlinked','dedicated_unavailable']);assert.match(f.details.textContent,/Conexão principal de agendamento/);assert.match(f.details.textContent,/Outras conexões \(2\)/);assert.equal(f.calls.filter(x=>x===f.rows[1].id).length,1);assert.equal(f.calls.includes(f.rows[0].id),false);assert.equal(f.calls.includes('revoke'),false);});
-test('ambiguous or unavailable eligibility never selects a connection',async()=>{for(const f of [await setup(['eligible','browser_unlinked']),await setup(['eligible'],{error:true})]){assert.doesNotMatch(f.details.textContent,/Conexão principal de agendamento/);assert.deepEqual(f.calls,['list']);}});
+test('individual connection cards never bind automatically; devices mount only for the explicitly selected ID',async()=>{const f=await setup(['dedicated_unavailable','browser_unlinked','dedicated_unavailable']);assert.equal(f.cards().length,3);assert.deepEqual(f.calls,['list']);f.click('Gerenciar conexão',f.cards()[1]);await f.pause();f.click('Dispositivos');await f.pause();await f.pause();assert.equal(f.calls.filter(x=>x===f.rows[1].id).length,1);assert.equal(f.calls.includes(f.rows[0].id),false);assert.equal(f.calls.includes('revoke'),false);});
+test('ambiguous or unavailable eligibility never selects a connection automatically',async()=>{for(const f of [await setup(['eligible','browser_unlinked']),await setup(['eligible'],{error:true})]){assert.equal(f.cards().length,f.rows.length);assert.equal(f.details.querySelector('.neo-ai-connection-detail').hidden,true);assert.deepEqual(f.calls,['list']);}});
