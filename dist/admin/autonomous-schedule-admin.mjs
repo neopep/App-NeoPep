@@ -21,6 +21,7 @@ export function buildAutonomousTerms({channel,campaigns,targets,from,until,max,f
  if(futureCampaigns)t.future_campaigns=[ch];
  return t;
 }
+export function futureCampaignCapability(value){return value?.contract==='future_campaigns_v1'&&value.future_campaigns===true;}
 export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biometric,listOptions,connectionId,enabled,allowApp=true,allowFutureCampaigns=false}){
  const root=node('section'), heading=node('h3','Agendamento autônomo');
  const status=node('p'), list=node('ul'),face=node('button','Confirmar com Face ID / biometria'),fallback=node('button','Autorizar com autenticador');
@@ -30,7 +31,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  root.append(heading,node('p','Delimite as campanhas, os destinos, o período e a cota antes de autorizar.'));
  const form=node('form'), channelNames={whatsapp:'WhatsApp',...(allowApp?{app:'App'}:{})};
  const scopes=new Map(Object.keys(channelNames).map(key=>[key,{
-  campaigns:new Set(),targets:new Set(),futureCampaigns:false,catalog:{campaigns:new Map(),targets:new Map()},ready:false
+  campaigns:new Set(),targets:new Set(),futureCampaigns:false,futureReady:false,catalog:{campaigns:new Map(),targets:new Map()},ready:false
  }]));
  let channel='whatsapp',loading=false;
  const scopeState=()=>scopes.get(channel);
@@ -93,9 +94,9 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  const future=node('input');future.type='checkbox';
  const futureField=label('Incluir novas campanhas criadas pelo ChatGPT',future);
  const futureHint=node('p','Somente campanhas novas desta conexão, após a autorização, nos destinos, período e limite escolhidos. Campanhas antigas continuam exigindo seleção.');
- const futureGroup=node('fieldset');futureGroup.className='neo-ux-picker';futureGroup.hidden=allowFutureCampaigns!==true;
+ const futureGroup=node('fieldset');futureGroup.className='neo-ux-picker';futureGroup.hidden=true;
  futureGroup.append(node('legend','Campanhas futuras'),futureField,futureHint);
- future.onchange=()=>{if(working||loading||allowFutureCampaigns!==true||!scopeState().ready){future.checked=scopeState().futureCampaigns;return;}scopeState().futureCampaigns=future.checked;clearProof();};
+ future.onchange=()=>{if(working||loading||allowFutureCampaigns!==true||!scopeState().futureReady||!scopeState().ready){future.checked=scopeState().futureCampaigns;return;}scopeState().futureCampaigns=future.checked;clearProof();};
  panes[0].append(channels,campaignPicker.group,futureGroup,targetPicker.group);
  panes[1].append(label('Início em Brasília',from),label('Fim em Brasília',until),label('Máximo de ocorrências',limit));
  const alternative=node('details');alternative.hidden=!biometric;alternative.append(node('summary','Usar autenticador'),fallback);
@@ -114,12 +115,12 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  };
  const terms=()=>{
   if(loading||!scopeState().ready)throw Error('scope_not_ready');
-  return buildAutonomousTerms({channel,campaigns:[...scopeState().campaigns],targets:[...scopeState().targets],from:from.value,until:until.value,max:limit.value,futureCampaigns:scopeState().futureCampaigns,allowFutureCampaigns});
+  return buildAutonomousTerms({channel,campaigns:[...scopeState().campaigns],targets:[...scopeState().targets],from:from.value,until:until.value,max:limit.value,futureCampaigns:scopeState().futureCampaigns,allowFutureCampaigns:allowFutureCampaigns===true&&scopeState().futureReady});
  };
  open.onclick=()=>show(0);
  back.onclick=()=>{if(!working)show(step-1);};
  next.onclick=()=>{
-  if(step===0&&(loading||!scopeState().ready||(!scopeState().campaigns.size&&!(allowFutureCampaigns===true&&scopeState().futureCampaigns))||!scopeState().targets.size)){report('Selecione as campanhas e ao menos um destino.');return;}
+  if(step===0&&(loading||!scopeState().ready||(!scopeState().campaigns.size&&!(allowFutureCampaigns===true&&scopeState().futureReady&&scopeState().futureCampaigns))||!scopeState().targets.size)){report('Selecione as campanhas e ao menos um destino.');return;}
   if(step===1){
    try{terms();}catch{report('Confira as datas em Brasília e informe de 1 a 60 ocorrências.');return;}
    panes[2].replaceChildren(...[
@@ -141,20 +142,20 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
   if(error||!root.isConnected)throw Error('autonomy_unavailable');
   return value;
  };
- const syncPickers=()=>{campaignPicker.sync();targetPicker.sync();future.checked=scopeState().futureCampaigns;future.disabled=loading||working||!scopeState().ready||allowFutureCampaigns!==true;};
+ const syncPickers=()=>{campaignPicker.sync();targetPicker.sync();future.checked=scopeState().futureCampaigns;futureGroup.hidden=allowFutureCampaigns!==true||!scopeState().futureReady;future.disabled=loading||working||!scopeState().ready||futureGroup.hidden;};
  const syncGrant=()=>{grant.disabled=!enabled||working||loading||!scopeState().ready;};
  const load=async()=>{
   const turn=++generation, ch=channel, state=scopeState();
-  loading=true;state.ready=false;syncGrant();syncPickers();
+  loading=true;state.ready=false;state.futureReady=false;syncGrant();syncPickers();
   try{
-   const options=await listOptions(ch);
+   const [options,capability]=await Promise.all([listOptions(ch),allowFutureCampaigns===true?call('scope_capabilities',{connection_id:connectionId,channel:ch}).catch(()=>null):null]);
    if(!root.isConnected||turn!==generation)return;
    const catalog={
     campaigns:new Map(options.campaigns.filter(x=>uuid.test(x.campaign_id)&&typeof x.title==='string').map(x=>[x.campaign_id,x.title])),
     targets:new Map(options.targets.filter(x=>typeof x.id==='string'&&typeof x.name==='string').map(x=>[x.id,x.name]))
    };
    for(const key of ['campaigns','targets'])for(const id of state[key])if(!catalog[key].has(id))state[key].delete(id);
-   state.catalog=catalog;state.ready=true;renderRecords();report('');
+   state.catalog=catalog;state.ready=true;state.futureReady=futureCampaignCapability(capability);if(!state.futureReady)state.futureCampaigns=false;renderRecords();report('');
   }catch{if(root.isConnected&&turn===generation)report('Campanhas ou destinos indisponíveis. Atualize para tentar novamente.');}
   finally{if(root.isConnected&&turn===generation){loading=false;syncGrant();syncPickers();}}
  };
