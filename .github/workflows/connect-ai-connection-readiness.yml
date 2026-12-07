@@ -1,0 +1,17 @@
+name: Connection readiness candidate
+on:
+  push:
+    branches: [desenvolvimento/connect-ai-renovacao-conexao-20261207]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts
+      - run: node --check dist/admin/admin-connect-ai.js
+      - run: node --test tests/connect-ai-connections-organized.test.cjs
