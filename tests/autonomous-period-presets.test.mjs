@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {autonomousPeriodPreset,autonomousOccurrencePresets,buildAutonomousTerms,indefiniteDurationCapability,matchesFutureScopeReceipt} from '../dist/admin/autonomous-schedule-admin.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {autonomousPeriodPreset,autonomousOccurrencePresets,buildAutonomousTerms,indefiniteDurationCapability,matchesFutureScopeReceipt,renewableQuotaCapability} from '../dist/admin/autonomous-schedule-admin.mjs';
 const now=Date.parse('2026-12-07T01:24:59.999Z');
 const base={channel:'whatsapp',campaigns:['11111111-1111-4111-8111-111111111111'],targets:['22222222-2222-4222-8222-222222222222:120000000000@g.us'],max:1,now};
 test('presets use Brasília whole minutes, cross midnight/month and preserve seven-day server bound',()=>{
@@ -23,3 +23,5 @@ test('indefinite is explicit and bounded, never a magic date or unlimited quota'
  assert.equal(indefiniteDurationCapability({indefinite_duration:true}),false);assert.equal(indefiniteDurationCapability({contract:'future_campaigns_v1',indefinite_duration:'true'}),false);
  assert.equal(matchesFutureScopeReceipt(terms,{...terms,max:60}),false);assert.equal(matchesFutureScopeReceipt(terms,terms),true);
 });
+
+test('renewable quota is an explicit reviewed mode only on indefinite duration',()=>{const x={...base,...autonomousPeriodPreset(24,now),indefinite:true,allowIndefinite:true,renewable:true,allowRenewable:true};const t=buildAutonomousTerms(x);assert.equal(t.quota_mode,'weekly_renewable');assert.throws(()=>buildAutonomousTerms({...x,indefinite:false}),/invalid_scope/);assert.throws(()=>buildAutonomousTerms({...x,allowRenewable:false}),/invalid_scope/);assert.equal(matchesFutureScopeReceipt(t,{...t,quota_mode:'other'}),false);assert.equal(renewableQuotaCapability({contract:'future_campaigns_v1',indefinite_duration:true,weekly_renewable_quota:true}),true);assert.equal(renewableQuotaCapability({contract:'future_campaigns_v1',indefinite_duration:true}),false);});
