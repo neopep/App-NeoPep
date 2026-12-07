@@ -10,6 +10,9 @@ const fixtures=[{id:'11111111-1111-4111-8111-111111111111',client_id:'https://ch
 const pause=()=>new Promise(resolve=>setImmediate(resolve));
 async function setup(t){
  const {document,window}=parseHTML('<html><body><dialog open><h2 id="neoConnectAITitle"></h2><details open data-connect-ai-connections><summary>Minhas conexões</summary><p role="status"></p><ul></ul></details></dialog></body></html>');
+ // linkedom exposes select.value as getter-only; model the browser's native selection setter.
+ const proto=Object.getPrototypeOf(document.createElement('select')),descriptor=Object.getOwnPropertyDescriptor(proto,'value');
+ if(descriptor&&!descriptor.set)Object.defineProperty(proto,'value',{configurable:true,get(){return [...this.options].find(o=>o.hasAttribute('selected'))?.value??this.options[0]?.value??'';},set(value){for(const o of this.options){if(o.value===String(value))o.setAttribute('selected','');else o.removeAttribute('selected');}}});
  const root=document.querySelector('dialog'),panel=root.querySelector('details');panel.open=true;
  window.confirm=()=>true;
  const ctx=vm.createContext({window,document,Date,Map,Set,Promise});vm.runInContext(code,ctx);
