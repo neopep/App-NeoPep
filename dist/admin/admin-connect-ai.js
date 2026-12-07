@@ -86,7 +86,12 @@ window.NeoAdminConnectAI=(()=>{
   button.onclick=()=>{tip.hidden=!tip.hidden;button.setAttribute('aria-expanded',String(!tip.hidden));};
   const title=document.createElement('span');title.textContent=label;wrapper.append(title,button,tip);return wrapper;
  }
- function mountConnections(dialog,cloud){
+ function mountConnections(dialog,cloud,loaders={
+ devices:()=>import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-2-stage03'),
+ assisted:()=>import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-2-stage03-agenda-simple-1-ux02'),
+ autonomous:()=>import('./autonomous-schedule-admin.mjs?v=stage04-connection-help-v1'),
+ management:()=>import('./campaign-management-v82.mjs?v=stage04-server-gate-1-face-id-ux02')
+ }){
   if(!cloud?.connectAIAvailable)return;
   const details=dialog.querySelector('[data-connect-ai-connections]');
   const list=details.querySelector('ul'),status=details.querySelector('p');list.className='neo-ux-records';
@@ -101,7 +106,7 @@ window.NeoAdminConnectAI=(()=>{
   const toolbar=node('div');toolbar.className='neo-ai-connection-toolbar';toolbar.append(search,filter,add);list.before(toolbar);
   const detail=node('section');detail.hidden=true;detail.className='neo-ai-connection-detail';list.after(detail);
   let rows=[],options=new Map(),profiles=new Map(),profileReady=false,selected=null,epoch=0,selection=0,dispose=null,busy=false,account=null;
-  const live=()=>details.isConnected&&details.open;
+  const live=()=>details.isConnected&&details.open&&dialog.open;
   const state=row=>row.revoked_at?'Revogada':Date.parse(row.expires_at)>Date.now()?'Ativa':'Expirada';
   const scopeLabels=[['campaigns:read','Consultar campanhas'],['campaigns:drafts','Criar e editar rascunhos'],['campaigns:media','Transferir mídias'],['campaigns:app-drafts','Campanhas App e duplicação'],['campaigns:manage','Gerenciar campanhas'],['campaigns:publish','Publicar e agendar'],['connect:control','Controlar Connect Windows']];
   const name=row=>String(profiles.get(row.id)?.display_name||row.label||connectionPlatform(row).name);
@@ -140,9 +145,9 @@ window.NeoAdminConnectAI=(()=>{
    const nav=node('nav');nav.className='neo-ai-connection-nav';nav.setAttribute('aria-label','Gerenciar conexão');
    const body=node('div');body.className='neo-ai-connection-body';
    detail.append(nav,body);
-   const tabs=[['overview','Visão geral','name'],['permissions','Permissões','permissions'],['authorization','Autorizações','authorization'],['devices','Dispositivos','devices'],['operations','Operações','operations'],['history','Histórico','history']];
+   const tabs=[['overview','Visão geral','name','▦'],['permissions','Permissões','permissions','⛨'],['authorization','Autorizações','authorization','◉'],['devices','Dispositivos','devices','▯'],['operations','Operações','operations','☷'],['history','Histórico','history','◷']];
    const controls=new Map();
-   for(const [key,label] of tabs){const b=action(label,()=>void section(key));b.setAttribute('aria-pressed','false');controls.set(key,b);nav.append(b);}
+   for(const [key,label,,symbol] of tabs){const b=action(label,()=>void section(key));const mark=node('span',symbol);mark.className='neo-ai-tab-mark';mark.setAttribute('aria-hidden','true');b.prepend(mark);b.setAttribute('aria-label',label);b.setAttribute('aria-pressed','false');controls.set(key,b);nav.append(b);}
    let localDispose=null,tabEpoch=0;dispose=()=>{tabEpoch++;localDispose?.();localDispose=null;};
    const parent=selection;
    async function section(key){
@@ -173,9 +178,9 @@ window.NeoAdminConnectAI=(()=>{
     if(key==='history'){target.append(node('p','Os recibos individuais estão nas autorizações e operações desta conexão.'),action('Autorizações e recibos',()=>void section('authorization')),action('Operações e recibos',()=>void section('operations')));return;}
     const mountRoot=node('div');target.append(mountRoot);mountRoot.textContent='Verificando disponibilidade…';
     try{
-     if(!await cloud.verifyConnectAISchedulingAdmin()||!active())return;
+     if(!await cloud.verifyConnectAISchedulingAdmin()){if(active())mountRoot.textContent='Acesso administrativo necessário.';return;}if(!active())return;
      if(key==='devices'){
-      const [m,callbacks]=await Promise.all([import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-2-stage03'),cloud.schedulingDevicesBrowser()]);
+      const [m,callbacks]=await Promise.all([loaders.devices(),cloud.schedulingDevicesBrowser()]);
       if(active())await m.mountSchedulingDevices(mountRoot,{...callbacks,connectionId:id});return;
      }
      const result=await cloud.connectAISchedulingOptions([id]);
@@ -189,14 +194,14 @@ window.NeoAdminConnectAI=(()=>{
        subDispose?.();subDispose=null;const n=++modeEpoch;sub.replaceChildren();const root=node('div');sub.append(root);root.textContent='Consultando…';
        const valid=()=>active()&&modeEpoch===n&&root.isConnected;
        try{
-        if(auto){const [browser,m]=await Promise.all([cloud.autonomousScheduleBrowser(),import('./autonomous-schedule-admin.mjs?v=stage04-connection-help-v1')]);if(!valid())return;const bio=await cloud.stage04Biometric(id,'autonomous_grant',valid).catch(()=>null);if(valid())subDispose=m.mountAutonomousScheduleAdmin(root,{...browser,biometric:bio,connectionId:id,enabled:browser.enabled&&choice.autonomous===true,allowApp:choice.app,allowFutureCampaigns:true});}
-        else{const [browser,m]=await Promise.all([cloud.assistedScheduleBrowser(),import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-2-stage03-agenda-simple-1-ux02')]);if(valid())m.mountAssistedScheduleAdmin(root,{...browser,connectionId:id,allowApp:choice.app,enabled:browser.enabled&&choice.assisted===true});}
+        if(auto){const [browser,m]=await Promise.all([cloud.autonomousScheduleBrowser(),loaders.autonomous()]);if(!valid())return;const bio=await cloud.stage04Biometric(id,'autonomous_grant',valid).catch(()=>null);if(valid()){root.replaceChildren();subDispose=m.mountAutonomousScheduleAdmin(root,{...browser,biometric:bio,connectionId:id,enabled:browser.enabled&&choice.autonomous===true,allowApp:choice.app,allowFutureCampaigns:true});}}
+        else{const [browser,m]=await Promise.all([cloud.assistedScheduleBrowser(),loaders.assisted()]);if(valid()){root.replaceChildren();m.mountAssistedScheduleAdmin(root,{...browser,connectionId:id,allowApp:choice.app,enabled:browser.enabled&&choice.assisted===true});}}
        }catch{if(valid())root.textContent='Modalidade indisponível nesta conexão.';}
       };
       mode.append(action('Autônomo',()=>void load(true)),action('Assistido',()=>void load(false)));await load(true);return;
      }
-     const [browser,m]=await Promise.all([cloud.campaignManagementV82Browser(),import('./campaign-management-v82.mjs?v=stage04-server-gate-1-face-id-ux02')]);
-     if(!active())return;const bio=await cloud.stage04Biometric(id,'management_confirmation',active).catch(()=>null);if(active())localDispose=m.mountCampaignManagement(mountRoot,{...browser,biometric:bio,connectionId:id,enabled:browser.enabled,allowApp:choice.app});
+     const [browser,m]=await Promise.all([cloud.campaignManagementV82Browser(),loaders.management()]);
+     if(!active())return;const bio=await cloud.stage04Biometric(id,'management_confirmation',active).catch(()=>null);if(active()){mountRoot.replaceChildren();localDispose=m.mountCampaignManagement(mountRoot,{...browser,biometric:bio,connectionId:id,enabled:browser.enabled,allowApp:choice.app});}
     }catch{if(active())mountRoot.textContent='Não foi possível consultar esta conexão. Atualize e tente novamente.';}
    }
    await section('overview');
