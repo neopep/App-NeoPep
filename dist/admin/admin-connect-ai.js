@@ -102,8 +102,9 @@ window.NeoAdminConnectAI=(()=>{
   const add=action('＋ Adicionar conexão',()=>dialog.querySelector('[data-ai-module-card="install"]')?.click());add.className='primary';
   const search=node('input');search.type='search';search.placeholder='Buscar por nome, plataforma ou final do ID';search.setAttribute('aria-label','Buscar conexão');
   const filter=node('select');filter.setAttribute('aria-label','Situação da conexão');
-  for(const [v,label] of [['active','Vigentes'],['all','Todas'],['inactive','Inativas']]){const o=node('option',label);o.value=v;filter.append(o);}filter.value='active';
+  for(const [v,label] of [['active','Vigentes'],['eligible','Prontas neste aparelho'],['session','Sessão indisponível'],['all','Todas'],['inactive','Inativas']]){const o=node('option',label);o.value=v;filter.append(o);}filter.value='active';
   const toolbar=node('div');toolbar.className='neo-ai-connection-toolbar';toolbar.append(search,filter,add);list.before(toolbar);
+  const summary=node('p');summary.setAttribute('role','status');toolbar.after(summary);
   const detail=node('section');detail.hidden=true;detail.className='neo-ai-connection-detail';list.after(detail);
   let rows=[],options=new Map(),profiles=new Map(),profileReady=false,selected=null,epoch=0,selection=0,dispose=null,busy=false,account=null;
   const live=()=>details.isConnected&&details.open&&dialog.hasAttribute('open');
@@ -111,7 +112,7 @@ window.NeoAdminConnectAI=(()=>{
   const scopeLabels=[['campaigns:read','Consultar campanhas'],['campaigns:drafts','Criar e editar rascunhos'],['campaigns:media','Transferir mídias'],['campaigns:app-drafts','Campanhas App e duplicação'],['campaigns:manage','Gerenciar campanhas'],['campaigns:publish','Publicar e agendar'],['connect:control','Controlar Connect Windows']];
   const name=row=>String(profiles.get(row.id)?.display_name||row.label||connectionPlatform(row).name);
   const reset=()=>{selection++;dispose?.();dispose=null;detail.replaceChildren();};
-  const back=()=>{reset();selected=null;detail.hidden=true;toolbar.hidden=false;list.hidden=false;mainTitle.textContent='Minhas conexões';render();};
+  const back=()=>{reset();selected=null;detail.hidden=true;toolbar.hidden=false;summary.hidden=false;list.hidden=false;mainTitle.textContent='Minhas conexões';render();};
   const identity=(row,full=false)=>{
    const card=node('article');card.className='neo-ux-card neo-ai-identity';
    const header=node('div');header.className='neo-ai-identity-header';
@@ -131,7 +132,12 @@ window.NeoAdminConnectAI=(()=>{
   function render(){
    if(!live()||selected)return;
    const q=search.value.trim().toLocaleLowerCase('pt-BR');
-   const shown=rows.filter(r=>(filter.value==='all'||(filter.value==='active'?(state(r)==='Ativa'):(state(r)!=='Ativa')))&&[name(r),connectionPlatform(r).name,r.id,profiles.get(r.id)?.account_alias,profiles.get(r.id)?.device_alias].join(' ').toLocaleLowerCase('pt-BR').includes(q));
+   const activeRows=rows.filter(r=>state(r)==='Ativa');
+   const eligible=activeRows.filter(r=>options.get(r.id)?.state==='eligible');
+   const unavailable=activeRows.filter(r=>options.get(r.id)?.state==='dedicated_unavailable');
+   summary.textContent=activeRows.length+' vigentes · '+eligible.length+' prontas neste aparelho · '+unavailable.length+' com sessão indisponível. A conexão da conversa deve ser identificada pelo ID, não pela ordem da lista.';
+   const matches=r=>filter.value==='all'||(filter.value==='eligible'?state(r)==='Ativa'&&options.get(r.id)?.state==='eligible':filter.value==='session'?state(r)==='Ativa'&&options.get(r.id)?.state==='dedicated_unavailable':filter.value==='active'?state(r)==='Ativa':state(r)!=='Ativa');
+   const shown=rows.filter(r=>matches(r)&&[name(r),connectionPlatform(r).name,r.id,profiles.get(r.id)?.account_alias,profiles.get(r.id)?.device_alias].join(' ').toLocaleLowerCase('pt-BR').includes(q)).sort((a,b)=>Number(options.get(b.id)?.state==='eligible')-Number(options.get(a.id)?.state==='eligible'));
    list.replaceChildren(...shown.map(row=>{
     const item=node('li');item.append(identity(row),action('Gerenciar conexão',()=>void openConnection(row.id)));return item;
    }));
@@ -140,7 +146,7 @@ window.NeoAdminConnectAI=(()=>{
   search.oninput=filter.onchange=render;
   async function openConnection(id){
    const row=rows.find(r=>r.id===id);if(!row||!live()||account!==cloud.user?.id)return;
-   reset();selected=id;toolbar.hidden=true;list.hidden=true;detail.hidden=false;mainTitle.textContent='Gerenciar conexão';
+   reset();selected=id;toolbar.hidden=true;summary.hidden=true;list.hidden=true;detail.hidden=false;mainTitle.textContent='Gerenciar conexão';
    detail.append(action('‹ Minhas conexões',back),identity(row,true));
    const nav=node('nav');nav.className='neo-ai-connection-nav';nav.setAttribute('aria-label','Gerenciar conexão');
    const body=node('div');body.className='neo-ai-connection-body';
@@ -156,6 +162,9 @@ window.NeoAdminConnectAI=(()=>{
     for(const [k,b] of controls)b.setAttribute('aria-pressed',String(k===key));
     const tab=tabs.find(t=>t[0]===key);const h=node('h3');h.append(helpLabel(tab[1],tab[2]));target.append(h);
     if(key==='overview'){target.append(node('p','Gerencie somente esta conexão. Os apelidos da conta e do aparelho não comprovam a identidade OAuth.'));
+     if(state(row)==='Ativa'&&options.get(id)?.state==='dedicated_unavailable'){
+      const notice=node('div');notice.className='neo-ux-card';notice.append(node('strong','Sessão dedicada indisponível'),node('p','O OAuth continua ativo. Vincular um aparelho não renova a sessão dedicada. A renovação desta conexão ainda não está disponível nesta tela.'),action('Consultar dispositivos',()=>void section('devices')));target.append(notice);
+     }
      if(profileReady&&state(row)==='Ativa'){
       const p=profiles.get(id),editor=node('div');editor.className='neo-ux-card';editor.hidden=true;const message=node('p');message.setAttribute('role','status');
       const inputs=[['Nome da conexão','name',p?.display_name||name(row),80],['Conta externa (apelido ou e-mail)','account',p?.account_alias||'',120],['Dispositivo do cliente','device',p?.device_alias||'',80]].map(([label,key,value,max])=>{
@@ -231,7 +240,7 @@ window.NeoAdminConnectAI=(()=>{
    }catch{if(current()){status.textContent='Não foi possível atualizar conexões. Nenhuma nova alteração será iniciada.';rows=[];options=new Map();back();}}
    finally{busy=false;if(live()&&token!==epoch)void refresh();}
   }
-  details.addEventListener('toggle',()=>{if(details.open)void refresh();else{epoch++;reset();selected=null;rows=[];account=null;options.clear();profiles.clear();profileReady=false;list.replaceChildren();detail.hidden=true;toolbar.hidden=false;list.hidden=false;}});
+  details.addEventListener('toggle',()=>{if(details.open)void refresh();else{epoch++;reset();selected=null;rows=[];account=null;options.clear();profiles.clear();profileReady=false;list.replaceChildren();detail.hidden=true;toolbar.hidden=false;summary.hidden=false;list.hidden=false;}});
  }
  function mountScheduling(dialog,cloud){
   const assisted=dialog.querySelector('[data-connect-ai-assisted]');
