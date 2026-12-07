@@ -1,7 +1,7 @@
 name: Autonomous future campaign UI contract
 on:
   push:
-    branches: [homologacao/autonomous-new-campaigns-ui-20261206]
+    branches: [homologacao/autonomous-new-campaigns-ui-20261206, homologacao/autonomous-duration-presets-20261206]
 permissions:
   contents: read
 jobs:
@@ -13,4 +13,4 @@ jobs:
         with:
           persist-credentials: false
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: node --check dist/admin/autonomous-schedule-admin.mjs && node --test tests/autonomous-future-scope.test.mjs tests/autonomous-future-wizard.test.mjs
+      - run: node --check dist/admin/autonomous-schedule-admin.mjs && node --test tests/autonomous-future-scope.test.mjs tests/autonomous-future-wizard.test.mjs tests/autonomous-period-presets.test.mjs
