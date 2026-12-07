@@ -12,4 +12,5 @@ jobs:
       - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
         with:
           persist-credentials: false
-      - run: node --check dist/admin/autonomous-schedule-admin.mjs && node --test tests/autonomous-future-scope.test.mjs
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --check dist/admin/autonomous-schedule-admin.mjs && node --test tests/autonomous-future-scope.test.mjs tests/autonomous-future-wizard.test.mjs
