@@ -57,3 +57,13 @@ test('gate closure on refresh clears future selection; mismatched receipt never 
  await t.test('receipt',async t=>{const s=await scenario(t,{capability:good,alterReceipt:true});s.begin();s.select(s.field('Campanhas futuras').querySelector('input'));s.select(s.field('Destinos').querySelector('input[type=checkbox]'));s.next();s.setTimes();s.next();s.next();s.main.querySelector('form').onsubmit({preventDefault(){}});await pause();await pause();assert.equal(s.prepared(),0);assert.equal(s.completed(),0);assert.equal(s.calls.filter(x=>x.phase==='grant_confirm').length,0);});
 });
 test('receipt compares all terms independent of object-key order',()=>{const expected={future_campaigns:['app'],app:[],targets:{app:['all']},max:1,from:'x',until:'y'};assert.equal(matchesFutureScopeReceipt(expected,{until:'y',from:'x',max:1,targets:{app:['all']},app:[],future_campaigns:['app']}),true);for(const altered of [{max:2},{targets:{app:['plan:other']}},{until:'z'},{app:[id]}])assert.equal(matchesFutureScopeReceipt(expected,{...expected,...altered}),false);});
+
+test('indefinite option requires explicit live capability and real confirmation gesture',async t=>{
+ const s=await scenario(t,{capability:{...good,indefinite_duration:true}});s.begin();s.select(s.field('Campanhas futuras').querySelector('input'));s.select(s.field('Destinos').querySelector('input[type=checkbox]'));s.next();
+ const option=s.button('Indeterminado · até revogar');assert.equal(option.hidden,false);option.onclick();s.next();
+ assert.equal(s.main.querySelector('h4').textContent,'Revisão');assert.match(s.main.textContent,/Indeterminado — até revogar ou esgotar a cota/);
+ s.next();s.main.querySelector('form').onsubmit({preventDefault(){}});await pause();await pause();
+ const arm=s.calls.find(x=>x.phase==='grant_arm');assert.equal(arm.data.terms.duration_mode,'until_revoked');assert.equal(arm.data.terms.until,'infinity');assert.equal(arm.data.terms.max,1);assert.equal(s.prepared(),1);assert.equal(s.completed(),0);
+ await s.button('Confirmar com Face ID / biometria').onclick();assert.equal(s.completed(),1);
+});
+test('without explicit capability indefinite stays hidden',async t=>{const s=await scenario(t,{capability:good});s.begin();s.select(s.field('Campanhas').querySelector('input[type=checkbox]'));s.select(s.field('Destinos').querySelector('input[type=checkbox]'));s.next();assert.equal(s.button('Indeterminado · até revogar').hidden,true);});
