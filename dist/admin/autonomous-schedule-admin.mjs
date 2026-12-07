@@ -18,18 +18,20 @@ export function autonomousPeriodPreset(hours,now=Date.now()){
 }
 export const autonomousOccurrencePresets=Object.freeze([1,10,30,60]);
 // Opt-in is supplied only by the coordinated, verified server contract.
-export function buildAutonomousTerms({channel,campaigns,targets,from,until,max,futureCampaigns=false,allowFutureCampaigns=false,indefinite=false,allowIndefinite=false,now=Date.now()}){
+export function buildAutonomousTerms({channel,campaigns,targets,from,until,max,futureCampaigns=false,allowFutureCampaigns=false,indefinite=false,allowIndefinite=false,renewable=false,allowRenewable=false,now=Date.now()}){
  const ch=channel;
  if(!['app','whatsapp'].includes(ch)||!Array.isArray(campaigns)||!Array.isArray(targets)||
     campaigns.some(id=>!uuid.test(id))||new Set(campaigns).size!==campaigns.length||
     new Set(targets).size!==targets.length||targets.some(id=>typeof id!=='string'||!id.length)||
-    (futureCampaigns&&allowFutureCampaigns!==true)||(indefinite&&allowIndefinite!==true))throw Error('invalid_scope');
+    (futureCampaigns&&allowFutureCampaigns!==true)||(indefinite&&allowIndefinite!==true)||(renewable&&(!indefinite||allowRenewable!==true)))throw Error('invalid_scope');
  const t={[ch]:[...campaigns],targets:{[ch]:[...targets]},from:autonomousUtc(from),until:indefinite?'infinity':autonomousUtc(until),max:Number(max)};
  if((!t[ch].length&&!futureCampaigns)||t[ch].length>6||!t.targets[ch].length||t.targets[ch].length>30||!Number.isInteger(t.max)||t.max<1||t.max>60||(!indefinite&&(Date.parse(t.from)>=Date.parse(t.until)||Date.parse(t.until)>now+7*86400000))||(indefinite&&Date.parse(t.from)>now+300000)||Date.parse(t.from)<now-300000)throw Error('invalid_scope');
  if(futureCampaigns)t.future_campaigns=[ch];
  if(indefinite)t.duration_mode='until_revoked';
+ if(renewable)t.quota_mode='weekly_renewable';
  return t;
 }
+export function renewableQuotaCapability(value){return indefiniteDurationCapability(value)&&value.weekly_renewable_quota===true;}
 export function indefiniteDurationCapability(value){return value?.contract==='future_campaigns_v1'&&value.indefinite_duration===true;}
 export function futureCampaignCapability(value){return value?.contract==='future_campaigns_v1'&&value.future_campaigns===true;}
 const canonicalTerms=value=>Array.isArray(value)?value.map(canonicalTerms):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonicalTerms(value[key])])):value;
@@ -45,7 +47,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  root.append(heading,node('p','Delimite as campanhas, os destinos, o período e a cota antes de autorizar.'));
  const form=node('form'), channelNames={whatsapp:'WhatsApp',...(allowApp?{app:'App'}:{})};
  const scopes=new Map(Object.keys(channelNames).map(key=>[key,{
-  campaigns:new Set(),targets:new Set(),futureCampaigns:false,futureReady:false,indefiniteReady:false,catalog:{campaigns:new Map(),targets:new Map()},ready:false
+  campaigns:new Set(),targets:new Set(),futureCampaigns:false,futureReady:false,indefiniteReady:false,renewableReady:false,catalog:{campaigns:new Map(),targets:new Map()},ready:false
  }]));
  let channel='whatsapp',loading=false;
  const scopeState=()=>scopes.get(channel);
@@ -119,11 +121,13 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  let selectedDuration=null;
  const indefiniteSelected=()=>selectedDuration==='indefinite';
  const indefiniteAllowed=()=>Boolean(biometric)&&scopeState().indefiniteReady===true;
+ const renewableAllowed=()=>indefiniteAllowed()&&scopeState().renewableReady===true;
  const syncPeriod=()=>{
   for(const button of durationChoices.children)button.setAttribute('aria-pressed',String(button.value===String(selectedDuration)));
   customDates.hidden=indefiniteSelected();
+  renewableField.hidden=!indefiniteSelected()||!renewableAllowed();if(renewableField.hidden)renewable.checked=false;
   indefiniteChoice.hidden=!indefiniteAllowed();
-  periodSummary.textContent=indefiniteSelected()?'Até revogar ou esgotar a cota. Cada agendamento pode ocorrer nos próximos 7 dias.':from.value&&until.value?'De '+from.value.replace('T',' ')+' até '+until.value.replace('T',' ')+' (Brasília)':'Escolha a duração ou informe datas personalizadas.';
+  periodSummary.textContent=indefiniteSelected()?(renewable.checked?'Até revogar. Cota renovada a cada 7 dias, sem acumular saldo.':'Até revogar ou esgotar a cota. Cada agendamento pode ocorrer nos próximos 7 dias.'):from.value&&until.value?'De '+from.value.replace('T',' ')+' até '+until.value.replace('T',' ')+' (Brasília)':'Escolha a duração ou informe datas personalizadas.';
  };
  const choosePeriod=hours=>{
   if(working)return;
@@ -146,7 +150,10 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
   button.onclick=()=>{if(working)return;limit.value=String(n);clearProof();syncQuota();};quotaChoices.append(button);
  }
  limit.addEventListener('input',syncQuota);
- quotaGroup.append(node('legend','Limite de publicações'),quotaChoices,label('Máximo de ocorrências',limit),node('p','É o limite total autorizado, não uma quantidade de envios automáticos.'));
+ const renewable=node('input');renewable.type='checkbox';
+ const renewableField=label('Renovar a cota a cada 7 dias',renewable);renewableField.hidden=true;
+ renewable.onchange=()=>{if(working||!indefiniteSelected()||!renewableAllowed()){renewable.checked=false;return;}clearProof();syncPeriod();};
+ quotaGroup.append(node('legend','Limite de publicações'),quotaChoices,label('Máximo de ocorrências',limit),renewableField,node('p','Com renovação, o limite vale por semana de publicação. Não há acúmulo nem envios automáticos.'));
  panes[1].append(durationGroup,quotaGroup);
  const alternative=node('details');alternative.hidden=!biometric;alternative.append(node('summary','Usar autenticador'),fallback);
  panes[3].append(grant,face,alternative);
@@ -164,7 +171,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  };
  const terms=()=>{
   if(loading||!scopeState().ready)throw Error('scope_not_ready');
-  return buildAutonomousTerms({channel,campaigns:[...scopeState().campaigns],targets:[...scopeState().targets],from:from.value,until:until.value,max:limit.value,futureCampaigns:scopeState().futureCampaigns,allowFutureCampaigns:allowFutureCampaigns===true&&scopeState().futureReady,indefinite:indefiniteSelected(),allowIndefinite:indefiniteAllowed()});
+  return buildAutonomousTerms({channel,campaigns:[...scopeState().campaigns],targets:[...scopeState().targets],from:from.value,until:until.value,max:limit.value,futureCampaigns:scopeState().futureCampaigns,allowFutureCampaigns:allowFutureCampaigns===true&&scopeState().futureReady,indefinite:indefiniteSelected(),allowIndefinite:indefiniteAllowed(),renewable:indefiniteSelected()&&renewable.checked,allowRenewable:renewableAllowed()});
  };
  open.onclick=()=>{from.value='';until.value='';selectedDuration=null;limit.value='1';syncQuota();syncPeriod();show(0);};
  back.onclick=()=>{if(!working)show(step-1);};
@@ -178,8 +185,8 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
     ['Campanhas existentes',names('campaigns').join(', ')||'Nenhuma'],
     ...(scopeState().futureCampaigns?[['Campanhas futuras','Novas campanhas criadas por esta conexão após a autorização']]:[]),
     ['Destinos',names('targets').join(', ')],
-    ['Período',indefiniteSelected()?'Indeterminado — até revogar ou esgotar a cota, com agendamentos nos próximos 7 dias':from.value.replace('T',' ')+' a '+until.value.replace('T',' ')+' (Brasília)'],
-    ['Limite',limit.value+' ocorrências']
+    ['Período',indefiniteSelected()?(renewable.checked?'Indeterminado — até revogar, com cota renovável e agendamentos nos próximos 7 dias':'Indeterminado — até revogar ou esgotar a cota, com agendamentos nos próximos 7 dias'):from.value.replace('T',' ')+' a '+until.value.replace('T',' ')+' (Brasília)'],
+    ['Limite',limit.value+(renewable.checked?' ocorrências por semana, sem acumular saldo':' ocorrências no total')]
    ].map(([name,value])=>{const card=node('div');card.append(node('strong',name),node('p',value));return card;}));
   }
   report('');show(step+1);
@@ -196,7 +203,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  const syncGrant=()=>{grant.disabled=!enabled||working||loading||!scopeState().ready;};
  const load=async()=>{
   const turn=++generation, ch=channel, state=scopeState();
-  loading=true;state.ready=false;state.futureReady=false;state.indefiniteReady=false;syncGrant();syncPickers();syncPeriod();
+  loading=true;state.ready=false;state.futureReady=false;state.indefiniteReady=false;state.renewableReady=false;syncGrant();syncPickers();syncPeriod();
   try{
    const [options,capability]=await Promise.all([listOptions(ch),allowFutureCampaigns===true?call('scope_capabilities',{connection_id:connectionId,channel:ch}).catch(()=>null):null]);
    if(!root.isConnected||turn!==generation)return;
@@ -205,7 +212,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
     targets:new Map(options.targets.filter(x=>typeof x.id==='string'&&typeof x.name==='string').map(x=>[x.id,x.name]))
    };
    for(const key of ['campaigns','targets'])for(const id of state[key])if(!catalog[key].has(id))state[key].delete(id);
-   state.catalog=catalog;state.ready=true;state.futureReady=futureCampaignCapability(capability);state.indefiniteReady=indefiniteDurationCapability(capability);if(!state.futureReady)state.futureCampaigns=false;if(indefiniteSelected()&&!indefiniteAllowed())choosePeriod(24);syncPeriod();renderRecords();report('');
+   state.catalog=catalog;state.ready=true;state.futureReady=futureCampaignCapability(capability);state.indefiniteReady=indefiniteDurationCapability(capability);state.renewableReady=renewableQuotaCapability(capability);if(!state.futureReady)state.futureCampaigns=false;if(indefiniteSelected()&&!indefiniteAllowed())choosePeriod(24);syncPeriod();renderRecords();report('');
   }catch{if(root.isConnected&&turn===generation)report('Campanhas ou destinos indisponíveis. Atualize para tentar novamente.');}
   finally{if(root.isConnected&&turn===generation){loading=false;syncGrant();syncPickers();}}
  };
@@ -221,13 +228,14 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  const renderRecords=()=>{
   list.replaceChildren(...records.filter(x=>x.connection_id===connectionId).map(row=>{
    const indefinite=row.terms?.duration_mode==='until_revoked'&&row.expires_at==='infinity';
+   const renew=row.terms?.quota_mode==='weekly_renewable';
    const li=node('li'), active=row.activated_at&&!row.revoked_at&&(indefinite||Date.parse(row.expires_at)>Date.now());
    const terms=row.terms;
    const date=value=>typeof value==='string'&&Number.isFinite(Date.parse(value))
     ?new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'}).format(new Date(value)):null;
    const facts=node('dl');
    const fact=(name,value)=>facts.append(node('dt',name),node('dd',value));
-   li.append(node('strong',row.revoked_at?'Revogada':active?(row.remaining===0?'Cota esgotada':'Ativa'):Date.parse(row.expires_at)<=Date.now()?'Expirada':'Inativa'));
+   li.append(node('strong',row.revoked_at?'Revogada':active?(row.remaining===0?(renew?'Cota semanal esgotada':'Cota esgotada'):'Ativa'):Date.parse(row.expires_at)<=Date.now()?'Expirada':'Inativa'));
    for(const [key,state] of scopes){
     const futureIncluded=Array.isArray(terms?.future_campaigns)&&terms.future_campaigns.includes(key);
     if(!Array.isArray(terms?.[key])||(!terms[key].length&&!futureIncluded))continue;
@@ -238,10 +246,11 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
     fact('Destinos · '+channelNames[key],describe(terms.targets?.[key],state.catalog.targets));
    }
    if(!facts.children.length)fact('Campanhas e destinos','Escopo detalhado não informado pelo servidor.');
-   fact('Validade em Brasília',indefinite?'Até revogar ou esgotar a cota':date(row.expires_at)||'Não informada');
+   fact('Validade em Brasília',indefinite?(renew?'Até revogar':'Até revogar ou esgotar a cota'):date(row.expires_at)||'Não informada');
    if(date(terms?.from)&&date(terms?.until))fact('Período autorizado em Brasília',date(terms.from)+' a '+date(terms.until));
    fact('Cota',Number.isSafeInteger(row.remaining)
     ?row.remaining+(Number.isSafeInteger(terms?.max)?' de '+terms.max:'')+' ocorrências restantes':'Não informada');
+   if(renew){fact('Renovação','A cada 7 dias, sem saldo acumulado');fact('Próxima renovação',date(row.quota_resets_at)||'Não informada');}
    li.append(facts);
    if(active){
     const button=node('button','Revogar');button.type='button';
