@@ -9,6 +9,14 @@ export function autonomousUtc(value){
  if(!Number.isFinite(date.getTime())||new Date(date.getTime()-3*3600000).toISOString().slice(0,16)!==value)throw Error('invalid_local_time');
  return date.toISOString().replace('.000Z','Z');
 }
+// Presets use whole local minutes in Brasília, with no future-start rounding or hidden extra time.
+export function autonomousPeriodPreset(hours,now=Date.now()){
+ if(![24,72,168].includes(hours)||!Number.isFinite(now))throw Error('invalid_period_preset');
+ const start=Math.floor(now/60000)*60000;
+ const local=ms=>new Date(ms-3*3600000).toISOString().slice(0,16);
+ return {from:local(start),until:local(start+hours*3600000)};
+}
+export const autonomousOccurrencePresets=Object.freeze([1,10,30,60]);
 // Opt-in is supplied only by the coordinated, verified server contract.
 export function buildAutonomousTerms({channel,campaigns,targets,from,until,max,futureCampaigns=false,allowFutureCampaigns=false,now=Date.now()}){
  const ch=channel;
@@ -102,7 +110,35 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  futureGroup.append(node('legend','Campanhas futuras'),futureField,futureHint);
  future.onchange=()=>{if(working||loading||allowFutureCampaigns!==true||!scopeState().futureReady||!scopeState().ready){future.checked=scopeState().futureCampaigns;return;}scopeState().futureCampaigns=future.checked;clearProof();};
  panes[0].append(channels,campaignPicker.group,futureGroup,targetPicker.group);
- panes[1].append(label('Início em Brasília',from),label('Fim em Brasília',until),label('Máximo de ocorrências',limit));
+ const durationGroup=node('fieldset'),durationChoices=node('div'),periodSummary=node('p'),customDates=node('details');
+ durationGroup.className='neo-ux-picker';durationChoices.className='neo-ux-choices';durationChoices.setAttribute('role','group');durationChoices.setAttribute('aria-label','Duração da autorização');
+ periodSummary.setAttribute('aria-live','polite');
+ customDates.append(node('summary','Personalizar data e horário'),label('Início em Brasília',from),label('Fim em Brasília',until));
+ let selectedDuration=null;
+ const syncPeriod=()=>{
+  for(const button of durationChoices.children)button.setAttribute('aria-pressed',String(button.value===String(selectedDuration)));
+  periodSummary.textContent=from.value&&until.value?'De '+from.value.replace('T',' ')+' até '+until.value.replace('T',' ')+' (Brasília)':'Escolha a duração ou informe datas personalizadas.';
+ };
+ const choosePeriod=hours=>{
+  if(working)return;
+  const range=autonomousPeriodPreset(hours);from.value=range.from;until.value=range.until;selectedDuration=hours;customDates.open=false;clearProof();syncPeriod();
+ };
+ for(const [hours,caption] of [[24,'24 horas'],[72,'3 dias'],[168,'7 dias']]){
+  const button=node('button',caption);button.type='button';button.value=String(hours);button.setAttribute('aria-pressed','false');button.onclick=()=>choosePeriod(hours);durationChoices.append(button);
+ }
+ from.addEventListener('input',()=>{selectedDuration=null;syncPeriod();});
+ until.addEventListener('input',()=>{selectedDuration=null;syncPeriod();});
+ durationGroup.append(node('legend','Duração da autorização'),durationChoices,periodSummary,customDates);
+ const quotaGroup=node('fieldset'),quotaChoices=node('div');
+ quotaGroup.className='neo-ux-picker';quotaChoices.className='neo-ux-choices';quotaChoices.setAttribute('role','group');quotaChoices.setAttribute('aria-label','Limite de publicações');
+ const syncQuota=()=>{for(const button of quotaChoices.children)button.setAttribute('aria-pressed',String(Number(button.value)===Number(limit.value)));};
+ for(const n of autonomousOccurrencePresets){
+  const button=node('button',String(n));button.type='button';button.value=String(n);button.setAttribute('aria-pressed',String(n===1));
+  button.onclick=()=>{if(working)return;limit.value=String(n);clearProof();syncQuota();};quotaChoices.append(button);
+ }
+ limit.addEventListener('input',syncQuota);
+ quotaGroup.append(node('legend','Limite de publicações'),quotaChoices,label('Máximo de ocorrências',limit),node('p','É o limite total autorizado, não uma quantidade de envios automáticos.'));
+ panes[1].append(durationGroup,quotaGroup);
  const alternative=node('details');alternative.hidden=!biometric;alternative.append(node('summary','Usar autenticador'),fallback);
  panes[3].append(grant,face,alternative);
  form.append(steps,title,...panes,buttons);
@@ -121,12 +157,13 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
   if(loading||!scopeState().ready)throw Error('scope_not_ready');
   return buildAutonomousTerms({channel,campaigns:[...scopeState().campaigns],targets:[...scopeState().targets],from:from.value,until:until.value,max:limit.value,futureCampaigns:scopeState().futureCampaigns,allowFutureCampaigns:allowFutureCampaigns===true&&scopeState().futureReady});
  };
- open.onclick=()=>show(0);
+ open.onclick=()=>{from.value='';until.value='';selectedDuration=null;limit.value='1';syncQuota();syncPeriod();show(0);};
  back.onclick=()=>{if(!working)show(step-1);};
  next.onclick=()=>{
   if(step===0&&(loading||!scopeState().ready||(!scopeState().campaigns.size&&!(allowFutureCampaigns===true&&scopeState().futureReady&&scopeState().futureCampaigns))||!scopeState().targets.size)){report('Selecione as campanhas e ao menos um destino.');return;}
+  if(step===0&&(!from.value||!until.value))choosePeriod(24);
   if(step===1){
-   try{terms();}catch{report('Confira as datas em Brasília e informe de 1 a 60 ocorrências.');return;}
+   try{terms();}catch{report('Escolha uma duração novamente se o início tiver passado, ou personalize as datas. Informe de 1 a 60 ocorrências.');return;}
    panes[2].replaceChildren(...[
     ['Canal',channelNames[channel]],
     ['Campanhas existentes',names('campaigns').join(', ')||'Nenhuma'],
