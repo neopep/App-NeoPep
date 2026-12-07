@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildAutonomousTerms,autonomousUtc} from '../dist/admin/autonomous-schedule-admin.mjs';
+import {buildAutonomousTerms,autonomousUtc,futureCampaignCapability} from '../dist/admin/autonomous-schedule-admin.mjs';
 const campaign='11111111-1111-4111-8111-111111111111';
 const target='22222222-2222-4222-8222-222222222222:120000000000@g.us';
 const base={channel:'whatsapp',campaigns:[campaign],targets:[target],from:'2026-12-07T10:00',until:'2026-12-08T10:00',max:3,now:Date.parse('2026-12-07T12:59:00Z')};
@@ -20,3 +20,5 @@ test('reject empty targets, duplicate selections, bad channel, quota and time wi
  }
  assert.throws(()=>autonomousUtc('2026-02-31T10:00'),/invalid_local_time/);
 });
+
+test('new control appears only on explicit recognized live contract',()=>{for(const bad of [null,{},true,{future_campaigns:true},{contract:'future_campaigns_v1',future_campaigns:false},{contract:'future_campaigns_v1',future_campaigns:'true'},{contract:'future_campaigns_v2',future_campaigns:true}])assert.equal(futureCampaignCapability(bad),false);assert.equal(futureCampaignCapability({contract:'future_campaigns_v1',future_campaigns:true}),true);});
