@@ -1,0 +1,16 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {autonomousPeriodPreset,autonomousOccurrencePresets,buildAutonomousTerms} from '../dist/admin/autonomous-schedule-admin.mjs';
+const now=Date.parse('2026-12-07T01:24:59.999Z');
+const base={channel:'whatsapp',campaigns:['11111111-1111-4111-8111-111111111111'],targets:['22222222-2222-4222-8222-222222222222:120000000000@g.us'],max:1,now};
+test('presets use Brasília whole minutes, cross midnight/month and preserve seven-day server bound',()=>{
+ for(const hours of [24,72,168]){
+  const p=autonomousPeriodPreset(hours,now),t=buildAutonomousTerms({...base,...p});
+  assert.equal(p.from,'2026-12-06T22:24');assert.equal(Date.parse(t.until)-Date.parse(t.from),hours*3600000);
+  assert.ok(Date.parse(t.until)<=now+7*86400000);
+ }
+ assert.deepEqual(autonomousPeriodPreset(24,Date.parse('2026-12-31T23:59:59Z')),{from:'2026-12-31T20:59',until:'2027-01-01T20:59'});
+});
+test('invalid duration cannot create perpetual grant; quota is total, remains bounded',()=>{
+ for(const bad of [0,1,169,Infinity,'indefinite',null])assert.throws(()=>autonomousPeriodPreset(bad,now),/invalid_period_preset/);
+ assert.deepEqual(autonomousOccurrencePresets,[1,10,30,60]);
+ for(const max of autonomousOccurrencePresets)assert.equal(buildAutonomousTerms({...base,...autonomousPeriodPreset(24,now),max}).max,max);
+});
