@@ -277,7 +277,7 @@ window.NeoAdminConnectAI=(()=>{
       const selection=selectionEpoch;
       try{
        const browser=auto?await cloud.autonomousScheduleBrowser():await cloud.campaignManagementV82Browser();
-       const module=auto?await import('./autonomous-schedule-admin.mjs?v=stage04-future-scope-v1'):await import('./campaign-management-v82.mjs?v=stage04-server-gate-1-face-id-ux02');
+       const module=auto?await import('./autonomous-schedule-admin.mjs?v=stage04-period-presets-v1'):await import('./campaign-management-v82.mjs?v=stage04-server-gate-1-face-id-ux02');
        if(!current()||selection!==selectionEpoch||select.value!==choice.id)return;
        const mount=auto?module.mountAutonomousScheduleAdmin:module.mountCampaignManagement;
        const active=()=>current()&&selection===selectionEpoch&&select.value===choice.id;
