@@ -306,3 +306,23 @@ dialog.neo-connect-ai-dialog {
 .neo-ai-module .neo-ux-picked li { border: 1px solid var(--line, GrayText); border-radius: .6rem; padding: .25rem .5rem; }
 .neo-ai-module .neo-ux-records dt { margin-top: .55rem; font-weight: 650; }
 .neo-ai-module .neo-ux-records dd { margin-inline-start: 0; }
+
+/* Connection-first center: existing theme, compact cards and touch-friendly contextual help. */
+.neo-ai-connection-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.55rem;margin-block:.75rem}
+.neo-ai-connection-toolbar>button{grid-column:1/-1}
+.neo-ai-identity{display:grid;gap:.5rem;min-width:0}
+.neo-ai-identity-header{display:flex;align-items:center;gap:.7rem}
+.neo-ai-identity-header>div{min-width:0;display:grid;gap:.2rem;overflow-wrap:anywhere}
+.neo-ai-client-mark{flex:none;display:grid;place-items:center;width:2.65rem;height:2.65rem;border-radius:.7rem;font-weight:750;background:#30435c;color:#dceaff}
+.neo-ai-client-mark.green{background:#24473c;color:#9ee3bb}.neo-ai-client-mark.blue{background:#26456b;color:#c3dafa}.neo-ai-client-mark.purple{background:#483666;color:#e5d0ff}
+.neo-ai-identity-fact{display:grid;gap:.15rem;overflow-wrap:anywhere}
+.neo-ai-help-wrap{display:inline-flex;align-items:center;flex-wrap:wrap;gap:.15rem;max-width:100%}
+.neo-ai-module button.neo-ai-help{font-size:.85rem;min-height:32px;min-width:32px;padding:0;border:0;background:transparent;color:inherit;opacity:.75;border-radius:50%;box-shadow:none}
+.neo-ai-help-text{flex-basis:100%;border-inline-start:2px solid var(--line,GrayText);padding:.35rem .5rem;font-size:.85rem;font-weight:400;line-height:1.4}
+.neo-ai-help-text[hidden],.neo-ai-connection-toolbar[hidden],.neo-ai-connection-detail[hidden]{display:none!important}
+.neo-ai-connection-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem;margin-block:.8rem}
+.neo-ai-connection-nav button{font-size:.83rem;overflow-wrap:anywhere;padding:.5rem .2rem}
+.neo-ai-connection-nav button[aria-pressed=true]{border-color:currentColor;font-weight:700}
+.neo-ai-connection-detail{display:grid;gap:.7rem}
+.neo-ai-connection-body{min-width:0}
+@media(max-width:360px){.neo-ai-connection-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
