@@ -236,6 +236,14 @@ const api={configured,connectTestEnabled:connectEnabled,
   if(version!==identityVersion)throw Error('A conta mudou.');
   return result;
  },
+ async connectAIConnectionProfile(action,id=null,profile={}){
+  if(!official||!api.connectAIAvailable||!['list','save'].includes(action))throw Error('Operação indisponível.');
+  const version=identityVersion,account=user?.id;
+  const result=ok(await need().rpc('neo_connect_ai_connection_profile_v1',{p_action:action,p_id:id,p_profile:profile}));
+  if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');
+  if(result?.contract!=='connection_display_profile_v1')throw Error('Perfil indisponível.');
+  return result;
+ },
  get connectAIDedicatedAvailable(){return official&&connectAIHost()==='https://connect.neopep.com.br'&&config.connectAiDedicatedConsent===true},
  async approveConnectAI(query,proof,expires,permission='approve',dedicatedPassword,captchaToken){
   if(!api.connectAIAvailable)throw Error('Operação indisponível.');
