@@ -6,7 +6,7 @@ const conn='22222222-2222-4222-8222-222222222222',id='11111111-1111-4111-8111-11
 const target=conn+':120000000000@g.us';
 const pause=()=>new Promise(resolve=>setImmediate(resolve));
 const local=ms=>new Date(ms-3*3600000).toISOString().slice(0,16);
-async function scenario(t,{capability,alterReceipt=false,enabled=true}={}){
+async function scenario(t,{capability,alterReceipt=false,enabled=true,records=[]}={}){
  const {document,window}=parseHTML('<html><body><main></main></body></html>');
  globalThis.document=document;globalThis.window=window;
  t.after(()=>{delete globalThis.document;delete globalThis.window;});
@@ -16,7 +16,7 @@ async function scenario(t,{capability,alterReceipt=false,enabled=true}={}){
  listOptions:async ch=>({campaigns:[{campaign_id:id,title:'Campanha existente'}],targets:[{id:ch==='app'?'all':target,name:'Teste'}]}),
  rpc:async(name,{p_phase,p_data})=>{
   calls.push({phase:p_phase,data:p_data});
-  if(p_phase==='list')return {data:[]};
+  if(p_phase==='list')return {data:records};
   if(p_phase==='scope_capabilities'){if(cap instanceof Error)return {error:cap};return {data:cap};}
   if(p_phase==='grant_arm')return {data:{state:'armed',id:grantId,terms:alterReceipt?{...p_data.terms,max:60}:p_data.terms}};
   if(p_phase==='grant_confirm')return {data:{state:'active',id:grantId}};
@@ -69,3 +69,18 @@ test('indefinite option requires explicit live capability and real confirmation 
 test('without explicit capability indefinite stays hidden',async t=>{const s=await scenario(t,{capability:good});s.begin();s.select(s.field('Campanhas').querySelector('input[type=checkbox]'));s.select(s.field('Destinos').querySelector('input[type=checkbox]'));s.next();assert.equal(s.button('Indeterminado · até revogar').hidden,true);});
 
 test('renewable option is reviewed before Face ID; no grant without explicit opt-in',async t=>{const s=await scenario(t,{capability:{...good,indefinite_duration:true,weekly_renewable_quota:true}});s.begin();s.select(s.field('Campanhas futuras').querySelector('input'));s.select(s.field('Destinos').querySelector('input[type=checkbox]'));s.next();s.button('Indeterminado · até revogar').onclick();const label=[...s.main.querySelectorAll('label')].find(x=>x.textContent==='Renovar a cota a cada 7 dias');assert.equal(label.hidden,false);const input=label.querySelector('input');assert.equal(Boolean(input.checked),false);s.select(input);s.next();assert.match(s.main.textContent,/ocorrências por semana, sem acumular saldo/);s.next();s.main.querySelector('form').onsubmit({preventDefault(){}});await pause();await pause();assert.equal(s.calls.find(x=>x.phase==='grant_arm').data.terms.quota_mode,'weekly_renewable');assert.equal(s.prepared(),1);assert.equal(s.completed(),0);});
+
+test('editing an active grant preselects its scope, cancels safely and confirms only after Face ID',async t=>{
+ const old='44444444-4444-4444-8444-444444444444',expiry=new Date(Date.now()+3600000).toISOString();
+ const row={id:old,connection_id:conn,activated_at:new Date().toISOString(),expires_at:expiry,remaining:1,terms:{whatsapp:[id],targets:{whatsapp:[target]},from:new Date().toISOString(),until:expiry,max:2}};
+ const x=await scenario(t,{capability:{...good,replace_authorization:true},records:[row]});
+ x.button('Editar autorização').onclick();await pause();await pause();
+ assert.equal(x.field('Campanhas').querySelector('input[type=checkbox]').checked,true);
+ assert.equal(x.field('Destinos').querySelector('input[type=checkbox]').checked,true);
+ x.button('Cancelar').onclick();assert.equal(x.calls.filter(r=>r.phase==='revoke'||r.phase==='grant_arm').length,0);
+ x.button('Editar autorização').onclick();await pause();await pause();x.next();x.next();
+ assert.equal(x.main.querySelector('h4').textContent,'Revisão');assert.match(x.main.textContent,/revogada somente após a nova confirmação/);
+ x.next();x.main.querySelector('form').onsubmit({preventDefault(){}});await pause();await pause();
+ const arm=x.calls.find(r=>r.phase==='grant_arm');assert.equal(arm.data.terms.replaces_grant_id,old);assert.equal(x.prepared(),1);assert.equal(x.completed(),0);
+ await x.button('Confirmar com Face ID / biometria').onclick();assert.equal(x.completed(),1);assert.equal(x.calls.filter(r=>r.phase==='revoke').length,0);
+});
