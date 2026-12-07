@@ -18,21 +18,23 @@ export function autonomousPeriodPreset(hours,now=Date.now()){
 }
 export const autonomousOccurrencePresets=Object.freeze([1,10,30,60]);
 // Opt-in is supplied only by the coordinated, verified server contract.
-export function buildAutonomousTerms({channel,campaigns,targets,from,until,max,futureCampaigns=false,allowFutureCampaigns=false,now=Date.now()}){
+export function buildAutonomousTerms({channel,campaigns,targets,from,until,max,futureCampaigns=false,allowFutureCampaigns=false,indefinite=false,allowIndefinite=false,now=Date.now()}){
  const ch=channel;
  if(!['app','whatsapp'].includes(ch)||!Array.isArray(campaigns)||!Array.isArray(targets)||
     campaigns.some(id=>!uuid.test(id))||new Set(campaigns).size!==campaigns.length||
     new Set(targets).size!==targets.length||targets.some(id=>typeof id!=='string'||!id.length)||
-    (futureCampaigns&&allowFutureCampaigns!==true))throw Error('invalid_scope');
- const t={[ch]:[...campaigns],targets:{[ch]:[...targets]},from:autonomousUtc(from),until:autonomousUtc(until),max:Number(max)};
- if((!t[ch].length&&!futureCampaigns)||t[ch].length>6||!t.targets[ch].length||t.targets[ch].length>30||!Number.isInteger(t.max)||t.max<1||t.max>60||Date.parse(t.from)>=Date.parse(t.until)||Date.parse(t.until)>now+7*86400000||Date.parse(t.from)<now-300000)throw Error('invalid_scope');
+    (futureCampaigns&&allowFutureCampaigns!==true)||(indefinite&&allowIndefinite!==true))throw Error('invalid_scope');
+ const t={[ch]:[...campaigns],targets:{[ch]:[...targets]},from:autonomousUtc(from),until:indefinite?'infinity':autonomousUtc(until),max:Number(max)};
+ if((!t[ch].length&&!futureCampaigns)||t[ch].length>6||!t.targets[ch].length||t.targets[ch].length>30||!Number.isInteger(t.max)||t.max<1||t.max>60||(!indefinite&&(Date.parse(t.from)>=Date.parse(t.until)||Date.parse(t.until)>now+7*86400000))||(indefinite&&Date.parse(t.from)>now+300000)||Date.parse(t.from)<now-300000)throw Error('invalid_scope');
  if(futureCampaigns)t.future_campaigns=[ch];
+ if(indefinite)t.duration_mode='until_revoked';
  return t;
 }
+export function indefiniteDurationCapability(value){return value?.contract==='future_campaigns_v1'&&value.indefinite_duration===true;}
 export function futureCampaignCapability(value){return value?.contract==='future_campaigns_v1'&&value.future_campaigns===true;}
 const canonicalTerms=value=>Array.isArray(value)?value.map(canonicalTerms):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonicalTerms(value[key])])):value;
 export function matchesFutureScopeReceipt(expected,actual){
- return Boolean(expected?.future_campaigns&&actual&&JSON.stringify(canonicalTerms(expected))===JSON.stringify(canonicalTerms(actual)));
+ return Boolean((expected?.future_campaigns||expected?.duration_mode==='until_revoked')&&actual&&JSON.stringify(canonicalTerms(expected))===JSON.stringify(canonicalTerms(actual)));
 }
 export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biometric,listOptions,connectionId,enabled,allowApp=true,allowFutureCampaigns=false}){
  const root=node('section'), heading=node('h3','Agendamento autônomo');
@@ -43,7 +45,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  root.append(heading,node('p','Delimite as campanhas, os destinos, o período e a cota antes de autorizar.'));
  const form=node('form'), channelNames={whatsapp:'WhatsApp',...(allowApp?{app:'App'}:{})};
  const scopes=new Map(Object.keys(channelNames).map(key=>[key,{
-  campaigns:new Set(),targets:new Set(),futureCampaigns:false,futureReady:false,catalog:{campaigns:new Map(),targets:new Map()},ready:false
+  campaigns:new Set(),targets:new Set(),futureCampaigns:false,futureReady:false,indefiniteReady:false,catalog:{campaigns:new Map(),targets:new Map()},ready:false
  }]));
  let channel='whatsapp',loading=false;
  const scopeState=()=>scopes.get(channel);
@@ -115,9 +117,13 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  periodSummary.setAttribute('aria-live','polite');
  customDates.append(node('summary','Personalizar data e horário'),label('Início em Brasília',from),label('Fim em Brasília',until));
  let selectedDuration=null;
+ const indefiniteSelected=()=>selectedDuration==='indefinite';
+ const indefiniteAllowed=()=>Boolean(biometric)&&scopeState().indefiniteReady===true;
  const syncPeriod=()=>{
   for(const button of durationChoices.children)button.setAttribute('aria-pressed',String(button.value===String(selectedDuration)));
-  periodSummary.textContent=from.value&&until.value?'De '+from.value.replace('T',' ')+' até '+until.value.replace('T',' ')+' (Brasília)':'Escolha a duração ou informe datas personalizadas.';
+  customDates.hidden=indefiniteSelected();
+  indefiniteChoice.hidden=!indefiniteAllowed();
+  periodSummary.textContent=indefiniteSelected()?'Até revogar ou esgotar a cota. Cada agendamento pode ocorrer nos próximos 7 dias.':from.value&&until.value?'De '+from.value.replace('T',' ')+' até '+until.value.replace('T',' ')+' (Brasília)':'Escolha a duração ou informe datas personalizadas.';
  };
  const choosePeriod=hours=>{
   if(working)return;
@@ -126,6 +132,9 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  for(const [hours,caption] of [[24,'24 horas'],[72,'3 dias'],[168,'7 dias']]){
   const button=node('button',caption);button.type='button';button.value=String(hours);button.setAttribute('aria-pressed','false');button.onclick=()=>choosePeriod(hours);durationChoices.append(button);
  }
+ const indefiniteChoice=node('button','Indeterminado · até revogar');indefiniteChoice.type='button';indefiniteChoice.value='indefinite';indefiniteChoice.hidden=true;indefiniteChoice.setAttribute('aria-pressed','false');
+ indefiniteChoice.onclick=()=>{if(working||!indefiniteAllowed())return;from.value=autonomousPeriodPreset(24).from;until.value='';selectedDuration='indefinite';customDates.open=false;clearProof();syncPeriod();};
+ durationChoices.append(indefiniteChoice);
  from.addEventListener('input',()=>{selectedDuration=null;syncPeriod();});
  until.addEventListener('input',()=>{selectedDuration=null;syncPeriod();});
  durationGroup.append(node('legend','Duração da autorização'),durationChoices,periodSummary,customDates);
@@ -151,17 +160,17 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
   if(index<0){if(!open.hidden)open.focus();return;}
   panes.forEach((pane,i)=>{pane.hidden=i!==index;pane.className='neo-ux-pane';});
   steps.replaceChildren(...headings.map((name,i)=>{const item=node('li',name);if(i===index)item.setAttribute('aria-current','step');return item;}));
-  title.textContent=headings[index];title.focus();next.hidden=index===3;back.textContent=index===0?'Cancelar':'Voltar';
+  title.textContent=headings[index];title.focus();alternative.hidden=!biometric||indefiniteSelected();next.hidden=index===3;back.textContent=index===0?'Cancelar':'Voltar';
  };
  const terms=()=>{
   if(loading||!scopeState().ready)throw Error('scope_not_ready');
-  return buildAutonomousTerms({channel,campaigns:[...scopeState().campaigns],targets:[...scopeState().targets],from:from.value,until:until.value,max:limit.value,futureCampaigns:scopeState().futureCampaigns,allowFutureCampaigns:allowFutureCampaigns===true&&scopeState().futureReady});
+  return buildAutonomousTerms({channel,campaigns:[...scopeState().campaigns],targets:[...scopeState().targets],from:from.value,until:until.value,max:limit.value,futureCampaigns:scopeState().futureCampaigns,allowFutureCampaigns:allowFutureCampaigns===true&&scopeState().futureReady,indefinite:indefiniteSelected(),allowIndefinite:indefiniteAllowed()});
  };
  open.onclick=()=>{from.value='';until.value='';selectedDuration=null;limit.value='1';syncQuota();syncPeriod();show(0);};
  back.onclick=()=>{if(!working)show(step-1);};
  next.onclick=()=>{
   if(step===0&&(loading||!scopeState().ready||(!scopeState().campaigns.size&&!(allowFutureCampaigns===true&&scopeState().futureReady&&scopeState().futureCampaigns))||!scopeState().targets.size)){report('Selecione as campanhas e ao menos um destino.');return;}
-  if(step===0&&(!from.value||!until.value))choosePeriod(24);
+  if(step===0&&(!from.value||(!until.value&&!indefiniteSelected())||(indefiniteSelected()&&!indefiniteAllowed())))choosePeriod(24);
   if(step===1){
    try{terms();}catch{report('Escolha uma duração novamente se o início tiver passado, ou personalize as datas. Informe de 1 a 60 ocorrências.');return;}
    panes[2].replaceChildren(...[
@@ -169,7 +178,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
     ['Campanhas existentes',names('campaigns').join(', ')||'Nenhuma'],
     ...(scopeState().futureCampaigns?[['Campanhas futuras','Novas campanhas criadas por esta conexão após a autorização']]:[]),
     ['Destinos',names('targets').join(', ')],
-    ['Período',from.value.replace('T',' ')+' a '+until.value.replace('T',' ')+' (Brasília)'],
+    ['Período',indefiniteSelected()?'Indeterminado — até revogar ou esgotar a cota, com agendamentos nos próximos 7 dias':from.value.replace('T',' ')+' a '+until.value.replace('T',' ')+' (Brasília)'],
     ['Limite',limit.value+' ocorrências']
    ].map(([name,value])=>{const card=node('div');card.append(node('strong',name),node('p',value));return card;}));
   }
@@ -187,7 +196,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  const syncGrant=()=>{grant.disabled=!enabled||working||loading||!scopeState().ready;};
  const load=async()=>{
   const turn=++generation, ch=channel, state=scopeState();
-  loading=true;state.ready=false;state.futureReady=false;syncGrant();syncPickers();
+  loading=true;state.ready=false;state.futureReady=false;state.indefiniteReady=false;syncGrant();syncPickers();syncPeriod();
   try{
    const [options,capability]=await Promise.all([listOptions(ch),allowFutureCampaigns===true?call('scope_capabilities',{connection_id:connectionId,channel:ch}).catch(()=>null):null]);
    if(!root.isConnected||turn!==generation)return;
@@ -196,7 +205,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
     targets:new Map(options.targets.filter(x=>typeof x.id==='string'&&typeof x.name==='string').map(x=>[x.id,x.name]))
    };
    for(const key of ['campaigns','targets'])for(const id of state[key])if(!catalog[key].has(id))state[key].delete(id);
-   state.catalog=catalog;state.ready=true;state.futureReady=futureCampaignCapability(capability);if(!state.futureReady)state.futureCampaigns=false;renderRecords();report('');
+   state.catalog=catalog;state.ready=true;state.futureReady=futureCampaignCapability(capability);state.indefiniteReady=indefiniteDurationCapability(capability);if(!state.futureReady)state.futureCampaigns=false;if(indefiniteSelected()&&!indefiniteAllowed())choosePeriod(24);syncPeriod();renderRecords();report('');
   }catch{if(root.isConnected&&turn===generation)report('Campanhas ou destinos indisponíveis. Atualize para tentar novamente.');}
   finally{if(root.isConnected&&turn===generation){loading=false;syncGrant();syncPickers();}}
  };
@@ -211,13 +220,14 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  };
  const renderRecords=()=>{
   list.replaceChildren(...records.filter(x=>x.connection_id===connectionId).map(row=>{
-   const li=node('li'), active=row.activated_at&&!row.revoked_at&&Date.parse(row.expires_at)>Date.now();
+   const indefinite=row.terms?.duration_mode==='until_revoked'&&row.expires_at==='infinity';
+   const li=node('li'), active=row.activated_at&&!row.revoked_at&&(indefinite||Date.parse(row.expires_at)>Date.now());
    const terms=row.terms;
    const date=value=>typeof value==='string'&&Number.isFinite(Date.parse(value))
     ?new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'}).format(new Date(value)):null;
    const facts=node('dl');
    const fact=(name,value)=>facts.append(node('dt',name),node('dd',value));
-   li.append(node('strong',row.revoked_at?'Revogada':active?'Ativa':Date.parse(row.expires_at)<=Date.now()?'Expirada':'Inativa'));
+   li.append(node('strong',row.revoked_at?'Revogada':active?(row.remaining===0?'Cota esgotada':'Ativa'):Date.parse(row.expires_at)<=Date.now()?'Expirada':'Inativa'));
    for(const [key,state] of scopes){
     const futureIncluded=Array.isArray(terms?.future_campaigns)&&terms.future_campaigns.includes(key);
     if(!Array.isArray(terms?.[key])||(!terms[key].length&&!futureIncluded))continue;
@@ -228,7 +238,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
     fact('Destinos · '+channelNames[key],describe(terms.targets?.[key],state.catalog.targets));
    }
    if(!facts.children.length)fact('Campanhas e destinos','Escopo detalhado não informado pelo servidor.');
-   fact('Validade em Brasília',date(row.expires_at)||'Não informada');
+   fact('Validade em Brasília',indefinite?'Até revogar ou esgotar a cota':date(row.expires_at)||'Não informada');
    if(date(terms?.from)&&date(terms?.until))fact('Período autorizado em Brasília',date(terms.from)+' a '+date(terms.until));
    fact('Cota',Number.isSafeInteger(row.remaining)
     ?row.remaining+(Number.isSafeInteger(terms?.max)?' de '+terms.max:'')+' ocorrências restantes':'Não informada');
@@ -265,7 +275,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
   finally{working=false;}
  };
  const submit=async useBiometric=>{
-  if(!enabled||step!==3||grant.disabled||working||armedId)return;
+  if(!enabled||step!==3||grant.disabled||working||armedId||(indefiniteSelected()&&!useBiometric))return;
   clearProof();working=true;
   const version=proofVersion;syncGrant();
   from.disabled=until.disabled=limit.disabled=true;
@@ -274,7 +284,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
    if(useBiometric&&!await biometric.ready()){report('Biometria indisponível nesta sessão. Você pode escolher o autenticador.');return;}
    if(version!==proofVersion||!root.isConnected)return;
    const armed=await call('grant_arm',{connection_id:connectionId,terms:scope});
-   if(scope.future_campaigns&&!matchesFutureScopeReceipt(scope,armed?.terms))throw Error('future_scope_not_confirmed');
+   if((scope.future_campaigns||scope.duration_mode==='until_revoked')&&!matchesFutureScopeReceipt(scope,armed?.terms))throw Error('future_scope_not_confirmed');
    if(version!==proofVersion||!root.isConnected)return;
    if(armed.state!=='armed'||!uuid.test(armed.id))throw Error('autonomy_not_armed');
    if(useBiometric){
@@ -287,6 +297,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  };
  form.onsubmit=event=>{event.preventDefault();void submit(Boolean(biometric));};
  fallback.onclick=async()=>{
+  if(indefiniteSelected())return;
   if(!armedId){void submit(false);return;}
   if(working||step!==3||!root.isConnected)return;
   const id=armedId;clearProof();working=true;const version=proofVersion;
