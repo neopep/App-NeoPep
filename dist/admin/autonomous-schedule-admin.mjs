@@ -64,12 +64,17 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  const headings=['Escopo','Período e limite','Revisão','Confirmação'];
  const steps=node('ol'), title=node('h4'), panes=headings.map(()=>node('div'));
  steps.className='neo-ux-steps';title.tabIndex=-1;form.noValidate=true;
+ const contextualHelp=(name,description)=>{
+  const wrap=node('span'),button=node('button','ⓘ'),tip=node('span',description);
+  wrap.className='neo-ai-help-wrap';button.type='button';button.className='neo-ai-help secondary';button.setAttribute('aria-label','Sobre '+name);button.setAttribute('aria-expanded','false');tip.className='neo-ai-help-text';tip.hidden=true;
+  button.onclick=()=>{tip.hidden=!tip.hidden;button.setAttribute('aria-expanded',String(!tip.hidden));};wrap.append(button,tip);return wrap;
+ };
  const picker=(name,key,max,selectedLabel)=>{
   const group=node('fieldset'), search=node('input'), options=node('div'), count=node('p'), chosen=node('ul');
   group.className='neo-ux-picker';search.type='search';search.placeholder='Buscar '+name.toLowerCase();
   search.setAttribute('aria-label',search.placeholder);count.setAttribute('aria-live','polite');
   chosen.className='neo-ux-picked';chosen.setAttribute('aria-label',selectedLabel);
-  options.className='neo-ux-picker-options';group.append(node('legend',name),search,count,chosen,options);
+  options.className='neo-ux-picker-options';group.append(node('legend',name),contextualHelp(name,key==='campaigns'?'Selecione as campanhas existentes que esta conexão pode agendar. A autorização de novas campanhas é uma opção separada.':'Selecione apenas os grupos ou públicos que esta conexão poderá utilizar. A autorização não é válida para outros destinos.'),search,count,chosen,options);
   const sync=()=>{
    const state=scopeState(), ids=state[key], catalog=state.catalog[key];
    const query=search.value.trim().toLocaleLowerCase('pt-BR');
@@ -111,9 +116,9 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  const futureField=label('Incluir novas campanhas criadas pelo ChatGPT',future);
  const futureHint=node('p','Somente campanhas novas desta conexão, após a autorização, nos destinos, período e limite escolhidos. Campanhas antigas continuam exigindo seleção.');
  const futureGroup=node('fieldset');futureGroup.className='neo-ux-picker';futureGroup.hidden=true;
- futureGroup.append(node('legend','Campanhas futuras'),futureField,futureHint);
+ futureGroup.append(node('legend','Campanhas futuras'),contextualHelp('Campanhas futuras','Inclui somente campanhas novas criadas pela conexão selecionada após a autorização. Não libera automaticamente campanhas antigas.'),futureField,futureHint);
  future.onchange=()=>{if(working||loading||allowFutureCampaigns!==true||!scopeState().futureReady||!scopeState().ready){future.checked=scopeState().futureCampaigns;return;}scopeState().futureCampaigns=future.checked;clearProof();};
- panes[0].append(channels,campaignPicker.group,futureGroup,targetPicker.group);
+ panes[0].append(contextualHelp('Canal','Escolha WhatsApp ou App NeoPep. A autorização é restrita ao canal e aos destinos selecionados.'),channels,campaignPicker.group,futureGroup,targetPicker.group);
  const durationGroup=node('fieldset'),durationChoices=node('div'),periodSummary=node('p'),customDates=node('details');
  durationGroup.className='neo-ux-picker';durationChoices.className='neo-ux-choices';durationChoices.setAttribute('role','group');durationChoices.setAttribute('aria-label','Duração da autorização');
  periodSummary.setAttribute('aria-live','polite');
@@ -141,7 +146,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  durationChoices.append(indefiniteChoice);
  from.addEventListener('input',()=>{selectedDuration=null;syncPeriod();});
  until.addEventListener('input',()=>{selectedDuration=null;syncPeriod();});
- durationGroup.append(node('legend','Duração da autorização'),durationChoices,periodSummary,customDates);
+ durationGroup.append(node('legend','Duração da autorização'),contextualHelp('Duração da autorização','É a validade da autorização, não o horário de envio. Indeterminado não vence por data, mas depende do vínculo válido e pode ser revogado.'),durationChoices,periodSummary,customDates);
  const quotaGroup=node('fieldset'),quotaChoices=node('div');
  quotaGroup.className='neo-ux-picker';quotaChoices.className='neo-ux-choices';quotaChoices.setAttribute('role','group');quotaChoices.setAttribute('aria-label','Limite de publicações');
  const syncQuota=()=>{for(const button of quotaChoices.children)button.setAttribute('aria-pressed',String(Number(button.value)===Number(limit.value)));};
@@ -153,10 +158,10 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  const renewable=node('input');renewable.type='checkbox';
  const renewableField=label('Renovar a cota a cada 7 dias',renewable);renewableField.hidden=true;
  renewable.onchange=()=>{if(working||!indefiniteSelected()||!renewableAllowed()){renewable.checked=false;return;}clearProof();syncPeriod();};
- quotaGroup.append(node('legend','Limite de publicações'),quotaChoices,label('Máximo de ocorrências',limit),renewableField,node('p','Com renovação, o limite vale por semana de publicação. Não há acúmulo nem envios automáticos.'));
+ quotaGroup.append(node('legend','Limite de publicações'),contextualHelp('Limite de publicações','Quantidade máxima de ocorrências que podem ser agendadas. A renovação disponibiliza nova cota a cada sete dias, sem acumular saldo; não cria envios automaticamente.'),quotaChoices,label('Máximo de ocorrências',limit),renewableField,node('p','Com renovação, o limite vale por semana de publicação. Não há acúmulo nem envios automáticos.'));
  panes[1].append(durationGroup,quotaGroup);
  const alternative=node('details');alternative.hidden=!biometric;alternative.append(node('summary','Usar autenticador'),fallback);
- panes[3].append(grant,face,alternative);
+ panes[3].append(contextualHelp('Confirmação biométrica','Revise o escopo e confirme no aparelho vinculado. A biometria autoriza o escopo apresentado, não dispara uma campanha imediatamente.'),grant,face,alternative);
  form.append(steps,title,...panes,buttons);
  list.className='neo-ux-records';form.className='neo-ux-wizard';
  root.append(reload,open,form,status,list);container.append(root);
