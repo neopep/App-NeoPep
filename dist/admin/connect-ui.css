@@ -326,3 +326,5 @@ dialog.neo-connect-ai-dialog {
 .neo-ai-connection-detail{display:grid;gap:.7rem}
 .neo-ai-connection-body{min-width:0}
 @media(max-width:360px){.neo-ai-connection-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.neo-ai-connection-nav button{display:grid;justify-items:center;align-content:center;gap:.25rem;min-height:64px}.neo-ai-tab-mark{font-size:1.15rem;line-height:1.1;color:inherit}.neo-ai-module button.neo-ai-help{min-height:44px;min-width:44px}
