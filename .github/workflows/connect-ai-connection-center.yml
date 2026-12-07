@@ -14,3 +14,6 @@ jobs:
           persist-credentials: false
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node --check dist/admin/admin-connect-ai.js && node --test tests/connect-ai-connection-center.test.mjs tests/autonomous-future-scope.test.mjs tests/autonomous-future-wizard.test.mjs tests/autonomous-period-presets.test.mjs
+
+      - name: Full app build and regression
+        run: npm run build && npm run check && npm test
