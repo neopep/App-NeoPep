@@ -172,7 +172,7 @@ window.NeoAdminConnectAI=(()=>{
        subDispose?.();subDispose=null;const n=++modeEpoch;sub.replaceChildren();const root=node('div');sub.append(root);root.textContent='Consultando…';
        const valid=()=>active()&&modeEpoch===n&&root.isConnected;
        try{
-        if(auto){const [browser,m]=await Promise.all([cloud.autonomousScheduleBrowser(),import('./autonomous-schedule-admin.mjs?v=stage04-indefinite-v1')]);if(!valid())return;const bio=await cloud.stage04Biometric(id,'autonomous_grant',valid).catch(()=>null);if(valid())subDispose=m.mountAutonomousScheduleAdmin(root,{...browser,biometric:bio,connectionId:id,enabled:browser.enabled&&choice.autonomous===true,allowApp:choice.app,allowFutureCampaigns:true});}
+        if(auto){const [browser,m]=await Promise.all([cloud.autonomousScheduleBrowser(),import('./autonomous-schedule-admin.mjs?v=stage04-connection-help-v1')]);if(!valid())return;const bio=await cloud.stage04Biometric(id,'autonomous_grant',valid).catch(()=>null);if(valid())subDispose=m.mountAutonomousScheduleAdmin(root,{...browser,biometric:bio,connectionId:id,enabled:browser.enabled&&choice.autonomous===true,allowApp:choice.app,allowFutureCampaigns:true});}
         else{const [browser,m]=await Promise.all([cloud.assistedScheduleBrowser(),import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-2-stage03-agenda-simple-1-ux02')]);if(valid())m.mountAssistedScheduleAdmin(root,{...browser,connectionId:id,allowApp:choice.app,enabled:browser.enabled&&choice.assisted===true});}
        }catch{if(valid())root.textContent='Modalidade indisponível nesta conexão.';}
       };
@@ -335,7 +335,7 @@ window.NeoAdminConnectAI=(()=>{
       const selection=selectionEpoch;
       try{
        const browser=auto?await cloud.autonomousScheduleBrowser():await cloud.campaignManagementV82Browser();
-       const module=auto?await import('./autonomous-schedule-admin.mjs?v=stage04-indefinite-v1'):await import('./campaign-management-v82.mjs?v=stage04-server-gate-1-face-id-ux02');
+       const module=auto?await import('./autonomous-schedule-admin.mjs?v=stage04-connection-help-v1'):await import('./campaign-management-v82.mjs?v=stage04-server-gate-1-face-id-ux02');
        if(!current()||selection!==selectionEpoch||select.value!==choice.id)return;
        const mount=auto?module.mountAutonomousScheduleAdmin:module.mountCampaignManagement;
        const active=()=>current()&&selection===selectionEpoch&&select.value===choice.id;
