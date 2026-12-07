@@ -1,0 +1,16 @@
+name: Connection center mobile navigation QA
+on:
+  push:
+    branches: [homologacao/connect-ai-connection-center-20261206]
+permissions:
+  contents: read
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --check dist/admin/admin-connect-ai.js && node --test tests/connect-ai-connection-center.test.mjs tests/autonomous-future-scope.test.mjs tests/autonomous-future-wizard.test.mjs tests/autonomous-period-presets.test.mjs
