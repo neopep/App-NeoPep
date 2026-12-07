@@ -277,14 +277,14 @@ window.NeoAdminConnectAI=(()=>{
       const selection=selectionEpoch;
       try{
        const browser=auto?await cloud.autonomousScheduleBrowser():await cloud.campaignManagementV82Browser();
-       const module=auto?await import('./autonomous-schedule-admin.mjs?v=stage04-utc-1-face-id-ux02-final'):await import('./campaign-management-v82.mjs?v=stage04-server-gate-1-face-id-ux02');
+       const module=auto?await import('./autonomous-schedule-admin.mjs?v=stage04-future-scope-v1'):await import('./campaign-management-v82.mjs?v=stage04-server-gate-1-face-id-ux02');
        if(!current()||selection!==selectionEpoch||select.value!==choice.id)return;
        const mount=auto?module.mountAutonomousScheduleAdmin:module.mountCampaignManagement;
        const active=()=>current()&&selection===selectionEpoch&&select.value===choice.id;
        const biometric=typeof cloud.stage04Biometric==='function'
         ?await cloud.stage04Biometric(choice.id,auto?'autonomous_grant':'management_confirmation',active).catch(()=>null):null;
        if(!active())return;
-       dispose=mount(controls,{...browser,biometric,enabled:browser.enabled&&(auto?choice.autonomous===true:true),connectionId:choice.id,allowApp:choice.app});
+       dispose=mount(controls,{...browser,biometric,enabled:browser.enabled&&(auto?choice.autonomous===true:true),connectionId:choice.id,allowApp:choice.app,allowFutureCampaigns:auto});
       }catch{if(current())status.textContent='Não foi possível carregar a modalidade.';}
      };
      if(eligible.length===1){select.value=eligible[0].id;void select.onchange();}
