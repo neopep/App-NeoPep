@@ -93,14 +93,14 @@ window.NeoAdminConnectAI=(()=>{
   const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
   const action=(label,fn)=>{const b=node('button',label);b.type='button';b.className='secondary';b.onclick=fn;return b;};
   const mainTitle=dialog.querySelector('#neoConnectAITitle');
-  const reload=action('Atualizar conexões',()=>void refresh());reload.hidden=true;details.append(reload);
+  const reload=action('Atualizar conexões',()=>void refresh());reload.hidden=true;reload.dataset.connectionReload='true';details.append(reload);
   const add=action('＋ Adicionar conexão',()=>dialog.querySelector('[data-ai-module-card="install"]')?.click());add.className='primary';
   const search=node('input');search.type='search';search.placeholder='Buscar por nome, plataforma ou final do ID';search.setAttribute('aria-label','Buscar conexão');
   const filter=node('select');filter.setAttribute('aria-label','Situação da conexão');
   for(const [v,label] of [['active','Vigentes'],['all','Todas'],['inactive','Inativas']]){const o=node('option',label);o.value=v;filter.append(o);}filter.value='active';
   const toolbar=node('div');toolbar.className='neo-ai-connection-toolbar';toolbar.append(search,filter,add);list.before(toolbar);
   const detail=node('section');detail.hidden=true;detail.className='neo-ai-connection-detail';list.after(detail);
-  let rows=[],options=new Map(),selected=null,epoch=0,selection=0,dispose=null,busy=false;
+  let rows=[],options=new Map(),selected=null,epoch=0,selection=0,dispose=null,busy=false,account=null;
   const live=()=>details.isConnected&&details.open;
   const state=row=>row.revoked_at?'Revogada':Date.parse(row.expires_at)>Date.now()?'Ativa':'Expirada';
   const scopeLabels=[['campaigns:read','Consultar campanhas'],['campaigns:drafts','Criar e editar rascunhos'],['campaigns:media','Transferir mídias'],['campaigns:app-drafts','Campanhas App e duplicação'],['campaigns:manage','Gerenciar campanhas'],['campaigns:publish','Publicar e agendar'],['connect:control','Controlar Connect Windows']];
@@ -133,7 +133,7 @@ window.NeoAdminConnectAI=(()=>{
   }
   search.oninput=filter.onchange=render;
   async function openConnection(id){
-   const row=rows.find(r=>r.id===id);if(!row||!live())return;
+   const row=rows.find(r=>r.id===id);if(!row||!live()||account!==cloud.user?.id)return;
    reset();selected=id;toolbar.hidden=true;list.hidden=true;detail.hidden=false;mainTitle.textContent='Gerenciar conexão';
    detail.append(action('‹ Minhas conexões',back),identity(row,true));
    const nav=node('nav');nav.className='neo-ai-connection-nav';nav.setAttribute('aria-label','Gerenciar conexão');
@@ -146,7 +146,7 @@ window.NeoAdminConnectAI=(()=>{
    const parent=selection;
    async function section(key){
     localDispose?.();localDispose=null;const version=++tabEpoch;body.replaceChildren();const target=node('div');body.append(target);
-    const active=()=>live()&&selected===id&&selection===parent&&version===tabEpoch&&target.isConnected;
+    const active=()=>live()&&selected===id&&selection===parent&&version===tabEpoch&&target.isConnected&&account===cloud.user?.id;
     for(const [k,b] of controls)b.setAttribute('aria-pressed',String(k===key));
     const tab=tabs.find(t=>t[0]===key);const h=node('h3');h.append(helpLabel(tab[1],tab[2]));target.append(h);
     if(key==='overview'){target.append(node('p','Gerencie somente esta conexão. Escolha um dos módulos acima. O nome e os dados do cliente ainda dependem de identificação confirmada.'));
@@ -188,21 +188,23 @@ window.NeoAdminConnectAI=(()=>{
    if(busy||!live())return;busy=true;const token=++epoch;const current=()=>live()&&epoch===token;
    status.textContent='Consultando conexões…';
    try{
+    if(revokeId&&account!==cloud.user?.id)throw Error('account_changed');
+    const owner=cloud.user?.id;if(!owner)throw Error('account_required');
     if(revokeId){if(!rows.some(r=>r.id===revokeId)||selected!==revokeId)throw Error('selection_changed');if(!await cloud.connectAIConnections('revoke',revokeId))throw Error('revoke_failed');}
     const next=await cloud.connectAIConnections('list');if(!current())return;
     if(!Array.isArray(next)||next.some(r=>!r||typeof r.id!=='string')||new Set(next.map(r=>r.id)).size!==next.length)throw Error('connections_invalid');
-    rows=next;options=new Map();
+    if(owner!==cloud.user?.id)throw Error('account_changed');account=owner;rows=next;options=new Map();
     const candidates=rows.filter(r=>state(r)==='Ativa'&&r.scopes?.includes('campaigns:publish'));
     try{if(candidates.length&&await cloud.verifyConnectAISchedulingAdmin()){
      const pages=await Promise.all(Array.from({length:Math.ceil(candidates.length/50)},(_,i)=>cloud.connectAISchedulingOptions(candidates.slice(i*50,i*50+50).map(r=>r.id))));
      if(!current())return;const ids=new Set(candidates.map(r=>r.id)),all=pages.flatMap(p=>p?.options||[]);
      if(pages.every(p=>p?.state==='ok'&&Array.isArray(p.options))&&all.length===ids.size&&new Set(all.map(o=>o.id)).size===ids.size&&all.every(o=>ids.has(o.id)))options=new Map(all.map(o=>[o.id,o]));
     }}catch{}
-    if(!current())return;status.textContent=rows.length+' conexões registradas. Escolha uma para gerenciar.';back();
+    if(!current())return;if(owner!==cloud.user?.id)throw Error('account_changed');status.textContent=rows.length+' conexões registradas. Escolha uma para gerenciar.';back();
    }catch{if(current()){status.textContent='Não foi possível atualizar conexões. Nenhuma nova alteração será iniciada.';rows=[];options=new Map();back();}}
    finally{busy=false;if(live()&&token!==epoch)void refresh();}
   }
-  details.addEventListener('toggle',()=>{if(details.open)void refresh();else{epoch++;reset();selected=null;rows=[];options.clear();list.replaceChildren();detail.hidden=true;toolbar.hidden=false;list.hidden=false;}});
+  details.addEventListener('toggle',()=>{if(details.open)void refresh();else{epoch++;reset();selected=null;rows=[];account=null;options.clear();list.replaceChildren();detail.hidden=true;toolbar.hidden=false;list.hidden=false;}});
  }
  function mountScheduling(dialog,cloud){
   const assisted=dialog.querySelector('[data-connect-ai-assisted]');
@@ -534,7 +536,7 @@ window.NeoAdminConnectAI=(()=>{
     for(const other of dialog.querySelectorAll('.neo-ai-module')){other.open=false;other.hidden=true;}
     returnCard=card;home.hidden=true;back.hidden=false;formBack.hidden=true;panel.hidden=false;panel.open=true;dialog.scrollTop=0;heading.focus();
     mainTitle.textContent=title;
-    const reload=['assisted','autonomous','management','connections'].includes(key)?panel.querySelector('button'):null;
+    const reload=key==='connections'?panel.querySelector('[data-connection-reload]'):['assisted','autonomous','management'].includes(key)?panel.querySelector('button'):null;
     if(reload)reload.hidden=true;
    refresh.hidden=!reload;refresh.onclick=reload?()=>reload.click():null;
    };
