@@ -8,7 +8,7 @@ const a='return {mount};';assert.equal(source.split(a).length,2);
 const code=source.replace(a,'return {mount,mountConnections,connectionPlatform,helpLabel};');
 const fixtures=[{id:'11111111-1111-4111-8111-111111111111',client_id:'https://chatgpt.com/oauth/client.json',label:'Principal',scopes:['campaigns:read','campaigns:publish'],expires_at:'2099-01-01T00:00:00Z'},{id:'22222222-2222-4222-8222-222222222222',client_id:'https://chatgpt.com/oauth/codex/client.json',label:'Desenvolvimento',scopes:['campaigns:read'],expires_at:'2099-01-01T00:00:00Z'},{id:'33333333-3333-4333-8333-333333333333',client_id:'unknown',label:'Claude (apelido não comprovado)',scopes:['campaigns:read'],expires_at:'2099-01-01T00:00:00Z',revoked_at:'2026-12-01T00:00:00Z'}];
 const pause=()=>new Promise(resolve=>setImmediate(resolve));
-async function setup(t,withProfile=false){
+async function setup(t,withProfile=false,loaders){
  const {document,window}=parseHTML('<html><body><dialog open><h2 id="neoConnectAITitle"></h2><details open data-connect-ai-connections><summary>Minhas conexões</summary><p role="status"></p><ul></ul></details></dialog></body></html>');
  // linkedom exposes select.value as getter-only; model the browser's native selection setter.
  const proto=Object.getPrototypeOf(document.createElement('select')),descriptor=Object.getOwnPropertyDescriptor(proto,'value');
@@ -19,8 +19,8 @@ async function setup(t,withProfile=false){
  const api=window.NeoAdminConnectAI,requests=[];
  const cloud={connectAIAvailable:true,user:{id:'owner',email:'fixture@example.test'},connectAIConnections:async(action,id)=>{requests.push([action,id]);return action==='list'?fixtures.map(x=>({...x})):true;},verifyConnectAISchedulingAdmin:async()=>true,connectAISchedulingOptions:async ids=>({state:'ok',options:ids.map(id=>({id,state:'eligible',autonomous:true}))})};
  if(withProfile)cloud.connectAIConnectionProfile=async(action,id,p)=>{requests.push(['profile:'+action,id,p]);return action==='list'?{contract:'connection_display_profile_v1',profiles:[{connection_id:fixtures[0].id,display_name:'Meu GPT',account_alias:'Pessoal',device_alias:'iPhone',revision:1}]}:{contract:'connection_display_profile_v1',profile:{connection_id:id,...p,revision:p.revision+1}};};
- api.mountConnections(root,cloud);panel.dispatchEvent(new window.Event('toggle'));await pause();await pause();
- const click=(label,within=root)=>[...within.querySelectorAll('button')].find(b=>b.textContent===label)?.onclick();
+ api.mountConnections(root,cloud,loaders);panel.dispatchEvent(new window.Event('toggle'));await pause();await pause();
+ const click=(label,within=root)=>[...within.querySelectorAll('button')].find(b=>b.textContent===label||b.getAttribute('aria-label')===label)?.onclick();
  const cards=()=>[...panel.querySelector('ul').children];
  return {root,panel,api,cloud,requests,click,cards,window};
 }
@@ -47,3 +47,18 @@ test('inactive filters and owner change never revoke the wrong connection',async
 });
 
 test('profile aliases are labeled as user supplied; editing one profile never changes provider or scope',async t=>{const s=await setup(t,true);assert.match(s.cards()[0].textContent,/Meu GPT/);assert.match(s.cards()[0].textContent,/Pessoal · informada por você/);assert.match(s.cards()[0].textContent,/iPhone · informado por você/);s.click('Gerenciar conexão',s.cards()[0]);await pause();s.click('Editar identificação');const d=s.panel.querySelector('.neo-ai-connection-detail');d.querySelector('input[aria-label="Nome da conexão"]').value='Meu GPT 2';await s.click('Salvar identificação');await pause();assert.match(d.textContent,/Meu GPT 2/);const calls=s.requests.filter(x=>x[0]==='profile:save');assert.equal(calls.length,1);assert.equal(calls[0][1],fixtures[0].id);assert.deepEqual(Object.keys(calls[0][2]).sort(),['account_alias','device_alias','display_name','revision']);assert.match(d.textContent,/ChatGPT/);});
+
+test('modules use the selected ID and stale async mounts are discarded',async t=>{
+ const mounted=[],disposed=[];
+ const f=(kind)=>(root,opts)=>{mounted.push([kind,opts.connectionId]);root.textContent=kind;return ()=>disposed.push([kind,opts.connectionId]);};
+ let resolveAuto;
+ const delayed=new Promise(resolve=>{resolveAuto=resolve;});
+ const s=await setup(t,false,{devices:async()=>({mountSchedulingDevices:f('devices')}),assisted:async()=>({mountAssistedScheduleAdmin:f('assisted')}),autonomous:()=>delayed,management:async()=>({mountCampaignManagement:f('management')})});
+ Object.assign(s.cloud,{schedulingDevicesBrowser:async()=>({}),autonomousScheduleBrowser:async()=>({enabled:true}),assistedScheduleBrowser:async()=>({enabled:true}),campaignManagementV82Browser:async()=>({enabled:true}),stage04Biometric:async()=>null});
+ s.click('Gerenciar conexão',s.cards()[0]);await pause();s.click('Autorizações');await pause();await pause();
+ s.click('‹ Minhas conexões');s.click('Gerenciar conexão',s.cards()[1]);await pause();s.click('Dispositivos');await pause();await pause();
+ resolveAuto({mountAutonomousScheduleAdmin:f('autonomous')});await pause();await pause();
+ assert.deepEqual(mounted,[['devices',fixtures[1].id]]);
+ s.click('Operações');await pause();await pause();assert.deepEqual(mounted.at(-1),['management',fixtures[1].id]);
+ s.click('‹ Minhas conexões');assert.deepEqual(disposed,[['management',fixtures[1].id]]);
+});
