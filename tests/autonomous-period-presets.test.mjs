@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {autonomousPeriodPreset,autonomousOccurrencePresets,buildAutonomousTerms} from '../dist/admin/autonomous-schedule-admin.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {autonomousPeriodPreset,autonomousOccurrencePresets,buildAutonomousTerms,indefiniteDurationCapability,matchesFutureScopeReceipt} from '../dist/admin/autonomous-schedule-admin.mjs';
 const now=Date.parse('2026-12-07T01:24:59.999Z');
 const base={channel:'whatsapp',campaigns:['11111111-1111-4111-8111-111111111111'],targets:['22222222-2222-4222-8222-222222222222:120000000000@g.us'],max:1,now};
 test('presets use Brasília whole minutes, cross midnight/month and preserve seven-day server bound',()=>{
@@ -13,4 +13,13 @@ test('invalid duration cannot create perpetual grant; quota is total, remains bo
  for(const bad of [0,1,169,Infinity,'indefinite',null])assert.throws(()=>autonomousPeriodPreset(bad,now),/invalid_period_preset/);
  assert.deepEqual(autonomousOccurrencePresets,[1,10,30,60]);
  for(const max of autonomousOccurrencePresets)assert.equal(buildAutonomousTerms({...base,...autonomousPeriodPreset(24,now),max}).max,max);
+});
+
+test('indefinite is explicit and bounded, never a magic date or unlimited quota',()=>{
+ const x={...base,...autonomousPeriodPreset(24,now),indefinite:true,allowIndefinite:true};
+ const terms=buildAutonomousTerms(x);assert.equal(terms.until,'infinity');assert.equal(terms.duration_mode,'until_revoked');assert.equal(terms.max,1);
+ assert.throws(()=>buildAutonomousTerms({...x,allowIndefinite:false}),/invalid_scope/);assert.throws(()=>buildAutonomousTerms({...x,max:61}),/invalid_scope/);
+ assert.equal(indefiniteDurationCapability({contract:'future_campaigns_v1',indefinite_duration:true}),true);
+ assert.equal(indefiniteDurationCapability({indefinite_duration:true}),false);assert.equal(indefiniteDurationCapability({contract:'future_campaigns_v1',indefinite_duration:'true'}),false);
+ assert.equal(matchesFutureScopeReceipt(terms,{...terms,max:60}),false);assert.equal(matchesFutureScopeReceipt(terms,terms),true);
 });
