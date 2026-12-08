@@ -249,7 +249,7 @@ const api={configured,connectTestEnabled:connectEnabled,
   const version=identityVersion,account=user?.id;
   const {session}=ok(await need().auth.getSession());
   if(version!==identityVersion||session?.user?.id!==account||!session?.access_token)throw Error('Entre novamente no NeoPep.');
-  const response=await fetch('https://connect.neopep.com.br/session/recover',{method:'POST',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(30000),headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({connectionId:id})});
+  const response=await fetch('https://connect.neopep.com.br/session/recover',{method:'POST',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(30000),headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({connectionId:id})});
   if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');
   const receipt=await response.json().catch(()=>null);
   if(!response.ok||receipt?.state!=='renewed'||receipt.connectionId!==id)throw Error('Não foi possível renovar esta sessão. Confira o vínculo do dispositivo.');
