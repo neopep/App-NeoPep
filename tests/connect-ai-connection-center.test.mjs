@@ -75,3 +75,21 @@ test('explicit operational filter separates unavailable sessions without hiding 
  const d=s.panel.querySelector('.neo-ai-connection-detail');assert.match(d.textContent,/validade OAuth e a sessão dedicada são independentes/);assert.match(d.textContent,/não são transferidos automaticamente/);
  assert.equal(s.requests.filter(([a])=>a==='revoke').length,0);
 });
+
+test('browser profile continuity differentiates session and stored permissions, rejects incomplete or foreign rows',async t=>{
+ const s=await setup(t,true);
+ const diagnostic=fixtures.map((f,i)=>({connection_id:f.id,oauth_state:i===2?'revoked':'valid',session_state:i===0?'renewal_needed':i===1?'access_valid':'inactive',stored_autonomous_grants:i===0?1:0,pending_stored_tickets:i===0?6:0}));
+ let rows=diagnostic;
+ const original=s.cloud.connectAIConnectionProfile;
+ s.cloud.connectAIConnectionProfile=async(...args)=>({...await original(...args),continuity_contract:'connection_continuity_v1',continuity:rows});
+ s.click('Atualizar conexões');await pause();await pause();
+ assert.match(s.cards()[0].textContent,/Precisa de renovação/);
+ assert.match(s.cards()[0].textContent,/Autorizações autônomas registradas1/);
+ assert.match(s.cards()[0].textContent,/Tickets armazenados sem publicação6/);
+ assert.match(s.cards()[1].textContent,/Acesso válido/);
+ const filter=s.panel.querySelector('select');filter.value='ready';filter.onchange();assert.equal(s.cards().length,1);
+ filter.value='active';filter.onchange();
+ rows=[...diagnostic.slice(0,2),{...diagnostic[2],connection_id:'foreign'}];
+ s.click('Atualizar conexões');await pause();await pause();assert.doesNotMatch(s.cards()[0].textContent,/Tickets armazenados sem publicação/);
+ assert.equal(s.requests.filter(([a])=>a==='revoke').length,0);
+});

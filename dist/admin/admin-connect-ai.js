@@ -158,10 +158,12 @@ window.NeoAdminConnectAI=(()=>{
   for(const [v,label] of [['active','OAuth vigente'],['ready','Operacionais'],['attention','Precisam de atenção'],['all','Todas'],['inactive','Inativas']]){const o=node('option',label);o.value=v;filter.append(o);}filter.value='active';
   const toolbar=node('div');toolbar.className='neo-ai-connection-toolbar';toolbar.append(search,filter,add);list.before(toolbar);
   const detail=node('section');detail.hidden=true;detail.className='neo-ai-connection-detail';list.after(detail);
-  let rows=[],options=new Map(),profiles=new Map(),profileReady=false,selected=null,epoch=0,selection=0,dispose=null,busy=false,account=null,pendingNavigation=null;
+  let rows=[],options=new Map(),profiles=new Map(),continuity=new Map(),profileReady=false,selected=null,epoch=0,selection=0,dispose=null,busy=false,account=null,pendingNavigation=null;
   const live=()=>details.isConnected&&details.open&&dialog.hasAttribute('open');
   const state=row=>row.revoked_at?'Revogada':Date.parse(row.expires_at)>Date.now()?'Ativa':'Expirada';
-  const operational=row=>state(row)==='Ativa'&&(!row.scopes?.includes('campaigns:publish')||options.get(row.id)?.state==='eligible');
+  const sessionLabels={inactive:'Inativa',unavailable:'Indisponível',legacy_access_valid:'Acesso temporário válido',rotation_unconfirmed:'Renovação não confirmada',renewal_needed:'Precisa de renovação',access_valid:'Acesso válido'};
+  const usableSession=row=>!continuity.has(row.id)||['access_valid','legacy_access_valid'].includes(continuity.get(row.id).session_state);
+  const operational=row=>state(row)==='Ativa'&&usableSession(row)&&(!row.scopes?.includes('campaigns:publish')||options.get(row.id)?.state==='eligible');
   const attention=row=>state(row)==='Ativa'&&!operational(row);
   const scopeLabels=[['campaigns:read','Consultar campanhas'],['campaigns:drafts','Criar e editar rascunhos'],['campaigns:media','Transferir mídias'],['campaigns:app-drafts','Campanhas App e duplicação'],['campaigns:manage','Gerenciar campanhas'],['campaigns:publish','Publicar e agendar'],['connect:control','Controlar Connect Windows']];
   const name=row=>String(profiles.get(row.id)?.display_name||row.label||connectionPlatform(row).name);
@@ -180,6 +182,8 @@ window.NeoAdminConnectAI=(()=>{
    fact('Dispositivo do cliente','device',profile?.device_alias?profile.device_alias+' · informado por você':'Não informado pelo cliente');
    const o=options.get(row.id);
    fact('Sessão de agendamento','devices',!row.scopes?.includes('campaigns:publish')?'Sem permissão de publicação':o?.state==='eligible'?'Elegível neste aparelho':o?.state==='browser_unlinked'?'Este aparelho não vinculado':o?.state==='dedicated_unavailable'?'Sessão dedicada indisponível':o?.state==='disabled'?'Modalidade desabilitada':'Não confirmado');
+   const continuityRow=continuity.get(row.id);
+   if(continuityRow){fact('Sessão dedicada','devices',sessionLabels[continuityRow.session_state]);fact('Autorizações autônomas registradas','authorization',String(continuityRow.stored_autonomous_grants));fact('Tickets armazenados sem publicação','operations',String(continuityRow.pending_stored_tickets));}
    if(full){fact('Identificação','name',row.id.slice(-8));fact('Validade OAuth','status',new Date(row.expires_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}));}
    return card;
   };
@@ -211,7 +215,7 @@ window.NeoAdminConnectAI=(()=>{
     for(const [k,b] of controls)b.setAttribute('aria-pressed',String(k===key));
     const tab=tabs.find(t=>t[0]===key);const h=node('h3');h.append(helpLabel(tab[1],tab[2]));target.append(h);
     if(key==='overview'){target.append(node('p','Gerencie somente esta conexão. Os apelidos da conta e do aparelho não comprovam a identidade OAuth.'));
-     if(attention(row)){const warning=node('div');warning.className='neo-ux-card';warning.append(node('strong','Conexão requer atenção'),node('p',options.get(id)?.state==='dedicated_unavailable'?'A validade OAuth e a sessão dedicada são independentes. A autorização permanente pode continuar registrada, mas não pode ser usada enquanto a sessão estiver indisponível.':'Confira a elegibilidade e o vínculo deste aparelho antes de autorizar novas operações.'),node('p','Não revogue nem crie outra conexão apenas para tentar recuperar permissões. Autorizações e arquivos não são transferidos automaticamente.'),action('Ver dispositivos',()=>void section('devices')));target.append(warning);}
+     if(attention(row)){const warning=node('div');warning.className='neo-ux-card';warning.append(node('strong','Conexão requer atenção'),node('p',(options.get(id)?.state==='dedicated_unavailable'||continuity.get(id)?.session_state==='renewal_needed'||continuity.get(id)?.session_state==='rotation_unconfirmed')?'A validade OAuth e a sessão dedicada são independentes. A autorização permanente pode continuar registrada, mas não pode ser usada enquanto a sessão estiver indisponível.':'Confira a elegibilidade e o vínculo deste aparelho antes de autorizar novas operações.'),node('p','Não revogue nem crie outra conexão apenas para tentar recuperar permissões. Autorizações e arquivos não são transferidos automaticamente.'),action('Ver dispositivos',()=>void section('devices')));target.append(warning);}
      if(profileReady&&state(row)==='Ativa'){
       const p=profiles.get(id),editor=node('div');editor.className='neo-ux-card';editor.hidden=true;const message=node('p');message.setAttribute('role','status');
       const inputs=[['Nome da conexão','name',p?.display_name||name(row),80],['Conta externa (apelido ou e-mail)','account',p?.account_alias||'',120],['Dispositivo do cliente','device',p?.device_alias||'',80]].map(([label,key,value,max])=>{
@@ -271,10 +275,11 @@ window.NeoAdminConnectAI=(()=>{
     if(revokeId){if(!rows.some(r=>r.id===revokeId)||selected!==revokeId)throw Error('selection_changed');if(!await cloud.connectAIConnections('revoke',revokeId))throw Error('revoke_failed');}
     const next=await cloud.connectAIConnections('list');if(!current())return;
     if(!Array.isArray(next)||next.some(r=>!r||typeof r.id!=='string')||new Set(next.map(r=>r.id)).size!==next.length)throw Error('connections_invalid');
-    if(owner!==cloud.user?.id)throw Error('account_changed');account=owner;rows=next;options=new Map();profiles=new Map();profileReady=false;
+    if(owner!==cloud.user?.id)throw Error('account_changed');account=owner;rows=next;options=new Map();profiles=new Map();continuity=new Map();profileReady=false;
     if(typeof cloud.connectAIConnectionProfile==='function'){
      try{const p=await cloud.connectAIConnectionProfile('list');if(!current()||owner!==cloud.user?.id)return;
       const ids=new Set(rows.map(r=>r.id));if(p?.contract==='connection_display_profile_v1'&&Array.isArray(p.profiles)&&p.profiles.every(x=>ids.has(x.connection_id)&&typeof x.display_name==='string'&&Number.isInteger(x.revision))&&new Set(p.profiles.map(x=>x.connection_id)).size===p.profiles.length){profiles=new Map(p.profiles.map(x=>[x.connection_id,x]));profileReady=true;}
+      if(p?.continuity_contract==='connection_continuity_v1'&&Array.isArray(p.continuity)&&p.continuity.length===ids.size&&new Set(p.continuity.map(x=>x?.connection_id)).size===ids.size&&p.continuity.every(x=>x&&ids.has(x.connection_id)&&['valid','expired','revoked'].includes(x.oauth_state)&&Object.hasOwn(sessionLabels,x.session_state)&&Number.isSafeInteger(x.stored_autonomous_grants)&&x.stored_autonomous_grants>=0&&Number.isSafeInteger(x.pending_stored_tickets)&&x.pending_stored_tickets>=0))continuity=new Map(p.continuity.map(x=>[x.connection_id,x]));
      }catch{/* Older server: retain verified identity and existing controls. */}
     }
     const candidates=rows.filter(r=>state(r)==='Ativa'&&r.scopes?.includes('campaigns:publish'));
@@ -284,10 +289,10 @@ window.NeoAdminConnectAI=(()=>{
      if(pages.every(p=>p?.state==='ok'&&Array.isArray(p.options))&&all.length===ids.size&&new Set(all.map(o=>o.id)).size===ids.size&&all.every(o=>ids.has(o.id)))options=new Map(all.map(o=>[o.id,o]));
     }}catch{}
     if(!current())return;if(owner!==cloud.user?.id)throw Error('account_changed');status.textContent=rows.filter(operational).length+' operacionais · '+rows.filter(attention).length+' precisam de atenção · '+rows.filter(r=>state(r)!=='Ativa').length+' inativas. As conexões e autorizações permanecem independentes.';back();const notice=pendingNavigation;pendingNavigation=null;if(notice?.owner===account&&rows.some(r=>r.id===notice.connectionId&&state(r)==='Ativa'))await openConnection(notice.connectionId,notice);
-   }catch{if(current()){status.textContent='Não foi possível atualizar conexões. Nenhuma nova alteração será iniciada.';rows=[];options=new Map();back();}}
+   }catch{if(current()){status.textContent='Não foi possível atualizar conexões. Nenhuma nova alteração será iniciada.';rows=[];options=new Map();continuity=new Map();back();}}
    finally{busy=false;if(live()&&token!==epoch)void refresh();}
   }
-  details.addEventListener('toggle',()=>{if(details.open){if(!selected)void refresh();}else{pendingNavigation=null;epoch++;reset();selected=null;rows=[];account=null;options.clear();profiles.clear();profileReady=false;list.replaceChildren();detail.hidden=true;toolbar.hidden=false;list.hidden=false;}});
+  details.addEventListener('toggle',()=>{if(details.open){if(!selected)void refresh();}else{pendingNavigation=null;epoch++;reset();selected=null;rows=[];account=null;options.clear();profiles.clear();continuity.clear();profileReady=false;list.replaceChildren();detail.hidden=true;toolbar.hidden=false;list.hidden=false;}});
   return {openPending(notice){if(!live()||notice?.owner!==cloud.user?.id||![notice.connectionId,notice.grantId,notice.requestId].every(notificationId))return;pendingNavigation=notice;void refresh();}};
  }
  function mountScheduling(dialog,cloud){
