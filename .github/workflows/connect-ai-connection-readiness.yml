@@ -14,4 +14,5 @@ jobs:
           persist-credentials: false
       - run: npm ci --ignore-scripts
       - run: node --check dist/admin/admin-connect-ai.js
-      - run: node --test tests/connect-ai-connections-organized.test.cjs
+      - run: node --check dist/admin/campaign-management-v82.mjs
+      - run: node --test tests/connect-ai-connections-organized.test.cjs tests/connect-ai-batch-review-ui.test.cjs
