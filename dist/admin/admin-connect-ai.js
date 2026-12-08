@@ -88,9 +88,26 @@ window.NeoAdminConnectAI=(()=>{
  }
  // Read-only notification inbox. No grant creation, arming or confirmation occurs here.
  const notificationId=x=>typeof x==='string'&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
- async function collectPendingAssisted(cloud){
+ // One active request, no hidden-screen reads, and bounded retry after failures.
+ function createNoticePoll({active,visible,refresh,delay=(fn,ms)=>setTimeout(fn,ms),cancel=id=>clearTimeout(id),interval=120000,maxInterval=480000}){
+  let timer=null,busy=false,stopped=false,failures=0;
+  const clear=()=>{if(timer!==null){cancel(timer);timer=null;}};
+  const stop=()=>{stopped=true;clear();};
+  const schedule=()=>{clear();if(stopped||!active()){stop();return;}if(!visible())return;timer=delay(()=>{timer=null;void tick();},Math.min(maxInterval,interval*2**failures));};
+  async function tick(){
+   clear();
+   if(stopped||!active()){stop();return;}
+   if(!visible()||busy)return;
+   busy=true;
+   try{await refresh(()=>!stopped&&active()&&visible());failures=0;}
+   catch{failures=Math.min(8,failures+1);}
+   finally{busy=false;schedule();}
+  }
+  return {start:()=>void tick(),visibilityChanged(){if(!active()){stop();return;}if(!visible()){clear();return;}if(!busy&&timer===null)schedule();},stop};
+ }
+ async function collectPendingAssisted(cloud,visible=()=>true){
   const owner=cloud?.user?.id;
-  const current=()=>Boolean(owner&&cloud.user?.id===owner);
+  const current=()=>Boolean(visible()&&owner&&cloud.user?.id===owner);
   if(!current()||!cloud.connectAIAvailable||!await cloud.verifyConnectAISchedulingAdmin()||!current())return [];
   const rows=(await cloud.connectAIConnections('list')).filter(r=>notificationId(r.id)&&!r.revoked_at&&Date.parse(r.expires_at)>Date.now()&&r.scopes?.includes('campaigns:publish'));
   if(!current()||!rows.length)return [];
@@ -629,9 +646,16 @@ window.NeoAdminConnectAI=(()=>{
   // Notifications inside the Campaigns administration screen. No background push in this candidate.
   if(localEnvironment==='production'&&connectionCenter){
    const inbox=document.createElement('section');inbox.className='neo-ux-card';inbox.hidden=true;inbox.setAttribute('aria-live','polite');inbox.setAttribute('aria-label','Autorizações pendentes da IA');trigger.before(inbox);
-   let busy=false,timer=null;
-   const refreshInbox=async()=>{if(!root.isConnected){clearInterval(timer);return;}if(busy||document.hidden)return;busy=true;const owner=window.NeoCloud?.user?.id;try{const pending=await collectPendingAssisted(window.NeoCloud);if(!root.isConnected||window.NeoCloud?.user?.id!==owner){inbox.replaceChildren();inbox.hidden=true;return;}inbox.replaceChildren();inbox.hidden=!pending.length;for(const notice of pending){const button=document.createElement('button');button.type='button';button.className='primary';button.textContent='Autorizar agendamento · '+notice.title;button.onclick=()=>{if(window.NeoCloud?.user?.id!==notice.owner)return;if(!dialog.open)dialog.showModal();grid.querySelector('[data-ai-module-card="connections"]')?.click();connectionCenter.openPending(notice);};inbox.append(button);}}catch{inbox.replaceChildren();inbox.hidden=true;}finally{busy=false;}};
-   timer=setInterval(()=>void refreshInbox(),30000);void refreshInbox();
+   const refreshInbox=async(current)=>{const owner=window.NeoCloud?.user?.id;
+    try{const pending=await collectPendingAssisted(window.NeoCloud,current);if(!current()||window.NeoCloud?.user?.id!==owner){inbox.replaceChildren();inbox.hidden=true;return;}inbox.replaceChildren();inbox.hidden=!pending.length;for(const notice of pending){const button=document.createElement('button');button.type='button';button.className='primary';button.textContent='Autorizar agendamento · '+notice.title;button.onclick=()=>{if(window.NeoCloud?.user?.id!==notice.owner)return;if(!dialog.open)dialog.showModal();grid.querySelector('[data-ai-module-card="connections"]')?.click();connectionCenter.openPending(notice);};inbox.append(button);}}
+    catch(e){inbox.replaceChildren();inbox.hidden=true;throw e;}
+   };
+   const poll=createNoticePoll({active:()=>root.isConnected,visible:()=>!document.hidden,refresh:refreshInbox});
+   const changed=()=>{if(!root.isConnected){disposePoll();return;}if(document.hidden){inbox.replaceChildren();inbox.hidden=true;}poll.visibilityChanged();};
+   const disposePoll=()=>{poll.stop();document.removeEventListener('visibilitychange',changed);removal.disconnect();};
+   const removal=new MutationObserver(()=>{if(!root.isConnected)disposePoll();});
+   removal.observe(document.documentElement,{childList:true,subtree:true});
+   document.addEventListener('visibilitychange',changed);poll.start();
   }
  }
  return {mount};
