@@ -504,8 +504,46 @@ window.NeoAdminConnectAI=(()=>{
     }catch{status.textContent='Não foi possível carregar a verificação de segurança.';}
    });
   }
+  let reuseController, reuseEpoch=0,reuseSelect,reuseButton;
+  if(localEnvironment==='production'&&critical&&current.searchParams.get('connectAiReuse')==='1'&&!approve.disabled&&typeof cloud.prepareConnectAIOAuthReuse==='function'){
+   const area=document.createElement('section');area.className='neo-ux-card';
+   const heading=document.createElement('strong');heading.textContent='Reutilizar uma conexão existente';
+   const explanation=document.createElement('p');explanation.textContent='Preserva as autorizações, arquivos e histórico da conexão escolhida. Após confirmar com Face ID, os tokens de renovação do login anterior dessa conexão deixam de funcionar.';
+   reuseSelect=document.createElement('select');reuseSelect.setAttribute('aria-label','Conexão existente');
+   const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Selecione uma conexão existente';reuseSelect.append(placeholder);
+   reuseButton=document.createElement('button');reuseButton.type='button';reuseButton.disabled=true;reuseButton.textContent='Confirmar com Face ID';
+   const feedback=document.createElement('p');feedback.setAttribute('role','status');
+   area.append(heading,explanation,reuseSelect,reuseButton,feedback);approve.before(area);
+   const owner=cloud.user?.id;
+   const live=epoch=>!closed&&cloud.user?.id===owner&&!!owner&&reuseEpoch===epoch&&Date.now()<Number(expires);
+   void(async()=>{
+    try{const rows=await cloud.connectAIConnections('list');if(!live(0)||!Array.isArray(rows))return;
+     for(const r of rows.filter(r=>!r.revoked_at&&Date.parse(r.expires_at)>Date.now()&&r.client_id===params.get('client_id')&&r.scopes?.join(' ')===scope)){
+      if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(r.id))continue;
+      const opt=document.createElement('option');opt.value=r.id;opt.textContent=(r.label||'Conexão')+' · final '+r.id.slice(-8);reuseSelect.append(opt);
+     }
+     if(reuseSelect.options.length===1)feedback.textContent='Nenhuma conexão existente com as mesmas permissões.';
+    }catch{if(live(0))feedback.textContent='Não foi possível consultar conexões existentes.';}
+   })();
+   reuseSelect.addEventListener('change',async()=>{
+    const epoch=++reuseEpoch;reuseController?.cancel();reuseController=null;reuseButton.disabled=true;
+    approve.disabled=Boolean(reuseSelect.value);if(choice){choice.disabled=Boolean(reuseSelect.value);if(reuseSelect.value&&choice.checked){choice.checked=false;choice.dispatchEvent(new Event('change'));}}
+    if(!reuseSelect.value){feedback.textContent='';return;}
+    feedback.textContent='Preparando confirmação…';
+    try{const prepared=await cloud.prepareConnectAIOAuthReuse(query,proof,expires,reuseSelect.value,()=>live(epoch));
+     if(!live(epoch)){prepared.cancel();return;}reuseController=prepared;reuseButton.disabled=false;feedback.textContent='Confirme com Face ID para reutilizar esta conexão.';
+    }catch{if(live(epoch))feedback.textContent='Não foi possível preparar. Confira o vínculo do dispositivo ou reinicie o consentimento.';}
+   });
+   reuseButton.addEventListener('click',async()=>{
+    if(reuseButton.disabled||!reuseController)return;
+    reuseButton.disabled=true;reuseSelect.disabled=true;approve.disabled=true;
+    const epoch=reuseEpoch;
+    try{const redirect=await reuseController.complete();if(live(epoch))window.location.assign(redirect);}
+    catch{if(live(epoch))feedback.textContent='A confirmação não foi concluída. Reinicie a autorização pelo ChatGPT.';}
+   });
+  }
   approve.addEventListener('click',async()=>{
-   if(approve.disabled)return;
+   if(approve.disabled||reuseSelect?.value)return;
    approve.disabled=true;
    try{
     const args=[query,proof,expires,action];
@@ -518,9 +556,9 @@ window.NeoAdminConnectAI=(()=>{
    }catch{resetChallenge();status.textContent='A autorização falhou ou expirou. Reinicie pelo cliente.';}
   });
   dialog.addEventListener('close',()=>{
-   for(const key of ['connectAiRequest','connectAiCsrf','connectAiExpires'])current.searchParams.delete(key);
+   for(const key of ['connectAiRequest','connectAiCsrf','connectAiExpires','connectAiReuse'])current.searchParams.delete(key);
    window.history.replaceState(window.history.state,'',current.href);
-   closed=true;if(password)password.value='';token='';issued=0;if(widget!==null&&window.turnstile)window.turnstile.remove(widget);
+   closed=true;reuseEpoch++;reuseController?.cancel();if(password)password.value='';token='';issued=0;if(widget!==null&&window.turnstile)window.turnstile.remove(widget);
    panel.hidden=true;
   },{once:true});
   dialog.showModal();

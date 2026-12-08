@@ -255,6 +255,36 @@ const api={configured,connectTestEnabled:connectEnabled,
   if(!response.ok||receipt?.state!=='renewed'||receipt.connectionId!==id)throw Error('Não foi possível renovar esta sessão. Confira o vínculo do dispositivo.');
   return receipt;
  },
+ async prepareConnectAIOAuthReuse(query,proof,expires,id,active){
+  if(!official||!api.connectAIAvailable||connectAIHost()!=='https://connect.neopep.com.br'||!await api.verifyConnectAISchedulingAdmin())throw Error('Operação indisponível.');
+  const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+  const target=new URL('/oauth/authorize',connectAIHost());target.search=query;
+  const params=target.searchParams,scope=params.get('scope'),clientId=params.get('client_id'),until=Number(expires);
+  const parts=scope?.split(' ')||[],order=['campaigns:read','campaigns:drafts','campaigns:media','campaigns:app-drafts','campaigns:manage','campaigns:publish','connect:control'];
+  if(!uuid.test(id)||!scope||!clientId||[...params.keys()].some(k=>params.getAll(k).length!==1)||parts[0]!==order[0]||order.filter(x=>parts.includes(x)).join(' ')!==scope||!parts.some(x=>order.slice(4).includes(x))||((parts.includes(order[2])||parts.includes(order[3]))&&!parts.includes(order[1]))||!/^[A-Za-z0-9_-]{43}$/.test(proof)||!Number.isSafeInteger(until)||until<=Date.now()||until>Date.now()+120000)throw Error('Solicitação inválida.');
+  const {sdk,current,sameSession}=await accountSecurityContext();
+  const live=()=>current()&&active()&&Date.now()<until;
+  const session=ok(await sdk.auth.getSession()).session;
+  if(!live()||!await sameSession(session))throw Error('A sessão mudou.');
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(proof))),b=>b.toString(16).padStart(2,'0')).join('');
+  const arm=ok(await sdk.rpc('neo_connect_ai_oauth_reuse_v1',{p_phase:'arm',p_data:{connection_id:id,client_id:clientId,scope,request_hash:hash,expires_at:new Date(until).toISOString()}}));
+  if(!live()||arm?.state!=='armed'||arm.connection_id!==id||!uuid.test(arm.target_id||''))throw Error('Não foi possível preparar a recuperação.');
+  const biometric=await api.stage04Biometric(id,'oauth_connection_reuse',live);
+  await biometric.prepare(arm.target_id);
+  if(!live()){biometric.cancel();throw Error('A sessão mudou.');}
+  let used=false;
+  return {cancel(){used=true;biometric.cancel();},async complete(){
+   if(used||!live())throw Error('Solicitação expirada.');used=true;
+   const proofId=await biometric.complete();
+   const fresh=ok(await sdk.auth.getSession()).session;
+   if(!uuid.test(proofId)||!live()||!await sameSession(fresh)||!fresh?.access_token)throw Error('A sessão mudou.');
+   const response=await fetch(target,{method:'POST',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(30000),headers:{Authorization:'Bearer '+fresh.access_token,'X-Neo-Consent':'approve_critical','X-Neo-Csrf':proof,'X-Neo-Expires':expires,'X-Neo-Session-Mode':'reuse','Content-Type':'application/json'},body:JSON.stringify({connectionId:id,targetId:arm.target_id,proofId})});
+   if(!response.ok||!live()||!await sameSession(ok(await sdk.auth.getSession()).session))throw Error('Não foi possível reutilizar a conexão.');
+   const {redirect}=await response.json();
+   if(!live())throw Error('A sessão mudou.');
+   return validateConnectAIReturn(target,redirect);
+  }};
+ },
  get connectAIDedicatedAvailable(){return official&&connectAIHost()==='https://connect.neopep.com.br'&&config.connectAiDedicatedConsent===true},
  async approveConnectAI(query,proof,expires,permission='approve',dedicatedPassword,captchaToken){
   if(!api.connectAIAvailable)throw Error('Operação indisponível.');
