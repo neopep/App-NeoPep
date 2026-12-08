@@ -155,7 +155,7 @@ window.NeoAdminConnectAI=(()=>{
   const add=action('＋ Adicionar conexão',()=>dialog.querySelector('[data-ai-module-card="install"]')?.click());add.className='primary';
   const search=node('input');search.type='search';search.placeholder='Buscar por nome, plataforma ou final do ID';search.setAttribute('aria-label','Buscar conexão');
   const filter=node('select');filter.setAttribute('aria-label','Situação da conexão');
-  for(const [v,label] of [['ready','Operacionais'],['attention','Precisam de atenção'],['active','OAuth vigente'],['all','Todas'],['inactive','Inativas']]){const o=node('option',label);o.value=v;filter.append(o);}filter.value='ready';
+  for(const [v,label] of [['active','OAuth vigente'],['ready','Operacionais'],['attention','Precisam de atenção'],['all','Todas'],['inactive','Inativas']]){const o=node('option',label);o.value=v;filter.append(o);}filter.value='active';
   const toolbar=node('div');toolbar.className='neo-ai-connection-toolbar';toolbar.append(search,filter,add);list.before(toolbar);
   const detail=node('section');detail.hidden=true;detail.className='neo-ai-connection-detail';list.after(detail);
   let rows=[],options=new Map(),profiles=new Map(),profileReady=false,selected=null,epoch=0,selection=0,dispose=null,busy=false,account=null,pendingNavigation=null;
