@@ -62,3 +62,15 @@ test('modules use the selected ID and stale async mounts are discarded',async t=
  s.click('Operações');await pause();await pause();assert.deepEqual(mounted.at(-1),['management',fixtures[1].id]);
  s.click('‹ Minhas conexões');assert.deepEqual(disposed,[['management',fixtures[1].id]]);
 });
+
+test('default view separates OAuth-valid but unavailable publication sessions without revoking or merging',async t=>{
+ const s=await setup(t);
+ s.cloud.connectAISchedulingOptions=async ids=>({state:'ok',options:ids.map(id=>({id,state:'dedicated_unavailable'}))});
+ s.click('Atualizar conexões');await pause();await pause();
+ assert.equal(s.cards().length,1);assert.match(s.cards()[0].textContent,/Codex/);
+ const filter=s.panel.querySelector('select');filter.value='attention';filter.onchange();
+ assert.equal(s.cards().length,1);assert.match(s.cards()[0].textContent,/Principal/);assert.match(s.cards()[0].textContent,/OAuth vigente/);
+ s.click('Gerenciar conexão',s.cards()[0]);await pause();
+ const d=s.panel.querySelector('.neo-ai-connection-detail');assert.match(d.textContent,/validade OAuth e a sessão dedicada são independentes/);assert.match(d.textContent,/não são transferidos automaticamente/);
+ assert.equal(s.requests.filter(([a])=>a==='revoke').length,0);
+});
