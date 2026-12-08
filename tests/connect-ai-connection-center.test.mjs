@@ -84,8 +84,8 @@ test('browser profile continuity differentiates session and stored permissions, 
  s.cloud.connectAIConnectionProfile=async(...args)=>({...await original(...args),continuity_contract:'connection_continuity_v1',continuity:rows});
  s.click('Atualizar conexões');await pause();await pause();
  assert.match(s.cards()[0].textContent,/Precisa de renovação/);
- assert.match(s.cards()[0].textContent,/Autorizações autônomas registradas1/);
- assert.match(s.cards()[0].textContent,/Tickets armazenados sem publicação6/);
+ assert.match(s.cards()[0].textContent,/Autorizações autônomas registradas.*1Tickets armazenados/);
+ assert.match(s.cards()[0].textContent,/Tickets armazenados sem publicação.*6Gerenciar conexão/);
  assert.match(s.cards()[1].textContent,/Acesso válido/);
  const filter=s.panel.querySelector('select');filter.value='ready';filter.onchange();assert.equal(s.cards().length,1);
  filter.value='active';filter.onchange();
