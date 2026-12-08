@@ -17,6 +17,70 @@ const impact={
  wa_series_replace:'Revise as datas antigas e as novas. Entregas já iniciadas podem terminar.',
  retry:'Revise o destino e as mensagens autorizadas para esta recuperação.'
 };
+
+const batchActions=new Set(['app_archive','app_delete','app_delete_publication','wa_archive','wa_delete','wa_delete_publication']);
+export function mountManagementBatchReview(container,{rpc,connectionId,enabled}){
+ const root=make('details');root.className='neo-ux-card';root.hidden=true;
+ const summary=make('summary','Revisões coletivas'),refresh=make('button','Atualizar lotes'),notice=make('p'),list=make('div'),preview=make('div');
+ refresh.type='button';notice.setAttribute('role','status');list.className='neo-ux-records';
+ root.append(summary,refresh,notice,list,preview);container.append(root);
+ let disposed=false,busy=false,version=0,items=[];
+ const current=n=>!disposed&&root.isConnected&&version===n;
+ const validItem=p=>p&&uuid.test(p.id)&&Number.isInteger(p.item_count)&&p.item_count>=1&&p.item_count<=50&&
+  Number.isFinite(Date.parse(p.expires_at))&&Array.isArray(p.channels)&&p.channels.length>=1&&p.channels.length<=2&&p.channels.every(c=>['app','whatsapp'].includes(c));
+ function render(){
+  list.replaceChildren();
+  for(const p of items){
+   const row=make('article');row.className='neo-ux-card';
+   row.append(make('strong',p.item_count+' operações · '+p.channels.map(c=>c==='app'?'App':'WhatsApp').join(' + ')),
+    make('p','Validade: '+new Date(p.expires_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})));
+   const button=make('button','Revisar seleção');button.type='button';button.disabled=busy;
+   button.onclick=()=>void review(p);row.append(button);list.append(row);
+  }
+  if(!items.length)list.append(make('p','Nenhum lote vigente.'));
+ }
+ async function load(){
+  if(disposed||!root.isConnected||!enabled||busy||!uuid.test(connectionId)||typeof rpc!=='function')return;
+  const n=++version;busy=true;refresh.disabled=true;preview.replaceChildren();
+  try{
+   const {data,error}=await rpc('neo_campaign_management_batch_inbox_v1',{p_connection:connectionId});
+   if(!current(n))return;
+   if(error||data?.state==='disabled'){root.hidden=true;items=[];list.replaceChildren();return;}
+   if(data?.state!=='ok'||data.execution_available!==false||!Array.isArray(data.items)||data.items.length>30||
+    data.items.some(p=>!validItem(p))||new Set(data.items.map(p=>p.id)).size!==data.items.length)throw Error('invalid_batch_inbox');
+   root.hidden=false;items=data.items;notice.textContent='Confira as operações selecionadas. A execução coletiva ainda não está liberada.';
+  }catch{if(current(n)){root.hidden=true;items=[];list.replaceChildren();}}
+  finally{if(current(n)){busy=false;refresh.disabled=false;if(!root.hidden)render();}}
+ }
+ async function review(p){
+  if(busy||disposed||!root.isConnected||!items.some(x=>x.id===p.id))return;
+  const n=++version;busy=true;refresh.disabled=true;render();preview.replaceChildren();
+  try{
+   const {data,error}=await rpc('neo_campaign_management_batch_review_v1',{p_phase:'review',p_data:{id:p.id}});
+   if(!current(n))return;
+   if(error||data?.state!=='review_only'||data.id!==p.id||!Array.isArray(data.items)||data.items.length!==p.item_count||
+    !/^[a-f0-9]{64}$/.test(data.fingerprint)||!Number.isFinite(Date.parse(data.expires_at))||
+    data.items.some(x=>!x||!uuid.test(x.id)||!['app','whatsapp'].includes(x.channel)||
+      !x.intent||!batchActions.has(x.intent.action)||!uuid.test(x.intent.campaign_id)||
+      (x.channel==='app')!==x.intent.action.startsWith('app_'))||new Set(data.items.map(x=>x.id)).size!==data.items.length)throw Error('invalid_batch_review');
+   const heading=make('h4','Seleção revisada · '+data.items.length+' operações'),entries=make('ol');
+   for(const x of data.items){
+    const item=make('li');item.append(make('strong',labels[x.intent.action]));
+    if(typeof x.intent.expected_title==='string'&&x.intent.expected_title.trim())item.append(make('p',x.intent.expected_title));
+    item.append(make('p','Campanha: '+x.intent.campaign_id));
+    if(uuid.test(x.intent.publication_id||''))item.append(make('p','Publicação: '+x.intent.publication_id));
+    if(Number.isInteger(x.intent.expected_revision))item.append(make('p','Revisão: '+x.intent.expected_revision));
+    entries.append(item);
+   }
+   preview.append(heading,entries,make('p','Somente revisão. Nenhuma campanha ou publicação foi excluída, arquivada ou agendada.'));
+   notice.textContent='Revisão recebida. A confirmação coletiva com biometria ainda não está disponível.';
+  }catch{if(current(n)){preview.replaceChildren();notice.textContent='Lote alterado, vencido ou indisponível. Atualize a lista antes de revisar novamente.';}}
+  finally{if(current(n)){busy=false;refresh.disabled=false;render();}}
+ }
+ refresh.onclick=()=>void load();void load();
+ return ()=>{disposed=true;version++;root.remove();};
+}
+
 export function mountCampaignManagement(container,{rpc,challengeTotp,biometric,listOptions,connectionId,enabled}){
  const root=make('section'),input=make('input'),review=make('button','Revisar operação'),
   status=make('button','Consultar recibo'), confirm=make('button','Confirmar com autenticador'), face=make('button','Confirmar com Face ID / biometria'), prepare=make('button','Preparar Face ID / biometria'),
@@ -40,6 +104,7 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,biometric,l
  const alternate=make('details');alternate.append(make('summary','Usar autenticador'),confirm);
  const cards=make('div');cards.className='neo-ux-actions';cards.append(prepare,face);
  root.append(heading,refresh,filters,pending,more,history,manual,review,notice,details,cards,alternate);container.append(root);
+ const disposeBatch=mountManagementBatchReview(root,{rpc,connectionId,enabled});
  if(!enabled)notice.textContent='Em homologação: as alterações ainda não estão liberadas.';
  let reviewed=null,operationBusy=false,inboxReady=false;
  const canReview=()=>enabled&&inboxReady;
@@ -151,5 +216,5 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,biometric,l
  refresh.onclick=()=>void load(true);more.onclick=()=>void load(false);
  void load(true);
  const timer=setInterval(()=>{if(!current())clearInterval(timer);else if(!reviewed&&!operationBusy&&!cursor)void load(true);},30000);timer.unref?.();
- return ()=>{clearInterval(timer);biometric?.cancel();root.remove();};
+ return ()=>{clearInterval(timer);disposeBatch();biometric?.cancel();root.remove();};
 }
