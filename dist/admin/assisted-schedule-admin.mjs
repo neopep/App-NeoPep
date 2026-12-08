@@ -45,7 +45,7 @@ function appendReadableReceipt(parent,value){
  parent.append(node('h4',states[value?.state]||'Consulte o resultado no histórico'));
  const detail=node('details');detail.append(node('summary','Detalhes do recibo'),node('pre',JSON.stringify(value,null,2)));parent.append(detail);
 }
-export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,authenticator,listCampaigns,connectionId,enabled=false,allowApp=true,grantBiometric,nativeBiometric}){
+export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,authenticator,listCampaigns,connectionId,enabled=false,allowApp=true,grantBiometric,nativeBiometric,initialProposal=null}){
  if(!isId(connectionId))throw Error('invalid_connection');
  const root=node('section');root.className='monitor-block';
  root.append(node('h3','Agendamento assistido'),node('p','Confira as propostas da IA e confirme somente quando conteúdo, destino e horário estiverem corretos.'));
@@ -186,7 +186,8 @@ export function mountAssistedScheduleAdmin(container,{rpc,challengeTotp,authenti
     review.addEventListener('toggle',()=>{if(review.open&&!loaded&&isId(row.campaign_id))void loadProposals(true);});
     const manual=node('details');manual.append(node('summary','Consulta manual (opcional)'),label('Solicitação',request),read,check);
     out.className='neo-ux-assist-result';review.className='neo-ux-assist-review';review.open=true;proposals.className='neo-ux-records';review.append(summary,browse,proposals,moreProposals,out,confirm,faceConfirm,cancelConfirmation,older,manual);technical.append(copy,revoke);item.prepend(review);
-    if(first&&isId(row.campaign_id)){first=false;review.open=true;auto.push(()=>loadProposals(true));}
+    if(initialProposal?.connectionId===connectionId&&initialProposal.grantId===row.id&&isId(initialProposal.requestId)){const target=initialProposal.requestId;initialProposal=null;first=false;auto.push(async()=>{if(!stillActive())return;request.value=target;await read.onclick();if(nativeBiometric&&reviewed&&stillActive())await prepareConfirmation(true);});}
+    else if(first&&isId(row.campaign_id)){first=false;review.open=true;auto.push(()=>loadProposals(true));}
    }else{historyList.append(item);return node('span');}return item;
   }));if(historyList.childNodes.length)list.append(history);for(const start of auto)void start();
  };

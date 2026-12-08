@@ -1,7 +1,7 @@
 name: Connection center mobile navigation QA
 on:
   push:
-    branches: [homologacao/connect-ai-connection-center-20261206, homologacao/autonomous-replacement-ui-20261207]
+    branches: [homologacao/connect-ai-connection-center-20261206, homologacao/autonomous-replacement-ui-20261207, desenvolvimento/connect-ai-autorizacao-direta-20261208]
 permissions:
   contents: read
 jobs:
@@ -13,7 +13,7 @@ jobs:
         with:
           persist-credentials: false
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: node --check dist/admin/admin-connect-ai.js && node --test tests/connect-ai-connection-center.test.mjs tests/autonomous-future-scope.test.mjs tests/autonomous-future-wizard.test.mjs tests/autonomous-period-presets.test.mjs
+      - run: node --check dist/admin/admin-connect-ai.js && node --check dist/admin/assisted-schedule-admin.mjs && node --test tests/connect-ai-authorization-notice.test.mjs tests/connect-ai-connection-center.test.mjs tests/autonomous-future-scope.test.mjs tests/autonomous-future-wizard.test.mjs tests/autonomous-period-presets.test.mjs
 
       - name: Full app build and regression
         run: npm run build && npm run check && npm test
