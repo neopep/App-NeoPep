@@ -244,6 +244,17 @@ const api={configured,connectTestEnabled:connectEnabled,
   if(result?.contract!=='connection_display_profile_v1')throw Error('Perfil indisponível.');
   return result;
  },
+ async recoverConnectAIConnection(id){
+  if(!official||!api.connectAIAvailable||connectAIHost()!=='https://connect.neopep.com.br'||!(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/).test(id))throw Error('Operação indisponível.');
+  const version=identityVersion,account=user?.id;
+  const {session}=ok(await need().auth.getSession());
+  if(version!==identityVersion||session?.user?.id!==account||!session?.access_token)throw Error('Entre novamente no NeoPep.');
+  const response=await fetch('https://connect.neopep.com.br/session/recover',{method:'POST',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(30000),headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({connectionId:id})});
+  if(version!==identityVersion||user?.id!==account)throw Error('A conta mudou.');
+  const receipt=await response.json().catch(()=>null);
+  if(!response.ok||receipt?.state!=='renewed'||receipt.connectionId!==id)throw Error('Não foi possível renovar esta sessão. Confira o vínculo do dispositivo.');
+  return receipt;
+ },
  get connectAIDedicatedAvailable(){return official&&connectAIHost()==='https://connect.neopep.com.br'&&config.connectAiDedicatedConsent===true},
  async approveConnectAI(query,proof,expires,permission='approve',dedicatedPassword,captchaToken){
   if(!api.connectAIAvailable)throw Error('Operação indisponível.');

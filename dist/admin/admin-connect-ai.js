@@ -215,7 +215,16 @@ window.NeoAdminConnectAI=(()=>{
     for(const [k,b] of controls)b.setAttribute('aria-pressed',String(k===key));
     const tab=tabs.find(t=>t[0]===key);const h=node('h3');h.append(helpLabel(tab[1],tab[2]));target.append(h);
     if(key==='overview'){target.append(node('p','Gerencie somente esta conexão. Os apelidos da conta e do aparelho não comprovam a identidade OAuth.'));
-     if(attention(row)){const warning=node('div');warning.className='neo-ux-card';warning.append(node('strong','Conexão requer atenção'),node('p',(options.get(id)?.state==='dedicated_unavailable'||continuity.get(id)?.session_state==='renewal_needed'||continuity.get(id)?.session_state==='rotation_unconfirmed')?'A validade OAuth e a sessão dedicada são independentes. A autorização permanente pode continuar registrada, mas não pode ser usada enquanto a sessão estiver indisponível.':'Confira a elegibilidade e o vínculo deste aparelho antes de autorizar novas operações.'),node('p','Não revogue nem crie outra conexão apenas para tentar recuperar permissões. Autorizações e arquivos não são transferidos automaticamente.'),action('Ver dispositivos',()=>void section('devices')));target.append(warning);}
+     if(attention(row)){const warning=node('div');warning.className='neo-ux-card';warning.append(node('strong','Conexão requer atenção'),node('p',(options.get(id)?.state==='dedicated_unavailable'||continuity.get(id)?.session_state==='renewal_needed'||continuity.get(id)?.session_state==='rotation_unconfirmed')?'A validade OAuth e a sessão dedicada são independentes. A autorização permanente pode continuar registrada, mas não pode ser usada enquanto a sessão estiver indisponível.':'Confira a elegibilidade e o vínculo deste aparelho antes de autorizar novas operações.'),node('p','Não revogue nem crie outra conexão apenas para tentar recuperar permissões. Autorizações e arquivos não são transferidos automaticamente.'),action('Ver dispositivos',()=>void section('devices')));if(continuity.get(id)?.session_state==='renewal_needed'&&typeof cloud.recoverConnectAIConnection==='function'){
+      const msg=node('p');msg.setAttribute('role','status');const recover=action('Renovar sessão existente',async()=>{
+       if(!active()||recover.disabled||!window.confirm('Renovar apenas esta conexão, mantendo suas autorizações e arquivos vinculados?'))return;
+       recover.disabled=true;msg.textContent='Renovando a sessão existente…';
+       try{const receipt=await cloud.recoverConnectAIConnection(id);if(!active())return;if(receipt?.state!=='renewed'||receipt.connectionId!==id)throw Error('recovery_receipt');msg.textContent='Sessão renovada. Atualize as conexões para conferir o estado.';recover.textContent='Sessão renovada';}
+       catch{if(active())msg.textContent='Não foi possível renovar. Confira o vínculo do dispositivo antes de tentar novamente.';}
+       finally{if(active()&&recover.textContent!=='Sessão renovada')recover.disabled=false;}
+      });
+      warning.append(recover,msg);
+     }target.append(warning);}
      if(profileReady&&state(row)==='Ativa'){
       const p=profiles.get(id),editor=node('div');editor.className='neo-ux-card';editor.hidden=true;const message=node('p');message.setAttribute('role','status');
       const inputs=[['Nome da conexão','name',p?.display_name||name(row),80],['Conta externa (apelido ou e-mail)','account',p?.account_alias||'',120],['Dispositivo do cliente','device',p?.device_alias||'',80]].map(([label,key,value,max])=>{

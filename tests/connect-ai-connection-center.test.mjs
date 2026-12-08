@@ -93,3 +93,16 @@ test('browser profile continuity differentiates session and stored permissions, 
  s.click('Atualizar conexões');await pause();await pause();assert.doesNotMatch(s.cards()[0].textContent,/Tickets armazenados sem publicação/);
  assert.equal(s.requests.filter(([a])=>a==='revoke').length,0);
 });
+
+test('renewal is explicit, tied to selected connection and never revokes or creates another',async t=>{
+ const s=await setup(t,true);
+ const profile=s.cloud.connectAIConnectionProfile;
+ s.cloud.connectAIConnectionProfile=async(...args)=>({...await profile(...args),continuity_contract:'connection_continuity_v1',continuity:fixtures.map((f,i)=>({connection_id:f.id,oauth_state:i===2?'revoked':'valid',session_state:i===0?'renewal_needed':i===1?'access_valid':'inactive',stored_autonomous_grants:i===0?1:0,pending_stored_tickets:i===0?6:0}))});
+ const recovered=[];s.cloud.recoverConnectAIConnection=async id=>{recovered.push(id);return {state:'renewed',connectionId:id}};
+ s.click('Atualizar conexões');await pause();await pause();
+ s.click('Gerenciar conexão',s.cards()[0]);await pause();
+ assert.equal(recovered.length,0);
+ await s.click('Renovar sessão existente');await pause();
+ assert.deepEqual(recovered,[fixtures[0].id]);assert.match(s.panel.textContent,/Sessão renovada/);
+ assert.equal(s.requests.filter(([a])=>a==='revoke').length,0);
+});
