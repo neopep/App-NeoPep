@@ -103,7 +103,9 @@ window.NeoAdminConnectAI=(()=>{
   const search=node('input');search.type='search';search.placeholder='Buscar por nome, plataforma ou final do ID';search.setAttribute('aria-label','Buscar conexão');
   const filter=node('select');filter.setAttribute('aria-label','Situação da conexão');
   for(const [v,label] of [['active','Vigentes'],['eligible','Prontas neste aparelho'],['session','Sessão indisponível'],['all','Todas'],['inactive','Inativas']]){const o=node('option',label);o.value=v;filter.append(o);}filter.value='active';
-  const toolbar=node('div');toolbar.className='neo-ai-connection-toolbar';toolbar.append(search,filter,add);list.before(toolbar);
+  const order=node('select');order.setAttribute('aria-label','Ordenar conexões');
+  for(const [v,label] of [['eligible','Prontas primeiro'],['recent','Mais recentes'],['oldest','Mais antigas']]){const o=node('option',label);o.value=v;order.append(o);}order.value='eligible';
+  const toolbar=node('div');toolbar.className='neo-ai-connection-toolbar';toolbar.append(search,filter,order,add);list.before(toolbar);
   const summary=node('p');summary.setAttribute('role','status');toolbar.after(summary);
   const detail=node('section');detail.hidden=true;detail.className='neo-ai-connection-detail';list.after(detail);
   let rows=[],options=new Map(),profiles=new Map(),profileReady=false,selected=null,epoch=0,selection=0,dispose=null,busy=false,account=null;
@@ -111,6 +113,7 @@ window.NeoAdminConnectAI=(()=>{
   const state=row=>row.revoked_at?'Revogada':Date.parse(row.expires_at)>Date.now()?'Ativa':'Expirada';
   const scopeLabels=[['campaigns:read','Consultar campanhas'],['campaigns:drafts','Criar e editar rascunhos'],['campaigns:media','Transferir mídias'],['campaigns:app-drafts','Campanhas App e duplicação'],['campaigns:manage','Gerenciar campanhas'],['campaigns:publish','Publicar e agendar'],['connect:control','Controlar Connect Windows']];
   const name=row=>String(profiles.get(row.id)?.display_name||row.label||connectionPlatform(row).name);
+  const localDate=value=>{const t=Date.parse(value);return Number.isFinite(t)?new Date(t).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):'Não informada';};
   const reset=()=>{selection++;dispose?.();dispose=null;detail.replaceChildren();};
   const back=()=>{reset();selected=null;detail.hidden=true;toolbar.hidden=false;summary.hidden=false;list.hidden=false;mainTitle.textContent='Minhas conexões';render();};
   const identity=(row,full=false)=>{
@@ -121,12 +124,13 @@ window.NeoAdminConnectAI=(()=>{
    card.append(header);
    const fact=(label,key,value)=>{const line=node('div');line.className='neo-ai-identity-fact';line.append(helpLabel(label,key),node('small',value));card.append(line);};
    fact('Conta NeoPep','account',cloud.user?.email||'Não informada');
+   fact('Criada em','status',localDate(row.created_at));
    const profile=profiles.get(row.id);
    fact('Conta externa','account',profile?.account_alias?profile.account_alias+' · informada por você':'Não informada pelo cliente');
    fact('Dispositivo do cliente','device',profile?.device_alias?profile.device_alias+' · informado por você':'Não informado pelo cliente');
    const o=options.get(row.id);
    fact('Vínculo de agendamento','devices',o?.state==='eligible'?'Elegível neste aparelho':o?.state==='browser_unlinked'?'Este aparelho não vinculado':o?.state==='dedicated_unavailable'?'Sessão dedicada indisponível':o?.state==='disabled'?'Modalidade desabilitada':'Não confirmado');
-   if(full){fact('Identificação','name',row.id.slice(-8));fact('Validade OAuth','status',new Date(row.expires_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}));}
+   if(full){fact('Identificação','name',row.id.slice(-8));fact('Validade OAuth','status',localDate(row.expires_at));}
    return card;
   };
   function render(){
@@ -135,15 +139,20 @@ window.NeoAdminConnectAI=(()=>{
    const activeRows=rows.filter(r=>state(r)==='Ativa');
    const eligible=activeRows.filter(r=>options.get(r.id)?.state==='eligible');
    const unavailable=activeRows.filter(r=>options.get(r.id)?.state==='dedicated_unavailable');
-   summary.textContent=activeRows.length+' vigentes · '+eligible.length+' prontas neste aparelho · '+unavailable.length+' com sessão indisponível. A conexão da conversa deve ser identificada pelo ID, não pela ordem da lista.';
+   summary.textContent=activeRows.length+' vigentes · '+eligible.length+' prontas neste aparelho · '+unavailable.length+' com sessão indisponível. Use o final do ID e a data de criação para identificar a conexão da conversa. Sessão indisponível não significa conexão descartável.';
    const matches=r=>filter.value==='all'||(filter.value==='eligible'?state(r)==='Ativa'&&options.get(r.id)?.state==='eligible':filter.value==='session'?state(r)==='Ativa'&&options.get(r.id)?.state==='dedicated_unavailable':filter.value==='active'?state(r)==='Ativa':state(r)!=='Ativa');
-   const shown=rows.filter(r=>matches(r)&&[name(r),connectionPlatform(r).name,r.id,profiles.get(r.id)?.account_alias,profiles.get(r.id)?.device_alias].join(' ').toLocaleLowerCase('pt-BR').includes(q)).sort((a,b)=>Number(options.get(b.id)?.state==='eligible')-Number(options.get(a.id)?.state==='eligible'));
+   const shown=rows.filter(r=>matches(r)&&[name(r),connectionPlatform(r).name,r.id,profiles.get(r.id)?.account_alias,profiles.get(r.id)?.device_alias].join(' ').toLocaleLowerCase('pt-BR').includes(q)).sort((a,b)=>{
+    const dates=(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0);
+    if(order.value==='oldest')return -dates||a.id.localeCompare(b.id);
+    if(order.value==='recent')return dates||a.id.localeCompare(b.id);
+    return Number(options.get(b.id)?.state==='eligible')-Number(options.get(a.id)?.state==='eligible')||dates||a.id.localeCompare(b.id);
+   });
    list.replaceChildren(...shown.map(row=>{
     const item=node('li');item.append(identity(row),action('Gerenciar conexão',()=>void openConnection(row.id)));return item;
    }));
    if(!shown.length)list.append(node('li','Nenhuma conexão encontrada.'));
   }
-  search.oninput=filter.onchange=render;
+  search.oninput=filter.onchange=order.onchange=render;
   async function openConnection(id){
    const row=rows.find(r=>r.id===id);if(!row||!live()||account!==cloud.user?.id)return;
    reset();selected=id;toolbar.hidden=true;summary.hidden=true;list.hidden=true;detail.hidden=false;mainTitle.textContent='Gerenciar conexão';
