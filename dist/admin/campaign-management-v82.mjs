@@ -21,13 +21,28 @@ const localTime=value=>{
  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value))return null;
  const [date,time]=value.split('T');return date.split('-').reverse().join('/')+' às '+time;
 };
+export function contentReviewLines(r){
+ if(!Object.hasOwn(r,'content_changes'))return [];
+ const changes=r.content_changes;
+ if(!['app_schedule_replace','replace_schedule'].includes(r.action)||!Array.isArray(changes)||changes.length<1||changes.length>13)throw Error('content_review_invalid');
+ const ids=new Set();
+ const lines=[];
+ for(const c of changes){
+  if(!c||!['title','text'].includes(c.field)||typeof c.before!=='string'||typeof c.after!=='string'||c.before===c.after||c.before.length>4000||c.after.length>4000||(c.field==='title'&&(!c.after.trim()||c.after.length>120))||(c.field==='text'&&!uuid.test(c.id||'')))throw Error('content_review_invalid');
+  const key=c.field==='title'?'title':c.id;
+  if(ids.has(key))throw Error('content_review_invalid');ids.add(key);
+  lines.push(c.field==='title'?'Alteração de título':'Alteração de texto', 'Antes: '+c.before,'Depois: '+c.after);
+ }
+ return lines;
+}
 export function scheduleReviewLines(r){
  if(!['app_schedule_replace','replace_schedule','app_schedule_cancel','cancel','app_series_replace','wa_series_replace','app_schedule_batch'].includes(r?.action))return [];
  const out=[];
+ const edits=contentReviewLines(r);
  const prior=localTime(r.planned_local),next=localTime(r.new_local);
  if(['app_schedule_replace','replace_schedule'].includes(r.action)){
-  if(!prior||!next||prior===next)throw Error('schedule_review_incomplete');
-  out.push('Horário atual: '+prior,'Novo horário: '+next);
+  if(!prior||!next||prior===next&&!edits.length)throw Error('schedule_review_incomplete');
+  out.push('Horário atual: '+prior,prior===next?'Horário mantido: '+next:'Novo horário: '+next,...edits);
  }else if(prior)out.push('Horário atual: '+prior);
  if(typeof r.publication_title==='string')out.push('Publicação: '+r.publication_title);
  else if(typeof r.title==='string'&&r.title!==r.campaign_title)out.push('Publicação: '+r.title);
