@@ -568,30 +568,53 @@ window.NeoAdminConnectAI=(()=>{
    });
   }
   let reuseController, reuseEpoch=0,reuseSelect,reuseButton;
+  const newConnectionChoice='__new_connection__';
+  let connectionChoiceRequired=false;
   if(localEnvironment==='production'&&critical&&current.searchParams.get('connectAiReuse')==='1'&&!approve.disabled&&typeof cloud.prepareConnectAIOAuthReuse==='function'){
    const area=document.createElement('section');area.className='neo-ux-card';
-   const heading=document.createElement('strong');heading.textContent='Reutilizar uma conexão existente';
-   const explanation=document.createElement('p');explanation.textContent='Preserva as autorizações, arquivos e histórico da conexão escolhida. Após confirmar com Face ID, os tokens de renovação do login anterior dessa conexão deixam de funcionar.';
+   connectionChoiceRequired=true;approve.disabled=true;if(choice)choice.disabled=true;
+   const heading=document.createElement('strong');heading.textContent='Escolha como conectar';
+   const explanation=document.createElement('p');explanation.textContent='Reutilizar uma conexão ativa preserva suas autorizações, arquivos e histórico. Criar outra conexão não transfere autorizações. Após confirmar a reutilização com Face ID, os tokens de renovação anteriores dessa conexão deixam de funcionar.';
    reuseSelect=document.createElement('select');reuseSelect.setAttribute('aria-label','Conexão existente');
-   const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Selecione uma conexão existente';reuseSelect.append(placeholder);
+   const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Selecione uma opção';reuseSelect.append(placeholder);reuseSelect.disabled=true;
    reuseButton=document.createElement('button');reuseButton.type='button';reuseButton.disabled=true;reuseButton.textContent='Confirmar com Face ID';
    const feedback=document.createElement('p');feedback.setAttribute('role','status');
    area.append(heading,explanation,reuseSelect,reuseButton,feedback);approve.before(area);
    const owner=cloud.user?.id;
    const live=epoch=>!closed&&cloud.user?.id===owner&&!!owner&&reuseEpoch===epoch&&Date.now()<Number(expires);
    void(async()=>{
-    try{const rows=await cloud.connectAIConnections('list');if(!live(0)||!Array.isArray(rows))return;
-     for(const r of rows.filter(r=>!r.revoked_at&&Date.parse(r.expires_at)>Date.now()&&r.client_id===params.get('client_id')&&r.scopes?.join(' ')===scope)){
-      if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(r.id))continue;
-      const opt=document.createElement('option');opt.value=r.id;opt.textContent=(r.label||'Conexão')+' · final '+r.id.slice(-8);reuseSelect.append(opt);
+    try{const rows=await cloud.connectAIConnections('list');if(!live(0))return;
+     if(!Array.isArray(rows)||rows.some(r=>!r||typeof r.id!=='string'))throw Error('connections_invalid');
+     let profiles=new Map(),continuity=new Map();
+     if(typeof cloud.connectAIConnectionProfile==='function'){
+      try{const p=await cloud.connectAIConnectionProfile('list');if(!live(0))return;
+       if(p?.contract==='connection_display_profile_v1'&&Array.isArray(p.profiles))profiles=new Map(p.profiles.map(x=>[x.connection_id,x]));
+       if(p?.continuity_contract==='connection_continuity_v1'&&Array.isArray(p.continuity))continuity=new Map(p.continuity.map(x=>[x.connection_id,x]));
+      }catch{/* Labels are advisory only; the server still verifies reuse. */}
      }
-     if(reuseSelect.options.length===1)feedback.textContent='Nenhuma conexão existente com as mesmas permissões.';
-    }catch{if(live(0))feedback.textContent='Não foi possível consultar conexões existentes.';}
+     if(!live(0))return;
+     const matches=rows.filter(r=>r.client_id===params.get('client_id')&&r.scopes?.join(' ')===scope);
+     const valid=matches.filter(r=>!r.revoked_at&&Date.parse(r.expires_at)>Date.now()&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(r.id));
+     const priority=r=>Number(continuity.get(r.id)?.stored_autonomous_grants)||0;
+     valid.sort((a,b)=>priority(b)-priority(a)||Date.parse(b.created_at)-Date.parse(a.created_at));
+     for(const r of valid){
+      const opt=document.createElement('option');opt.value=r.id;
+      const p=profiles.get(r.id);const label=p?.display_name||r.label||'Conexão';
+      opt.textContent=label+(p?.account_alias?' · '+p.account_alias:'')+' · final '+r.id.slice(-8)+(priority(r)>0?' · autorizações registradas':'');
+      reuseSelect.append(opt);
+     }
+     const create=document.createElement('option');create.value=newConnectionChoice;create.textContent='Criar nova conexão (sem transferir autorizações)';reuseSelect.append(create);
+     reuseSelect.disabled=false;
+     const revoked=matches.filter(r=>r.revoked_at&&priority(r)>0).length;
+     feedback.textContent=(valid.length?'Selecione uma conexão existente para preservar permissões, ou escolha criar outra explicitamente.':'Nenhuma conexão ativa compatível. Se precisar conectar, escolha criar nova conexão.')+(revoked?' Há conexão revogada com autorização registrada; ela não pode ser reutilizada.':'');
+    }catch{if(live(0))feedback.textContent='Não foi possível consultar conexões existentes. Reinicie a autorização antes de criar outra.';}
    })();
    reuseSelect.addEventListener('change',async()=>{
     const epoch=++reuseEpoch;reuseController?.cancel();reuseController=null;reuseButton.disabled=true;
-    approve.disabled=Boolean(reuseSelect.value);if(choice){choice.disabled=Boolean(reuseSelect.value);if(reuseSelect.value&&choice.checked){choice.checked=false;choice.dispatchEvent(new Event('change'));}}
-    if(!reuseSelect.value){feedback.textContent='';return;}
+    const creating=reuseSelect.value===newConnectionChoice;
+    approve.disabled=!creating;if(choice){choice.disabled=!creating;if(!creating&&choice.checked){choice.checked=false;choice.dispatchEvent(new Event('change'));}}
+    if(creating){feedback.textContent='Nova conexão selecionada. Autorizações anteriores não serão transferidas.';return;}
+    if(!reuseSelect.value){feedback.textContent='Escolha como conectar.';return;}
     feedback.textContent='Preparando confirmação…';
     try{const prepared=await cloud.prepareConnectAIOAuthReuse(query,proof,expires,reuseSelect.value,()=>live(epoch));
      if(!live(epoch)){prepared.cancel();return;}reuseController=prepared;reuseButton.disabled=false;feedback.textContent='Confirme com Face ID para reutilizar esta conexão.';
@@ -606,7 +629,7 @@ window.NeoAdminConnectAI=(()=>{
    });
   }
   approve.addEventListener('click',async()=>{
-   if(approve.disabled||reuseSelect?.value)return;
+   if(approve.disabled||(connectionChoiceRequired&&reuseSelect?.value!==newConnectionChoice))return;
    approve.disabled=true;
    try{
     const args=[query,proof,expires,action];
