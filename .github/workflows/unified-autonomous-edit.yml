@@ -1,0 +1,19 @@
+name: Unified autonomous consent QA
+on:
+  push:
+    branches: [release/connect-ai-autorizacao-unica-20261209]
+permissions:
+  contents: read
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - run: npm run build
+      - run: npm run check
+      - run: node --test tests/autonomous-edit-optin.test.mjs tests/unified-autonomous-edit.test.mjs
+      - run: npm test

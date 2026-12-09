@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
+const source=fs.readFileSync(new URL('../dist/admin/autonomous-schedule-admin.mjs',import.meta.url),'utf8');
+test('one authorization flow with no extra editing checkbox',()=>{assert.ok(!source.includes('scheduledEditField'));assert.ok(!source.includes('scheduledEdit.checked'));assert.ok(source.includes('scheduledEdit:indefiniteSelected()&&indefiniteAllowed()&&scopeState().scheduledEditReady'));assert.ok(source.includes('row.scheduled_edit_effective===true'));assert.ok(source.includes('matchesFutureScopeReceipt(scope,armed?.terms)'));});
