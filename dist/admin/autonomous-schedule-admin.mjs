@@ -18,7 +18,7 @@ export function autonomousPeriodPreset(hours,now=Date.now()){
 }
 export const autonomousOccurrencePresets=Object.freeze([1,10,30,60]);
 // Opt-in is supplied only by the coordinated, verified server contract.
-export function buildAutonomousTerms({channel,campaigns,targets,from,until,max,futureCampaigns=false,allowFutureCampaigns=false,indefinite=false,allowIndefinite=false,renewable=false,allowRenewable=false,replacesGrantId=null,allowReplacement=false,now=Date.now()}){
+export function buildAutonomousTerms({channel,campaigns,targets,from,until,max,futureCampaigns=false,allowFutureCampaigns=false,indefinite=false,allowIndefinite=false,renewable=false,allowRenewable=false,replacesGrantId=null,allowReplacement=false,scheduledEdit=false,allowScheduledEdit=false,now=Date.now()}){
  const ch=channel;
  if(!['app','whatsapp'].includes(ch)||!Array.isArray(campaigns)||!Array.isArray(targets)||
     campaigns.some(id=>!uuid.test(id))||new Set(campaigns).size!==campaigns.length||
@@ -26,12 +26,14 @@ export function buildAutonomousTerms({channel,campaigns,targets,from,until,max,f
     (futureCampaigns&&allowFutureCampaigns!==true)||(indefinite&&allowIndefinite!==true)||(renewable&&(!indefinite||allowRenewable!==true)))throw Error('invalid_scope');
  const t={[ch]:[...campaigns],targets:{[ch]:[...targets]},from:autonomousUtc(from),until:indefinite?'infinity':autonomousUtc(until),max:Number(max)};
  if((!t[ch].length&&!futureCampaigns)||t[ch].length>6||!t.targets[ch].length||t.targets[ch].length>30||!Number.isInteger(t.max)||t.max<1||t.max>60||(!indefinite&&(Date.parse(t.from)>=Date.parse(t.until)||Date.parse(t.until)>now+7*86400000))||(indefinite&&Date.parse(t.from)>now+300000)||Date.parse(t.from)<now-300000)throw Error('invalid_scope');
+ if(scheduledEdit){if(!indefinite||allowScheduledEdit!==true)throw Error('invalid_scope');t.scheduled_edit=true;}
  if(futureCampaigns)t.future_campaigns=[ch];
  if(indefinite)t.duration_mode='until_revoked';
  if(renewable)t.quota_mode='weekly_renewable';
  if(replacesGrantId!==null){if(allowReplacement!==true||!uuid.test(replacesGrantId))throw Error('invalid_scope');t.replaces_grant_id=replacesGrantId;}
  return t;
 }
+export function scheduledEditCapability(value){return indefiniteDurationCapability(value)&&value.scheduled_edit===true;}
 export function replacementCapability(value){return value?.contract==='future_campaigns_v1'&&value.replace_authorization===true;}
 export function renewableQuotaCapability(value){return indefiniteDurationCapability(value)&&value.weekly_renewable_quota===true;}
 export function indefiniteDurationCapability(value){return value?.contract==='future_campaigns_v1'&&value.indefinite_duration===true;}
@@ -49,7 +51,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  root.append(heading,node('p','Delimite as campanhas, os destinos, o período e a cota antes de autorizar.'));
  const form=node('form'), channelNames={whatsapp:'WhatsApp',...(allowApp?{app:'App'}:{})};
  const scopes=new Map(Object.keys(channelNames).map(key=>[key,{
-  campaigns:new Set(),targets:new Set(),futureCampaigns:false,futureReady:false,indefiniteReady:false,renewableReady:false,replacementReady:false,catalog:{campaigns:new Map(),targets:new Map()},ready:false
+  campaigns:new Set(),targets:new Set(),futureCampaigns:false,futureReady:false,indefiniteReady:false,renewableReady:false,replacementReady:false,scheduledEditReady:false,catalog:{campaigns:new Map(),targets:new Map()},ready:false
  }]));
  let channel='whatsapp',loading=false,replacement=null;
  const scopeState=()=>scopes.get(channel);
@@ -130,11 +132,15 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  const indefiniteAllowed=()=>Boolean(biometric)&&scopeState().indefiniteReady===true;
  const replacementAllowed=()=>Boolean(biometric)&&scopeState().replacementReady===true;
  const renewableAllowed=()=>indefiniteAllowed()&&scopeState().renewableReady===true;
+ const scheduledEdit=node('input');scheduledEdit.type='checkbox';
+ const scheduledEditField=label('Permitir editar título, texto e horário de campanhas agendadas sem novo Face ID',scheduledEdit);scheduledEditField.hidden=true;
+ scheduledEdit.onchange=()=>{if(working||!indefiniteSelected()||!biometric||!scopeState().scheduledEditReady)scheduledEdit.checked=false;clearProof();};
  const syncPeriod=()=>{
   for(const button of durationChoices.children)button.setAttribute('aria-pressed',String(button.value===String(selectedDuration)));
   customDates.hidden=indefiniteSelected();
   renewableField.hidden=!indefiniteSelected()||!renewableAllowed();if(renewableField.hidden)renewable.checked=false;
   indefiniteChoice.hidden=!indefiniteAllowed();
+  scheduledEditField.hidden=!indefiniteSelected()||!biometric||!scopeState().scheduledEditReady;if(scheduledEditField.hidden)scheduledEdit.checked=false;
   periodSummary.textContent=indefiniteSelected()?(renewable.checked?'Até revogar. Cota renovada a cada 7 dias, sem acumular saldo.':'Até revogar ou esgotar a cota. Cada agendamento pode ocorrer nos próximos 7 dias.'):from.value&&until.value?'De '+from.value.replace('T',' ')+' até '+until.value.replace('T',' ')+' (Brasília)':'Escolha a duração ou informe datas personalizadas.';
  };
  const choosePeriod=hours=>{
@@ -149,7 +155,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  durationChoices.append(indefiniteChoice);
  from.addEventListener('input',()=>{selectedDuration=null;syncPeriod();});
  until.addEventListener('input',()=>{selectedDuration=null;syncPeriod();});
- durationGroup.append(node('legend','Duração da autorização'),contextualHelp('Duração da autorização','É a validade da autorização, não o horário de envio. Indeterminado não vence por data, mas depende do vínculo válido e pode ser revogado.'),durationChoices,periodSummary,customDates);
+ durationGroup.append(node('legend','Duração da autorização'),contextualHelp('Duração da autorização','É a validade da autorização, não o horário de envio. Indeterminado não vence por data, mas depende do vínculo válido e pode ser revogado.'),durationChoices,periodSummary,customDates,scheduledEditField,node('p','A edição autônoma inicial não inclui mídias, mudança de destinatários ou exclusões. Cada substituição utiliza a cota autorizada.'));
  const quotaGroup=node('fieldset'),quotaChoices=node('div');
  quotaGroup.className='neo-ux-picker';quotaChoices.className='neo-ux-choices';quotaChoices.setAttribute('role','group');quotaChoices.setAttribute('aria-label','Limite de publicações');
  const syncQuota=()=>{for(const button of quotaChoices.children)button.setAttribute('aria-pressed',String(Number(button.value)===Number(limit.value)));};
@@ -179,9 +185,9 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  };
  const terms=()=>{
   if(loading||!scopeState().ready)throw Error('scope_not_ready');
-  return buildAutonomousTerms({channel,campaigns:[...scopeState().campaigns],targets:[...scopeState().targets],from:from.value,until:until.value,max:limit.value,futureCampaigns:scopeState().futureCampaigns,allowFutureCampaigns:allowFutureCampaigns===true&&scopeState().futureReady,indefinite:indefiniteSelected(),allowIndefinite:indefiniteAllowed(),renewable:indefiniteSelected()&&renewable.checked,allowRenewable:renewableAllowed(),replacesGrantId:replacement?.id??null,allowReplacement:replacementAllowed()});
+  return buildAutonomousTerms({channel,campaigns:[...scopeState().campaigns],targets:[...scopeState().targets],from:from.value,until:until.value,max:limit.value,futureCampaigns:scopeState().futureCampaigns,allowFutureCampaigns:allowFutureCampaigns===true&&scopeState().futureReady,indefinite:indefiniteSelected(),allowIndefinite:indefiniteAllowed(),renewable:indefiniteSelected()&&renewable.checked,allowRenewable:renewableAllowed(),replacesGrantId:replacement?.id??null,allowReplacement:replacementAllowed(),scheduledEdit:scheduledEdit.checked,allowScheduledEdit:indefiniteAllowed()&&scopeState().scheduledEditReady});
  };
- open.onclick=()=>{replacement=null;for(const b of channels.children)b.disabled=false;from.value='';until.value='';selectedDuration=null;limit.value='1';syncQuota();syncPeriod();show(0);};
+ open.onclick=()=>{scheduledEdit.checked=false;replacement=null;for(const b of channels.children)b.disabled=false;from.value='';until.value='';selectedDuration=null;limit.value='1';syncQuota();syncPeriod();show(0);};
  back.onclick=()=>{if(!working)show(step-1);};
  next.onclick=()=>{
   if(step===0&&(loading||!scopeState().ready||(!scopeState().campaigns.size&&!(allowFutureCampaigns===true&&scopeState().futureReady&&scopeState().futureCampaigns))||!scopeState().targets.size)){report('Selecione as campanhas e ao menos um destino.');return;}
@@ -194,6 +200,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
     ['Campanhas existentes',names('campaigns').join(', ')||'Nenhuma'],
     ...(scopeState().futureCampaigns?[['Campanhas futuras','Novas campanhas criadas por esta conexão após a autorização']]:[]),
     ['Destinos',names('targets').join(', ')],
+    ['Edição de agendamentos',scheduledEdit.checked?'Título, texto e horário, sem nova biometria; respeita campanhas, destinos, período e cota. Não inclui mídias ou novos destinatários.':'Não autorizada nesta concessão'],
     ['Período',indefiniteSelected()?(renewable.checked?'Indeterminado — até revogar, com cota renovável e agendamentos nos próximos 7 dias':'Indeterminado — até revogar ou esgotar a cota, com agendamentos nos próximos 7 dias'):from.value.replace('T',' ')+' a '+until.value.replace('T',' ')+' (Brasília)'],
     ['Limite',limit.value+(renewable.checked?' ocorrências por semana, sem acumular saldo':' ocorrências no total')]
    ].map(([name,value])=>{const card=node('div');card.append(node('strong',name),node('p',value));return card;}));
@@ -212,7 +219,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
  const syncGrant=()=>{grant.disabled=!enabled||working||loading||!scopeState().ready;};
  const load=async()=>{
   const turn=++generation, ch=channel, state=scopeState();
-  loading=true;state.ready=false;state.futureReady=false;state.indefiniteReady=false;state.renewableReady=false;state.replacementReady=false;syncGrant();syncPickers();syncPeriod();
+  loading=true;state.ready=false;state.futureReady=false;state.indefiniteReady=false;state.renewableReady=false;state.replacementReady=false;state.scheduledEditReady=false;syncGrant();syncPickers();syncPeriod();
   try{
    const [options,capability]=await Promise.all([listOptions(ch),allowFutureCampaigns===true?call('scope_capabilities',{connection_id:connectionId,channel:ch}).catch(()=>null):null]);
    if(!root.isConnected||turn!==generation)return;
@@ -221,7 +228,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
     targets:new Map(options.targets.filter(x=>typeof x.id==='string'&&typeof x.name==='string').map(x=>[x.id,x.name]))
    };
    for(const key of ['campaigns','targets'])for(const id of state[key])if(!catalog[key].has(id))state[key].delete(id);
-   state.catalog=catalog;state.ready=true;state.futureReady=futureCampaignCapability(capability);state.indefiniteReady=indefiniteDurationCapability(capability);state.renewableReady=renewableQuotaCapability(capability);state.replacementReady=replacementCapability(capability);if(!state.futureReady)state.futureCampaigns=false;if(indefiniteSelected()&&!indefiniteAllowed())choosePeriod(24);syncPeriod();renderRecords();report('');
+   state.catalog=catalog;state.ready=true;state.futureReady=futureCampaignCapability(capability);state.indefiniteReady=indefiniteDurationCapability(capability);state.renewableReady=renewableQuotaCapability(capability);state.replacementReady=replacementCapability(capability);state.scheduledEditReady=scheduledEditCapability(capability);if(!state.futureReady)state.futureCampaigns=false;if(indefiniteSelected()&&!indefiniteAllowed())choosePeriod(24);syncPeriod();renderRecords();report('');
   }catch{if(root.isConnected&&turn===generation)report('Campanhas ou destinos indisponíveis. Atualize para tentar novamente.');}
   finally{if(root.isConnected&&turn===generation){loading=false;syncGrant();syncPickers();}}
  };
@@ -240,11 +247,12 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
   if(selected.length!==1||['app','whatsapp'].filter(ch=>Array.isArray(terms?.[ch])).length!==1)return;
   const ch=selected[0];replacement=row;channel=ch;for(const b of channels.children){b.disabled=true;b.setAttribute('aria-pressed',String(b.textContent===channelNames[ch]));}
   const state=scopeState();state.campaigns=new Set(terms[ch]);state.targets=new Set(terms.targets?.[ch]||[]);state.futureCampaigns=terms.future_campaigns?.includes(ch)===true;
-  const range=autonomousPeriodPreset(24);from.value=range.from;until.value='';selectedDuration=null;limit.value=String(terms.max);renewable.checked=false;
+  const range=autonomousPeriodPreset(24);from.value=range.from;until.value='';selectedDuration=null;limit.value=String(terms.max);renewable.checked=false;scheduledEdit.checked=false;
   await load();if(!root.isConnected||replacement!==row)return;
   if(!replacementAllowed()||!state.ready){replacement=null;for(const b of channels.children)b.disabled=false;report('Edição indisponível nesta conexão. A autorização anterior não foi alterada.');return;}
   if(terms.duration_mode==='until_revoked'&&indefiniteAllowed()){selectedDuration='indefinite';renewable.checked=terms.quota_mode==='weekly_renewable'&&renewableAllowed();}
   else if(Number.isFinite(Date.parse(terms.until))&&Date.parse(terms.until)>Date.now()&&Date.parse(terms.until)<=Date.now()+7*86400000){until.value=new Date(Date.parse(terms.until)-3*3600000).toISOString().slice(0,16);}
+  scheduledEdit.checked=terms.scheduled_edit===true&&indefiniteSelected()&&state.scheduledEditReady;
   syncQuota();syncPeriod();show(0);report('Revise os destinos e o novo período. A autorização anterior permanece ativa até a confirmação. Campanhas criadas antes da nova autorização precisam ser selecionadas individualmente.');
  };
  const renderRecords=()=>{
@@ -268,6 +276,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
     fact('Destinos · '+channelNames[key],describe(terms.targets?.[key],state.catalog.targets));
    }
    if(!facts.children.length)fact('Campanhas e destinos','Escopo detalhado não informado pelo servidor.');
+   fact('Edição autônoma',terms?.scheduled_edit===true?'Título, texto e horário autorizados':'Não autorizada');
    fact('Validade em Brasília',indefinite?(renew?'Até revogar':'Até revogar ou esgotar a cota'):date(row.expires_at)||'Não informada');
    if(date(terms?.from)&&date(terms?.until))fact('Período autorizado em Brasília',date(terms.from)+' a '+date(terms.until));
    fact('Cota',Number.isSafeInteger(row.remaining)
@@ -317,7 +326,7 @@ export function mountAutonomousScheduleAdmin(container,{rpc,challengeTotp,biomet
    if(useBiometric&&!await biometric.ready()){report('Biometria indisponível nesta sessão. Você pode escolher o autenticador.');return;}
    if(version!==proofVersion||!root.isConnected)return;
    const armed=await call('grant_arm',{connection_id:connectionId,terms:scope});
-   if((scope.future_campaigns||scope.duration_mode==='until_revoked'||scope.replaces_grant_id)&&!matchesFutureScopeReceipt(scope,armed?.terms))throw Error('future_scope_not_confirmed');
+   if((scope.future_campaigns||scope.duration_mode==='until_revoked'||scope.replaces_grant_id||scope.scheduled_edit)&&!matchesFutureScopeReceipt(scope,armed?.terms))throw Error('future_scope_not_confirmed');
    if(version!==proofVersion||!root.isConnected)return;
    if(armed.state!=='armed'||!uuid.test(armed.id))throw Error('autonomy_not_armed');
    if(useBiometric){

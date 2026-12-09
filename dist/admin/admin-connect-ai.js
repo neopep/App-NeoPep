@@ -150,7 +150,7 @@ window.NeoAdminConnectAI=(()=>{
  function mountConnections(dialog,cloud,loaders={
  devices:()=>import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-2-stage03'),
  assisted:()=>import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-2-stage03-agenda-simple-1-ux02'),
- autonomous:()=>import('./autonomous-schedule-admin.mjs?v=stage04-replacement-v1'),
+ autonomous:()=>import('./autonomous-schedule-admin.mjs?v=stage04-replacement-v1-edit-optin-1'),
  management:()=>import('./campaign-management-v82.mjs?v=stage04-server-gate-1-face-id-ux02-agenda-review-1-content-edit-1-rich-1-direct-1')
  }){
   if(!cloud?.connectAIAvailable)return;
@@ -496,7 +496,7 @@ window.NeoAdminConnectAI=(()=>{
       const selection=selectionEpoch;
       try{
        const browser=auto?await cloud.autonomousScheduleBrowser():await cloud.campaignManagementV82Browser();
-       const module=auto?await import('./autonomous-schedule-admin.mjs?v=stage04-replacement-v1'):await import('./campaign-management-v82.mjs?v=stage04-server-gate-1-face-id-ux02-agenda-review-1-content-edit-1-rich-1-direct-1');
+       const module=auto?await import('./autonomous-schedule-admin.mjs?v=stage04-replacement-v1-edit-optin-1'):await import('./campaign-management-v82.mjs?v=stage04-server-gate-1-face-id-ux02-agenda-review-1-content-edit-1-rich-1-direct-1');
        if(!current()||selection!==selectionEpoch||select.value!==choice.id)return;
        const mount=auto?module.mountAutonomousScheduleAdmin:module.mountCampaignManagement;
        const active=()=>current()&&selection===selectionEpoch&&select.value===choice.id;
