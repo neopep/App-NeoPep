@@ -122,7 +122,8 @@
       "release/connect-ai-autorizacao-unica-20261209": false,
       "fix/connect-ai-consent-choice-20261209": false,
       "fix/connect-ai-autonomous-media-consent-20261209": false,
-      "desenvolvimento/connect-ai-composicao-review-20261209": false
+      "desenvolvimento/connect-ai-composicao-review-20261209": false,
+      "desenvolvimento/connect-ai-autonomia-composicao-20261209": false
     }
   },
   "ignoreCommand": "exit 1"
