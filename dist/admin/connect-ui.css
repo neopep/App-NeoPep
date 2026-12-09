@@ -328,3 +328,6 @@ dialog.neo-connect-ai-dialog {
 @media(max-width:360px){.neo-ai-connection-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .neo-ai-connection-nav button{display:grid;justify-items:center;align-content:center;gap:.25rem;min-height:64px}.neo-ai-tab-mark{font-size:1.15rem;line-height:1.1;color:inherit}.neo-ai-module button.neo-ai-help{min-height:44px;min-width:44px}
+
+/* Compact connection cards: only presentation; full detail remains available. */
+.neo-ai-identity-compact{gap:6px;padding:12px}.neo-ai-identity-compact .neo-ai-identity-fact{gap:6px}.neo-ai-compact-description{display:block;color:var(--muted);overflow-wrap:anywhere}.neo-ai-compact-badges{display:flex;gap:6px;flex-wrap:wrap}.neo-ai-compact-badges>span{border:1px solid var(--border);border-radius:12px;padding:3px 8px;font-size:12px}.neo-ai-compact-ready{font-weight:600}.neo-ai-compact-row{display:grid;gap:6px}.neo-ai-compact-row>button{justify-self:end}.neo-ai-list-heading{font-size:13px;font-weight:600;color:var(--muted);list-style:none}.neo-ai-other-connections>summary{cursor:pointer;padding:12px;font-weight:600}.neo-ai-other-connections>ul{margin-top:8px}

@@ -142,6 +142,11 @@ window.NeoAdminConnectAI=(()=>{
  async function collectPendingCollective(cloud,visible=()=>true){
   const m=await import('./collective-notices.mjs?v=general-1');return m.collectPendingCollective(cloud,visible);
  }
+ // Presentation only: never infer permissions or revoke from ranking.
+ function prioritizeConnectionCards(rows,publicationReady,continuity){
+  const weight=r=>[publicationReady(r)?1:0,Number(continuity.get(r.id)?.stored_autonomous_grants||0),Number(continuity.get(r.id)?.pending_stored_tickets||0)];
+  return [...rows].sort((a,b)=>{const x=weight(a),y=weight(b);for(let i=0;i<x.length;i++)if(x[i]!==y[i])return y[i]-x[i];return String(b.created_at||'').localeCompare(String(a.created_at||''))||String(a.id).localeCompare(String(b.id));});
+ }
  function mountConnections(dialog,cloud,loaders={
  devices:()=>import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-2-stage03'),
  assisted:()=>import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-2-stage03-agenda-simple-1-ux02'),
@@ -181,6 +186,18 @@ window.NeoAdminConnectAI=(()=>{
    const fact=(label,key,value)=>{const line=node('div');line.className='neo-ai-identity-fact';line.append(helpLabel(label,key),node('small',value));card.append(line);};
    fact('Conta NeoPep','account',cloud.user?.email||'Não informada');
    const profile=profiles.get(row.id);
+   if(!full){
+    card.classList.add('neo-ai-identity-compact');
+    const description=node('small',[profile?.account_alias?'Conta externa: '+profile.account_alias:'',profile?.device_alias?'Dispositivo: '+profile.device_alias:''].filter(Boolean).join(' · ')||'Conta externa e aparelho: não informados');
+    description.className='neo-ai-compact-description';card.append(description);
+    const badges=node('div');badges.className='neo-ai-compact-badges';
+    if(options.get(row.id)?.state==='eligible'&&operational(row)){const b=node('span','Publicação elegível');b.className='neo-ai-compact-ready';badges.append(b);}
+    const c=continuity.get(row.id);
+    if(c?.stored_autonomous_grants)badges.append(node('span',c.stored_autonomous_grants+' autorização(ões) registrada(s)'));
+    if(c?.pending_stored_tickets)badges.append(node('span',c.pending_stored_tickets+' ticket(s) pendente(s)'));
+    if(badges.children.length)card.append(badges);
+    return card;
+   }
    fact('Conta externa','account',profile?.account_alias?profile.account_alias+' · informada por você':'Não informada pelo cliente');
    fact('Dispositivo do cliente','device',profile?.device_alias?profile.device_alias+' · informado por você':'Não informado pelo cliente');
    const o=options.get(row.id);
@@ -194,9 +211,23 @@ window.NeoAdminConnectAI=(()=>{
    if(!live()||selected)return;
    const q=search.value.trim().toLocaleLowerCase('pt-BR');
    const shown=rows.filter(r=>(filter.value==='all'||(filter.value==='ready'?operational(r):filter.value==='attention'?attention(r):filter.value==='active'?(state(r)==='Ativa'):(state(r)!=='Ativa')))&&[name(r),connectionPlatform(r).name,r.id,profiles.get(r.id)?.account_alias,profiles.get(r.id)?.device_alias].join(' ').toLocaleLowerCase('pt-BR').includes(q));
-   list.replaceChildren(...shown.map(row=>{
-    const item=node('li');item.append(identity(row),action('Gerenciar conexão',()=>void openConnection(row.id)));return item;
-   }));
+   const publicationReady=row=>operational(row)&&row.scopes?.includes('campaigns:publish')&&options.get(row.id)?.state==='eligible';
+   const ordered=prioritizeConnectionCards(shown,publicationReady,continuity);
+   const card=row=>{
+    const item=node('li');item.className='neo-ai-compact-row';
+    item.append(identity(row),action('Gerenciar conexão',()=>void openConnection(row.id)));return item;
+   };
+   list.replaceChildren();
+   if(filter.value==='active'&&!q){
+    const featured=ordered.filter(publicationReady),others=ordered.filter(row=>!publicationReady(row));
+    if(featured.length){
+     const label=node('li','Conexões elegíveis para publicação neste aparelho');label.className='neo-ai-list-heading';list.append(label,...featured.map(card));
+     if(others.length){
+      const group=node('li'),fold=node('details'),summary=node('summary','Outras conexões OAuth vigentes ('+others.length+')'),nested=node('ul');
+      fold.className='neo-ai-other-connections';nested.className='neo-ux-records';nested.append(...others.map(card));fold.append(summary,nested);group.append(fold);list.append(group);
+     }
+    }else list.append(...ordered.map(card));
+   }else list.append(...ordered.map(card));
    if(!shown.length)list.append(node('li',filter.value==='ready'?'Nenhuma conexão operacional neste filtro. Veja Precisam de atenção ou Todas.':'Nenhuma conexão encontrada.'));
   }
   search.oninput=filter.onchange=render;
@@ -739,5 +770,5 @@ window.NeoAdminConnectAI=(()=>{
    document.addEventListener('visibilitychange',changed);poll.start();
   }
  }
- return {mount};
+ return {mount,prioritizeConnectionCards};
 })();
