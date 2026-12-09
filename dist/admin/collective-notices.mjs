@@ -1,9 +1,9 @@
 const notificationId=value=>typeof value==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
-export async function collectPendingCollective(cloud,visible=()=>true){
+export async function collectPendingCollective(cloud,visible=()=>true,onlyConnection=null){
   const owner=cloud?.user?.id;
   const current=()=>Boolean(owner&&visible()&&cloud.user?.id===owner);
   if(!current()||!cloud.connectAIAvailable||typeof cloud.campaignManagementBatchBrowser!=='function'||!await cloud.verifyConnectAISchedulingAdmin()||!current())return [];
-  const rows=(await cloud.connectAIConnections('list')).filter(r=>notificationId(r.id)&&!r.revoked_at&&Date.parse(r.expires_at)>Date.now()&&r.scopes?.includes('campaigns:read')&&r.scopes?.includes('campaigns:manage'));
+  const rows=(await cloud.connectAIConnections('list')).filter(r=>notificationId(r.id)&&!r.revoked_at&&Date.parse(r.expires_at)>Date.now()&&r.scopes?.includes('campaigns:read')&&r.scopes?.includes('campaigns:manage')&&(!onlyConnection||r.id===onlyConnection));
   const notices=[],seen=new Set();
   for(const row of rows){
    if(!current())return [];
@@ -22,11 +22,11 @@ export async function collectPendingCollective(cloud,visible=()=>true){
 
 
 // Individual management uses the existing authenticated read-only inbox.
-export async function collectPendingManagement(cloud,visible=()=>true){
+export async function collectPendingManagement(cloud,visible=()=>true,onlyConnection=null){
  const owner=cloud?.user?.id;
  const current=()=>Boolean(owner&&visible()&&cloud.user?.id===owner);
  if(!current()||!cloud.connectAIAvailable||typeof cloud.campaignManagementV82Browser!=='function'||!await cloud.verifyConnectAISchedulingAdmin()||!current())return [];
- const rows=(await cloud.connectAIConnections('list')).filter(r=>notificationId(r.id)&&!r.revoked_at&&Date.parse(r.expires_at)>Date.now()&&r.scopes?.includes('campaigns:read')&&(r.scopes?.includes('campaigns:manage')||r.scopes?.includes('campaigns:publish')));
+ const rows=(await cloud.connectAIConnections('list')).filter(r=>notificationId(r.id)&&!r.revoked_at&&Date.parse(r.expires_at)>Date.now()&&r.scopes?.includes('campaigns:read')&&(r.scopes?.includes('campaigns:manage')||r.scopes?.includes('campaigns:publish'))&&(!onlyConnection||r.id===onlyConnection));
  const browser=await cloud.campaignManagementV82Browser();if(!current()||!browser.enabled)return [];
  const notices=[],seen=new Set();
  for(const row of rows){
@@ -48,13 +48,13 @@ export async function collectPendingManagement(cloud,visible=()=>true){
  }
  return current()?notices:[];
 }
-export async function collectPendingManagementNotices(cloud,visible=()=>true){
- const results=await Promise.allSettled([collectPendingCollective(cloud,visible),collectPendingManagement(cloud,visible)]);
+export async function collectPendingManagementNotices(cloud,visible=()=>true,onlyConnection=null){
+ const results=await Promise.allSettled([collectPendingCollective(cloud,visible,onlyConnection),collectPendingManagement(cloud,visible,onlyConnection)]);
  if(results.every(x=>x.status==='rejected'))throw Error('notice_inbox_unavailable');
  const combined=results.flatMap(x=>x.status==='fulfilled'?x.value:[]);
  // When a collective approval exists for a connection, avoid listing its individual members twice.
  const collectiveConnections=new Set(combined.filter(n=>n.kind==='management_batch').map(n=>n.connectionId));
- return combined.filter(n=>n.kind==='management_batch'||!collectiveConnections.has(n.connectionId));
+ return onlyConnection?combined:combined.filter(n=>n.kind==='management_batch'||!collectiveConnections.has(n.connectionId));
 }
 
 export function collectiveNoticeUrl(notice,base){
@@ -71,4 +71,14 @@ export function requestedCollectiveNotice(href,pending,owner){
  const id=url.searchParams.get('neoApproval'),connection=url.searchParams.get('neoConnection');
  if(!notificationId(id)||!notificationId(connection))return null;
  return pending.find(n=>['management_batch','management_single'].includes(n.kind)&&n.owner===owner&&(n.kind==='management_single'?n.proposalId:n.batchId)===id&&n.connectionId===connection)||null;
+}
+
+export async function resolveRequestedManagementNotice(cloud,href,visible=()=>true){
+ const url=new URL(href),owner=cloud?.user?.id;
+ if(url.origin!=='https://app.neopep.com.br'||url.searchParams.get('admin')!=='campaigns'||!owner||!visible())return null;
+ const connection=url.searchParams.get('neoConnection'),id=url.searchParams.get('neoApproval');
+ if(!notificationId(connection)||!notificationId(id))return null;
+ const notices=await collectPendingManagementNotices(cloud,()=>visible()&&cloud.user?.id===owner,connection);
+ if(!visible()||cloud.user?.id!==owner)return null;
+ return requestedCollectiveNotice(href,notices,owner);
 }

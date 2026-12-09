@@ -140,7 +140,7 @@ window.NeoAdminConnectAI=(()=>{
   return current()?notices:[];
  }
  async function collectPendingCollective(cloud,visible=()=>true){
-  const m=await import('./collective-notices.mjs?v=general-1-single-1');return m.collectPendingManagementNotices(cloud,visible);
+  const m=await import('./collective-notices.mjs?v=general-1-single-1-target-1');return m.collectPendingManagementNotices(cloud,visible);
  }
  // Presentation only: never infer permissions or revoke from ranking.
  function prioritizeConnectionCards(rows,publicationReady,continuity){
@@ -362,9 +362,9 @@ window.NeoAdminConnectAI=(()=>{
     }}catch{}
     if(!current())return;if(owner!==cloud.user?.id)throw Error('account_changed');status.textContent=rows.filter(operational).length+' operacionais · '+rows.filter(attention).length+' precisam de atenção · '+rows.filter(r=>state(r)!=='Ativa').length+' inativas. As conexões e autorizações permanecem independentes.';back();const notice=pendingNavigation;pendingNavigation=null;if(notice?.owner===account&&rows.some(r=>r.id===notice.connectionId&&state(r)==='Ativa'))await openConnection(notice.connectionId,notice);
    }catch{if(current()){status.textContent='Não foi possível atualizar conexões. Nenhuma nova alteração será iniciada.';rows=[];options=new Map();continuity=new Map();back();}}
-   finally{busy=false;if(live()&&token!==epoch)void refresh();}
+   finally{busy=false;if(live()&&(token!==epoch||pendingNavigation?.owner===cloud.user?.id))void refresh();}
   }
-  details.addEventListener('toggle',()=>{if(details.open){if(!selected)void refresh();}else{pendingNavigation=null;epoch++;if(windows){windows.querySelector('div').replaceChildren();windows.querySelector('p').textContent='Consultando conexão do WhatsApp…';}reset();selected=null;rows=[];account=null;options.clear();profiles.clear();continuity.clear();profileReady=false;list.replaceChildren();detail.hidden=true;toolbar.hidden=false;list.hidden=false;}});
+  details.addEventListener('toggle',()=>{if(details.open){if(!selected&&!busy)void refresh();}else{pendingNavigation=null;epoch++;if(windows){windows.querySelector('div').replaceChildren();windows.querySelector('p').textContent='Consultando conexão do WhatsApp…';}reset();selected=null;rows=[];account=null;options.clear();profiles.clear();continuity.clear();profileReady=false;list.replaceChildren();detail.hidden=true;toolbar.hidden=false;list.hidden=false;}});
   return {openPending(notice){if(!live()||notice?.owner!==cloud.user?.id||!(notice.kind==='management_batch'?[notice.connectionId,notice.batchId]:notice.kind==='management_single'?[notice.connectionId,notice.proposalId]:[notice.connectionId,notice.grantId,notice.requestId]).every(notificationId))return;pendingNavigation=notice;void refresh();}};
  }
  function mountScheduling(dialog,cloud){
@@ -765,14 +765,22 @@ window.NeoAdminConnectAI=(()=>{
   if(localEnvironment==='production'&&connectionCenter){
    const inbox=document.createElement('section');inbox.className='neo-ux-card';inbox.hidden=true;inbox.setAttribute('aria-live','polite');inbox.setAttribute('aria-label','Autorizações pendentes da IA');trigger.before(inbox);
    let openedDeepLink=false;
+   const openNotice=notice=>{if(window.NeoCloud?.user?.id!==notice.owner)return;if(!dialog.open)dialog.showModal();const connections=dialog.querySelector('[data-connect-ai-connections]');if(!connections?.open)grid.querySelector('[data-ai-module-card="connections"]')?.click();connectionCenter.openPending(notice);};
    const refreshInbox=async(current)=>{const owner=window.NeoCloud?.user?.id;
-    try{const results=await Promise.allSettled([collectPendingAssisted(window.NeoCloud,current),collectPendingCollective(window.NeoCloud,current)]);if(results.every(r=>r.status==='rejected'))throw Error('notice_inbox_unavailable');const pending=results.flatMap(r=>r.status==='fulfilled'?r.value:[]);if(!current()||window.NeoCloud?.user?.id!==owner){inbox.replaceChildren();inbox.hidden=true;return;}inbox.replaceChildren();inbox.hidden=!pending.length;for(const notice of pending){const button=document.createElement('button');button.type='button';button.className='primary';button.textContent=(notice.kind==='management_batch'?'Revisar aprovação coletiva · ':notice.kind==='management_single'?'Revisar alteração · ':'Autorizar agendamento · ')+notice.title;button.onclick=()=>{if(window.NeoCloud?.user?.id!==notice.owner)return;if(!dialog.open)dialog.showModal();grid.querySelector('[data-ai-module-card="connections"]')?.click();connectionCenter.openPending(notice);};inbox.append(button);}
+    try{
+     if(!openedDeepLink&&new URL(location.href).searchParams.has('neoApproval')){
+      const m=await import('./collective-notices.mjs?v=general-1-single-1-target-1');
+      const requested=await m.resolveRequestedManagementNotice(window.NeoCloud,location.href,current);
+      if(!current()||window.NeoCloud?.user?.id!==owner)return;
+      if(requested){openedDeepLink=true;const u=new URL(location.href);u.searchParams.delete('neoApproval');u.searchParams.delete('neoConnection');history.replaceState(history.state,'',u);openNotice(requested);}
+     }
+     const results=await Promise.allSettled([collectPendingAssisted(window.NeoCloud,current),collectPendingCollective(window.NeoCloud,current)]);if(results.every(r=>r.status==='rejected'))throw Error('notice_inbox_unavailable');const pending=results.flatMap(r=>r.status==='fulfilled'?r.value:[]);if(!current()||window.NeoCloud?.user?.id!==owner){inbox.replaceChildren();inbox.hidden=true;return;}inbox.replaceChildren();inbox.hidden=!pending.length;for(const notice of pending){const button=document.createElement('button');button.type='button';button.className='primary';button.textContent=(notice.kind==='management_batch'?'Revisar aprovação coletiva · ':notice.kind==='management_single'?'Revisar alteração · ':'Autorizar agendamento · ')+notice.title;button.onclick=()=>openNotice(notice);inbox.append(button);}
     if(!openedDeepLink){
-     const m=await import('./collective-notices.mjs?v=general-1-single-1');
+     const m=await import('./collective-notices.mjs?v=general-1-single-1-target-1');
      if(!current()||window.NeoCloud?.user?.id!==owner)return;
      const requested=m.requestedCollectiveNotice(location.href,pending,owner);
      if(requested){openedDeepLink=true;const u=new URL(location.href);u.searchParams.delete('neoApproval');u.searchParams.delete('neoConnection');history.replaceState(history.state,'',u);
-      if(!dialog.open)dialog.showModal();grid.querySelector('[data-ai-module-card="connections"]')?.click();connectionCenter.openPending(requested);}
+      openNotice(requested);}
     }}
     catch(e){inbox.replaceChildren();inbox.hidden=true;throw e;}
    };

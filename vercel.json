@@ -116,7 +116,8 @@
       "release/connect-ai-revisao-agenda-20261209": false,
       "release/connect-ai-edicao-revisao-20261209": false,
       "release/connect-ai-edicao-rica-revisao-20261209": false,
-      "release/connect-ai-confirmacao-direta-20261209": false
+      "release/connect-ai-confirmacao-direta-20261209": false,
+      "release/connect-ai-aprovacao-alvo-20261209": false
     }
   },
   "ignoreCommand": "exit 1"
