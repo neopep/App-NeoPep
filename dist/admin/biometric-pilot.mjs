@@ -180,7 +180,7 @@ export function createNativeConfirmationBiometric({connectionId,targetId,call,cu
 // Operation proof, separate from enrollment, device linkage and assisted scheduling.
 export function createStage04Biometric({connectionId,purpose,call,current,platform=globalThis}){
  const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
- if(!uuid.test(connectionId)||!['management_confirmation','autonomous_grant','oauth_connection_reuse'].includes(purpose))throw Error('invalid_target');
+ if(!uuid.test(connectionId)||!['management_confirmation','autonomous_grant','oauth_connection_reuse','management_batch_confirmation'].includes(purpose))throw Error('invalid_target');
  let pending,epoch=0,controller;
  const guard=token=>{
   if(token!==epoch||!current()||platform.location?.origin!==ORIGIN||!platform.isSecureContext)

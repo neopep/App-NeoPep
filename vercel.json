@@ -109,7 +109,8 @@
       "fix/campanhas-legenda-conjunto-01432": false,
       "fix/campanhas-album-nativo-producao-01438": false,
       "homologacao/connect-ai-paridade-leitura-producao-20261201": false,
-      "release/connect-ai-selo-ia-20261204": false
+      "release/connect-ai-selo-ia-20261204": false,
+      "release/connect-ai-gestao-coletiva-20261209": false
     }
   },
   "ignoreCommand": "exit 1"

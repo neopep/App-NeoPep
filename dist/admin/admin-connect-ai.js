@@ -139,6 +139,26 @@ window.NeoAdminConnectAI=(()=>{
   }
   return current()?notices:[];
  }
+ async function collectPendingCollective(cloud,visible=()=>true){
+  const owner=cloud?.user?.id;
+  const current=()=>Boolean(owner&&visible()&&cloud.user?.id===owner);
+  if(!current()||!cloud.connectAIAvailable||typeof cloud.campaignManagementBatchBrowser!=='function'||!await cloud.verifyConnectAISchedulingAdmin()||!current())return [];
+  const rows=(await cloud.connectAIConnections('list')).filter(r=>notificationId(r.id)&&!r.revoked_at&&Date.parse(r.expires_at)>Date.now()&&r.scopes?.includes('campaigns:read')&&r.scopes?.includes('campaigns:manage'));
+  const notices=[],seen=new Set();
+  for(const row of rows){
+   if(!current())return [];
+   try{
+    const call=await cloud.campaignManagementBatchBrowser(row.id,current);
+    const result=await call('inbox',null,{connection:row.id});
+    if(result?.state!=='ok'||!Array.isArray(result.items))continue;
+    for(const item of result.items){
+     if(!notificationId(item?.id)||!Number.isSafeInteger(item.count)||item.count<1||item.count>50||seen.has(item.id))continue;
+     seen.add(item.id);notices.push({kind:'management_batch',owner,connectionId:row.id,batchId:item.id,title:item.count+' operações'});
+    }
+   }catch{/* Preserve notices from other authorized connections. */}
+  }
+  return current()?notices:[];
+ }
  function mountConnections(dialog,cloud,loaders={
  devices:()=>import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-2-stage03'),
  assisted:()=>import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-2-stage03-agenda-simple-1-ux02'),
@@ -270,10 +290,25 @@ window.NeoAdminConnectAI=(()=>{
       mode.append(action('Autônomo',()=>void load(true)),action('Assistido',()=>void load(false)));await load(!initialProposal);return;
      }
      const [browser,m]=await Promise.all([cloud.campaignManagementV82Browser(),loaders.management()]);
-     if(!active())return;const bio=await cloud.stage04Biometric(id,'management_confirmation',active).catch(()=>null);if(active()){mountRoot.replaceChildren();localDispose=m.mountCampaignManagement(mountRoot,{...browser,biometric:bio,connectionId:id,enabled:browser.enabled,allowApp:choice.app});}
+     if(!active())return;const bio=await cloud.stage04Biometric(id,'management_confirmation',active).catch(()=>null);if(active()){
+      mountRoot.replaceChildren();const single=node('div'),batch=node('div');mountRoot.append(batch,single);
+      const disposeSingle=m.mountCampaignManagement(single,{...browser,biometric:bio,connectionId:id,enabled:browser.enabled,allowApp:choice.app});
+      let disposeBatch=null;localDispose=()=>{disposeBatch?.();disposeSingle?.();};
+      if(browser.enabled&&typeof cloud.campaignManagementBatchBrowser==='function'){
+       const batchLive=()=>active()&&batch.isConnected;
+       try{
+        const [module,call,batchBio]=await Promise.all([
+         import('./batch-management-browser.mjs?v=management-batch-v3-1'),
+         cloud.campaignManagementBatchBrowser(id,batchLive),
+         cloud.stage04Biometric(id,'management_batch_confirmation',batchLive)
+        ]);
+        if(batchLive())disposeBatch=module.mountBatchManagement(batch,{connectionId:id,call,biometric:batchBio,current:batchLive,initialBatchId:initialProposal?.kind==='management_batch'?initialProposal.batchId:null});
+       }catch{if(batchLive())batch.textContent='Aprovações coletivas indisponíveis. A gestão individual continua disponível.';}
+      }
+     }
     }catch{if(active())mountRoot.textContent='Não foi possível consultar esta conexão. Atualize e tente novamente.';}
    }
-   await section(initialProposal?'authorization':'overview');
+   await section(initialProposal?.kind==='management_batch'?'operations':initialProposal?'authorization':'overview');
   }
   async function refresh(revokeId){
    if(busy||!live())return;busy=true;const token=++epoch;const current=()=>live()&&epoch===token;
@@ -302,7 +337,7 @@ window.NeoAdminConnectAI=(()=>{
    finally{busy=false;if(live()&&token!==epoch)void refresh();}
   }
   details.addEventListener('toggle',()=>{if(details.open){if(!selected)void refresh();}else{pendingNavigation=null;epoch++;reset();selected=null;rows=[];account=null;options.clear();profiles.clear();continuity.clear();profileReady=false;list.replaceChildren();detail.hidden=true;toolbar.hidden=false;list.hidden=false;}});
-  return {openPending(notice){if(!live()||notice?.owner!==cloud.user?.id||![notice.connectionId,notice.grantId,notice.requestId].every(notificationId))return;pendingNavigation=notice;void refresh();}};
+  return {openPending(notice){if(!live()||notice?.owner!==cloud.user?.id||!(notice.kind==='management_batch'?[notice.connectionId,notice.batchId]:[notice.connectionId,notice.grantId,notice.requestId]).every(notificationId))return;pendingNavigation=notice;void refresh();}};
  }
  function mountScheduling(dialog,cloud){
   const assisted=dialog.querySelector('[data-connect-ai-assisted]');
@@ -702,7 +737,7 @@ window.NeoAdminConnectAI=(()=>{
   if(localEnvironment==='production'&&connectionCenter){
    const inbox=document.createElement('section');inbox.className='neo-ux-card';inbox.hidden=true;inbox.setAttribute('aria-live','polite');inbox.setAttribute('aria-label','Autorizações pendentes da IA');trigger.before(inbox);
    const refreshInbox=async(current)=>{const owner=window.NeoCloud?.user?.id;
-    try{const pending=await collectPendingAssisted(window.NeoCloud,current);if(!current()||window.NeoCloud?.user?.id!==owner){inbox.replaceChildren();inbox.hidden=true;return;}inbox.replaceChildren();inbox.hidden=!pending.length;for(const notice of pending){const button=document.createElement('button');button.type='button';button.className='primary';button.textContent='Autorizar agendamento · '+notice.title;button.onclick=()=>{if(window.NeoCloud?.user?.id!==notice.owner)return;if(!dialog.open)dialog.showModal();grid.querySelector('[data-ai-module-card="connections"]')?.click();connectionCenter.openPending(notice);};inbox.append(button);}}
+    try{const results=await Promise.allSettled([collectPendingAssisted(window.NeoCloud,current),collectPendingCollective(window.NeoCloud,current)]);if(results.every(r=>r.status==='rejected'))throw Error('notice_inbox_unavailable');const pending=results.flatMap(r=>r.status==='fulfilled'?r.value:[]);if(!current()||window.NeoCloud?.user?.id!==owner){inbox.replaceChildren();inbox.hidden=true;return;}inbox.replaceChildren();inbox.hidden=!pending.length;for(const notice of pending){const button=document.createElement('button');button.type='button';button.className='primary';button.textContent=(notice.kind==='management_batch'?'Revisar aprovação coletiva · ':'Autorizar agendamento · ')+notice.title;button.onclick=()=>{if(window.NeoCloud?.user?.id!==notice.owner)return;if(!dialog.open)dialog.showModal();grid.querySelector('[data-ai-module-card="connections"]')?.click();connectionCenter.openPending(notice);};inbox.append(button);}}
     catch(e){inbox.replaceChildren();inbox.hidden=true;throw e;}
    };
    const poll=createNoticePoll({active:()=>root.isConnected,visible:()=>!document.hidden,refresh:refreshInbox});

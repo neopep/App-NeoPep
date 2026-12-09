@@ -125,6 +125,23 @@ const api={configured,connectTestEnabled:connectEnabled,
    listOptions:async ({connection_id,after})=>ok(await sdk.rpc('neo_campaign_management_inbox_v1',{p_connection:connection_id,p_after:after??null,p_limit:20})),
    askCode:()=>window.prompt('Confirme a operação revisada com o código atual do autenticador.')?.trim()});
  },
+ async campaignManagementBatchBrowser(connectionId,active){
+  if(!api.campaignManagementV82Available||!await api.verifyConnectAISchedulingAdmin())throw Error('management_unavailable');
+  const {sdk,current,sameSession}=await accountSecurityContext();
+  const live=()=>current()&&active()&&api.campaignManagementV82Available;
+  const guard=async()=>{if(!live()||!await sameSession(ok(await sdk.auth.getSession()).session)||!live())throw Error('browser_account_changed');};
+  const names={inbox:'neo_campaign_management_batch_inbox_v3',review:'neo_campaign_management_batch_review_v1',
+   individual:'neo_campaign_management_v82',confirm:'neo_campaign_management_batch_confirm_v3'};
+  return async(name,phase,data)=>{
+   const allowed={inbox:[null],review:['review'],individual:['review'],confirm:['arm','confirm','status']};
+   if(!Object.hasOwn(allowed,name)||!allowed[name].includes(phase)
+      ||name==='inbox'&&data.connection!==connectionId
+      ||name!=='inbox'&&phase!=='status'&&config.campaignManagementV82Enabled!==true)throw Error('batch_rpc_forbidden');
+   await guard();
+   const value=ok(await sdk.rpc(names[name],name==='inbox'?{p_connection:connectionId}:{p_phase:phase,p_data:data}));
+   await guard();return value;
+  };
+ },
  async stage04Biometric(connectionId,purpose,active){
   if(!official||!connectAIHost()||!await api.verifyConnectAISchedulingAdmin())throw Error('biometric_unavailable');
   const {sdk,current,sameSession}=await accountSecurityContext();
