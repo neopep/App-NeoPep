@@ -140,24 +140,7 @@ window.NeoAdminConnectAI=(()=>{
   return current()?notices:[];
  }
  async function collectPendingCollective(cloud,visible=()=>true){
-  const owner=cloud?.user?.id;
-  const current=()=>Boolean(owner&&visible()&&cloud.user?.id===owner);
-  if(!current()||!cloud.connectAIAvailable||typeof cloud.campaignManagementBatchBrowser!=='function'||!await cloud.verifyConnectAISchedulingAdmin()||!current())return [];
-  const rows=(await cloud.connectAIConnections('list')).filter(r=>notificationId(r.id)&&!r.revoked_at&&Date.parse(r.expires_at)>Date.now()&&r.scopes?.includes('campaigns:read')&&r.scopes?.includes('campaigns:manage'));
-  const notices=[],seen=new Set();
-  for(const row of rows){
-   if(!current())return [];
-   try{
-    const call=await cloud.campaignManagementBatchBrowser(row.id,current);
-    const result=await call('inbox',null,{connection:row.id});
-    if(result?.state!=='ok'||!Array.isArray(result.items))continue;
-    for(const item of result.items){
-     if(!notificationId(item?.id)||!Number.isSafeInteger(item.count)||item.count<1||item.count>50||seen.has(item.id))continue;
-     seen.add(item.id);notices.push({kind:'management_batch',owner,connectionId:row.id,batchId:item.id,title:item.count+' operações'});
-    }
-   }catch{/* Preserve notices from other authorized connections. */}
-  }
-  return current()?notices:[];
+  const m=await import('./collective-notices.mjs?v=general-1');return m.collectPendingCollective(cloud,visible);
  }
  function mountConnections(dialog,cloud,loaders={
  devices:()=>import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-2-stage03'),
@@ -736,8 +719,16 @@ window.NeoAdminConnectAI=(()=>{
   // Notifications inside the Campaigns administration screen. No background push in this candidate.
   if(localEnvironment==='production'&&connectionCenter){
    const inbox=document.createElement('section');inbox.className='neo-ux-card';inbox.hidden=true;inbox.setAttribute('aria-live','polite');inbox.setAttribute('aria-label','Autorizações pendentes da IA');trigger.before(inbox);
+   let openedDeepLink=false;
    const refreshInbox=async(current)=>{const owner=window.NeoCloud?.user?.id;
-    try{const results=await Promise.allSettled([collectPendingAssisted(window.NeoCloud,current),collectPendingCollective(window.NeoCloud,current)]);if(results.every(r=>r.status==='rejected'))throw Error('notice_inbox_unavailable');const pending=results.flatMap(r=>r.status==='fulfilled'?r.value:[]);if(!current()||window.NeoCloud?.user?.id!==owner){inbox.replaceChildren();inbox.hidden=true;return;}inbox.replaceChildren();inbox.hidden=!pending.length;for(const notice of pending){const button=document.createElement('button');button.type='button';button.className='primary';button.textContent=(notice.kind==='management_batch'?'Revisar aprovação coletiva · ':'Autorizar agendamento · ')+notice.title;button.onclick=()=>{if(window.NeoCloud?.user?.id!==notice.owner)return;if(!dialog.open)dialog.showModal();grid.querySelector('[data-ai-module-card="connections"]')?.click();connectionCenter.openPending(notice);};inbox.append(button);}}
+    try{const results=await Promise.allSettled([collectPendingAssisted(window.NeoCloud,current),collectPendingCollective(window.NeoCloud,current)]);if(results.every(r=>r.status==='rejected'))throw Error('notice_inbox_unavailable');const pending=results.flatMap(r=>r.status==='fulfilled'?r.value:[]);if(!current()||window.NeoCloud?.user?.id!==owner){inbox.replaceChildren();inbox.hidden=true;return;}inbox.replaceChildren();inbox.hidden=!pending.length;for(const notice of pending){const button=document.createElement('button');button.type='button';button.className='primary';button.textContent=(notice.kind==='management_batch'?'Revisar aprovação coletiva · ':'Autorizar agendamento · ')+notice.title;button.onclick=()=>{if(window.NeoCloud?.user?.id!==notice.owner)return;if(!dialog.open)dialog.showModal();grid.querySelector('[data-ai-module-card="connections"]')?.click();connectionCenter.openPending(notice);};inbox.append(button);}
+    if(!openedDeepLink){
+     const m=await import('./collective-notices.mjs?v=general-1');
+     if(!current()||window.NeoCloud?.user?.id!==owner)return;
+     const requested=m.requestedCollectiveNotice(location.href,pending,owner);
+     if(requested){openedDeepLink=true;const u=new URL(location.href);u.searchParams.delete('neoApproval');u.searchParams.delete('neoConnection');history.replaceState(history.state,'',u);
+      if(!dialog.open)dialog.showModal();grid.querySelector('[data-ai-module-card="connections"]')?.click();connectionCenter.openPending(requested);}
+    }}
     catch(e){inbox.replaceChildren();inbox.hidden=true;throw e;}
    };
    const poll=createNoticePoll({active:()=>root.isConnected,visible:()=>!document.hidden,refresh:refreshInbox});
