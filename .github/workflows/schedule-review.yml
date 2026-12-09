@@ -1,0 +1,19 @@
+name: Schedule review QA
+on:
+  push:
+    branches: [release/connect-ai-revisao-agenda-20261209]
+permissions:
+  contents: read
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - run: npm run build
+      - run: npm run check
+      - run: node --test tests/schedule-review-v82.test.mjs tests/compact-connection-center.test.mjs tests/collective-notices.test.mjs tests/batch-management-browser.test.mjs
+      - run: npm test

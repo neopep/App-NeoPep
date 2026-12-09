@@ -112,7 +112,8 @@
       "release/connect-ai-selo-ia-20261204": false,
       "release/connect-ai-gestao-coletiva-20261209": false,
       "release/connect-ai-notificacao-geral-20261209": false,
-      "release/connect-ai-conexoes-compactas-20261209": false
+      "release/connect-ai-conexoes-compactas-20261209": false,
+      "release/connect-ai-revisao-agenda-20261209": false
     }
   },
   "ignoreCommand": "exit 1"

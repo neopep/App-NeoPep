@@ -17,6 +17,28 @@ const impact={
  wa_series_replace:'Revise as datas antigas e as novas. Entregas já iniciadas podem terminar.',
  retry:'Revise o destino e as mensagens autorizadas para esta recuperação.'
 };
+const localTime=value=>{
+ if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value))return null;
+ const [date,time]=value.split('T');return date.split('-').reverse().join('/')+' às '+time;
+};
+export function scheduleReviewLines(r){
+ if(!['app_schedule_replace','replace_schedule','app_schedule_cancel','cancel','app_series_replace','wa_series_replace','app_schedule_batch'].includes(r?.action))return [];
+ const out=[];
+ const prior=localTime(r.planned_local),next=localTime(r.new_local);
+ if(['app_schedule_replace','replace_schedule'].includes(r.action)){
+  if(!prior||!next||prior===next)throw Error('schedule_review_incomplete');
+  out.push('Horário atual: '+prior,'Novo horário: '+next);
+ }else if(prior)out.push('Horário atual: '+prior);
+ if(typeof r.publication_title==='string')out.push('Publicação: '+r.publication_title);
+ else if(typeof r.title==='string'&&r.title!==r.campaign_title)out.push('Publicação: '+r.title);
+ if(Array.isArray(r.previous_dates)&&r.previous_dates.length)out.push('Datas anteriores: '+r.previous_dates.map(v=>localTime(v)||String(v)).join(' · '));
+ if(Array.isArray(r.dates)&&r.dates.length)out.push('Novas datas: '+r.dates.map(v=>localTime(v)||String(v)).join(' · '));
+ if(Array.isArray(r.destinations)&&r.destinations.every(v=>typeof v==='string'))out.push('Destinos: '+r.destinations.join(', '));
+ if(Number.isSafeInteger(r.pending_count))out.push('Mensagens pendentes: '+r.pending_count);
+ if(Array.isArray(r.items))for(const item of r.items){const time=localTime(item.planned_local);if(time)out.push((item.title||'Publicação')+': '+time);}
+ out.push('Fuso horário: Brasília (America/Sao_Paulo)');
+ return out;
+}
 export function mountCampaignManagement(container,{rpc,challengeTotp,biometric,listOptions,connectionId,enabled}){
  const root=make('section'),input=make('input'),review=make('button','Revisar operação'),
   status=make('button','Consultar recibo'), confirm=make('button','Confirmar com autenticador'), face=make('button','Confirmar com Face ID / biometria'), prepare=make('button','Preparar Face ID / biometria'),
@@ -63,7 +85,8 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,biometric,l
    const id=key(),r=await call('review',{id});
    if(r?.id!==id||!Object.hasOwn(labels,r.action))throw Error('invalid_review');
    details.textContent=[r.campaign_title,labels[r.action],impact[r.action],
-    Number.isSafeInteger(r.affected_publication_count)?r.affected_publication_count+' publicação(ões)':null].filter(Boolean).join('\n');
+    Number.isSafeInteger(r.affected_publication_count)?r.affected_publication_count+' publicação(ões)':null,...scheduleReviewLines(r)].filter(Boolean).join('\n');
+   details.style.whiteSpace='pre-line';
    notice.textContent='Revise os dados antes de confirmar.';
    reviewed={id,action:r.action};prepare.hidden=!biometric;confirm.hidden=false;alternate.hidden=false;alternate.open=!biometric;
   }catch{notice.textContent='Proposta indisponível. Confira o código e a validade.';}
@@ -87,12 +110,12 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,biometric,l
  };
  const receiptMessage=r=>({
   confirmed:'Operação confirmada pelo servidor.',completed:'Operação concluída.',
-  recorded:'Recibo registrado pelo servidor.',pending:'A operação ainda está pendente.',
+  recorded:'Recibo registrado pelo servidor.',registered:'Agendamento registrado pelo servidor.',pending:'A operação ainda está pendente.',
   expired:'O prazo da proposta expirou.'
  }[r?.state]||'Consulte os detalhes do recibo registrado pelo servidor.');
  const finish=async(id,proof)=>{
   const r=await call('confirm',{id,...(proof?{biometric_proof_id:proof}:{})});
-  clear();details.textContent=receiptMessage(r);
+  clear();details.textContent=[receiptMessage(r),localTime(r?.planned_local)?'Horário registrado: '+localTime(r.planned_local):null,typeof r?.batch_id==='string'?'Recibo: '+r.batch_id:null].filter(Boolean).join('\n');
   notice.textContent='';
  };
  prepare.onclick=async()=>{
