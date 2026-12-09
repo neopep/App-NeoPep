@@ -60,6 +60,13 @@ export function contentReviewLines(r){
    const cert=c.certificate;
    if(r.action!=='replace_schedule'||!uuid.test(c.id||'')||!validString(c.before,160)||!validString(c.after,160)||!c.after.trim()||!cert||cert.block!==c.id||!uuid.test(cert.ticket||'')||!hash.test(cert.sha256||'')||!['image/jpeg','video/mp4','application/pdf'].includes(cert.mime)||!Number.isSafeInteger(cert.size)||cert.size<1||cert.size>5242880||cert.name!==c.after||!validString(cert.version,256)||!cert.version||Object.hasOwn(cert,'media_path'))throw Error('content_review_invalid');
    key='media:'+c.id;label='Substituição de arquivo';before=c.before;after=c.after;extra=['Formato: '+cert.mime,'Tamanho: '+cert.size.toLocaleString('pt-BR')+' bytes','SHA-256: '+cert.sha256];
+  }else if(c.field==='add_media'){
+   const cert=c.certificate;
+   if(r.action!=='replace_schedule'||!uuid.test(c.id||'')||c.before!=='Não incluído'||!validString(c.after,160)||!c.after.trim()||!cert||Object.keys(cert).some(k=>!['block','ticket','name','sha256','mime','size','version'].includes(k))||cert.block!==c.id||!uuid.test(cert.ticket||'')||!hash.test(cert.sha256||'')||!['image/jpeg','video/mp4','application/pdf'].includes(cert.mime)||!Number.isSafeInteger(cert.size)||cert.size<(cert.mime==='image/jpeg'?1:8)||cert.size>5242880||cert.name!==c.after||!validString(cert.version,256)||!cert.version)throw Error('content_review_invalid');
+   key='media:'+c.id;label='Inclusão de arquivo';before=c.before;after=c.after;extra=['Formato: '+cert.mime,'Tamanho: '+cert.size.toLocaleString('pt-BR')+' bytes','SHA-256: '+cert.sha256];
+  }else if(c.field==='remove_media'){
+   if(r.action!=='replace_schedule'||!uuid.test(c.id||'')||!validString(c.before,160)||!c.before.trim()||c.after!=='Removido da publicação'||Object.keys(c).some(k=>!['field','id','before','after'].includes(k)))throw Error('content_review_invalid');
+   key='media:'+c.id;label='Remoção de arquivo';before=c.before;after=c.after;
   }else if(c.field==='destinations'){
    if(r.action!=='replace_schedule'||!validArray(c.before,30,v=>validString(v,120)&&v.length>0)||!validArray(c.after,30,v=>validString(v,120)&&v.length>0)||!c.after.length||JSON.stringify(c.before)===JSON.stringify(c.after))throw Error('content_review_invalid');
    key='destinations';label='Alteração de grupos';before=c.before.join(', ')||'Nenhum';after=c.after.join(', ');

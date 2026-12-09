@@ -1,0 +1,14 @@
+name: Scheduled composition review
+on:
+  push:
+    branches: [desenvolvimento/connect-ai-composicao-review-20261209]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
+        with:
+          persist-credentials: false
+      - run: node --test tests/scheduled-composition-review.test.mjs tests/scheduled-rich-review.test.mjs tests/scheduled-content-review.test.mjs
