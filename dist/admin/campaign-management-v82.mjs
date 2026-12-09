@@ -93,7 +93,7 @@ export function scheduleReviewLines(r){
  out.push('Fuso horário: Brasília (America/Sao_Paulo)');
  return out;
 }
-export function mountCampaignManagement(container,{rpc,challengeTotp,biometric,listOptions,connectionId,enabled}){
+export function mountCampaignManagement(container,{rpc,challengeTotp,biometric,listOptions,connectionId,enabled,initialProposalId=null}){
  const root=make('section'),input=make('input'),review=make('button','Revisar operação'),
   status=make('button','Consultar recibo'), confirm=make('button','Confirmar com autenticador'), face=make('button','Confirmar com Face ID / biometria'), prepare=make('button','Preparar Face ID / biometria'),
   details=make('div'),notice=make('p'),heading=make('h3','Gerenciamento de campanhas');
@@ -119,10 +119,12 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,biometric,l
  if(!enabled)notice.textContent='Em homologação: as alterações ainda não estão liberadas.';
  let reviewed=null,operationBusy=false,inboxReady=false;
  const canReview=()=>enabled&&inboxReady;
- const current=()=>root.isConnected;
+ let disposed=false,reviewEpoch=0;
+ const current=()=>!disposed&&root.isConnected;
+ let initialId=uuid.test(initialProposalId||'')?initialProposalId:null;
  let cursor=null,loading=false,items=[];const seen=new Set();
  let armedId=null;
- const clear=()=>{biometric?.cancel();armedId=null;reviewed=null;alternate.hidden=true;confirm.hidden=prepare.hidden=face.hidden=true;details.textContent='';};
+ const clear=()=>{reviewEpoch++;biometric?.cancel();armedId=null;reviewed=null;alternate.hidden=true;confirm.hidden=prepare.hidden=face.hidden=true;details.textContent='';};
  clear();
  const busy=value=>{operationBusy=value;input.disabled=status.disabled=value;review.disabled=confirm.disabled=face.disabled=prepare.disabled=value||!canReview();for(const button of root.querySelectorAll('[data-management-choice]'))button.disabled=value||button.dataset.requiresReview==='true'&&!canReview();};
  const call=async(phase,data)=>{
@@ -132,6 +134,18 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,biometric,l
  };
  const key=()=>{const value=input.value.trim();if(!uuid.test(value))throw Error('invalid_code');return value;};
  input.oninput=()=>{clear();review.hidden=false;};busy(false);
+ face.className='primary full space';
+ const activateFace=async(id,epoch)=>{
+  if(!biometric||!current()||epoch!==reviewEpoch||reviewed?.id!==id)return;
+  if(!await biometric.ready(id))throw Error('biometric_unavailable');
+  if(!current()||epoch!==reviewEpoch)throw Error('review_changed');
+  if((await call('arm',{id}))?.state!=='armed')throw Error('management_not_armed');
+  if(!current()||epoch!==reviewEpoch)throw Error('review_changed');
+  await biometric.prepare(id);
+  if(!current()||epoch!==reviewEpoch||reviewed?.id!==id){biometric.cancel();throw Error('review_changed');}
+  armedId=id;face.hidden=false;prepare.hidden=true;
+  notice.textContent='Confira a alteração e toque em Confirmar com Face ID.';
+ };
  review.onclick=async()=>{
   if(operationBusy||!canReview()||!current())return;
   clear();busy(true);
@@ -142,7 +156,9 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,biometric,l
     Number.isSafeInteger(r.affected_publication_count)?r.affected_publication_count+' publicação(ões)':null,...scheduleReviewLines(r)].filter(Boolean).join('\n');
    details.style.whiteSpace='pre-line';
    notice.textContent='Revise os dados antes de confirmar.';
-   reviewed={id,action:r.action};prepare.hidden=!biometric;confirm.hidden=false;alternate.hidden=false;alternate.open=!biometric;
+   reviewed={id,action:r.action};confirm.hidden=false;alternate.hidden=false;alternate.open=!biometric;
+   if(biometric){const epoch=reviewEpoch;notice.textContent='Preparando Face ID…';try{await activateFace(id,epoch);}catch{if(current()&&epoch===reviewEpoch){biometric.cancel();armedId=null;prepare.hidden=false;notice.textContent='Face ID não preparado. Tente preparar novamente.';}}}
+   if(current())details.scrollIntoView?.({block:'nearest',behavior:'smooth'});
   }catch{notice.textContent='Proposta indisponível. Confira o código e a validade.';}
   finally{busy(false);}
  };
@@ -176,19 +192,15 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,biometric,l
   if(operationBusy||!reviewed||!biometric)return;
   const {id}=reviewed;busy(true);
   try{
-   if(!await biometric.ready(id)){notice.textContent='Biometria indisponível nesta sessão. Você pode escolher o autenticador.';return;}
-   if((await call('arm',{id}))?.state!=='armed')throw Error('management_not_armed');
-   await biometric.prepare(id);
-   armedId=id;face.hidden=false;prepare.hidden=true;
-   notice.textContent='Toque em Confirmar com Face ID / biometria.';
+   await activateFace(id,reviewEpoch);
   }catch{clear();notice.textContent='Não foi possível preparar a biometria. Consulte a proposta novamente.';}
   finally{busy(false);}
  };
  face.onclick=async()=>{
   if(operationBusy||!armedId||!current())return;
-  const id=armedId;armedId=null;face.hidden=true;busy(true);
-  try{const proof=await biometric.complete();await finish(id,proof);}
-  catch{clear();notice.textContent='Confirmação não concluída. Consulte o recibo antes de repetir.';}
+  const id=armedId,epoch=reviewEpoch;armedId=null;face.hidden=true;busy(true);
+  try{const proof=await biometric.complete();if(!current()||epoch!==reviewEpoch||reviewed?.id!==id||!uuid.test(proof||''))throw Error('review_changed');await finish(id,proof);}
+  catch{if(current()){clear();try{const r=await call('status',{id});if(r?.id===id&&r.state==='recorded'&&r.receipt){details.textContent=[receiptMessage(r.receipt),localTime(r.receipt.planned_local)?'Horário registrado: '+localTime(r.receipt.planned_local):null,r.receipt.batch_id?'Recibo: '+r.receipt.batch_id:null].filter(Boolean).join('\n');notice.textContent='Operação registrada pelo servidor.';}else{notice.textContent='Confirmação não registrada. Consulte a proposta antes de tentar novamente.';}}catch{notice.textContent='Resultado incerto. Consulte o recibo antes de repetir.';}}}
   finally{busy(false);if(!reviewed)void load(true);}
  };
  confirm.onclick=async()=>{
@@ -222,11 +234,14 @@ export function mountCampaignManagement(container,{rpc,challengeTotp,biometric,l
    }
    if(!items.some(p=>p.state==='pending'))pending.append(make('p','Nenhuma proposta pendente.'));
    filterRows();more.hidden=!cursor;
+   if(initialId&&items.some(p=>p.id===initialId&&p.state==='pending')){input.value=initialId;initialId=null;void review.onclick();}
+   else if(initialId&&cursor){/* Exact ID was verified by the pending-notice inbox; native review still validates it. */input.value=initialId;initialId=null;void review.onclick();}
+   else if(initialId){initialId=null;notice.textContent='A proposta não está mais pendente. Consulte o histórico.';}
   }catch{if(current()){inboxReady=false;clear();busy(operationBusy);pending.textContent='Não foi possível consultar as propostas. Atualize a lista.';}}
   finally{loading=false;if(current())refresh.disabled=more.disabled=false;}
  }
  refresh.onclick=()=>void load(true);more.onclick=()=>void load(false);
  void load(true);
  const timer=setInterval(()=>{if(!current())clearInterval(timer);else if(!reviewed&&!operationBusy&&!cursor)void load(true);},30000);timer.unref?.();
- return ()=>{clearInterval(timer);biometric?.cancel();root.remove();};
+ return ()=>{disposed=true;reviewEpoch++;clearInterval(timer);biometric?.cancel();root.remove();};
 }

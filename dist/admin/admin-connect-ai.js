@@ -140,7 +140,7 @@ window.NeoAdminConnectAI=(()=>{
   return current()?notices:[];
  }
  async function collectPendingCollective(cloud,visible=()=>true){
-  const m=await import('./collective-notices.mjs?v=general-1');return m.collectPendingCollective(cloud,visible);
+  const m=await import('./collective-notices.mjs?v=general-1-single-1');return m.collectPendingManagementNotices(cloud,visible);
  }
  // Presentation only: never infer permissions or revoke from ranking.
  function prioritizeConnectionCards(rows,publicationReady,continuity){
@@ -151,13 +151,27 @@ window.NeoAdminConnectAI=(()=>{
  devices:()=>import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-2-stage03'),
  assisted:()=>import('./assisted-schedule-admin.mjs?v=account-security-1-device-bio-2-stage03-agenda-simple-1-ux02'),
  autonomous:()=>import('./autonomous-schedule-admin.mjs?v=stage04-replacement-v1'),
- management:()=>import('./campaign-management-v82.mjs?v=stage04-server-gate-1-face-id-ux02-agenda-review-1-content-edit-1-rich-1')
+ management:()=>import('./campaign-management-v82.mjs?v=stage04-server-gate-1-face-id-ux02-agenda-review-1-content-edit-1-rich-1-direct-1')
  }){
   if(!cloud?.connectAIAvailable)return;
   const details=dialog.querySelector('[data-connect-ai-connections]');
   const list=details.querySelector('ul'),status=details.querySelector('p');list.className='neo-ux-records';
   const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
   const action=(label,fn)=>{const b=node('button',label);b.type='button';b.className='secondary';b.onclick=fn;return b;};
+  const windows=details.querySelector('[data-connect-windows-health]');
+  async function refreshWindows(current,owner){
+   if(!windows||!current())return;
+   const message=windows.querySelector('p'),records=windows.querySelector('div');records.replaceChildren();message.textContent='Consultando conexão do WhatsApp…';
+   try{
+    if(typeof cloud.connectWaConnections!=='function'||!await cloud.verifyConnectAISchedulingAdmin()||!current()||owner!==cloud.user?.id)throw Error('windows_unavailable');
+    const rows=await cloud.connectWaConnections();
+    if(!current()||owner!==cloud.user?.id)return;
+    if(!Array.isArray(rows)||rows.some(r=>!r||typeof r.label!=='string'||typeof r.status!=='string'))throw Error('windows_invalid');
+    const labels={connected:'Conectado',stale:'Sem comunicação recente',disconnected:'Desconectado',connecting:'Conectando',pairing:'Aguardando vínculo'};
+    for(const row of rows){const card=node('div');card.append(node('strong',row.label),node('p',labels[row.status]||'Estado: '+row.status));if(Number.isSafeInteger(row.group_count))card.append(node('small',row.group_count+' grupo(s)'));if(Number.isFinite(Date.parse(row.last_synced_at)))card.append(node('small','Última sincronização: '+new Date(row.last_synced_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})));records.append(card);}
+    message.textContent=rows.length?'Estado consultado no servidor.':'Nenhuma conexão WhatsApp autorizada encontrada.';
+   }catch{if(current()&&owner===cloud.user?.id){records.replaceChildren();message.textContent='Não foi possível consultar agora. Isso não indica desconexão.';}}
+  }
   const mainTitle=dialog.querySelector('#neoConnectAITitle');
   const reload=action('Atualizar conexões',()=>void refresh());reload.hidden=true;reload.dataset.connectionReload='true';details.append(reload);
   const add=action('＋ Adicionar conexão',()=>dialog.querySelector('[data-ai-module-card="install"]')?.click());add.className='primary';
@@ -306,7 +320,7 @@ window.NeoAdminConnectAI=(()=>{
      const [browser,m]=await Promise.all([cloud.campaignManagementV82Browser(),loaders.management()]);
      if(!active())return;const bio=await cloud.stage04Biometric(id,'management_confirmation',active).catch(()=>null);if(active()){
       mountRoot.replaceChildren();const single=node('div'),batch=node('div');mountRoot.append(batch,single);
-      const disposeSingle=m.mountCampaignManagement(single,{...browser,biometric:bio,connectionId:id,enabled:browser.enabled,allowApp:choice.app});
+      const disposeSingle=m.mountCampaignManagement(single,{...browser,biometric:bio,connectionId:id,enabled:browser.enabled,allowApp:choice.app,initialProposalId:initialProposal?.kind==='management_single'?initialProposal.proposalId:null});
       let disposeBatch=null;localDispose=()=>{disposeBatch?.();disposeSingle?.();};
       if(browser.enabled&&typeof cloud.campaignManagementBatchBrowser==='function'){
        const batchLive=()=>active()&&batch.isConnected;
@@ -322,7 +336,7 @@ window.NeoAdminConnectAI=(()=>{
      }
     }catch{if(active())mountRoot.textContent='Não foi possível consultar esta conexão. Atualize e tente novamente.';}
    }
-   await section(initialProposal?.kind==='management_batch'?'operations':initialProposal?'authorization':'overview');
+   await section(['management_batch','management_single'].includes(initialProposal?.kind)?'operations':initialProposal?'authorization':'overview');
   }
   async function refresh(revokeId){
    if(busy||!live())return;busy=true;const token=++epoch;const current=()=>live()&&epoch===token;
@@ -333,7 +347,7 @@ window.NeoAdminConnectAI=(()=>{
     if(revokeId){if(!rows.some(r=>r.id===revokeId)||selected!==revokeId)throw Error('selection_changed');if(!await cloud.connectAIConnections('revoke',revokeId))throw Error('revoke_failed');}
     const next=await cloud.connectAIConnections('list');if(!current())return;
     if(!Array.isArray(next)||next.some(r=>!r||typeof r.id!=='string')||new Set(next.map(r=>r.id)).size!==next.length)throw Error('connections_invalid');
-    if(owner!==cloud.user?.id)throw Error('account_changed');account=owner;rows=next;options=new Map();profiles=new Map();continuity=new Map();profileReady=false;
+    if(owner!==cloud.user?.id)throw Error('account_changed');account=owner;void refreshWindows(current,owner);rows=next;options=new Map();profiles=new Map();continuity=new Map();profileReady=false;
     if(typeof cloud.connectAIConnectionProfile==='function'){
      try{const p=await cloud.connectAIConnectionProfile('list');if(!current()||owner!==cloud.user?.id)return;
       const ids=new Set(rows.map(r=>r.id));if(p?.contract==='connection_display_profile_v1'&&Array.isArray(p.profiles)&&p.profiles.every(x=>ids.has(x.connection_id)&&typeof x.display_name==='string'&&Number.isInteger(x.revision))&&new Set(p.profiles.map(x=>x.connection_id)).size===p.profiles.length){profiles=new Map(p.profiles.map(x=>[x.connection_id,x]));profileReady=true;}
@@ -350,8 +364,8 @@ window.NeoAdminConnectAI=(()=>{
    }catch{if(current()){status.textContent='Não foi possível atualizar conexões. Nenhuma nova alteração será iniciada.';rows=[];options=new Map();continuity=new Map();back();}}
    finally{busy=false;if(live()&&token!==epoch)void refresh();}
   }
-  details.addEventListener('toggle',()=>{if(details.open){if(!selected)void refresh();}else{pendingNavigation=null;epoch++;reset();selected=null;rows=[];account=null;options.clear();profiles.clear();continuity.clear();profileReady=false;list.replaceChildren();detail.hidden=true;toolbar.hidden=false;list.hidden=false;}});
-  return {openPending(notice){if(!live()||notice?.owner!==cloud.user?.id||!(notice.kind==='management_batch'?[notice.connectionId,notice.batchId]:[notice.connectionId,notice.grantId,notice.requestId]).every(notificationId))return;pendingNavigation=notice;void refresh();}};
+  details.addEventListener('toggle',()=>{if(details.open){if(!selected)void refresh();}else{pendingNavigation=null;epoch++;if(windows){windows.querySelector('div').replaceChildren();windows.querySelector('p').textContent='Consultando conexão do WhatsApp…';}reset();selected=null;rows=[];account=null;options.clear();profiles.clear();continuity.clear();profileReady=false;list.replaceChildren();detail.hidden=true;toolbar.hidden=false;list.hidden=false;}});
+  return {openPending(notice){if(!live()||notice?.owner!==cloud.user?.id||!(notice.kind==='management_batch'?[notice.connectionId,notice.batchId]:notice.kind==='management_single'?[notice.connectionId,notice.proposalId]:[notice.connectionId,notice.grantId,notice.requestId]).every(notificationId))return;pendingNavigation=notice;void refresh();}};
  }
  function mountScheduling(dialog,cloud){
   const assisted=dialog.querySelector('[data-connect-ai-assisted]');
@@ -482,7 +496,7 @@ window.NeoAdminConnectAI=(()=>{
       const selection=selectionEpoch;
       try{
        const browser=auto?await cloud.autonomousScheduleBrowser():await cloud.campaignManagementV82Browser();
-       const module=auto?await import('./autonomous-schedule-admin.mjs?v=stage04-replacement-v1'):await import('./campaign-management-v82.mjs?v=stage04-server-gate-1-face-id-ux02-agenda-review-1-content-edit-1-rich-1');
+       const module=auto?await import('./autonomous-schedule-admin.mjs?v=stage04-replacement-v1'):await import('./campaign-management-v82.mjs?v=stage04-server-gate-1-face-id-ux02-agenda-review-1-content-edit-1-rich-1-direct-1');
        if(!current()||selection!==selectionEpoch||select.value!==choice.id)return;
        const mount=auto?module.mountAutonomousScheduleAdmin:module.mountCampaignManagement;
        const active=()=>current()&&selection===selectionEpoch&&select.value===choice.id;
@@ -676,7 +690,7 @@ window.NeoAdminConnectAI=(()=>{
   <details data-connect-ai-assisted><summary>Agendamento assistido</summary><p role="status"></p><select aria-label="Conexão do agendamento assistido" hidden></select><button type="button" class="secondary">Verificar disponibilidade</button><div data-schedule-controls></div></details>
   <details data-connect-ai-autonomous><summary>Agendamento autônomo</summary><p role="status"></p><select aria-label="Conexão do agendamento autônomo" hidden></select><button type="button" class="secondary">Verificar disponibilidade</button><div data-schedule-controls></div></details>
   <details data-connect-ai-management><summary>Gerenciamento de campanhas</summary><p role="status"></p><select aria-label="Conexão do gerenciamento" hidden></select><button type="button" class="secondary">Verificar disponibilidade</button><div data-schedule-controls></div></details>
-  <details data-connect-ai-connections><summary>Conexões</summary><p role="status">A gestão depende da autorização individual do NeoPep.</p><ul></ul><article class="neo-ux-card"><h3>Connect Windows</h3><p>Diagnóstico indisponível nesta central.</p></article></details>
+  <details data-connect-ai-connections><summary>Conexões</summary><p role="status">A gestão depende da autorização individual do NeoPep.</p><ul></ul><article class="neo-ux-card" data-connect-windows-health><h3>Connect Windows</h3><p role="status">Consultando conexão do WhatsApp…</p><div></div></article></details>
   <details data-connect-ai-tools><summary>Ferramentas</summary><article class="neo-ux-card"><h3>Disponibilidade desconhecida</h3><p>O catálogo autenticado ainda não está disponível nesta central.</p></article></details>
   <details data-connect-ai-knowledge><summary>Base de conhecimento da IA</summary><div data-knowledge-content></div></details>
   <details data-connect-ai-history><summary>Histórico e recibos</summary><div class="neo-ux-records"><button type="button" data-ux-go="assisted">Recibos de agendamento assistido ›</button><button type="button" data-ux-go="autonomous">Recibos de autorizações autônomas ›</button><button type="button" data-ux-go="management">Recibos de gerenciamento ›</button></div></details>
@@ -752,9 +766,9 @@ window.NeoAdminConnectAI=(()=>{
    const inbox=document.createElement('section');inbox.className='neo-ux-card';inbox.hidden=true;inbox.setAttribute('aria-live','polite');inbox.setAttribute('aria-label','Autorizações pendentes da IA');trigger.before(inbox);
    let openedDeepLink=false;
    const refreshInbox=async(current)=>{const owner=window.NeoCloud?.user?.id;
-    try{const results=await Promise.allSettled([collectPendingAssisted(window.NeoCloud,current),collectPendingCollective(window.NeoCloud,current)]);if(results.every(r=>r.status==='rejected'))throw Error('notice_inbox_unavailable');const pending=results.flatMap(r=>r.status==='fulfilled'?r.value:[]);if(!current()||window.NeoCloud?.user?.id!==owner){inbox.replaceChildren();inbox.hidden=true;return;}inbox.replaceChildren();inbox.hidden=!pending.length;for(const notice of pending){const button=document.createElement('button');button.type='button';button.className='primary';button.textContent=(notice.kind==='management_batch'?'Revisar aprovação coletiva · ':'Autorizar agendamento · ')+notice.title;button.onclick=()=>{if(window.NeoCloud?.user?.id!==notice.owner)return;if(!dialog.open)dialog.showModal();grid.querySelector('[data-ai-module-card="connections"]')?.click();connectionCenter.openPending(notice);};inbox.append(button);}
+    try{const results=await Promise.allSettled([collectPendingAssisted(window.NeoCloud,current),collectPendingCollective(window.NeoCloud,current)]);if(results.every(r=>r.status==='rejected'))throw Error('notice_inbox_unavailable');const pending=results.flatMap(r=>r.status==='fulfilled'?r.value:[]);if(!current()||window.NeoCloud?.user?.id!==owner){inbox.replaceChildren();inbox.hidden=true;return;}inbox.replaceChildren();inbox.hidden=!pending.length;for(const notice of pending){const button=document.createElement('button');button.type='button';button.className='primary';button.textContent=(notice.kind==='management_batch'?'Revisar aprovação coletiva · ':notice.kind==='management_single'?'Revisar alteração · ':'Autorizar agendamento · ')+notice.title;button.onclick=()=>{if(window.NeoCloud?.user?.id!==notice.owner)return;if(!dialog.open)dialog.showModal();grid.querySelector('[data-ai-module-card="connections"]')?.click();connectionCenter.openPending(notice);};inbox.append(button);}
     if(!openedDeepLink){
-     const m=await import('./collective-notices.mjs?v=general-1');
+     const m=await import('./collective-notices.mjs?v=general-1-single-1');
      if(!current()||window.NeoCloud?.user?.id!==owner)return;
      const requested=m.requestedCollectiveNotice(location.href,pending,owner);
      if(requested){openedDeepLink=true;const u=new URL(location.href);u.searchParams.delete('neoApproval');u.searchParams.delete('neoConnection');history.replaceState(history.state,'',u);
