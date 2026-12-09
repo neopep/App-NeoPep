@@ -14,7 +14,9 @@ async function setup(states,{error=false}={}){
  const pause=()=>new Promise(resolve=>setImmediate(resolve));
  details.dispatchEvent(new window.Event('toggle'));await pause();await pause();
  const click=(label,root=details)=>[...root.querySelectorAll('button')].find(b=>b.textContent===label||b.getAttribute('aria-label')===label)?.onclick();
- return {details,calls,rows,click,pause,cards:()=>[...details.querySelector('ul').children]};
+ return {details,calls,rows,click,pause,cards:()=>[...details.querySelectorAll('li.neo-ai-compact-row')]};
 }
 test('individual connection cards never bind automatically; devices mount only for the explicitly selected ID',async()=>{const f=await setup(['dedicated_unavailable','browser_unlinked','dedicated_unavailable']);assert.equal(f.cards().length,3);assert.deepEqual(f.calls,['list']);f.click('Gerenciar conexão',f.cards()[1]);await f.pause();f.click('Dispositivos');await f.pause();await f.pause();assert.equal(f.calls.filter(x=>x===f.rows[1].id).length,1);assert.equal(f.calls.includes(f.rows[0].id),false);assert.equal(f.calls.includes('revoke'),false);});
 test('ambiguous or unavailable eligibility never selects a connection automatically',async()=>{for(const f of [await setup(['eligible','browser_unlinked']),await setup(['eligible'],{error:true})]){assert.equal(f.cards().length,f.rows.length);assert.equal(f.details.querySelector('.neo-ai-connection-detail').hidden,true);assert.deepEqual(f.calls,['list']);}});
+
+test('eligible publishing is visible first, other connections remain accessible without automatic selection',async()=>{const f=await setup(['browser_unlinked','eligible','dedicated_unavailable']);assert.equal(f.cards().length,3);const fold=f.details.querySelector('.neo-ai-other-connections');assert.ok(fold);assert.equal(fold.hasAttribute('open'),false);assert.equal(fold.querySelectorAll('li.neo-ai-compact-row').length,2);assert.match(f.cards()[0].textContent,/Fixture 1/);assert.equal(f.details.querySelector('.neo-ai-connection-detail').hidden,true);assert.deepEqual(f.calls,['list']);});

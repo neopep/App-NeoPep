@@ -770,5 +770,5 @@ window.NeoAdminConnectAI=(()=>{
    document.addEventListener('visibilitychange',changed);poll.start();
   }
  }
- return {mount,prioritizeConnectionCards};
+ return {mount};
 })();
