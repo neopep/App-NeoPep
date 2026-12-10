@@ -1,0 +1,14 @@
+name: Joint group album consent
+on:
+  push:
+    branches: [desenvolvimento/connect-ai-grupos-autonomos-20261209]
+permissions:
+  contents: read
+jobs:
+  consent:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
+        with:
+          persist-credentials: false
+      - run: node --test tests/autonomous-group-consent.test.mjs tests/autonomous-composition-consent.test.mjs tests/autonomous-album-consent.test.mjs
