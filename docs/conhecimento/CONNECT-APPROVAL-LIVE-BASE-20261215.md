@@ -1,0 +1,3 @@
+# Candidato da aprovação Connect em produção
+
+Base preservada: commit da implantação de produção identificada em 15/12/2026 (9229658eb5983370da2c5fea564952b88aebe565). Somente a área de atualizações, teste focalizado, configuração de não deploy e CI sem credenciais foram alterados. O candidato antigo baseado na main não deve ser publicado. O painel restringe a lista e downloads ao canal oficial, exige evidência compatível para aprovar, mantém aprovação nativa e desabilita cadastro manual em produção. Testes e integração real devem ser concluídos antes de publicar; nenhuma instalação Windows é necessária nesta etapa. O staging não pode ser excluído antes de validar a transição e preservar seus backups.

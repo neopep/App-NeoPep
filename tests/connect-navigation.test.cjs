@@ -211,3 +211,32 @@ test('Connect alterna as oito abas com um painel independente e preserva a aba a
  assert.equal(root.querySelector('[aria-selected=true]').textContent,'Ajuda');
  assert.equal(root.querySelectorAll('.neo-connect-tabs').length,1);
 });
+
+
+test('Canal oficial limita releases ao perfil production e só aprova evidência correspondente',async()=>{
+ const {document,window,scope}=load('dist/admin/admin-connect.js','<div id="connect"></div>');
+ const oldConfig=window.NEO_CONFIG;
+ window.NEO_CONFIG={supabaseUrl:'https://cpslafpzjtbpmoxxysaa.supabase.co'};
+ try{
+  const root=document.querySelector('#connect');scope.esc=String;
+  scope.FormData=class{*[Symbol.iterator](){}};
+  const confirms=[],calls=[];scope.confirm=msg=>{confirms.push(msg);return true;};
+  const release={version:'0.2.44',profile:'production',distribution_state:'draft',artifact:'connect-producao-0.2.44-123-1',bytes:50072576,sha256:'a'.repeat(64)};
+  const foreign={...release,version:'0.2.45',profile:'staging',distribution_state:'approved'};
+  const releases=[release,foreign];let evidence={};
+  const cloud={connectAdmin:async()=>({releases,accounts:[],devices:[],sessions:[],groups:[],tasks:[],audit:[]}),connectWaConnections:async()=>[],campaignWhatsApp:async()=>[],async connectUpdateAdmin(action){if(action==='list')return {approval_policy:1,releases,evidence};calls.push(action);if(action==='approve')release.distribution_state='approved';return {ok:true};}};
+  const panel=scope.mountNeoConnect(root,cloud);await panel.load();
+  const section=()=>root.querySelector('[data-connect-updates]');
+  const approve=()=>section().querySelector('[data-connect-form="update_approve"]');
+  assert.match(section().textContent,/Atualizações de Produção/);
+  assert.equal(section().querySelector('[data-connect-form="update_register"]'),null);
+  assert.equal(section().querySelector('[data-connect-form="update_import"]'),null);
+  assert.equal(approve(),null);
+  assert.equal(root.querySelector('[data-connect="download"][data-version="0.2.45"]'),null);
+  evidence={'0.2.44':{sha256:'c'.repeat(64),bytes:release.bytes,artifact:release.artifact,commit_sha:'b'.repeat(40),run_id:'123',verified_at:'2026-12-15T00:00:00Z'}};
+  await panel.load();assert.equal(approve(),null);
+  evidence['0.2.44'].sha256=release.sha256;
+  await panel.load();assert.ok(approve());approve().dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));await new Promise(setImmediate);
+  assert.deepEqual(calls,['approve']);assert.match(confirms[0],/Produção/);assert.match(section().textContent,/Aprovada/);
+ }finally{if(oldConfig===undefined)delete window.NEO_CONFIG;else window.NEO_CONFIG=oldConfig;}
+});

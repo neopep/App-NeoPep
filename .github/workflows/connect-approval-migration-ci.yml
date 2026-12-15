@@ -1,0 +1,22 @@
+name: Connect approval migration (no deploy)
+on:
+  push:
+    branches:
+      - migration/connect-production-live-base-20261215
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --check dist/admin/admin-connect.js
+      - run: node --test tests/connect-navigation.test.cjs
+      - run: npm run check
