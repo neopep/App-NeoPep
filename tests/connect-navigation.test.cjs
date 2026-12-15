@@ -211,3 +211,30 @@ test('Connect alterna as oito abas com um painel independente e preserva a aba a
  assert.equal(root.querySelector('[aria-selected=true]').textContent,'Ajuda');
  assert.equal(root.querySelectorAll('.neo-connect-tabs').length,1);
 });
+
+
+test('Canal oficial exibe apenas releases de produção e exige evidências; cadastro manual permanece no Teste',async()=>{
+ const {document,window,scope}=load('dist/admin/connect-navigation.js','<div id="connect"></div>');
+ window.NEO_CONFIG={supabaseUrl:'https://cpslafpzjtbpmoxxysaa.supabase.co'};
+ const root=document.querySelector('#connect');scope.esc=String;
+ scope.FormData=class{*[Symbol.iterator](){}};
+ const confirms=[],calls=[];scope.confirm=msg=>{confirms.push(msg);return true;};
+ vm.runInNewContext(fs.readFileSync('dist/admin/admin-connect.js','utf8'),scope);
+ const release={version:'0.2.44',profile:'production',distribution_state:'draft',artifact:'connect-producao-0.2.44-123-1',bytes:50072576,sha256:'a'.repeat(64)};
+ const foreign={...release,version:'0.2.45',profile:'staging',distribution_state:'approved'};
+ const releases=[release,foreign];let evidence={};
+ const cloud={connectAdmin:async()=>({releases,accounts:[],devices:[],sessions:[],groups:[],tasks:[],audit:[]}),campaignWhatsApp:async()=>[],
+ async connectUpdateAdmin(action,data){if(action==='list')return {approval_policy:1,releases,evidence};calls.push(action);if(action==='approve')release.distribution_state='approved';return {ok:true};}};
+ const panel=scope.mountNeoConnect(root,cloud);await panel.load();
+ const section=()=>root.querySelector('[data-connect-updates]');
+ assert.match(section().textContent,/Atualizações de Produção/);
+ assert.equal(section().querySelector('[data-connect-form="update_register"]'),null);
+ assert.equal(section().querySelector('[data-connect-form="update_import"]'),null);
+ assert.equal(section().querySelector('[data-connect-form="update_approve"]'),null);
+ assert.equal(root.querySelector('[data-connect="download"][data-version="0.2.45"]'),null);
+ evidence={'0.2.44':{sha256:release.sha256,bytes:release.bytes,artifact:release.artifact,commit_sha:'b'.repeat(40),run_id:'123',verified_at:'2026-12-15T00:00:00Z'}};
+ await panel.load();const form=section().querySelector('[data-connect-form="update_approve"]');assert.ok(form);
+ form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));await new Promise(setImmediate);
+ assert.deepEqual(calls,['approve']);assert.match(confirms[0],/Produção/);
+ assert.match(section().textContent,/Aprovada/);
+});

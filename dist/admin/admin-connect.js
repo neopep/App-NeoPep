@@ -4,7 +4,10 @@ function mountNeoConnect(root,cloud){
  const rpc=(action,data)=>cloud.connectAdmin(action,data);
  const tabs=[['overview','Visão geral'],['computers','Computadores'],['updates','Atualizações'],['accounts','Contas'],['links','Vínculos'],['simulation','Simulação'],['history','Histórico'],['help','Ajuda']];
  const canManageUpdates=typeof cloud.connectUpdateAdmin==='function';
- const downloadable=release=>!release.distribution_state||['legacy','approved'].includes(release.distribution_state);
+ const productionUpdates=window.NEO_CONFIG?.supabaseUrl==='https://cpslafpzjtbpmoxxysaa.supabase.co';
+ const channelLabel=productionUpdates?'Produção':'Teste';
+ const inChannel=release=>!productionUpdates||release.profile==='production';
+ const downloadable=release=>inChannel(release)&&(productionUpdates?release.distribution_state==='approved':!release.distribution_state||['legacy','approved'].includes(release.distribution_state));
  let snapshot,groups=[],queue=[],loadVersion=0,savingRelease=false;
  const html=(node,value)=>{node.innerHTML=value;};
  const opt=(rows,label)=>rows.map(x=>`<option value="${esc(x.id)}">${esc(label(x))}</option>`).join('');
@@ -121,7 +124,7 @@ function mountNeoConnect(root,cloud){
    return e&&e.sha256===r.sha256&&Number(e.bytes)===Number(r.bytes)&&e.artifact===r.artifact&&
     /^[a-f0-9]{40}$/.test(e.commit_sha)&&/^\d+$/.test(e.run_id)&&e.verified_at?e:null;
   };
-  const needsEvidence=r=>{const [major,minor,patch]=r.version.split('.').map(Number);return major>0||minor>2||minor===2&&patch>=5;};
+  const needsEvidence=r=>{const [major,minor,patch]=r.version.split('.').map(Number);return productionUpdates||major>0||minor>2||minor===2&&patch>=5;};
   const online=d=>d.state==='approved'&&d.last_seen&&Date.now()-new Date(d.last_seen)<70000;
   const connected=snapshot.devices.filter(online).length;
   const lastIssue=snapshot.audit.find(row=>['uncertain','failed','rejected'].includes(row.event)||row.release_result==='rejected');
@@ -133,8 +136,8 @@ function mountNeoConnect(root,cloud){
    <p class="sub">SHA-256 <code>${esc(r.sha256)}</code></p><button class="secondary" type="button" data-connect="download" data-version="${esc(r.version)}">Preparar download privado</button></article>`).join('')||'<p>Nenhuma versão aprovada disponível.</p>'}
    <div data-connect-link></div>
    ${canManageUpdates?`<div data-connect-updates>
-    <h4>Atualizações de Teste</h4>
-    ${releaseInfo?`<form data-connect-form="update_import" class="space">
+    <h4>Atualizações de ${channelLabel}</h4>
+    ${releaseInfo?`${productionUpdates?'<p>Os rascunhos chegam pelo assinador de produção autorizado. Aprove somente versões com evidência de compilação e assinatura verificadas.</p>':`<form data-connect-form="update_import" class="space">
      <label>Manifesto assinado<input name="manifest" type="file" accept=".json,application/json" required></label>
      <button type="submit" class="secondary">Importar como rascunho</button>
     </form>
@@ -148,9 +151,9 @@ function mountNeoConnect(root,cloud){
      <label>Notas da atualização<textarea name="notes" maxlength="4000"></textarea></label>
      <button type="submit" class="secondary">Cadastrar rascunho</button>
     </form>
-    </details>
-    ${releaseInfo.approval_policy===1?'':'<p>Aprovação e bloqueio aguardam a atualização do servidor de Teste.</p>'}
-    ${releaseInfo.releases.map(r=>{const e=evidenceFor(r);return `<article class="monitor-block">
+    </details>`}
+    ${releaseInfo.approval_policy===1?'':`<p>Aprovação e bloqueio aguardam a atualização do servidor de ${channelLabel}.</p>`}
+    ${releaseInfo.releases.filter(inChannel).map(r=>{const e=evidenceFor(r);return `<article class="monitor-block">
      <p>Versão ${esc(r.version)} · ${esc(releaseStates[r.distribution_state]||r.distribution_state)}</p>
      <p class="sub">Artefato ${esc(r.artifact||'—')} · ${Number(r.bytes).toLocaleString('pt-BR')} bytes</p>
      <p>SHA-256 <code style="overflow-wrap:anywhere">${esc(r.sha256)}</code></p>
@@ -219,9 +222,14 @@ function mountNeoConnect(root,cloud){
  async function changeDistribution(action,version,button,required=false){
   const expected=action==='approve'?'draft':'approved';
   if(savingRelease||releaseInfo?.approval_policy!==1||
-     !releaseInfo.releases.some(r=>r.version===version&&r.distribution_state===expected))return;
+     !releaseInfo.releases.some(r=>inChannel(r)&&r.version===version&&r.distribution_state===expected))return;
+  if(productionUpdates&&action==='approve'){
+   const r=releaseInfo.releases.find(x=>inChannel(x)&&x.version===version);
+   const e=releaseInfo.evidence?.[version];
+   if(!e||e.sha256!==r.sha256||Number(e.bytes)!==Number(r.bytes)||e.artifact!==r.artifact||! /^[a-f0-9]{40}$/.test(e.commit_sha)||! /^\d+$/.test(e.run_id)||!e.verified_at)return;
+  }
   const message=action==='approve'
-   ?`Aprovar a versão ${version} como ${required?'obrigatória':'opcional'} no canal de Teste? Confirme que você conferiu o SHA-256 do EXE e a assinatura do manifesto fora do painel.`
+   ?`Aprovar a versão ${version} como ${required?'obrigatória':'opcional'} no canal de ${channelLabel}? Confirme que você conferiu o SHA-256 do EXE e a assinatura do manifesto fora do painel.`
    :`Bloquear a versão ${version} para novas ofertas e autorizações de instalação?`;
   if(!confirm(message))return;
   savingRelease=true;
@@ -262,7 +270,7 @@ function mountNeoConnect(root,cloud){
    return;
   }
   if(action==='update_import'){
-   if(!canManageUpdates||!cloud.importConnectRelease||savingRelease)return;
+   if(productionUpdates||!canManageUpdates||!cloud.importConnectRelease||savingRelease)return;
    const button=form.querySelector('button[type="submit"]');
    savingRelease=true;button.disabled=true;
    void (async()=>{
@@ -286,7 +294,7 @@ function mountNeoConnect(root,cloud){
    return;
   }
   if(action==='update_register'){
-   if(!canManageUpdates||savingRelease)return;
+   if(productionUpdates||!canManageUpdates||savingRelease)return;
    const signature=data.signature.trim();
    if(!/^[A-Za-z0-9+/]+={0,2}$/.test(signature)||signature.length<344||signature.length>1024||signature.length%4){
     note('Informe a assinatura Base64 do manifesto.');
